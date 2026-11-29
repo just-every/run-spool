@@ -93,6 +93,9 @@ function unchangedIntents(env:AlertEnvironment,project:string,intents:PendingAle
  return intents.map(intent=>!!intent.unresolved_mail&&!(configured??=environmentMailDestinations(env)).some(d=>d.project===project&&d.id===intent.destination)&&currentBody(intent));
 }
 
+// One expansion takes at most this many intents, which keeps its private invocation within Workers Free's
+// 10 ms of CPU (a hosted 20-intent expansion took 7 to 13 ms); later intents wait for the next minute.
+const mailIntentsPerRun=8;
 /** Expands a project's mail intents in queue order with one batch that also moves its cursor. */
 export async function expandProjectMail(env:AlertEnvironment,project:string,intents:PendingAlertIntent[],time:number,allowance:number,advance:boolean):Promise<ProjectExpansion> {
  const unchanged=unchangedIntents(env,project,intents),expandable=intents.filter((_,k)=>!unchanged[k]);
@@ -102,7 +105,7 @@ export async function expandProjectMail(env:AlertEnvironment,project:string,inte
   if(!end)return [];
   return [expansionCursor(env.DB,project,intents[end-1].id),...(end===intents.length&&advance?[advanceProject(env.DB,project)]:[])];
  };
- const {outcomes,calls,taken}=await expandMailIntents(env,expandable,time,allowance,cursor);
+ const {outcomes,calls,taken}=await expandMailIntents(env,expandable.slice(0,mailIntentsPerRun),time,allowance,cursor);
  const results=[...outcomes.values()];
  return {changed:results.some(Boolean),mail:results.includes('queued'),webhook:false,complete:taken===expandable.length,calls};
 }
