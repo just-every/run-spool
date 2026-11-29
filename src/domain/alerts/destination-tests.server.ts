@@ -5,7 +5,8 @@ import { sendSlack } from './slack.server';
 import {auditCommit} from '../audit/context';
 import { ownerBatch, type OwnerSession } from '../owner-authority';
 import { findDestination, destinationHash, destinationFingerprint, keyBytes } from './destinations.server';
-import { agentMailFrom, sender } from './mail';
+import { sender } from './mail';
+import { agentMailFrom } from './mail-transport';
 import { createWebhookProtocol } from '../../modules/integrations/core/webhook';
 import { statement as s, type AlertEnvironment } from './types';
 export async function testFingerprint(env:AlertEnvironment,project:string,id:string,channel:string){

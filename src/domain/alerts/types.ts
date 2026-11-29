@@ -1,4 +1,5 @@
 import type { TrustedTransport } from '../../modules/integrations/core/types';
+import type { MailSend, MailSent } from './mail-send';
 // The kinds admission and spike evaluation write; archive validation reads the same list.
 export const alertKinds = ['new_issue', 'regression', 'reactivation', 'spike', 'metric'] as const;
 export type AlertKind = typeof alertKinds[number];
@@ -26,7 +27,7 @@ export type MailIntent = Intent & {channel:'mail'};
 export type MailExpansionIntent = PendingAlertIntent & MailIntent;
 export type ProjectExpansion = {changed:boolean;mail:boolean;webhook:boolean;complete:boolean;calls:number};
 export type MailDeliveryWork = {
- deliverMail(jobs: QueuedAlertMail[], time: number, started: number, allowance: number): Promise<number>;
+ sendMail(items: MailSend[], time: number, started: number): Promise<MailSent[]>;
 };
 export type ImmediateAlertWork = MailDeliveryWork & {
  expandAdmittedMail(intents: MailIntent[]): Promise<void>;

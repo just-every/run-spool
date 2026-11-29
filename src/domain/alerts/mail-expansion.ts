@@ -1,6 +1,6 @@
 import { intentRecipients } from './targets';
 import { authorizedMailDestinations, destinationHash, mailKey } from './destinations.server';
-import { mailTransport } from './mail';
+import { mailTransport } from './mail-transport';
 import { mailMessage } from './payload';
 import { alertBody } from '../stored-text';
 import { validateMessage } from '../../modules/mail/src/core/validation.mjs';
