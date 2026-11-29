@@ -55,9 +55,9 @@ try{
   assert.ok(report.sourceIds.some(row=>row.kind==='dashboards'&&row.status==='explained'&&row.reason),'unsupported collections stay explained, without native effects');
   const projects=await json('/api/projects'),importedProject=projects.find(project=>!beforeProjects.some(before=>before.id===project.id));
   const importedIssue=(await json(`/api/projects/${importedProject.id}/issues`))[0];
-  // The issue carries Sentry's name and total; its own count stays the events copied.
-  assert.equal(importedIssue.short_id,'CHARGEDESK-WEB-DC');assert.equal(importedIssue.sentry_count,4312);assert.equal(importedIssue.count,1);
-  assert.deepEqual((await json(`/api/projects/${importedProject.id}/issue-search?q=chargedesk-web-dc`)).rows.map(row=>[row.id,row.short_id,row.sentry_count]),[[importedIssue.id,'CHARGEDESK-WEB-DC',4312]]);
+  // The issue carries Sentry's name and total beside its own short ID and the events copied.
+  assert.match(importedIssue.short_id,/^SENTRY-[0-9A-F]{32}-1$/);assert.equal(importedIssue.sentry_short_id,'CHARGEDESK-WEB-DC');assert.equal(importedIssue.sentry_count,4312);assert.equal(importedIssue.count,1);
+  assert.deepEqual((await json(`/api/projects/${importedProject.id}/issue-search?q=chargedesk-web-dc`)).rows.map(row=>[row.id,row.sentry_short_id,row.sentry_count]),[[importedIssue.id,'CHARGEDESK-WEB-DC',4312]]);
   assert.equal((await json(`/api/projects/${importedProject.id}/issues/chargedesk-web-dc/packet`)).issue.id,importedIssue.id,'Sentry\'s short ID opens the issue');
   assert.equal((await req(`/api/projects/native/issues/CHARGEDESK-WEB-DC/packet`)).status,404,'another project never answers to it');
   assert.deepEqual(report.projectIds,[importedProject.id],'reconcile links to native imported projects');
@@ -88,7 +88,7 @@ try{
   const catchupFile=join(scratch,'catchup.json');await writeFile(catchupFile,JSON.stringify(catchupBundle),{mode:0o600});
   const catchupPlan=await cli('dry-run','--file',catchupFile,'--catchup');
   assert.equal((await cli('apply','--organization','fixture-org','--plan',catchupPlan.planId,'--fingerprint',catchupPlan.fingerprint)).job.state,'completed');
-  assert.deepEqual((await json(`/api/projects/${importedProject.id}/issues`)).map(row=>[row.id,row.short_id,row.sentry_count,row.count]),[[importedIssue.id,'CHARGEDESK-WEB-DC',4400,1]],'a catch-up refreshes Sentry\'s total on the same issue');
+  assert.deepEqual((await json(`/api/projects/${importedProject.id}/issues`)).map(row=>[row.id,row.sentry_short_id,row.sentry_count,row.count]),[[importedIssue.id,'CHARGEDESK-WEB-DC',4400,1]],'a catch-up refreshes Sentry\'s total on the same issue');
   const olderFacts=await cli('status','--organization','fixture-org','--plan',planned.planId);
   assert.equal(olderFacts.undo.available,false);
   assert.ok(olderFacts.undo.blockers.some(row=>row.reasonCode==='import_superseded'&&row.label),'an older import names the records held by its successor');
@@ -129,9 +129,9 @@ try{
   const stoppedFacts=await cli('status','--organization','fixture-org','--plan',secondPlan.planId);
   assert.equal(stoppedFacts.job.state,'undoing');assert.equal(stoppedFacts.undo.available,false);
   // TEAM-004: imported history has a short ID; a commit citing it is logged inaccessible and changes nothing.
-  const imported=(await json(`/api/projects/${importedProject.id}/issues`))[0],own=imported.short_id_aliases[0];assert.match(own,/^[A-Z0-9-]+-1$/);
-  await json(`/api/projects/${importedProject.id}/releases`,'POST',{name:'native-cite',build:'b1',commits:[{sha:'e'.repeat(40),message:`Fixes ${own.toLowerCase()}`,author:{name:'Importer',email:'importer@example.test'}}]});
-  assert.deepEqual((await json(`/api/projects/${importedProject.id}/commits/link-log`)).rows.map(r=>[r.citation,r.reason]),[[`Fixes ${own.toLowerCase()}`,'inaccessible']]);
+  const imported=(await json(`/api/projects/${importedProject.id}/issues`))[0];assert.match(imported.short_id,/^[A-Z0-9-]+-1$/);
+  await json(`/api/projects/${importedProject.id}/releases`,'POST',{name:'native-cite',build:'b1',commits:[{sha:'e'.repeat(40),message:`Fixes ${imported.short_id.toLowerCase()}`,author:{name:'Importer',email:'importer@example.test'}}]});
+  assert.deepEqual((await json(`/api/projects/${importedProject.id}/commits/link-log`)).rows.map(r=>[r.citation,r.reason]),[[`Fixes ${imported.short_id.toLowerCase()}`,'inaccessible']]);
   assert.deepEqual((await json(`/api/projects/${importedProject.id}/issues`))[0],imported,'a citation of imported history changes nothing');
   await partsCatchup({origin,cookie,cli,json,scratch});
   await fieldAccounting({origin,cookie,scratch,json,req});

@@ -3734,7 +3734,7 @@
       "executable": false
     },
     "docs/SHORT-IDS.md": {
-      "sha256": "3b48b2031065d7de21e84a5a4c4508fcbc0bfc13f53f66d641bcf029cfea89ed",
+      "sha256": "93a8128a45435e4cd28f2fea619100f2a4c787ec13b8ab1a2313dbc12ce7f663",
       "executable": false
     },
     "docs/site.json": {
@@ -5790,7 +5790,7 @@
       "executable": false
     },
     "src/domain/agent-projection.ts": {
-      "sha256": "ad3bb3c4d6b2a89906e1327959b91a318e902881aeaecc7b011b80acd8c0a72a",
+      "sha256": "f7f499f478abc0a890931725a80ae1cc547ad415934963531bea06bd1bcf6294",
       "executable": false
     },
     "src/domain/alerts/admission.ts": {
@@ -7230,7 +7230,7 @@
       "executable": false
     },
     "src/domain/sentry-import/issue-label.ts": {
-      "sha256": "fe324f4c9ec46f4ed1df21c65c7733188724e8121b817a943d4321ca86684a78",
+      "sha256": "492ef15cf1b5a55f3ca4e6ffb24b840fe4671a05e79a941405b59b884c053ddb",
       "executable": false
     },
     "src/domain/sentry-import/mapping.ts": {
@@ -7386,7 +7386,7 @@
       "executable": false
     },
     "src/domain/short-ids/lookup.ts": {
-      "sha256": "8b3b80442982d4676ef06e94e56b7cf29ce399eb60f40fcabc910c2061c61caf",
+      "sha256": "350bb76267e5ff332ca18b4610122472ba24ede54d2a6025ba71cdf4d5707805",
       "executable": false
     },
     "src/domain/source-map-builds.ts": {
@@ -10650,7 +10650,7 @@
       "executable": false
     },
     "src/ui/workbench/attention.ts": {
-      "sha256": "3a4e263c8b53451bffc4942ff83bc4ea6cf71ead1ebb1bc077d50ada057e2316",
+      "sha256": "cb13e311b4f9885d3e0f54b3203c8f283e51bc43d0617fc1d4b8cf1eae48b3b8",
       "executable": false
     },
     "src/ui/workbench/AuditHistory.tsx": {
@@ -10758,7 +10758,7 @@
       "executable": false
     },
     "src/ui/workbench/EvidenceRail.tsx": {
-      "sha256": "9adf67f36288b7f0196b44a964fff20511f2b3c6f12d7932825dba762968d830",
+      "sha256": "bf704dc96b4e1d3c01f6d84d28aacd91f36d91aea4918e5181db4d033ff67edf",
       "executable": false
     },
     "src/ui/workbench/ExecutionPanel.css": {
@@ -10834,7 +10834,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueList.tsx": {
-      "sha256": "0cd72e074513999fba0ff4020b73109d6970fc0f8538f235263006b2dfa25b7d",
+      "sha256": "4cc16317fc5adca12ac6cc9ee998dbc178a2ab338d3dc11e077e0f3ed3838c0c",
       "executable": false
     },
     "src/ui/workbench/issuePanels.ts": {
@@ -10842,7 +10842,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueView.tsx": {
-      "sha256": "e5b32137e6a1d69d680790130385c8ed0bfda868ab568d795598f46a63553801",
+      "sha256": "02327e7186296a2fb2ba4d922013e40b662fca8ed059b74c42463b96231dd890",
       "executable": false
     },
     "src/ui/workbench/KeyName.tsx": {
@@ -11087,6 +11087,10 @@
     },
     "src/ui/workbench/shell.css": {
       "sha256": "fb4fef779adf7f59142619872c6f2f9ce0f6a1a7af96030ef74b840963b7f74c",
+      "executable": false
+    },
+    "src/ui/workbench/ShortId.tsx": {
+      "sha256": "fe7cebb5c841f42d0649a5684f3cb09ffa2f794ba9eb14e54e378c584c8872f2",
       "executable": false
     },
     "src/ui/workbench/SourceMapSetup.tsx": {
@@ -12302,7 +12306,7 @@
       "executable": false
     },
     "tests/sentry-import.mjs": {
-      "sha256": "42b4317503d1163b2994192191f625e0936d8454ea53facaf3c55c5922cfb20d",
+      "sha256": "1c72f39e257930a52cab4f49fa1160f2a1a71b23b8ae1edd99cb00d495648db3",
       "executable": false
     },
     "tests/sentry-import/alert-rules.mjs": {
@@ -12314,7 +12318,7 @@
       "executable": false
     },
     "tests/sentry-import/parts-catchup.mjs": {
-      "sha256": "3b7be2250734377a802f2b8fdfb5fd0983e723e36c1168fc21524ec6d232b7ea",
+      "sha256": "9dc32653c49ccfb2923a1276ca5e60e2cf0963664ab00dca313ce8606f4afaa0",
       "executable": false
     },
     "tests/sentry-import/reads.mjs": {
