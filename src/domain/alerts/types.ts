@@ -35,4 +35,5 @@ export type ImmediateAlertWork = MailDeliveryWork & {
 export type ScheduledAlertWork = MailDeliveryWork & {
  spikes(time: number, lastRule: string, allowance: number): Promise<{changed:boolean;calls:number}>;
  expandMail(project: string, intents: MailExpansionIntent[], time: number, allowance: number, advance: boolean): Promise<ProjectExpansion>;
+ deliverMail(time: number, allowance: number): Promise<number>;
 };

@@ -190,7 +190,7 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
   if(sent<webhooks.length)break;
   if(!mailOnly||due.webhooks)await advanceProject(metered.DB,project).run();
  }
- if(due.mail||expandedMail)remote+=await dispatchBoundMail(env,now(),work,Math.max(deliveryCalls-1,left()-1));
+ if(due.mail||expandedMail)remote+=await work.deliverMail(now(),Math.max(deliveryCalls-1,left()-1));
  const changed=!!(due.history||due.recoverMail||due.providerEvents||due.hold||due.mail||deliveryChanged||newAlerts);
  if(changed)await synchronizeHistory(metered,now(),true);
  return changed;

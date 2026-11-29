@@ -1,6 +1,6 @@
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import { runtimeBindings, type Bindings } from './auth/bindings';
-import type { AlertEnvironment, ImmediateAlertWork, MailExpansionIntent, MailIntent, ScheduledAlertWork } from './domain/alerts/types';
+import type { AlertEnvironment, ImmediateAlertWork, MailDeliveryWork, MailExpansionIntent, MailIntent, ScheduledAlertWork } from './domain/alerts/types';
 import type { MailSend } from './domain/alerts/mail-send';
 
 declare global {
@@ -19,6 +19,10 @@ async function expandMail(env: Environment, project: string, intents: MailExpans
  const {expandProjectMail}=await import('./domain/alerts/dispatch');
  return expandProjectMail(env,project,intents,time,allowance,advance);
 }
+async function deliverMail(env: Environment, work: MailDeliveryWork, time: number, allowance: number) {
+ const {dispatchBoundMail} = await import('./domain/alerts/mail');
+ return dispatchBoundMail(env,time,work,allowance);
+}
 async function sendMail(env: Environment, items: MailSend[], time: number, started: number) {
  const {sendMailMessages} = await import('./domain/alerts/mail-send');
  return sendMailMessages(env,items,()=>time+Date.now()-started);
@@ -27,23 +31,28 @@ async function sendMail(env: Environment, items: MailSend[], time: number, start
 // The demo loader already runs scheduled work inside its own Durable Object
 // and its database is scoped to that invocation.
 export function demoAlertWork(env: Environment): ScheduledAlertWork {
- return {
+ const work: ScheduledAlertWork = {
   spikes: (time,lastRule,allowance) => spikes(env,time,lastRule,allowance),
   expandMail: (project,intents,time,allowance,advance) => expandMail(env,project,intents,time,allowance,advance),
+  deliverMail: (time,allowance) => deliverMail(env,work,time,allowance),
   sendMail: (items,time,started) => sendMail(env,items,time,started),
  };
+ return work;
 }
 
 // Private loopback entrypoints give spike evaluation, each project's mail
-// expansion and every few provider sends separate CPU budgets. The minute run
-// claims and records the sends itself, and the others report the D1 calls they
-// made, so its total stays within its allowance.
+// expansion, a run's mail delivery and every few provider sends separate CPU
+// budgets. Each reports the D1 calls it made, so the minute run keeps its total
+// within its allowance; the sends touch no database.
 export class SpoolAlertWork extends WorkerEntrypoint<Environment> implements ScheduledAlertWork, ImmediateAlertWork {
  spikes(time: number, lastRule: string, allowance: number) {
   return spikes(runtimeBindings(this.env),time,lastRule,allowance);
  }
  expandMail(project: string, intents: MailExpansionIntent[], time: number, allowance: number, advance: boolean) {
   return expandMail(runtimeBindings(this.env),project,intents,time,allowance,advance);
+ }
+ deliverMail(time: number, allowance: number) {
+  return deliverMail(runtimeBindings(this.env),this.ctx.exports.SpoolAlertWork,time,allowance);
  }
  sendMail(items: MailSend[], time: number, started: number) {
   return sendMail(runtimeBindings(this.env),items,time,started);
