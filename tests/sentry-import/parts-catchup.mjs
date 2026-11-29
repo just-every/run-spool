@@ -21,6 +21,15 @@ export function catchupCaptures() {
     }
     if (collection.kind === 'events') {
       collection.responses = collection.responses.filter(page => Number(JSON.parse(page.body).groupID) < 9004);
+      // Issue 9002's earlier event, in the project's newest release: the recapture
+      // adds its latest event in an older release and keeps this one.
+      for (const page of collection.responses) {
+        const event = JSON.parse(page.body);
+        if (event.groupID !== '9002') continue;
+        const eventID = 'f'.repeat(32), issue = initial.collections.filter(c => c.kind === 'issues').flatMap(c => c.responses.flatMap(r => JSON.parse(r.body))).find(i => i.id === '9002');
+        page.url = page.url.replace(event.eventID, eventID);
+        page.body = JSON.stringify({ ...event, eventID, dateCreated: issue.firstSeen });
+      }
     }
   }
   initial.collections = initial.collections.filter(collection => collection.responses.length);
@@ -141,9 +150,11 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
       const sourceIssue = expectedIssues.get(source.groupID);
       assert.equal(sourceIssue.project.slug, projectSlugs.get(project.name));
       const issueRelease = sourceIssue.lastRelease?.version ?? expected;
-      if (issueRelease) {
-        assert.equal(issue.latest_release_seq, order.get(issueRelease), 'the issue resolves its named release or observed event release');
-        if (issue.state === 'resolved') assert.equal(issue.resolved_seq, order.get(issueRelease));
+      // A native archive restores only an issue whose watermark covers every event it holds.
+      const watermark = Math.max(order.get(issueRelease) ?? 0, ...packet.events.map(event => event.release?.sequence ?? 0));
+      if (watermark) {
+        assert.equal(issue.latest_release_seq, watermark, 'the issue resolves its named release or the newest release of its events');
+        if (issue.state === 'resolved') assert.equal(issue.resolved_seq, watermark);
       }
       if (latest.event.frames.length) stacks++;
       else { messages++; assert.ok(latest.event.message, 'an event without a stack is shown as its message'); }

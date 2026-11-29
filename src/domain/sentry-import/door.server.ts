@@ -9,7 +9,7 @@ import { ownerSession, ownerWrite } from '../../auth/session.server';
 import { ownerClaimConfig } from '../../editor/owner-claim-config.server';
 import type { ManagedBindings } from '../../editor/bindings';
 import { parseSentryOrganization, mappingVersion, sourceText } from './source';
-import { heldReleases, type HeldRelease } from './release-order';
+import { heldRecords, nothingHeld, type Held } from './release-order';
 import { organizationMapping } from './mapping';
 import { sentryTargets } from './targets';
 import { ownerImportPredicate } from './context';
@@ -39,7 +39,7 @@ export async function doorKey(env: ManagedBindings): Promise<string> {
 /** One Sentry organization bundle per request: the parser checks the bundle
  * belongs to its namespace and builds the whole-bundle mapping it needs. Every
  * read of the upload parses it again from the start. */
-function sentryImport(releases: HeldRelease[], organization?: string): ImportDoorSource {
+function sentryImport(held: Held, organization?: string): ImportDoorSource {
  let mapping: ImportMapping | undefined;
  return {
   parse(value, index) {
@@ -47,7 +47,7 @@ function sentryImport(releases: HeldRelease[], organization?: string): ImportDoo
    const records = parseSentryOrganization(value);
    if (organization !== undefined && (records[0].payload as any).organization.slug !== organization) throw new Error('Bundle organization differs from its import namespace');
    // The operation key Business imports have always used: one bundle, one set of occurrence ids.
-   mapping = organizationMapping({ records } as SourceBundle, 'business:' + sha256(canonicalJson(value)), 'sentry', undefined, releases);
+   mapping = organizationMapping({ records } as SourceBundle, 'business:' + sha256(canonicalJson(value)), 'sentry', undefined, held);
    return records;
   },
   mapping: { version: mappingVersion, map(record) {
@@ -69,15 +69,15 @@ export async function importSource(db: D1Database, key: string, name: string, ac
  if (name.startsWith('rollbar-project:')) {
   try { return rollbarSource(rollbarId(name.slice('rollbar-project:'.length))); } catch { return null; }
  }
- const releases = () => action === 'plan' || action === 'archive' || action === 'restore-check' ? heldReleases(db, key, name) : [];
- if (name === 'sentry') return sentryImport(await releases());
+ const imported = async () => action === 'plan' || action === 'archive' || action === 'restore-check' ? heldRecords(db, key, name) : nothingHeld;
+ if (name === 'sentry') return sentryImport(await imported());
  if (name.startsWith(namespacePrefix)) {
   let organization: string;
   try { organization = sourceText(name.slice(namespacePrefix.length), 'organization'); } catch { return null; }
-  return sentryImport(await releases(), organization);
+  return sentryImport(await imported(), organization);
  }
  const held = await db.prepare('SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=?').bind(key, name).first();
- return held ? sentryImport(await releases()) : null;
+ return held ? sentryImport(await imported()) : null;
 }
 
 async function activeOwner(db: D1Database) {

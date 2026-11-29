@@ -3,7 +3,7 @@ import { sha256, canonicalJson } from '../../modules/import-kit/src/provenance/i
 import type { ImportMapping, MappingResult, SourceBundle, SourceRecord } from '../../modules/import-kit/src/types.ts';
 import { identity, normalize, scrub } from '../privacy.ts';
 import { absentDist, sentryDistBuild } from '../releases/build.ts';
-import { ProjectReleaseOrder, type HeldRelease } from './release-order';
+import { ProjectReleaseOrder, nothingHeld, type Held } from './release-order';
 import { apiEvent } from './event.ts';
 import { mapAlert, sentryRuleKinds } from './alert-rules';
 import { issueTitle, mappingVersion, sourceText } from './source.ts';
@@ -12,7 +12,7 @@ const time=(value:any)=>{const n=Date.parse(value);if(!Number.isSafeInteger(n)||
 const effects=(targetKind:string,targetId:string,native:any,source:any):MappingResult=>({effects:[{targetKind,targetId,value:{native,source}}]});
 const omitted=(data:any,allowed:string[])=>Object.keys(data).filter(key=>!allowed.includes(key)).map(field=>({field,reason:'Not represented in Spool; exact source remains in the private import journal.'}));
 /** Pure mapping: no credentials, lifecycle execution, alerts or SDK admission. */
-export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:HeldRelease[]=[]):ImportMapping {
+export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld):ImportMapping {
   const projectId=(org:string,slug:string)=>nativeProject(org,slug,vendor);
   const issueId=(org:string,slug:string,id:string)=>sha256(JSON.stringify([vendor,org,slug,id]));
   const provenance=(source:any)=>vendor==='sentry'?source:{...source,vendor};
@@ -44,7 +44,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   const namesByProject = new Map<string, Map<string, number>>();
   const organization = (bundle.records.find(record => record.kind === 'projects')?.payload as any)?.organization;
   for (const slug of projects.keys()) {
-    orderByProject.set(slug, new ProjectReleaseOrder(held, projectId(organization, slug)));
+    orderByProject.set(slug, new ProjectReleaseOrder(held.releases, projectId(organization, slug)));
     namesByProject.set(slug, new Map());
   }
   // Native release identity has one build. Ambiguous exported distributions are rejected explicitly.
@@ -98,14 +98,27 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   // event count and the resolved references so an unchanged API row is
   // reconsidered when another record supplies its event or named release.
   if (vendor === 'sentry') {
+    // An issue keeps the events earlier imports gave it that this capture no
+    // longer lists: its count and watermark cover them, as native archives require.
+    const capturedEvents = new Set<string>();
+    for (const record of bundle.records) if (acceptedEvents.has(record.sourceId)) {
+      capturedEvents.add(JSON.stringify([projectId(organization, (record.payload as any).project), acceptedEvents.get(record.sourceId)!.event.eventId]));
+    }
+    const keptEvents = new Map<string, number[]>();
+    for (const event of held.events) {
+      if (capturedEvents.has(JSON.stringify([event.project, event.id]))) continue;
+      if (!keptEvents.has(event.issue)) keptEvents.set(event.issue, []);
+      keptEvents.get(event.issue)!.push(event.seq);
+    }
     for (const record of bundle.records) {
       const payload = record.payload as any;
       const sequences = orderByProject.get(payload.project)?.sequences;
       if (record.kind === 'issues') {
         const key = JSON.stringify([payload.project, payload.data.id]);
         const named = payload.data.lastRelease ?? payload.data.release ?? payload.data.firstRelease;
-        payload.releaseSeq = Math.max(observed.get(key) ?? 0, sequences?.get(named?.version ?? named) ?? 0);
-        payload.eventCount = counts.get(key) ?? 0;
+        const kept = keptEvents.get(issueId(organization, payload.project, payload.data.id)) ?? [];
+        payload.releaseSeq = Math.max(observed.get(key) ?? 0, sequences?.get(named?.version ?? named) ?? 0, ...kept);
+        payload.eventCount = (counts.get(key) ?? 0) + kept.length;
       } else if (record.kind === 'events') {
         const event = acceptedEvents.get(record.sourceId);
         payload.releaseSeq = event ? sequences?.get(event.event.release) ?? 0 : null;

@@ -8,19 +8,42 @@ export interface HeldRelease {
   imported: number;
 }
 
-export async function heldReleases(db: D1Database, installation: string, namespace: string): Promise<HeldRelease[]> {
-  const { results } = await db.prepare(`WITH owned AS (
+/** An event already held by an issue this import owns. A catch-up keeps the
+ * events its capture no longer lists, so the issue's count and release
+ * watermark cover them too (a native archive restores nothing less). */
+export interface HeldEvent {
+  project: string;
+  issue: string;
+  id: string;
+  seq: number;
+}
+
+export interface Held {
+  releases: HeldRelease[];
+  events: HeldEvent[];
+}
+
+export const nothingHeld: Held = { releases: [], events: [] };
+
+const owned = `WITH owned AS (
     SELECT p.target_kind, p.target_id FROM ik_provenance p
     JOIN ik_door_plans plan ON plan.job_id=p.job_id
     WHERE plan.installation_id=? AND plan.namespace=? AND p.destination='spool-owner'
-      AND p.reversed=0 AND p.target_kind IN ('project','release')
-  )
+      AND p.reversed=0 AND p.target_kind IN ('project','release','issue')
+  )`;
+
+export async function heldRecords(db: D1Database, installation: string, namespace: string): Promise<Held> {
+  const [releases, events] = await db.batch([
+    db.prepare(`${owned}
   SELECT r.project, r.name, r.seq, r.build, EXISTS(
     SELECT 1 FROM owned WHERE target_kind='release' AND target_id=json_array(r.project,r.name)
   ) AS imported FROM releases r
-  WHERE r.project IN (SELECT target_id FROM owned WHERE target_kind='project')`)
-    .bind(installation, namespace).all<HeldRelease>();
-  return results;
+  WHERE r.project IN (SELECT target_id FROM owned WHERE target_kind='project')`).bind(installation, namespace),
+    db.prepare(`${owned}
+  SELECT e.project, e.issue, e.id, e.release_seq AS seq FROM events e
+  WHERE e.issue IN (SELECT target_id FROM owned WHERE target_kind='issue')`).bind(installation, namespace),
+  ]);
+  return { releases: releases.results as unknown as HeldRelease[], events: events.results as unknown as HeldEvent[] };
 }
 
 export class ProjectReleaseOrder {
