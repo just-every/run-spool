@@ -1,34 +1,36 @@
-# Spool 0.7.41
+# Spool 0.7.42
 
-Spool 0.7.41 shows an imported Sentry issue's stack the way Sentry shows it. In 0.7.40 an imported JavaScript event kept Sentry's raw minified frames (`t29 @ app.5f3c2a.js:1:2159`) instead of the source-mapped ones Sentry displays (`handler29 @ src/module-29.ts:39:34`), and a PHP (Laravel) event kept no located frames at all, so its issue page read "No retained stack frames" and its language read javascript.
+Spool 0.7.42 makes an imported Sentry issue recognisable as the one in Sentry. In 0.7.41 it was named only by Spool's own short ID (`SENTRY-<32 hex>-7`), and its occurrence count was the events Spool copied (1 or 2), not Sentry's total. Now it shows Sentry's short ID (`Sentry CHARGEDESK-WEB-DC`) and Sentry's total beside the copied events (`1,205 in Sentry · 2 copied`). Search, issue links and the agent CLI also find it by Sentry's short ID.
 
 ### What changed
 
-- **Source-mapped JavaScript frames.** The importer reads the processed stack Sentry shows, not the `rawStacktrace` beside it. Those frames are marked as symbolicated by Sentry; a stack Sentry kept as the SDK sent it is marked raw.
-- **PHP and other platforms.** Each imported event keeps Sentry's platform, so the issue page's language reads php, node and so on. Imported history is never source-mapped, so a non-JavaScript frame with a file and line is located without a column. Live capture is unchanged.
-- **Mapping v5.** Every imported record names the mapping version that read it, so the first catch-up on this release rewrites every imported event and issue in place: no duplicates, rows edited in Spool kept as native-edit conflicts, and a repeated part changes nothing.
-- **Large catch-ups.** A catch-up that replaces many records written by one earlier part named that part's stored plan once per record. With 256 KiB parts that plan is about 2 MiB, so twenty replacements passed the 32 MiB database request and the apply was refused (`import_door_apply_failed`). A stored plan larger than one 128 KiB chunk is now checked through its custody revision, and the same holds when such a catch-up is undone.
+- **Sentry's short ID.** An imported Sentry issue keeps Sentry's short ID from the capture of Sentry's issue list. The issue list, issue view and evidence rail show it marked as Sentry's, with Spool's own short ID beside it. Search, issue links, packets and the agent CLI find the issue by Sentry's ID, in any case, within its own project only. Reads return it as `sentry_short_id`. `short_id` stays Spool's, and commits, alerts and exports keep using Spool's ID, because a Sentry short ID can equal a native project's.
+- **Sentry's total.** Reads return Sentry's event total as `sentry_count`, and the list and issue view show it beside the events copied. The native `count`, which undo, archive restore and release watermarks read, is unchanged.
+- **Mapping v6.** Both values live in the issue's import record. The first catch-up on this release rewrites every imported issue in place: no duplicates, an issue edited in Spool kept as a native-edit conflict, and a repeated part changes nothing. Undo restores the earlier values, and archives carry them. A short ID the title scrubber would change is not kept.
+- **Neutral copy.** The sidebar tagline reads "Errors, in context", not "JavaScript errors" for every project. The event search placeholder no longer reads like a tenant's data. An imported issue's commit timeline says that imported history never links to commits.
 
 ### Test results
 
-A synthetic organization shaped like Sentry's event JSON ran locally: JavaScript events with both a processed and a raw stack, and a PHP project whose frames have no column.
+A synthetic organization shaped like Sentry's issue-list JSON ran locally. Its issue has `shortId` `CHARGEDESK-WEB-DC`, `count` `"4312"` and one copied event.
 
-| | 0.7.40 | 0.7.41 |
+| | 0.7.41 | 0.7.42 |
 |---|---|---|
-| PHP issues with located frames | 0 of 16 | 16 of 16, language php |
-| JavaScript top frame | Minified raw frame | Sentry's source-mapped frame |
-| 0.7.40 import, then a 0.7.41 catch-up in parts | — | 129 of 129 records rewritten in place, 0 created |
-| A catch-up part replacing more than twenty records one earlier 256 KiB part wrote | Apply refused (`import_door_apply_failed`) | Applied |
+| Name shown | `SENTRY-5A58…-1` | `Sentry CHARGEDESK-WEB-DC` (Spool's ID beside it) |
+| Occurrences | 1 | 4,312 in Sentry · 1 copied |
+| Search `CHARGEDESK-WEB-DC` | 0 issues | 1 issue |
+| Open `/issues/CHARGEDESK-WEB-DC` | 404 | the issue |
+| Same ID in another project | 404 | 404 |
+| Sidebar tagline | JavaScript errors, in context | Errors, in context |
 
-Repeating the last part planned no change. Undoing the 0.7.41 catch-ups, newest first, restored exactly the 0.7.40 rows; undoing the 0.7.40 plans afterwards removed every imported project.
+A catch-up in parts over 8 issues imported without these values wrote Sentry's short ID and total onto each existing issue and created none. Across 160 issues, every one was found by its Sentry ID. Undoing the catch-ups newest first restored the issues without the values.
 
 ### Updating
 
-If you are updating from 0.7.40, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.41`, then run `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Import private archives into an empty destination. This release adds no D1 or Durable Object migrations. Spool pins rer to 0.2.135. The Spool SDK has its own release process. To bring a Sentry organization imported before this release up to date, capture it again, export it with `scripts/sentry-export.mjs` and import its parts as a catch-up (docs/SENTRY-SWITCHING.md): the catch-up rewrites every imported event in place.
+If you are updating from 0.7.41, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.42`, then run `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Import private archives into an empty destination. This release adds no D1 or Durable Object migrations. Spool pins rer to 0.2.135. The Spool SDK has its own release process. To show Sentry's short IDs and totals on a Sentry organization imported before this release, capture it again, export it with `scripts/sentry-export.mjs` and import its parts as a catch-up with the owner session (docs/SENTRY-SWITCHING.md). The catch-up rewrites every imported issue in place.
 
 ### Rollback
 
-Redeploy 0.7.40. This release changes no D1 tables, Durable Object classes or bindings, so no migration is needed to roll back. To return imported events to their 0.7.40 form, undo this release's catch-up plans, newest first, before rolling back. Never roll back below 0.7.35.
+Redeploy 0.7.41. This release changes no D1 tables, Durable Object classes or bindings. A 0.7.41 installation refuses to restore an archive taken after a 0.7.42 catch-up, because the import records carry the new values. Undo this release's catch-up plans, newest first, before rolling back, or keep using an archive taken before the catch-up. Never roll back below 0.7.35.
 
 ### Known limits
 
