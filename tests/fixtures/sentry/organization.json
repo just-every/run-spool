@@ -62,11 +62,12 @@
           "response": [
             {
               "id": "501",
+              "shortId": "CHARGEDESK-WEB-DC",
               "title": "TypeError: failed token=IMPORT_SECRET",
               "status": "unresolved",
               "firstSeen": "2026-02-02T00:00:00Z",
               "lastSeen": "2026-02-02T00:00:00Z",
-              "count": "9"
+              "count": "4312"
             }
           ]
         }

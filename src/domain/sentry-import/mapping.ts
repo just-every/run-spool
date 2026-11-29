@@ -7,6 +7,7 @@ import { ProjectReleaseOrder, nothingHeld, type Held } from './release-order';
 import { apiEvent } from './event.ts';
 import { mapAlert, sentryRuleKinds } from './alert-rules';
 import { issueTitle, mappingVersion, sourceText } from './source.ts';
+import { sentryIssueLabel } from './issue-label';
 export const nativeProject=(organization:string,slug:string,vendor='sentry')=>`${vendor}-${sha256(JSON.stringify([organization,slug])).slice(0,32)}`;
 const time=(value:any)=>{const n=Date.parse(value);if(!Number.isSafeInteger(n)||n<0)throw new Error('Source timestamp required');return n};
 const effects=(targetKind:string,targetId:string,native:any,source:any):MappingResult=>({effects:[{targetKind,targetId,value:{native,source}}]});
@@ -247,8 +248,9 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const sequences=orderByProject.get(p.project)!.sequences;
         const ceiling=vendor==='sentry'?p.releaseSeq:Math.max(0,...sequences.values());
         const title=issueTitle(scrub(data.title));
-        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:p.eventCount??counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId});
-        result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen',...vendor==='sentry'?['lastRelease','release','firstRelease']:[]]);
+        const label=vendor==='sentry'?sentryIssueLabel(data):{};
+        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:p.eventCount??counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...label});
+        result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen',...vendor==='sentry'?['lastRelease','release','firstRelease']:[],...Object.keys(label)]);
         if(title.full!==undefined)result.unmapped.push({field:'title',reason:'Title shortened to Spool\'s 200 characters; the full title stays in this import\'s source record.'});
         return result;
       }

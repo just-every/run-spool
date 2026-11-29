@@ -3734,7 +3734,7 @@
       "executable": false
     },
     "docs/SHORT-IDS.md": {
-      "sha256": "4bf2630e715c60820d8616e93e5b5ddfbb74bc229e9ee766ecf4d92f740f6e0b",
+      "sha256": "3b48b2031065d7de21e84a5a4c4508fcbc0bfc13f53f66d641bcf029cfea89ed",
       "executable": false
     },
     "docs/site.json": {
@@ -5790,7 +5790,7 @@
       "executable": false
     },
     "src/domain/agent-projection.ts": {
-      "sha256": "25b384477c0c90cf8b2c2a026d08879e7de6b8e80594059f5cca87e658d1e2c6",
+      "sha256": "ad3bb3c4d6b2a89906e1327959b91a318e902881aeaecc7b011b80acd8c0a72a",
       "executable": false
     },
     "src/domain/alerts/admission.ts": {
@@ -6554,7 +6554,7 @@
       "executable": false
     },
     "src/domain/investigation/query.ts": {
-      "sha256": "0561c355d929203d04414be2b8b23cf727dc7e052fee59e442351f2b5eede154",
+      "sha256": "6046e5e38aea3bc35db7b4a41af51b19356136433df4ae6c012779c567ced488",
       "executable": false
     },
     "src/domain/investigation/records.ts": {
@@ -7210,7 +7210,7 @@
       "executable": false
     },
     "src/domain/sentry-import/archive.ts": {
-      "sha256": "59a91803c9a7444cac6c683a542236cdc38b4ea5fc1f5831b61be3a3209ec7bd",
+      "sha256": "85562d583faf9072d3aaa9adf28030207e0e546b3ae23c347699cfa32e258331",
       "executable": false
     },
     "src/domain/sentry-import/business-routes.ts": {
@@ -7229,8 +7229,12 @@
       "sha256": "b82cbb0d060bf0ba3d4a5627392a1894034e139d4153ccd7ebd73c63176663d1",
       "executable": false
     },
+    "src/domain/sentry-import/issue-label.ts": {
+      "sha256": "fe324f4c9ec46f4ed1df21c65c7733188724e8121b817a943d4321ca86684a78",
+      "executable": false
+    },
     "src/domain/sentry-import/mapping.ts": {
-      "sha256": "d036930d2cc6a0668f458492b44a59a5983910698fbb76aba3b50cf1da0ea905",
+      "sha256": "e72176fe45ae8462d40a632173015e2a19ee4f7bb99045a0b26c7e579c5cc596",
       "executable": false
     },
     "src/domain/sentry-import/owner-reads.server.ts": {
@@ -7258,7 +7262,7 @@
       "executable": false
     },
     "src/domain/sentry-import/source.ts": {
-      "sha256": "632918a5046336b45b7d0cc51c4831fa87224b9bf00460f15091bb5bd4e8c92a",
+      "sha256": "bd3c07452c86fdcb2157aa0251d4faf7c0fa79efca17ee5f800d98403c4992b6",
       "executable": false
     },
     "src/domain/sentry-import/targets.ts": {
@@ -7382,7 +7386,7 @@
       "executable": false
     },
     "src/domain/short-ids/lookup.ts": {
-      "sha256": "5cbd2ee37c531773142077199458af0e7d3441df2ac77d2106131e2ce999f9d6",
+      "sha256": "8b3b80442982d4676ef06e94e56b7cf29ce399eb60f40fcabc910c2061c61caf",
       "executable": false
     },
     "src/domain/source-map-builds.ts": {
@@ -10646,7 +10650,7 @@
       "executable": false
     },
     "src/ui/workbench/attention.ts": {
-      "sha256": "1cf00d9256b3b5a43087edc0ac1aad5be34c22456d37894c9a852d19024d770d",
+      "sha256": "3a4e263c8b53451bffc4942ff83bc4ea6cf71ead1ebb1bc077d50ada057e2316",
       "executable": false
     },
     "src/ui/workbench/AuditHistory.tsx": {
@@ -10702,7 +10706,7 @@
       "executable": false
     },
     "src/ui/workbench/CommitTimeline.tsx": {
-      "sha256": "a710bb4519966394f1e9ad9740263d4d1a9682d18aa59d54502bdd38522861be",
+      "sha256": "b247d3f306670cd98b57b8d57296a8a1a25e0d461e6d7a6bcc983218b9258b44",
       "executable": false
     },
     "src/ui/workbench/correctionReferences.ts": {
@@ -10750,11 +10754,11 @@
       "executable": false
     },
     "src/ui/workbench/EventExplorer.tsx": {
-      "sha256": "8c366fa47c4e17d571f343594ecc982d81c1361dcaeb273befe3ebb9d7b8ffad",
+      "sha256": "7df8f3fad3991778ffc62edb48f8f1ecf02968ab77f1c083127a654e4f183df3",
       "executable": false
     },
     "src/ui/workbench/EvidenceRail.tsx": {
-      "sha256": "7483c3342c426fff76fcdf848e3a63825ab3dc676321c219e26ca930dbe24ec0",
+      "sha256": "9adf67f36288b7f0196b44a964fff20511f2b3c6f12d7932825dba762968d830",
       "executable": false
     },
     "src/ui/workbench/ExecutionPanel.css": {
@@ -10830,7 +10834,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueList.tsx": {
-      "sha256": "6980de99880ddd12fe4b527bb581fbcafbaeee5dde9009c1aee8bc7f79069256",
+      "sha256": "0cd72e074513999fba0ff4020b73109d6970fc0f8538f235263006b2dfa25b7d",
       "executable": false
     },
     "src/ui/workbench/issuePanels.ts": {
@@ -10838,7 +10842,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueView.tsx": {
-      "sha256": "c8ccb3e5b2f951577fafa5a9c2be497ab91daef73989e64511b8cffa2c4855a4",
+      "sha256": "e5b32137e6a1d69d680790130385c8ed0bfda868ab568d795598f46a63553801",
       "executable": false
     },
     "src/ui/workbench/KeyName.tsx": {
@@ -10874,7 +10878,7 @@
       "executable": false
     },
     "src/ui/workbench/Navigation.tsx": {
-      "sha256": "91298f93dbbfa7b1e41a1c3cd634df29f15fb92304769bf00023205b7b0349e5",
+      "sha256": "9ceaaeefced170f404c54777815f1ca2107ae9a6b07d55bf10499ddf3d51034f",
       "executable": false
     },
     "src/ui/workbench/NewKeyDialog.tsx": {
@@ -11682,7 +11686,7 @@
       "executable": false
     },
     "tests/fixtures/sentry/organization.json": {
-      "sha256": "ea096ab1647753b5bbd89c85754c46bfcc2bd213fc56ed01358cd51a74e189ba",
+      "sha256": "3ad37bc51fd793b5613ae8eaf01f37d36de7318dd55cf9d8f74aa91036bcb959",
       "executable": false
     },
     "tests/governance-member-transfer.mjs": {
@@ -12298,7 +12302,7 @@
       "executable": false
     },
     "tests/sentry-import.mjs": {
-      "sha256": "ace9071ad0cd74d668bd86acf6660965e8fc5739791f14cb1e7dad5ca730a4e8",
+      "sha256": "42b4317503d1163b2994192191f625e0936d8454ea53facaf3c55c5922cfb20d",
       "executable": false
     },
     "tests/sentry-import/alert-rules.mjs": {
@@ -12306,11 +12310,11 @@
       "executable": false
     },
     "tests/sentry-import/field-accounting.mjs": {
-      "sha256": "9b42711a1f7939f243a724657767eedb7cbc402ac5e5db14816bd88be2aebe14",
+      "sha256": "67d26f8b6720edb355688df1027d31eeca1ea84fc23838c3fddb1f5657ebe945",
       "executable": false
     },
     "tests/sentry-import/parts-catchup.mjs": {
-      "sha256": "bed4f5337c07df41bd10cae80d772c646f956cd66e5b88b6b893386670328d07",
+      "sha256": "3b7be2250734377a802f2b8fdfb5fd0983e723e36c1168fc21524ec6d232b7ea",
       "executable": false
     },
     "tests/sentry-import/reads.mjs": {

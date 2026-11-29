@@ -6,6 +6,8 @@ The short ID appears in the issue list, the issue view, the evidence packet, the
 
 Merging moves an issue's short IDs to the issue that absorbed it: they stay valid as aliases and open the survivor everywhere. Splitting keeps the original's ID and gives the split-out issue the next number. Undo restores the recorded mapping; a split-out ID then opens the original, where its occurrences returned. A merged-away issue that captures again gets a new number.
 
+An issue imported from Sentry shows Sentry's own short ID (`CHARGEDESK-WEB-DC`) wherever an issue shows its short ID, and Sentry's event total beside the events Spool copied ("1,205 in Sentry · 2 copied"). Its Spool ID stays an alias. Search, issue links, packets and the agent CLI find it by either ID, in any case, within its project only. Both values come from the import's capture of Sentry's issue list and live in the issue's import record, not in its native count. A catch-up refreshes them in place, undo restores the previous ones, and archives carry them. Imported history never links to commits, so citing either ID is logged as inaccessible or unknown and changes nothing.
+
 ## Citations from commits
 
 A deploy key (or the owner) sends commits with a release registration or a deployment start. Each commit is a full SHA, or an object with its message and author, kept as sent:

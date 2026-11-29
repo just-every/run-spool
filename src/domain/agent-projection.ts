@@ -55,6 +55,7 @@ export function issueProjection(row: any) {
   attention: attentionProjection(row.attention),
   ...(row.last_release !== undefined ? { last_release: row.last_release === null ? null : text(row.last_release) } : {}),
   ...(row.client_dropped !== undefined ? { client_dropped: number(row.client_dropped) } : {}),
+  ...(row.sentry_count !== undefined ? { sentry_count: number(row.sentry_count) } : {}),
   ...(row.releases !== undefined ? { releases: JSON.stringify(Array.isArray(releases) ? releases.map(value => text(value)) : []) } : {}),
  };
 }

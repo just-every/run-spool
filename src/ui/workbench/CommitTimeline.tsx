@@ -3,7 +3,7 @@ import { date, type Request } from './shared';
 
 // TEAM-004: commits that cite this issue, the release each resolved it in and any later
 // regression. Author and message are shown here, to the owner, whatever the sharing choice.
-export function CommitTimeline({ project, issue, shortId, refresh, request }: { project: string; issue: string; shortId?: string | null; refresh: unknown; request: Request }) {
+export function CommitTimeline({ project, issue, shortId, imported, refresh, request }: { project: string; issue: string; shortId?: string | null; imported: boolean; refresh: unknown; request: Request }) {
  const [timeline, setTimeline] = useState<any>(null), [failed, setFailed] = useState('');
  useEffect(() => {
   let alive = true; setFailed('');
@@ -12,7 +12,8 @@ export function CommitTimeline({ project, issue, shortId, refresh, request }: { 
  }, [project, issue, refresh, request]);
  return <section className="evidence commit-timeline" aria-labelledby="commit-timeline-title"><h2 id="commit-timeline-title">Commits and resolution</h2>
   {failed ? <p role="alert">Commit timeline unavailable: {failed}</p> : !timeline ? <p role="status">Loading commit timeline…</p> : !timeline.links.length
-   ? <p>No commit cites this issue yet. A commit message with <code>Fixes {shortId ?? 'SHORT-ID'}</code> (or Resolves or Closes) links here as soon as a deploy key registers the release that includes it.</p>
+   ? imported ? <p>Imported history never links to commits: a commit citing this issue changes nothing.</p>
+   : <p>No commit cites this issue yet. A commit message with <code>Fixes {shortId ?? 'SHORT-ID'}</code> (or Resolves or Closes) links here as soon as a deploy key registers the release that includes it.</p>
    : <ol className="timeline">{timeline.links.map((link: any) => <li key={link.sha}>
     <p><strong>Linked</strong> · {date(link.linked)} · commit <code title={link.sha}>{link.sha.slice(0, 12)}</code> · <q>{link.citation}</q></p>
     {link.expired !== null ? <p className="metadata">Author and message removed by retention.</p> : <>{link.author && <p className="metadata">Author: {[link.author.name, link.author.email && `<${link.author.email}>`].filter(Boolean).join(' ')}</p>}{link.message && <p className="commit-message">{link.message.split('\n')[0]}</p>}</>}

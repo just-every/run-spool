@@ -1,10 +1,11 @@
 import { sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { sentryRuleKinds } from './alert-rules';
+import { sentryIssueLabel } from './issue-label';
 import type { Json, ParsedRecord } from '../../modules/import-kit/src/types.ts';
 export const importFormat = 'spool-sentry-org-export';
-// v5: events carry Sentry's platform and the stack Sentry shows (processed, not
-// raw); a catch-up remaps every event an earlier version imported.
-export const mappingVersion = 'spool-sentry-org-v5';
+// v6: an issue's source record carries Sentry's short ID and total; a catch-up
+// rewrites every issue an earlier version imported, in place.
+export const mappingVersion = 'spool-sentry-org-v6';
 export function sourceText(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\u0000-\u001f]/.test(value)) throw new Error(`Invalid ${field}`);
   return value;
@@ -106,6 +107,9 @@ export function sentryFieldAccounting(kind:string,data:any,rejection?:string):Fi
  }
  if(kind==='issues'){
   keep('id');transform('title','status','firstSeen','lastSeen');
+  const label=sentryIssueLabel(data);
+  if(label.shortId)(label.shortId===data.shortId?keep:transform)('shortId');
+  if(label.count)(label.count===data.count?keep:transform)('count');
   const field=['lastRelease','release','firstRelease'].find(key=>data[key]!=null);
   if(field)transform(typeof data[field]==='object'?field+'/version':field);
  }

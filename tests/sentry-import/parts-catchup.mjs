@@ -17,7 +17,8 @@ export function catchupCaptures() {
   const initial = structuredClone(next);
   for (const collection of initial.collections) {
     if (collection.kind === 'issues') for (const page of collection.responses) {
-      page.body = JSON.stringify(JSON.parse(page.body).filter(issue => Number(issue.id) < 9008));
+      // The first import stands for one made before issues kept Sentry's short ID and total.
+      page.body = JSON.stringify(JSON.parse(page.body).filter(issue => Number(issue.id) < 9008).map(({ shortId, count, ...issue }) => issue));
     }
     if (collection.kind === 'events') {
       collection.responses = collection.responses.filter(page => Number(JSON.parse(page.body).groupID) < 9004);
@@ -119,6 +120,10 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
   const imported = (await json('/api/projects')).filter(project => !before.includes(project.id));
   assert.equal(imported.length, 8);
   const held = new Map(await Promise.all(imported.map(async p => [p.id, await releaseSequences(json, p)])));
+  const unlabelled = async () => { for (const project of imported) for (const issue of await json(`/api/projects/${project.id}/issues`)) {
+    assert.match(issue.short_id, /^SENTRY-[0-9A-F]{32}-1$/); assert.equal(issue.sentry_count, undefined);
+  } };
+  await unlabelled();
   assert.equal([...held.values()].filter(order => order.has(shared)).length, 3);
   assert.equal([...held.values()].filter(order => order.has(retired)).length, 1);
   let lastFile;
@@ -138,7 +143,9 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
     if (receivesNewRelease) assert.ok(order.get(added) > Math.max(...previous.values()), 'a new release follows the project high water');
 
     for (const issue of await json(`/api/projects/${project.id}/issues`)) {
-      const packet = await json(`/api/projects/${project.id}/issues/${issue.id}/packet`), [latest] = packet.events;
+      // Sentry's short ID opens the issue it names.
+      const packet = await json(`/api/projects/${project.id}/issues/${issue.short_id.toLowerCase()}/packet`), [latest] = packet.events;
+      assert.equal(packet.issue.id, issue.id);
       assert.ok(latest?.historical, 'every imported issue has its latest event');
       assert.equal(issue.count, packet.events.length, 'the count is the events imported with the issue');
       const source = expectedEvents.get(latest.id);
@@ -149,6 +156,9 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
       assert.equal(latest.release.sequence, order.get(expected) ?? 0, 'the event resolves its source release by name within the project');
       const sourceIssue = expectedIssues.get(source.groupID);
       assert.equal(sourceIssue.project.slug, projectSlugs.get(project.name));
+      // The catch-up names every issue as Sentry does, those the first import made included, and shows Sentry's total.
+      assert.equal(issue.short_id, sourceIssue.shortId);
+      assert.equal(issue.sentry_count, Number(sourceIssue.count));
       const issueRelease = sourceIssue.lastRelease?.version ?? expected;
       // A native archive restores only an issue whose watermark covers every event it holds.
       const watermark = Math.max(order.get(issueRelease) ?? 0, ...packet.events.map(event => event.release?.sequence ?? 0));
@@ -191,6 +201,7 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
     assert.deepEqual(await releaseSequences(json, project), held.get(project.id), 'undo restores the baseline release names and sequences');
     assert.equal((await json(`/api/projects/${project.id}/issues`)).length, 1);
   }
+  await unlabelled();
   assert.equal((await cli('undo', '--organization', organization, '--plan', baseline.planId)).job.state, 'undone');
   assert.deepEqual((await json('/api/projects')).map(project => project.id), before, 'undo removes all imported projects and preserves pre-existing projects');
   console.log(`Sentry parts catch-up: ${parts.length} catch-up parts, 160 latest events and 124 stacks (16 PHP located, JavaScript source-mapped), undone.`);
