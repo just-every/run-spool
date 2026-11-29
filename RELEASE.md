@@ -1,32 +1,34 @@
-# Spool 0.7.39
+# Spool 0.7.40
 
-Spool 0.7.39 imports every issue of a Sentry organization, each with its latest event. In 0.7.38 the import refused issues titled over 200 characters and every event of them, refused events with no stack, with no exception or naming a release outside the export, and carried events only for the issues that fit one 2 MiB bundle.
+Spool 0.7.40 lets a Sentry organization's catch-up finish after releases age out of Sentry. In 0.7.39 a catch-up numbered each project's releases by their place in the new release listing, so once Sentry stopped listing an older release, a later part's apply was refused (409) after its dry run passed; and the exporter refused events whose Sentry scrub notes named a password or token field.
 
 ### What changed
 
-- **Long titles.** An issue title over 200 characters is kept, shortened to 199 characters and an ellipsis; control characters become spaces. The full title stays in the import's private source record.
-- **Every event.** An exception event with no stack is kept without frames. An event with no exception (a message, a CSP report and the like) is kept as its message. An event naming a release the export does not import is kept with no release, as native intake keeps one it cannot register, and the plan names it.
-- **Exports in parts.** `scripts/sentry-export.mjs` writes a directory of parts: an export over 256 KiB (`--part-bytes`, at most 2 MiB and 1,000 records a part) is cut into self-contained parts, each with the organization's projects and releases and each issue with its own events. The first part is the import and each later part a catch-up, so every plan is one bounded request and no plan needs a raised Worker CPU limit.
-- **Catch-up over a full import.** The catch-up's check that nothing changed in Spool compares an event's payload through its native digest and byte length rather than carrying every imported event, so an organization's whole history fits its 2 MiB read. Each record names the mapping version that reads it, so this release's catch-up plans every record once more: rows edited in Spool are kept and listed as native-edit conflicts, and a repeated part changes nothing.
+- **Release order held across catch-ups.** A release already in Spool keeps its place in its project's order, even when the new capture no longer lists it. A release new to Spool goes after the highest one the project holds, including releases registered in Spool itself. An event or issue naming a release an earlier part imported resolves to it by name in its own project.
+- **Retained events counted.** A catch-up keeps an issue's earlier imported events. The issue's event count and latest release now cover them, so a private archive taken after a catch-up restores.
+- **Sentry scrub notes.** The exporter reads Sentry's scrub notes (`_meta`) for credential values like any other field and leaves the notes out of the export. A credential value found there is still removed wherever else it appears, and one copied into a field name still refuses the export.
+- **Mapping v4.** Each imported record names the mapping version that read it, so the first catch-up on this release plans every record once more: rows edited in Spool are kept and listed as native-edit conflicts, and a repeated part changes nothing.
 
 ### Test results
 
-A synthetic organization with the shapes of a real one ran locally: 8 projects, 89 releases, 164 issues (18 titled over 200 characters), and each issue's latest event (12 exceptions with no stack, 3 message and 2 CSP events, 3 naming a release outside the export), 4.7 MB of events together. The 0.7.38 import got the events of the newest issues that fit one bundle; the 0.7.39 catch-up ran over that import in 21 parts.
+A synthetic organization ran locally: 8 projects, a baseline import, then a recapture whose release listing drops two releases (one held by three projects) and adds a backdated one across four projects, imported in 4 catch-up parts.
 
-| | Issues | Issues with their latest event | Events with a stack | Events kept as their message | Refused |
-|---|---:|---:|---:|---:|---:|
-| 0.7.38 import | 146 of 164 | 37 | 37 | 0 | 18 issues, 38 events |
-| 0.7.39 catch-up | 164 of 164 | 164 | 147 | 17 | 0 |
+| | 0.7.39 | 0.7.40 |
+|---|---|---|
+| Export with Sentry scrub notes | Refused | Exported; the synthetic credential and its copy removed |
+| Catch-up parts | First apply refused (409) | 4 of 4 applied, 0 refused |
+| Read-back | — | 160 issues, each with its latest event; 124 with a stack |
+| Issue holding an older imported event | — | Count 2, latest release covers both events |
 
-Each 256 KiB part planned as a catch-up in under 0.5 s locally, where a single 1.9 MB bundle took 1.6 s. Repeating the last part planned no change. An issue triaged in Spool before the catch-up kept its state and was listed as a native-edit conflict. Undoing the 22 plans, newest first, removed every imported record.
+Every release kept its sequence, and the new one followed each project's highest. Repeating the last part planned no change. Undoing the catch-ups, newest first, restored the baseline's releases and issues; undoing the baseline removed every imported project.
 
 ### Updating
 
-If you are updating from 0.7.38, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.39`, then run `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Import private archives into an empty destination. This release adds no D1 or Durable Object migrations. Spool pins rer to 0.2.135. The Spool SDK has its own release process. To complete a Sentry organization imported before this release, capture it again, export it with `scripts/sentry-export.mjs` and import its parts as a catch-up (docs/SENTRY-SWITCHING.md).
+If you are updating from 0.7.39, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.40`, then run `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Import private archives into an empty destination. This release adds no D1 or Durable Object migrations. Spool pins rer to 0.2.135. The Spool SDK has its own release process. To complete a Sentry organization imported before this release, capture it again, export it with `scripts/sentry-export.mjs` and import its parts as a catch-up (docs/SENTRY-SWITCHING.md).
 
 ### Rollback
 
-Redeploy 0.7.38. This release changes no D1 tables, Durable Object classes or bindings, so no migration is needed to roll back. Records 0.7.39 imported stay as they are; to remove them, undo their plans, newest first, before rolling back. Never roll back below 0.7.35.
+Redeploy 0.7.39. This release changes no D1 tables, Durable Object classes or bindings, so no migration is needed to roll back. Records 0.7.40 imported stay as they are; to remove them, undo their plans, newest first, before rolling back. Never roll back below 0.7.35.
 
 ### Known limits
 
