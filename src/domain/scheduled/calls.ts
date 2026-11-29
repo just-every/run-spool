@@ -1,10 +1,10 @@
 // Workers Free allows 50 D1 queries per invocation, and a db.batch() counts as
 // one query however many statements it holds
-// (https://developers.cloudflare.com/d1/platform/limits/). The minute run aims
-// for `tickCalls` in all, and keeps its alert work to `alertCalls`, counting the
-// calls its private loopback invocations report back, so a burst of any size
-// leaves the remainder queued for the next run.
-export const tickCalls = 20, alertCalls = 18;
+// (https://developers.cloudflare.com/d1/platform/limits/). The minute run keeps
+// its alert work to `alertCalls`, counting the calls its private loopback
+// invocations report back, so a burst of any size leaves the remainder queued
+// for the next run.
+export const alertCalls = 18;
 
 export type CallMeter = {db: D1Database; used(): number};
 

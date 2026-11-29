@@ -193,7 +193,7 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
  if(due.mail||expandedMail)remote+=await dispatchBoundMail(env,now(),work,Math.max(deliveryCalls-1,left()-1));
  const changed=!!(due.history||due.recoverMail||due.providerEvents||due.hold||due.mail||deliveryChanged||newAlerts);
  if(changed)await synchronizeHistory(metered,now(),true);
- return {changed,calls:meter.used()+remote};
+ return changed;
 }
 // The spike stage's floor: its rule list, one aggregate count and one commit, with room for one measured window.
 const spikeCalls=6;
