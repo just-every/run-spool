@@ -8,15 +8,18 @@ import { primaryShortIdSql } from '../short-ids/lookup';
 import { eligibleEvent,eventFilter,ruleConfig,type RuleConfig } from './filters';
 import { baselineDecisions,countDecision,decision,spikeWindowCounts } from './measure';
 import { identityPolicyFence } from '../identities/policy';
+import { meterCalls } from '../scheduled/calls';
 type DueRule = Rule & {next_start:number; policy_revision:number};
 
-async function windowDecisions(db:D1Database,rule:DueRule,config:RuleConfig,from:number,end:number){
- const {project,threshold}=rule;
- if(config.metric==='count'||config.metric==='users'){
-  const metric=config.metric;
-  return (await spikeWindowCounts(db,project,config,from,end)).map(row=>countDecision(metric,row.issue,from,end,threshold,row));
- }
- const f=eventFilter(config);
+type Window={rule:DueRule;config:RuleConfig;start:number;end:number;from:number};
+type Decision=Awaited<ReturnType<typeof decision>>;
+// One aggregate count statement covers at most this many windows a run.
+const countWindows=20;
+// D1 calls a window's own measure takes; count and distinct-user windows share one aggregate statement.
+const measureCalls={count:0,users:0,baseline:3,session_percent:4} as const;
+
+async function measuredDecisions(db:D1Database,{rule,config,from,end}:Window):Promise<Decision[]>{
+ const {project,threshold}=rule,f=eventFilter(config);
  // A session condition uses only the first candidate.
  const issues=(await s(db,`SELECT DISTINCT i.id FROM events e JOIN issues i ON i.id=e.issue AND i.project=e.project
   WHERE e.project=? AND ${eligibleEvent()} AND e.received>=? AND e.received<? AND ${f.sql} AND i.state<>'suppressed'
@@ -25,9 +28,8 @@ async function windowDecisions(db:D1Database,rule:DueRule,config:RuleConfig,from
  return issues.length?[await decision(db,project,config,issues[0].id,from,end,threshold)]:[];
 }
 
-async function commitWindow(env:AlertEnvironment,rule:DueRule,config:RuleConfig,start:number,end:number,time:number){
- const db=env.DB,from=rule.revision===1&&rule.id.startsWith(importedAlertPrefix)?Math.max(start,rule.created):start;
- const decisions=await windowDecisions(db,rule,config,from,end);
+async function windowStatements(env:AlertEnvironment,{rule,config,start,end,from}:Window,decisions:Decision[],time:number){
+ const db=env.DB;
  const rows=await Promise.all(decisions.map(async d=>{
   const id=await hash(JSON.stringify(['spike',rule.id,rule.revision,d.issue,start]));
   const payload=d.fired?{schema:'spool.alert.v1',alertId:id,kind:'spike',projectId:rule.project,issueId:d.issue,occurredAt:new Date(end).toISOString(),release:null,
@@ -65,27 +67,51 @@ async function commitWindow(env:AlertEnvironment,rule:DueRule,config:RuleConfig,
    for(const {id} of fired)jobs.push(...routeStatements(db,id,time,rule.id));
   }
  }
- const lastAlertWrite=jobs.length;
+ const alertWrites=[firstAlertWrite,jobs.length];
  jobs.push(s(db,`UPDATE alert_cursors SET next_start=? WHERE rule_id=? AND revision=? AND next_start=? AND EXISTS(SELECT 1 FROM alert_rules WHERE id=? AND enabled=1 AND revision=?)`,end,rule.id,rule.revision,start,rule.id,rule.revision),
   s(db,'UPDATE alert_scheduler SET last_spike_rule=? WHERE id=1',rule.id));
  if(rows.length)jobs.push(s(db,'DELETE FROM spool_authority_guards'));
- const results=await db.batch(jobs);
- return results.slice(firstAlertWrite,lastAlertWrite).some(result=>result.meta.changes>0);
+ return {jobs,alertWrites};
 }
 
-export async function evaluateSpikes(env:AlertEnvironment,time:number,lastRule:string) {
- const rules=(await s(env.DB,`SELECT r.*,${configSql} config,c.next_start,
+/** Evaluates due rule windows in rotation order within `allowance` D1 calls and commits them in one batch.
+ * Windows that do not fit stay behind their rule's cursor for the next run. */
+export async function evaluateSpikes(env:AlertEnvironment,time:number,lastRule:string,allowance:number) {
+ const meter=meterCalls(env.DB),db=meter.db;
+ const rules=(await s(db,`SELECT r.*,${configSql} config,c.next_start,
   COALESCE((SELECT revision FROM identity_policies WHERE project=r.project),
    (SELECT MAX(json_extract(detail,'$.revision')) FROM audit WHERE project=r.project AND kind='identity_policy_changed'),0) policy_revision
   FROM alert_rules r JOIN alert_cursors c ON c.rule_id=r.id AND c.revision=r.revision WHERE r.enabled=1 AND c.next_start+r.window_ms<=? ORDER BY CASE WHEN r.id>? THEN 0 ELSE 1 END,r.id LIMIT 20`,time,lastRule).all<DueRule>()).results;
- let alertsChanged=false;
- for(const rule of rules){
+ const windows:Window[]=[];
+ // The rule list, one commit batch, and the shared count statement once any window needs it.
+ let planned=meter.used()+1,counted=0;
+ plan: for(const rule of rules){
   const config=ruleConfig(JSON.parse(rule.config));
   for(let turn=0,start=rule.next_start;turn<4&&start+rule.window_ms<=time;turn++,start+=rule.window_ms){
-   if(await commitWindow(env,rule,config,start,start+rule.window_ms,time))alertsChanged=true;
+   const count=config.metric==='count'||config.metric==='users';
+   const cost=count?Number(counted===0):measureCalls[config.metric];
+   if(count&&counted===countWindows||windows.length&&planned+cost>allowance)break plan;
+   planned+=cost;counted+=Number(count);
+   windows.push({rule,config,start,end:start+rule.window_ms,from:rule.revision===1&&rule.id.startsWith(importedAlertPrefix)?Math.max(start,rule.created):start});
   }
  }
- return alertsChanged;
+ if(!windows.length)return {changed:false,calls:meter.used()};
+ const countable=windows.filter(w=>w.config.metric==='count'||w.config.metric==='users');
+ const counts=await spikeWindowCounts(db,countable.map(({rule,config,from,end})=>({project:rule.project,config,start:from,end})));
+ const decisions:Decision[][]=[];
+ for(const w of windows){
+  const metric=w.config.metric;
+  if(metric==='count'||metric==='users')decisions.push(counts[countable.indexOf(w)].map(row=>countDecision(metric,row.issue,w.from,w.end,w.rule.threshold,row)));
+  else decisions.push(await measuredDecisions(db,w));
+ }
+ const jobs:D1PreparedStatement[]=[],alertWrites:number[][]=[];
+ for(const [k,w] of windows.entries()){
+  const window=await windowStatements({...env,DB:db},w,decisions[k],time);
+  alertWrites.push(window.alertWrites.map(index=>index+jobs.length));
+  jobs.push(...window.jobs);
+ }
+ const results=await db.batch(jobs);
+ return {changed:alertWrites.some(([from,to])=>results.slice(from,to).some(result=>result.meta.changes>0)),calls:meter.used()};
 }
 export function retentionAlertStatements(db:D1Database,project:string,cutoff:number,time:number) {
  return [s(db,`INSERT INTO audit(id,project,kind,detail,created) SELECT lower(hex(randomblob(16))),project,'alert_history_unavailable',json_object('rule',rule_id,'revision',revision,'from',next_start,'cutoff',?),? FROM alert_cursors WHERE project=? AND next_start<?`,cutoff,time,project,cutoff),s(db,`UPDATE alert_cursors SET next_start=(SELECT CAST((?+window_ms-1)/window_ms AS INTEGER)*window_ms FROM alert_rules WHERE id=rule_id) WHERE project=? AND next_start<?`,cutoff,project,cutoff)];

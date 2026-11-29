@@ -1,0 +1,146 @@
+import { authorizedMembersStatement, type Recipient } from './targets';
+import { dispatchStanding } from '../agent-door/standing';
+import type { Bindings } from '../../auth/bindings';
+import { auditLabelFromLookup, auditLabelStatements, subjectBinding } from '../audit/identity';
+import { auditStatement } from '../audit/record';
+import type { AuditFact } from '../audit/types';
+import { recipientsAllowed } from '../../auth/mail.server.mjs';
+import { validateMessage } from '../../modules/mail/src/core/validation.mjs';
+import { authorizedMailDestinations, destinationHash, mailKey } from './destinations.server';
+import { agentMailFrom, mailOutcome, mailTransport, type MailAttribution } from './mail';
+import { meterCalls } from '../scheduled/calls';
+import { statement as s } from './types';
+import type { AlertEnvironment, QueuedAlertMail } from './types';
+
+// The destination lookup, the claim with its audit labels and final authority
+// read, the started facts and the finish: four calls for any number of
+// messages. Each claim covers the transport's 15-second limit for every
+// earlier send in the run.
+const fixedCalls = 4, claimMs = 60000, sendMs = 15000;
+
+type Authority = {id: string; claim_until: number; message: string; agent_attribution: string | null; recipients: string | null};
+type Ready = {job: QueuedAlertMail; claim: string; claimedAt: number};
+
+/** Delivers queued alert mail in queue order with a fixed number of D1 calls.
+ * Jobs for member and team targets are taken while their recipient read fits
+ * `allowance`; the rest stay queued. A delegated job goes through the agent
+ * door on its own, one per run. Returns the D1 calls used. */
+export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMail[], clock: () => number, allowance: number, attribution?: MailAttribution | null) {
+ const meter = meterCalls(env.DB), db = meter.db, metered = {...env, DB: db};
+ // A delegated job the agent door does not own continues on this native path, so every job is looked up.
+ const lookups = await authorizedMailDestinations(metered, jobs);
+ let kept: Promise<Map<string, Recipient[]>> | undefined, standing = false;
+ const ready: QueuedAlertMail[] = [], blocked: D1PreparedStatement[] = [];
+ const fits = (calls: number) => !(ready.length + blocked.length) || meter.used() + calls + fixedCalls - 1 <= allowance;
+ for (const job of jobs) {
+  if (job.standing) {
+   // Custody is recorded atomically with a rule revision. A delegated job
+   // still goes through the live standing authority check before it can send.
+   if (standing) continue;
+   standing = true;
+   // The agent door recognizes its own worker database by identity, so it gets the unmetered binding.
+   if (await dispatchStanding(env as Bindings & AlertEnvironment, 'alert-mail', job.id, clock)) continue;
+  }
+  try {
+   const destination = lookups.get(mailKey(job))!;
+   if (destination instanceof Error) throw destination;
+   mailTransport(env);
+   let recipients: string | string[] = destination.recipient!;
+   if (destination.kind === 'target') {
+    if (!kept && !fits(1)) break;
+    kept ??= keptRecipients(db, jobs);
+    const rows = (await kept).get(job.id);
+    if (!rows?.length) throw new Error('no_recipients');
+    recipients = rows.map(r => r.email);
+   }
+   if (!recipientsAllowed(env, [recipients].flat())) throw 0;
+   if (await destinationHash(env, JSON.stringify([recipients, env.MAIL_FROM, env.MAIL_PROVIDER])) !== job.destination_hash) throw 0;
+   validateMessage(JSON.parse(job.message), env.MAIL_PROVIDER);
+   ready.push(job);
+  } catch {
+   blocked.push(s(db, `UPDATE alert_mail_jobs SET state='blocked',code='preflight_failed' WHERE id=? AND state='queued'`, job.id));
+  }
+ }
+ if (!ready.length) {
+  if (blocked.length) await db.batch(blocked);
+  return meter.used();
+ }
+ const mail = mailTransport(env);
+ const service = await auditLabelStatements(db, {kind: 'service', authority: 'mail'});
+ const subjects = await Promise.all(ready.map(job => auditLabelStatements(db, subjectBinding('delivery', job.id))));
+ const labels = [...service, ...subjects.flat()];
+
+ // Resolve the audit labels, claim every job and read the final durable authority in one transaction.
+ const claimedAt = clock(), claims = ready.map((job, k): Ready => ({job, claim: crypto.randomUUID(), claimedAt}));
+ const projects = [...new Set(ready.map(job => job.project))];
+ const claimed = await db.batch([
+  ...blocked,
+  ...labels,
+  ...claims.flatMap(({job, claim}, k) => [
+   s(db, `UPDATE alert_mail_jobs SET state='sending',agent_attribution=coalesce(agent_attribution,?),attempts=attempts+1,claim=?,claim_until=? WHERE id=? AND state='queued' AND next_at<=? AND attempts<max_attempts RETURNING id`,
+    attribution ? JSON.stringify(attribution) : null, claim, claimedAt + claimMs + k * sendMs, job.id, claimedAt),
+   s(db, `INSERT INTO alert_mail_attempts(id,delivery_id,number,started) SELECT claim,id,attempts,? FROM alert_mail_jobs WHERE id=? AND claim=?`, claimedAt, job.id, claim),
+  ]),
+  // This final authorization read prevents a queued revoked revision from starting an effect.
+  s(db, `SELECT j.id,j.claim_until,j.message,j.agent_attribution,
+    (SELECT recipients FROM alert_intent_recipients WHERE intent=i.id AND project=i.project) recipients
+   FROM json_each(?) c JOIN alert_mail_jobs j ON j.id=json_extract(c.value,'$[0]') AND j.claim=json_extract(c.value,'$[1]')
+   JOIN alert_intents i ON i.id=j.id JOIN alert_rules r ON r.id=i.rule_id AND r.revision=i.rule_revision AND r.enabled=1
+   WHERE i.state<>'snoozed' AND j.state='sending' AND j.claim_until>?`, JSON.stringify(claims.map(c => [c.job.id, c.claim])), claimedAt),
+  ...projects.map(project => authorizedMembersStatement(db, project)),
+ ]);
+ const named = claimed.slice(blocked.length, blocked.length + labels.length), results = claimed.slice(blocked.length + labels.length);
+ const actor = {kind: 'service' as const, label: auditLabelFromLookup(named[1])};
+ const fact = (k: number, outcome: AuditFact['outcome'], created: number) => auditStatement(db, {source: 'service', actor,
+  subject: {kind: 'delivery', label: auditLabelFromLookup(named[3 + 2 * k])}, action: 'notification.attempt', outcome, created});
+ const authority = new Map((results[2 * claims.length].results as Authority[]).map(row => [row.id, row]));
+ const members = new Map(projects.map((project, k) => [project, results[2 * claims.length + 1 + k].results as Recipient[]]));
+ const finish: D1PreparedStatement[] = [], sends: {k: number; claim: Ready; row: Authority}[] = [];
+ claims.forEach((claim, k) => {
+  if (!results[2 * k].results.length) return;
+  const row = authority.get(claim.job.id);
+  const current = members.get(claim.job.project) ?? [];
+  const authorized = row && (row.recipients === null || (JSON.parse(row.recipients) as Recipient[]).every(r => current.some(m => m.member === r.member && m.email === r.email)));
+  if (!row || row.claim_until <= clock()) finish.push(...finishMail(db, claim, 'blocked', 'rule_revoked', null, clock(), null));
+  else if (!authorized) finish.push(...finishMail(db, claim, 'blocked', 'recipient_authority_changed', null, clock(), null));
+  else sends.push({k, claim, row});
+ });
+ // The attempt is an effect outside this database: `started` before it, one outcome after.
+ if (sends.length) await db.batch(sends.map(({k}) => fact(k, 'started', clock())));
+ for (const {k, claim, row} of sends) {
+  // A send never starts once its claim has lapsed; recovery records that claim as uncertain.
+  if (row.claim_until <= clock()) continue;
+  let state = 'uncertain', code = 'response_unknown', receipt: string | null = null, outcome: AuditFact['outcome'] = 'uncertain';
+  try {
+   const message = JSON.parse(row.message);
+   if (row.agent_attribution) {
+    const source = JSON.parse(row.agent_attribution);
+    message.from = agentMailFrom(message.from, source);
+    message.text += `\n\nPrepared by ${source.preparedBy.label}.` + (source.approvers.length ? ` Approved by ${source.approvers.map((person: any) => person.name).join(', ')}.` : '');
+   }
+   const result = await mail.send(message);
+   outcome = mailOutcome(result.status);
+   state = result.status === 'development' ? 'accepted' : result.status === 'rate_limited' ? (claim.job.attempts + 1 < claim.job.max_attempts ? 'queued' : 'rejected') : result.status;
+   code = result.code ?? `mail_${result.status}`; receipt = result.providerMessageId ?? null;
+  } catch { /* A send started: the response cannot establish failure. */ }
+  const finished = clock();
+  const next = state === 'queued' ? finished + JSON.parse(claim.job.retry_delays)[claim.job.attempts] : null;
+  finish.push(...finishMail(db, claim, state, code, receipt, finished, next), fact(k, outcome, finished));
+ }
+ if (finish.length) await db.batch(finish);
+ return meter.used();
+}
+
+async function keptRecipients(db: D1Database, jobs: QueuedAlertMail[]) {
+ const rows = (await s(db, `SELECT intent,recipients FROM alert_intent_recipients WHERE intent IN (SELECT json_extract(value,'$[0]') FROM json_each(?))
+  AND project=(SELECT json_extract(value,'$[1]') FROM json_each(?) WHERE json_extract(value,'$[0]')=intent)`,
+  JSON.stringify(jobs.map(job => [job.id, job.project])), JSON.stringify(jobs.map(job => [job.id, job.project]))).all<{intent: string; recipients: string}>()).results;
+ return new Map(rows.map(row => [row.intent, JSON.parse(row.recipients) as Recipient[]]));
+}
+
+function finishMail(db: D1Database, {job, claim}: Ready, state: string, code: string, receipt: string | null, time: number, next: number | null) {
+ return [
+  s(db, `UPDATE alert_mail_attempts SET finished=?,state=?,code=? WHERE id=? AND finished IS NULL AND EXISTS(SELECT 1 FROM alert_mail_jobs WHERE id=? AND claim=? AND state='sending' AND claim_until>?)`, time, state, code, claim, job.id, claim, time),
+  s(db, `UPDATE alert_mail_jobs SET state=?,code=?,receipt=?,next_at=?,claim=NULL,claim_until=NULL WHERE id=? AND claim=? AND state='sending' AND claim_until>?`, state, code, receipt, next ?? time, job.id, claim, time),
+ ];
+}

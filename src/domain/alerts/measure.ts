@@ -1,5 +1,5 @@
 import { statement as s } from './types';
-import { eligibleEvent,eventFilter,userKey,type RuleConfig } from './filters';
+import { eligibleEvent,eventFilter,levelTagSql,userKey,type RuleConfig } from './filters';
 const eventCounts=`COUNT(*) count,COUNT(DISTINCT ${userKey}) users,COALESCE(SUM(CASE WHEN ${userKey} IS NULL THEN 1 ELSE 0 END),0) unattributed`;
 const eventIdentities='LEFT JOIN event_identities x ON x.project=e.project AND x.event=e.id AND x.occurrence=e.occurrence';
 type EventCounts={count:number;users:number;unattributed:number};
@@ -15,12 +15,28 @@ async function eventMeasure(db:D1Database,project:string,config:RuleConfig,start
   WHERE e.project=? AND e.received>=? AND e.received<? AND ${eligibleEvent()} AND ${f.sql} AND e.issue=?`,project,start,end,...f.args,issue).first<EventCounts>())!;
 }
 
-export async function spikeWindowCounts(db:D1Database,project:string,config:RuleConfig,start:number,end:number){
- const f=eventFilter(config);
- return (await s(db,`SELECT e.issue,${eventCounts} FROM events e
-  JOIN issues i ON i.id=e.issue AND i.project=e.project ${eventIdentities}
-  WHERE e.project=? AND e.received>=? AND e.received<? AND ${eligibleEvent()} AND ${f.sql} AND i.state<>'suppressed'
-  GROUP BY e.issue ORDER BY e.issue LIMIT 100`,project,start,end,...f.args).all<EventCounts&{issue:string}>()).results;
+export type CountWindow={project:string;config:RuleConfig;start:number;end:number};
+/** Per-issue counts, up to 100 issues each, for several rule windows in one D1 call, in window order.
+ * Each window's filters are data in the bound list, never SQL text. */
+export async function spikeWindowCounts(db:D1Database,windows:CountWindow[]){
+ if(!windows.length)return [];
+ const list=windows.map(({project,config:{filters:f},start,end})=>({project,start,end,environment:f.environment??null,release:f.release??null,
+  cfg:f.level!==undefined||Object.keys(f.tags??{}).length?JSON.stringify({filters:{level:f.level,levelMatch:f.levelMatch,tags:f.tags}}):null}));
+ const rows=(await s(db,`WITH w AS MATERIALIZED (
+   SELECT CAST(key AS INTEGER) k,json_extract(value,'$.project') project,json_extract(value,'$.start') start,json_extract(value,'$.end') end,
+    json_extract(value,'$.environment') environment,json_extract(value,'$.release') release,json_extract(value,'$.cfg') cfg FROM json_each(?)
+  ) SELECT k,issue,count,users,unattributed FROM (
+   SELECT w.k,e.issue,${eventCounts},ROW_NUMBER() OVER (PARTITION BY w.k ORDER BY e.issue) n
+   FROM w CROSS JOIN events e INDEXED BY events_project_received
+   JOIN issues i ON i.id=e.issue AND i.project=e.project ${eventIdentities}
+   WHERE e.project=w.project AND e.received>=w.start AND e.received<w.end AND ${eligibleEvent()} AND i.state<>'suppressed'
+   AND (w.environment IS NULL OR e.environment=w.environment) AND (w.release IS NULL OR e.release=w.release)
+   AND (w.cfg IS NULL OR ${levelTagSql('w.cfg')})
+   GROUP BY w.k,e.issue
+  ) WHERE n<=100 ORDER BY k,issue`,JSON.stringify(list)).all<EventCounts&{issue:string;k:number}>()).results;
+ const counts=windows.map(()=>[] as (EventCounts&{issue:string})[]);
+ for(const {k,...row} of rows)counts[k].push(row);
+ return counts;
 }
 export async function sessionMeasure(db:D1Database,project:string,config:RuleConfig,start:number,end:number){
  const parts=['project=?','started>=?','started<?'],args:any[]=[project,start,end];

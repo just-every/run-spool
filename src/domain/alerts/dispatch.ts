@@ -2,29 +2,28 @@ import { destinations, findDestination } from './destinations.server';
 import { holdAlerts, expireSnoozes } from './snoozes';
 import { webhookService } from './webhook.server';
 export { webhookService } from './webhook.server';
-import { dispatchBoundMail, dispatchMail, expandMail, recoverMail } from './mail';
+import { dispatchBoundMail, dispatchMail, recoverMail } from './mail';
+import { blockIntent, blockReason, expandMailIntents } from './mail-expansion';
+import { alertCalls, meterCalls } from '../scheduled/calls';
 import { synchronizeHistory } from './history';
 import { alertBody } from '../stored-text';
 import type { ScheduledDue } from '../scheduled/due';
 import { namespace, statement as s } from './types';
-import type { AlertEnvironment, ExpansionCheckpoint, ImmediateAlertWork, Intent, MailExpansionIntent, MailIntent, PendingAlertIntent, ScheduledAlertWork } from './types';
+import type { AlertEnvironment, ImmediateAlertWork, Intent, MailExpansionIntent, MailIntent, PendingAlertIntent, ProjectExpansion, ScheduledAlertWork } from './types';
 // Expansion is idempotent: mail jobs and webhook deliveries are keyed by the intent id, and every send first takes a
 // durable claim, so the scheduled run and the dispatch after ingest can both reach the same intent without a second send.
-async function expandIntent(env:AlertEnvironment,service:()=>ReturnType<typeof webhookService>,intent:Intent,time:number) {
+async function expandWebhook(env:AlertEnvironment,service:()=>ReturnType<typeof webhookService>,intent:Intent) {
  try {
   if(!await s(env.DB,"SELECT 1 FROM alert_intents WHERE id=? AND state IN ('pending','blocked')",intent.id).first())return null;
   // An intent routed before a scrubber change is delivered with today's scrub.
   const body=alertBody(intent.body)!;
   if(body!==intent.body){await s(env.DB,'UPDATE alert_intents SET body=? WHERE id=? AND body=?',body,intent.id,intent.body).run();intent.body=body;}
-  if(intent.channel==='webhook'&&(await findDestination(env,intent.project,intent.destination,'webhook')).kind==='slack')await s(env.DB,'INSERT INTO slack_delivery_meta(project,delivery_id,message_id) VALUES(?,?,NULL) ON CONFLICT(delivery_id) DO NOTHING',intent.project,intent.id).run();
-  if(intent.channel==='mail')return await expandMail(env,intent,time)?'queued':null;
+  if((await findDestination(env,intent.project,intent.destination,'webhook')).kind==='slack')await s(env.DB,'INSERT INTO slack_delivery_meta(project,delivery_id,message_id) VALUES(?,?,NULL) ON CONFLICT(delivery_id) DO NOTHING',intent.project,intent.id).run();
   await service().enqueue({id:intent.id,tenant:namespace(intent.project),destinationId:intent.destination,event:intent.event,protocol:'webhook',body:intent.body});
   await s(env.DB,`UPDATE alert_intents SET expanded=1,state='queued',code=NULL WHERE id=? AND state IN ('pending','blocked')`,intent.id).run();
   return 'queued';
  } catch(error) {
-  const reason=(error as Error).message==='egress_unconfigured'?'egress_unconfigured':'configuration_or_authority';
-  const result=await s(env.DB,`UPDATE alert_intents SET state='blocked',code=? WHERE id=? AND expanded=0 AND state IN ('pending','blocked') AND (state,code) IS NOT ('blocked',?)`,reason,intent.id,reason).run();
-  return result.meta.changes?'blocked':null;
+  return (await blockIntent(env.DB,intent.id,blockReason(error)).run()).meta.changes?'blocked':null;
  }
 }
 
@@ -63,110 +62,133 @@ export async function dispatchAdmitted(env:AlertEnvironment,alertId:string,work?
  if(work&&intents.every((intent):intent is MailIntent=>intent.channel==='mail')) {
   await work.expandAdmittedMail(intents);
   // The capture, its audit and planning calls, and expansion also count
-  // toward the loopback invocation limit of this HTTP request.
-  await dispatchBoundMail(env,now(),work,23,intents.map(intent=>intent.id));
+  // toward the D1 calls of this HTTP request.
+  await dispatchBoundMail(env,now(),work,admittedMailCalls,intents.map(intent=>intent.id));
   await synchronizeHistory(env,now());
   return;
  }
  let webhooks:ReturnType<typeof webhookService>|undefined;
  const service=()=>webhooks??=webhookService(env,intents[0].project,now);
- for(const intent of intents)await expandIntent(env,service,intent,now());
+ const mailIntents=intents.filter(row=>row.channel==='mail');
+ if(mailIntents.length)await expandMailIntents(env,mailIntents,now());
+ for(const intent of intents.filter(row=>row.channel==='webhook'))await expandWebhook(env,service,intent);
  for(const intent of intents.filter(row=>row.channel==='webhook'))await service().dispatch(intent.id);
- const mail=intents.filter(row=>row.channel==='mail').map(row=>row.id);
- if(mail.length)await dispatchMail(env,now(),mail);
+ if(mailIntents.length)await dispatchMail(env,now(),mailIntents.map(row=>row.id));
  await synchronizeHistory(env,now());
 }
+// An admitted event's request has already used its capture and audit calls.
+const admittedMailCalls=12;
 
 export async function expandAdmittedMail(env:AlertEnvironment,intents:MailIntent[]) {
- const service=()=>webhookService(env,intents[0].project,Date.now);
- for(const intent of intents)await expandIntent(env,service,intent,Date.now());
+ await expandMailIntents(env,intents,Date.now());
 }
 
 const advanceProject=(db:D1Database,project:string)=>s(db,"INSERT INTO alert_scheduler(id,last_project) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET last_project=excluded.last_project",project);
+const expansionCursor=(db:D1Database,project:string,last:string)=>s(db,'INSERT INTO alert_expansion_cursors(project,last_intent) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET last_intent=excluded.last_intent',project,last);
 
-export async function expandProjectAlerts(env:AlertEnvironment,project:string,intents:PendingAlertIntent[],now:()=>number,service:()=>ReturnType<typeof webhookService>,checkpoint?:ExpansionCheckpoint) {
- let configuredMail:ReturnType<typeof environmentMailDestinations>|undefined;
- let lastIntent=checkpoint?.previous,changed=false,mail=false,webhook=false,completed=false;
+// Missing destinations are checked at selection on every visit. A newly configured
+// destination or an older body needing scrubbing still takes the full live path.
+function unchangedIntents(env:AlertEnvironment,project:string,intents:PendingAlertIntent[]) {
+ let configured:ReturnType<typeof environmentMailDestinations>|undefined;
+ return intents.map(intent=>!!intent.unresolved_mail&&!(configured??=environmentMailDestinations(env)).some(d=>d.project===project&&d.id===intent.destination)&&currentBody(intent));
+}
+
+/** Expands a project's mail intents in queue order with one batch that also moves its cursor. */
+export async function expandProjectMail(env:AlertEnvironment,project:string,intents:PendingAlertIntent[],time:number,allowance:number,advance:boolean):Promise<ProjectExpansion> {
+ const unchanged=unchangedIntents(env,project,intents),expandable=intents.filter((_,k)=>!unchanged[k]);
+ // The cursor moves past every intent before the first one this run could not take.
+ const cursor=(taken:number)=>{
+  const end=taken<expandable.length?intents.indexOf(expandable[taken]):intents.length;
+  if(!end)return [];
+  return [expansionCursor(env.DB,project,intents[end-1].id),...(end===intents.length&&advance?[advanceProject(env.DB,project)]:[])];
+ };
+ const {outcomes,calls,taken}=await expandMailIntents(env,expandable,time,allowance,cursor);
+ const results=[...outcomes.values()];
+ return {changed:results.some(Boolean),mail:results.includes('queued'),webhook:false,complete:taken===expandable.length,calls};
+}
+
+// Calls one intent of a project with webhook destinations can take: the webhook
+// enqueue reads its destination, rule and signing intent before writing.
+const mixedIntentCalls=10;
+async function expandProjectAlerts(env:AlertEnvironment,project:string,intents:PendingAlertIntent[],now:()=>number,service:()=>ReturnType<typeof webhookService>,fits:Fits):Promise<ProjectExpansion> {
+ const unchanged=unchangedIntents(env,project,intents);
+ let last:string|undefined,changed=false,mail=false,webhook=false;
  try {
-  for(const intent of intents) {
-   // Missing destinations are checked at selection on every visit. A newly configured
-   // destination or an older body needing scrubbing still takes the full live path.
-   const unchanged=intent.unresolved_mail && !(configuredMail??=environmentMailDestinations(env)).some(d=>d.project===project&&d.id===intent.destination) && currentBody(intent);
-   if(!unchanged){
-    const result=await expandIntent(env,service,intent,now());
+  for(const [k,intent] of intents.entries()) {
+   if(!unchanged[k]){
+    if(!fits('intent',mixedIntentCalls))break;
+    const result=intent.channel==='mail'?(await expandMailIntents(env,[intent],now())).outcomes.get(intent.id)??null:await expandWebhook(env,service,intent);
     if(result)changed=true;
     if(result==='queued'&&intent.channel==='mail')mail=true;
     if(result==='queued'&&intent.channel==='webhook')webhook=true;
    }
-   lastIntent=intent.id;
+   last=intent.id;
   }
-  completed=true;
  } finally {
-  // A successful intermediate batch leaves the cursor to the final batch.
-  // An interrupted batch records the last intent processed across all batches.
-  if(lastIntent!==undefined&&(!completed||!checkpoint||checkpoint.final)){
-   const cursor=s(env.DB,'INSERT INTO alert_expansion_cursors(project,last_intent) VALUES(?,?) ON CONFLICT(project) DO UPDATE SET last_intent=excluded.last_intent',project,lastIntent);
-   if(completed&&checkpoint?.advanceProject)await env.DB.batch([cursor,advanceProject(env.DB,project)]);
-   else await cursor.run();
-  }
+  if(last!==undefined)await expansionCursor(env.DB,project,last).run();
  }
- return {changed,mail,webhook};
+ return {changed,mail,webhook,complete:last===intents.at(-1)?.id,calls:0};
 }
 
+// D1 calls held back for the run's mail delivery and history; one project's expansion; one webhook attempt.
+const deliveryCalls=6,projectCalls=3,webhookCalls=20;
+export type Fits=(unit:string,calls:number)=>boolean;
 export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:ScheduledDue,work:ScheduledAlertWork) {
  const started=Date.now(),now=()=>Math.max(Date.now(),scheduledTime+Date.now()-started);
- if(due.recoverMail)await recoverMail(env,now());
- if(due.snoozes)await expireSnoozes(env,scheduledTime);
- if(due.providerEvents)await (await import('./provider-events.server')).projectProviderEvents(env);
- if(due.importedRules)await (await import('./import-waiting')).activateImportedAlerts(env.DB,scheduledTime);
- const spikesChanged=due.spikes&&await work.spikes(scheduledTime,due.last_spike_rule);
- if(due.transactions)await s(env.DB,'DELETE FROM sentry_transactions WHERE received<?',Math.floor(scheduledTime/60000)*60000-30*86400000).run();
- // A newly activated metric has no state and is evaluated in this minute.
- const metricsChanged=(due.metrics||due.importedRules)&&await (await import('./metrics')).evaluateMetrics(env,scheduledTime);
- const newAlerts=spikesChanged||metricsChanged;
- if(due.hold||newAlerts&&due.holdsConfigured)await holdAlerts(env,scheduledTime);
- const dispatch=due.expand||due.webhooks||newAlerts;
- const projects=dispatch?(await s(env.DB,`SELECT project FROM (SELECT DISTINCT project FROM alert_intents INDEXED BY alert_intents_unexpanded WHERE expanded=0 AND state IN ('pending','blocked') UNION SELECT DISTINCT project FROM alert_mail_jobs INDEXED BY alert_mail_jobs_active WHERE state IN ('queued','sending') UNION SELECT DISTINCT substr(namespace,7) project FROM integration_deliveries WHERE state IN ('queued','sending')) ORDER BY CASE WHEN project>? THEN 0 ELSE 1 END,project LIMIT 20`,due.last_project).all<{project:string}>()).results:[];
- let expandedMail=false;
- let deliveryChanged=false;
- let invocations=Number(!!due.spikes);
- let remainingProjects=projects.length;
- for(const {project} of projects) {
-  remainingProjects--;
-  let webhook:ReturnType<typeof webhookService>|undefined;
-  const service=()=>webhook??=webhookService(env,project,now);
-  if(due.webhooks&&(await service().recoverExpired()).length)deliveryChanged=true;
-  const intents=await pendingExpansion(env.DB,project);
-  let expandedWebhook=false,projectAdvanced=false;
-  if(intents.length && intents.every((intent): intent is MailExpansionIntent => intent.channel==='mail')) {
-   // Preserve room for every later project and at least one delivery call.
-   // A few recipient expansions in one invocation can exhaust a Free tick.
-   const available=30-invocations-remainingProjects;
-   const groups=Math.min(available,Math.ceil(intents.length/2));
-   const size=Math.ceil(intents.length/groups);
-   for(let offset=0;offset<intents.length;offset+=size){
-    const final=offset+size>=intents.length;
-    const checkpoint={final,previous:intents[offset-1]?.id,advanceProject:final&&!due.webhooks};
-    const result=await work.expandMail(project,intents.slice(offset,offset+size),scheduledTime,started,checkpoint);
-    invocations++;
-    projectAdvanced=checkpoint.advanceProject;
-    expandedMail ||= result.mail;
-    deliveryChanged ||= result.changed;
-   }
-  } else {
-   const result=await expandProjectAlerts(env,project,intents,now,service);
-   expandedMail ||= result.mail;
-   deliveryChanged ||= result.changed;
-   expandedWebhook=result.webhook;
-  }
-  const webhooks=due.webhooks||expandedWebhook?(await s(env.DB,`SELECT d.id FROM integration_deliveries d JOIN alert_intents i ON i.id=d.id AND d.namespace='spool.'||i.project WHERE i.project=? AND i.state<>'snoozed' AND d.state='queued' AND d.next_at<=? AND d.attempts<d.max_attempts ORDER BY d.next_at,d.id LIMIT 30`,project,now()).all<{id:string}>()).results:[];
-  for(const delivery of webhooks)await service().dispatch(delivery.id);
-  if(webhooks.length)deliveryChanged=true;
-  if(!projectAdvanced)await advanceProject(env.DB,project).run();
+ // Every stage below counts its D1 calls here; private invocations report theirs back.
+ const meter=meterCalls(env.DB),metered={...env,DB:meter.db};
+ let remote=0;
+ const left=()=>alertCalls-meter.used()-remote,first=new Set<string>();
+ // A stage takes its next unit while that unit and the delivery reserve still fit. The first unit
+ // of each kind always runs, so a backlog moves every minute even when one unit alone is larger.
+ const fits:Fits=(unit,calls)=>{if(!first.has(unit))return !!first.add(unit);return left()>=calls+deliveryCalls;};
+ if(due.recoverMail)await recoverMail(metered,now());
+ if(due.snoozes)await expireSnoozes(metered,scheduledTime);
+ if(due.providerEvents)await (await import('./provider-events.server')).projectProviderEvents(metered);
+ if(due.importedRules)await (await import('./import-waiting')).activateImportedAlerts(metered.DB,scheduledTime);
+ let spikesChanged=false;
+ if(due.spikes){
+  const spikes=await work.spikes(scheduledTime,due.last_spike_rule,Math.max(spikeCalls,left()-deliveryCalls-projectCalls-1));
+  remote+=spikes.calls;spikesChanged=spikes.changed;
  }
- if(due.mail||expandedMail)await dispatchBoundMail(env,now(),work,31-invocations);
+ if(due.transactions)await s(metered.DB,'DELETE FROM sentry_transactions WHERE received<?',Math.floor(scheduledTime/60000)*60000-30*86400000).run();
+ // A newly activated metric has no state and is evaluated in this minute.
+ const metricsChanged=(due.metrics||due.importedRules)&&await (await import('./metrics')).evaluateMetrics(metered,scheduledTime,fits);
+ const newAlerts=spikesChanged||metricsChanged;
+ if(due.hold||newAlerts&&due.holdsConfigured)await holdAlerts(metered,scheduledTime);
+ const dispatch=due.expand||due.webhooks||newAlerts;
+ const projects=dispatch?(await s(metered.DB,`SELECT project FROM (SELECT DISTINCT project FROM alert_intents INDEXED BY alert_intents_unexpanded WHERE expanded=0 AND state IN ('pending','blocked') UNION SELECT DISTINCT project FROM alert_mail_jobs INDEXED BY alert_mail_jobs_active WHERE state IN ('queued','sending') UNION SELECT DISTINCT substr(namespace,7) project FROM integration_deliveries WHERE state IN ('queued','sending')) ORDER BY CASE WHEN project>? THEN 0 ELSE 1 END,project LIMIT 20`,due.last_project).all<{project:string}>()).results:[];
+ let expandedMail=false,deliveryChanged=false;
+ // A project left unvisited keeps its place: the scheduler's project cursor moves only past finished projects.
+ for(const {project} of projects) {
+  if(!fits('project',projectCalls))break;
+  let webhook:ReturnType<typeof webhookService>|undefined;
+  const service=()=>webhook??=webhookService(metered,project,now);
+  if(due.webhooks&&(await service().recoverExpired()).length)deliveryChanged=true;
+  const intents=await pendingExpansion(metered.DB,project);
+  const mailOnly=intents.length>0&&intents.every((intent): intent is MailExpansionIntent => intent.channel==='mail');
+  let result:ProjectExpansion;
+  if(mailOnly){
+   result=await work.expandMail(project,intents,scheduledTime,Math.max(projectCalls-1,left()-deliveryCalls),!due.webhooks);
+   remote+=result.calls;
+  } else result=await expandProjectAlerts(metered,project,intents,now,service,fits);
+  expandedMail ||= result.mail;
+  deliveryChanged ||= result.changed;
+  if(!result.complete)break;
+  const webhooks=due.webhooks||result.webhook?(await s(metered.DB,`SELECT d.id FROM integration_deliveries d JOIN alert_intents i ON i.id=d.id AND d.namespace='spool.'||i.project WHERE i.project=? AND i.state<>'snoozed' AND d.state='queued' AND d.next_at<=? AND d.attempts<d.max_attempts ORDER BY d.next_at,d.id LIMIT 30`,project,now()).all<{id:string}>()).results:[];
+  let sent=0;
+  for(const delivery of webhooks){
+   if(!fits('webhook',webhookCalls))break;
+   await service().dispatch(delivery.id);sent++;
+  }
+  if(sent)deliveryChanged=true;
+  if(sent<webhooks.length)break;
+  if(!mailOnly||due.webhooks)await advanceProject(metered.DB,project).run();
+ }
+ if(due.mail||expandedMail)remote+=await dispatchBoundMail(env,now(),work,Math.max(deliveryCalls-1,left()-1));
  const changed=!!(due.history||due.recoverMail||due.providerEvents||due.hold||due.mail||deliveryChanged||newAlerts);
- if(changed)await synchronizeHistory(env,now(),true);
- return changed;
+ if(changed)await synchronizeHistory(metered,now(),true);
+ return {changed,calls:meter.used()+remote};
 }
-
+// The spike stage's floor: its rule list, one aggregate count and one commit, with room for one measured window.
+const spikeCalls=6;

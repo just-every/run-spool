@@ -35,17 +35,40 @@ type MailDestinationLookup = {
  label:string; recipient:string|null;
 };
 
-async function findMailDestination(env:AlertEnvironment,project:string,id:string,rule?:Pick<Intent,'rule_id'|'rule_revision'>):Promise<Destination> {
- const row=await s(env.DB,`SELECT t.label target_label,t.target_type targetType,t.target,t.fallthrough,d.label,d.recipient
-  FROM (SELECT ? project,? destination) scope
-  LEFT JOIN alert_target_destinations t ON t.project=scope.project AND t.id=scope.destination
-  LEFT JOIN alert_destinations d ON d.project=scope.project AND d.id=scope.destination
-  ${rule?'WHERE EXISTS(SELECT 1 FROM alert_rules r WHERE r.project=scope.project AND r.id=? AND r.revision=? AND r.enabled=1 AND r.channel=\'mail\' AND r.destination=scope.destination)':''}`,
-  project,id,...(rule?[rule.rule_id,rule.rule_revision]:[])).first<MailDestinationLookup>();
- if(!row)throw new Error('rule_revoked');
+function mailDestination(env:AlertEnvironment,project:string,id:string,row:MailDestinationLookup):Destination {
  if(row.target_label!==null)return {id,project,label:row.target_label,channel:'mail',kind:'target',targetType:row.targetType,target:row.target,fallthrough:row.fallthrough,editable:true};
  if(row.recipient!==null)return {id,project,label:row.label,recipient:row.recipient,channel:'mail',editable:true};
  return configuredDestination(env,project,id,'mail');
+}
+const mailLookup=`SELECT t.label target_label,t.target_type targetType,t.target,t.fallthrough,d.label,d.recipient
+  FROM scope
+  LEFT JOIN alert_target_destinations t ON t.project=scope.project AND t.id=scope.destination
+  LEFT JOIN alert_destinations d ON d.project=scope.project AND d.id=scope.destination`;
+const ruleAllows=`EXISTS(SELECT 1 FROM alert_rules r WHERE r.project=scope.project AND r.id=scope.rule AND r.revision=scope.revision AND r.enabled=1 AND r.channel='mail' AND r.destination=scope.destination)`;
+
+async function findMailDestination(env:AlertEnvironment,project:string,id:string):Promise<Destination> {
+ const row=await s(env.DB,`WITH scope AS (SELECT ? project,? destination) ${mailLookup}`,project,id).first<MailDestinationLookup>();
+ return mailDestination(env,project,id,row!);
+}
+
+type MailKey=Pick<Intent,'project'|'destination'|'rule_id'|'rule_revision'>;
+export const mailKey=(k:MailKey)=>JSON.stringify([k.project,k.destination,k.rule_id,k.rule_revision]);
+/** Resolves the destinations of many mail deliveries, each authorized by its rule revision, in one D1 call.
+ * A refused key maps to its error. */
+export async function authorizedMailDestinations(env:AlertEnvironment,deliveries:MailKey[]) {
+ const keys=[...new Set(deliveries.map(mailKey))],found=new Map<string,Destination|Error>();
+ if(!keys.length)return found;
+ const rows=(await s(env.DB,`WITH scope AS (SELECT value key,json_extract(value,'$[0]') project,json_extract(value,'$[1]') destination,
+   json_extract(value,'$[2]') rule,json_extract(value,'$[3]') revision FROM json_each(?))
+  SELECT scope.key,${ruleAllows} allowed,${mailLookup.slice('SELECT '.length)}`,JSON.stringify(keys.map(key=>JSON.parse(key)))).all<MailDestinationLookup&{key:string;allowed:number}>()).results;
+ for(const row of rows){
+  const [project,id]=JSON.parse(row.key),key=JSON.stringify([project,id,...JSON.parse(row.key).slice(2)]);
+  try{
+   if(!row.allowed)throw new Error('rule_revoked');
+   found.set(key,mailDestination(env,project,id,row));
+  }catch(error){found.set(key,error as Error)}
+ }
+ return found;
 }
 
 export async function findDestination(env:AlertEnvironment,project:string,id:string,channel:string) {
@@ -54,7 +77,11 @@ export async function findDestination(env:AlertEnvironment,project:string,id:str
  return slack??configuredDestination(env,project,id,channel);
 }
 export async function authorizedDestination(env:AlertEnvironment,intent:Pick<Intent,'project'|'destination'|'channel'|'rule_id'|'rule_revision'>) {
- if(intent.channel==='mail')return findMailDestination(env,intent.project,intent.destination,intent);
+ if(intent.channel==='mail'){
+  const found=(await authorizedMailDestinations(env,[intent])).get(mailKey(intent))!;
+  if(found instanceof Error)throw found;
+  return found;
+ }
  const allowed=await s(env.DB,'SELECT 1 FROM alert_rules WHERE project=? AND id=? AND revision=? AND enabled=1 AND channel=? AND destination=?',intent.project,intent.rule_id,intent.rule_revision,intent.channel,intent.destination).first();
  if(!allowed)throw new Error('rule_revoked');return findDestination(env,intent.project,intent.destination,intent.channel);
 }

@@ -15,6 +15,7 @@ const authorizedMembers=`SELECT m.id member,m.email,m.name FROM spool_members m
  JOIN spool_project_teams t ON t.organization=m.organization
  LEFT JOIN spool_project_grants g ON g.project=t.project AND g.member=m.id
  WHERE t.project=? AND m.state='active' AND (m.role='admin' OR (m.role='member' AND g.role IN ('maintainer','member')))`;
+export const authorizedMembersStatement=(db:D1Database,project:string)=>s(db,authorizedMembers,project);
 export async function recipientChoices(env:AlertEnvironment,project:string){
  const members=(await s(env.DB,authorizedMembers+' ORDER BY m.email',project).all()).results;
  const teams=(await s(env.DB,'SELECT team FROM spool_project_teams WHERE project=?',project).all()).results;

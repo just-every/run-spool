@@ -10,16 +10,19 @@ export async function retentionRemaining(db:D1Database,project:string,c:Retentio
  const counts=await db.batch<{n:number}>(queries.map(([table,where,values])=>db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE project=? AND ${where}`).bind(project,...values)));
  return counts.reduce((total,result)=>total+result.results[0].n,0);
 }
-// A minute cron visits at most five due projects. Each visit removes at most
-// fifty rows per type plus linked feedback (project cap 1,000); pending work resumes next cron.
-export async function scheduledRetention(db:D1Database,time:number,env?:Bindings){
+// A minute cron visits at most five due projects, and a second or later one only while the run's
+// D1 calls still allow a visit. Each visit removes at most fifty rows per type plus linked feedback
+// (project cap 1,000); pending work resumes next cron.
+const visitCalls=12;
+export async function scheduledRetention(db:D1Database,time:number,env?:Bindings,left:()=>number=()=>Infinity){
  const day=Math.floor(time/86400000);
  const projects=(await db.prepare(`SELECT p.id FROM projects p LEFT JOIN retention_policies policy ON policy.project=p.id LEFT JOIN retention_runs r ON r.project=p.id
  WHERE COALESCE(policy.held,0)=0 AND (r.last_day IS NULL OR r.last_day<>?) AND COALESCE(r.lease_until,0)<=?
  AND EXISTS(SELECT 1 FROM oa_operators WHERE role='owner' AND status='active')
  AND NOT EXISTS(SELECT 1 FROM rer_erasure_operations WHERE phase<>'complete')
  ORDER BY COALESCE(r.last_run,0),p.id LIMIT 5`).bind(day,time).all<{id:string}>()).results;
- for(const {id:project} of projects){
+ for(const [k,{id:project}] of projects.entries()){
+  if(k&&left()<visitCalls)break;
   const token=crypto.randomUUID();
   await db.prepare(`INSERT INTO retention_runs(project,generation,last_run,lease_until,status) SELECT ?,?,?,?,'running' WHERE EXISTS(SELECT 1 FROM projects WHERE id=?) AND NOT EXISTS(SELECT 1 FROM retention_policies WHERE project=? AND held=1)
    ON CONFLICT(project) DO UPDATE SET generation=excluded.generation,last_run=excluded.last_run,lease_until=excluded.lease_until,status='running' WHERE retention_runs.lease_until<=? AND (retention_runs.last_day IS NULL OR retention_runs.last_day<>?)`).bind(project,token,time,time+60000,project,project,time,day).run();

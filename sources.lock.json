@@ -2918,7 +2918,7 @@
       "executable": false
     },
     "docs/ALERT-IMPLEMENTATION.md": {
-      "sha256": "167d0b19ee7fe7b45ff1a50c7840568d2e08249596a4553b4e63ea8be2817a8d",
+      "sha256": "17155d8f8b4dbc246d43c8c2c504555715bd1d5271a370ea24669c47fe938aa5",
       "executable": false
     },
     "docs/ALERT-RULES.md": {
@@ -5834,7 +5834,7 @@
       "executable": false
     },
     "src/domain/alerts/destinations.server.ts": {
-      "sha256": "ddf3cc361882b3b99f9467a94463a0b8ee13f47e7a618ff393c7cfd448804f1a",
+      "sha256": "6d6c014fda96e46b1eaaabcbd2843f04ce9deef782266cf3cd6fdc20848f710f",
       "executable": false
     },
     "src/domain/alerts/digest-text.ts": {
@@ -5846,7 +5846,7 @@
       "executable": false
     },
     "src/domain/alerts/dispatch.ts": {
-      "sha256": "86e208e0c5e862cd485b6fafd0e6bef51cac2fa2e41297c50f4e0451861702fc",
+      "sha256": "91c6d2897e747164fea9fb78cb6cc1342b2312a04eb9e2247b103509ef433440",
       "executable": false
     },
     "src/domain/alerts/filters.ts": {
@@ -5866,11 +5866,11 @@
       "executable": false
     },
     "src/domain/alerts/mail.ts": {
-      "sha256": "232bca18988b93227a65bfa489dba0bdda246d57b975304c1a3f48b255fc9812",
+      "sha256": "4129b38783fa58043af1337ea3ac1df3dd11e4212d13fc7d3acd81642bacf292",
       "executable": false
     },
     "src/domain/alerts/measure.ts": {
-      "sha256": "4588cdb339b6293832e800057ddb229a0aedcb88fe774d32be760c89f6769c72",
+      "sha256": "950691634ab7a66b1f047bc8b83282cc66a57c50ddd23d8dd676fc88a7588798",
       "executable": false
     },
     "src/domain/alerts/metric-measure.ts": {
@@ -5882,7 +5882,7 @@
       "executable": false
     },
     "src/domain/alerts/metrics.ts": {
-      "sha256": "62677f9f3b032acd76e907d739fb61f3638327b5d03fe7233e97a7593074e938",
+      "sha256": "912ce46b1c2616fb03a013c80806d24bb302b35b10a9b66c8096c49178189664",
       "executable": false
     },
     "src/domain/alerts/payload.ts": {
@@ -5930,7 +5930,7 @@
       "executable": false
     },
     "src/domain/alerts/spikes.ts": {
-      "sha256": "e51c51fcc0dd1bd1438b80bab78e43c82e512be6bfbf4a58226609b4b0b168d4",
+      "sha256": "bb5c8d52dadbde68acffed5ad018a032b395014c7326cb13356126c674baa3b9",
       "executable": false
     },
     "src/domain/alerts/target-management.server.ts": {
@@ -5938,7 +5938,7 @@
       "executable": false
     },
     "src/domain/alerts/targets.ts": {
-      "sha256": "2139ad492f4f5784023fbe6ede976220925eadc9029d61d3a957be8ee3abdd90",
+      "sha256": "34dcfdbbb8b1fd31741fdf6fb174ca84adab605f2f266f04342fa9ecbabb8b92",
       "executable": false
     },
     "src/domain/alerts/team-controls.ts": {
@@ -5954,7 +5954,7 @@
       "executable": false
     },
     "src/domain/alerts/types.ts": {
-      "sha256": "94697218a43d310d8ae4ea198c1d998b244eeb350c98e6bcfd883eb1d68602de",
+      "sha256": "974dd973bfb80f3a336c842d77c66225f162c61491fb2c43b9dcf1f794db6faf",
       "executable": false
     },
     "src/domain/alerts/webhook.server.ts": {
@@ -6990,7 +6990,7 @@
       "executable": false
     },
     "src/domain/retention-schedule.ts": {
-      "sha256": "631298c7c10377c17dd9641e6e22d15db6c0a549fa68546027fed1ab638136ea",
+      "sha256": "99315e7a4dddf53bda5d5a99f41c9a490c23b5ec617b05d6311aa0401636d036",
       "executable": false
     },
     "src/domain/retention.ts": {
@@ -10350,7 +10350,7 @@
       "executable": false
     },
     "src/server-alert-work.ts": {
-      "sha256": "f2de10a7640d6493ec72bab14d51e24e47ae3a4854bde3fcd80269f8a80493a2",
+      "sha256": "d3c97762879c919c80296d7bcd97c217b8e773bb598e9496de53e40ab222836a",
       "executable": false
     },
     "src/server-application.ts": {
@@ -10370,7 +10370,7 @@
       "executable": false
     },
     "src/server-scheduled.ts": {
-      "sha256": "ac149c5325ba3d4f605b7ee62a67fd90c612daa6ef314fff77ac416891334c88",
+      "sha256": "fef6854102cc0ebc5b3f0e2cf5ce850d6725b235934e2b5fe1ca1ff3c076b039",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -11466,11 +11466,11 @@
       "executable": false
     },
     "tests/cron-d1-budget.mjs": {
-      "sha256": "996d6b9ba595446f487c9be078dfeb9fa79302a707c24248951064902c02547a",
+      "sha256": "08655119c3e1a9ff52e1912293355f69fb72823ebcbfd2ce04c9a2b0e9a6258d",
       "executable": false
     },
     "tests/d1-budget/metered-entry.mjs": {
-      "sha256": "ef53937d3eca62457045b36bd1fc65b075de7556410f4008689c84c29dc6ff78",
+      "sha256": "11b148b7ea98e7e3962ee80fb21071345df78c7927129b843772060cba6e466e",
       "executable": false
     },
     "tests/demo-capture.mjs": {

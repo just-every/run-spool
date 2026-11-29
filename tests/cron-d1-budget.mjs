@@ -3,10 +3,11 @@ import {createRequire} from 'node:module';
 import {mkdtemp,readFile,readdir,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
-import {authBindings,signIn} from './auth.mjs';
+import {authBindings,signIn,testOwner} from './auth.mjs';
 import {migrationEvidence} from './migration-evidence.mjs';
 
-// A small company runs Spool on Workers Free, where every tool on the account shares 5,000,000 D1 rows read a day.
+// A small company runs Spool on Workers Free, where every tool on the account shares 5,000,000 D1 rows read a day
+// and one invocation may make at most 50 D1 calls (a batch is one).
 // The real Worker entry runs over a migrated local D1 holding 30 days of history at the default retention; its
 // binding adds D1's own meta.rows_read per statement. A minute cron, an open issue list and an event's intake must
 // cost the same rows whatever the history holds, so the steady cost is measured at 30 days kept and again at the full 89.
@@ -30,7 +31,7 @@ const project='web',port=15491,origin=`http://127.0.0.1:${port}`;
 // One installation with 100 events a day kept for `days` days and its audit history, a due day of retention, a 24-hour
 // error-count rule, a one-minute baseline rule, 100 delivered alerts awaiting acknowledgement and 300 projected mail
 // receipts: its first run, ten steady minute runs, the issue list read once and then polled unchanged, and two events.
-async function installation(days){
+async function installation(days,bursts=false){
  const directory=await mkdtemp(resolve(tmpdir(),'spool-d1-budget-'));
  const mf=new Miniflare(convertV4MiniflareOptions({host:'127.0.0.1',port,defaultPersistRoot:directory,modules:true,script,compatibilityDate:'2026-09-08',compatibilityFlags:['nodejs_compat'],d1Databases:{DB:'spool-d1-budget'},bindings:{...authBindings(origin),MAIL_PROVIDER:'development'}}));
  try{
@@ -43,8 +44,10 @@ async function installation(days){
   const cookie=await signIn(origin);
   const request=(path,{method='GET',body,headers={}}={})=>fetch(origin+path,{method,redirect:'manual',headers:{Origin:origin,Connection:'close',Cookie:cookie,...body?{'Content-Type':'application/json'}:{},...headers},...body?{body:JSON.stringify(body)}:{}});
   const created=await request('/api/projects',{method:'POST',body:{id:project,name:'Web'}});assert.equal(created.status,201);const {ingestKey:key}=await created.json();
-  const meter=async()=>{const report=await (await fetch(origin+'/__d1_meter?reset=1',{headers:{Connection:'close'}})).json();assert.equal(report.unmetered,0,'every D1 statement reports its rows read');return report.rows};
-  const tick=async time=>{await meter();const result=await worker.scheduled({scheduledTime:new Date(time),cron:'* * * * *'});assert.equal(result.outcome,'ok');return meter()};
+  const report=async()=>{const report=await (await fetch(origin+'/__d1_meter?reset=1',{headers:{Connection:'close'}})).json();assert.equal(report.unmetered,0,'every D1 statement reports its rows read');return report};
+  const meter=async()=>(await report()).rows;
+  const run=async time=>{await report();const result=await worker.scheduled({scheduledTime:new Date(time),cron:'* * * * *'});assert.equal(result.outcome,'ok');return report()};
+  const tick=async time=>(await run(time)).rows;
   const poll=async etag=>{await meter();const response=await request(`/api/projects/${project}/issues`,{headers:etag?{'If-None-Match':etag}:{}});const body=await response.text();return {status:response.status,etag:response.headers.get('ETag'),rows:await meter(),body}};
 
   const now=Math.floor(Date.now()/minute)*minute,write=async list=>{for(let i=0;i<list.length;i+=500)await db.batch(list.slice(i,i+500))};
@@ -102,12 +105,35 @@ async function installation(days){
   const registered=await request(`/api/projects/${project}/releases`,{method:'POST',body:{name:'fresh@1',build:'b1'}});assert.equal(registered.status,201);await registered.body?.cancel();
   const intake=async eventId=>{await meter();const response=await fetch(origin+'/api/ingest/'+project,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Connection:'close'},body:JSON.stringify({version:1,eventId,release:'fresh@1',build:'b1',environment:'production',type:'Error',message:'fresh failure',frames:[{file:'app.js',line:1,column:1,function:'f'}],breadcrumbs:[]})});assert.equal(response.status,201,await response.text());return meter()};
   const events=[await intake('fresh-1'),await intake('fresh-2')];
-  return {first,steady,listed:listed.rows,unchanged:unchanged.rows,events};
+  return {first,steady,listed:listed.rows,unchanged:unchanged.rows,events,bursts:bursts&&await spikeBursts(request,run,db)};
  }finally{await mf.dispose();await rm(directory,{recursive:true,force:true})}
 }
 
+// The owner adds a tested mail destination and a one-minute spike rule, then n issues each take four events in one window.
+async function spikeBursts(request,run,db){
+ const json=async(path,body)=>{const response=await request(path,{method:'POST',body});assert.ok(response.ok,await response.clone().text());return response.json()};
+ const base=`/api/projects/${project}/alerting`,destination=await json(base+'/destinations',{label:'Owner',recipient:testOwner});
+ const test=await json(base+'/destinations/'+destination.id+'/test',{});await json(base+'/destinations/'+destination.id+'/review',{testId:test.id});
+ const rule={name:'Volume spike',enabled:true,channel:'mail',destination:destination.id,kinds:['spike'],windowMs:minute,threshold:3};
+ const created=await json(base+'/rules',{...rule,previewToken:(await json(base+'/rules/preview',rule)).token});
+ const results=[];
+ for(const n of [5,20]){
+  const {next_start:start}=await db.prepare('SELECT next_start FROM alert_cursors WHERE rule_id=?').bind(created.id).first();
+  const rows=[];for(let i=0;i<n;i++){const id=`b${String(n).padStart(3,'0')}${String(i).padStart(4,'0')}`.padEnd(64,'0');
+   rows.push(db.prepare("INSERT INTO issues(id,project,fingerprint,algorithm,title,state,count,first_seen,last_seen) VALUES(?,?,?,'js-frame-v1',?,'open',4,?,?)").bind(id,project,'burst'+n+i,'Error: burst '+i,start,start+4));
+   for(let k=0;k<4;k++)rows.push(db.prepare("INSERT INTO events(id,project,issue,release,release_seq,build,environment,payload,digest,diagnostic,received,occurrence,historical) VALUES(?,?,?,'r0',1,'b1','production','{}','d','{}',?,?,0)").bind(`${id.slice(0,24)}${k}`,project,id,start+k,crypto.randomUUID()));}
+  await db.batch(rows);
+  const runs=[];for(let k=0;k<4;k++)runs.push((await run(start+minute+4000+k*1000)).calls);
+  const jobs=(await db.prepare("SELECT j.state,j.attempts FROM alert_mail_jobs j JOIN alert_intents i ON i.id=j.id WHERE i.rule_id=? AND i.event='spool.issue.spike' AND i.created>=?").bind(created.id,start+minute).all()).results;
+  assert.equal(jobs.length,n,'one spike mail per issue');
+  assert.ok(jobs.every(job=>job.state==='accepted'&&job.attempts===1),'every spike mail was sent once');
+  results.push({first:runs[0],runs,sent:jobs.length});
+ }
+ return results;
+}
+
 const mean=costs=>costs.reduce((a,b)=>a+b,0)/costs.length;
-const base=await installation(30),grown=await installation(89);
+const base=await installation(30,true),grown=await installation(89);
 for(const [label,run] of [['30 days',base],['89 days',grown]]){
  assert.ok(run.first<=firstTickCeiling,`at ${label} the first run read ${run.first} rows`);
  assert.ok(Math.max(...run.steady)<=steadyTickCeiling,`at ${label} a minute run read ${Math.max(...run.steady)} rows`);
@@ -119,4 +145,10 @@ assert.ok(grown.unchanged<=base.unchanged+10,`unchanged polls grew with history:
 // A day of minute runs and an issue list polled every minute stay a small share of the account's allowance.
 const daily=grown.first+mean(grown.steady)*1440+grown.unchanged*1440;
 assert.ok(daily<=freeDailyReads*dailyShareCeiling,`a day reads about ${Math.round(daily)} rows`);
+// A one-minute volume-spike rule mailing the owner: a burst across 5 and then 20 issues costs the alert check the same
+// D1 calls, and every spike mail is sent exactly once.
+const [five,twenty]=base.bursts;
+assert.ok(twenty.first<=five.first+2&&twenty.first<50,`a spike run grew with the burst: ${five.first} then ${twenty.first} D1 calls`);
+assert.ok(Math.max(...five.runs,...twenty.runs)<50,'every run stays within Workers Free D1 calls');
+console.log(`Spike bursts across 5 and 20 issues: ${five.runs.join('/')} then ${twenty.runs.join('/')} D1 calls a minute run; ${five.sent} and ${twenty.sent} mails, each sent once`);
 console.log(`D1 read budget (100 events a day kept 30, then 89 days): first run ${base.first} then ${grown.first}; minute run ${mean(base.steady).toFixed(0)} then ${mean(grown.steady).toFixed(0)} rows (max ${Math.max(...grown.steady)}); issue list ${base.listed} then ${grown.listed}, unchanged poll ${base.unchanged} then ${grown.unchanged}; new and repeat event ${base.events.join('/')} then ${grown.events.join('/')}; a day about ${Math.round(daily)} of ${freeDailyReads}`);
