@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "2b37bbfd1f18b451e6bc1751473743a3bfcb782c7c43dad0e1763cb85e7148b0",
+      "sha256": "d6837c23bd6164b2d3e2822f8a47a9ce8efe985610af370739755088c596ed8e",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4266,7 +4266,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "25ff0a22bbd704d9853a1bf3cbfb432047c6c25a82aa21deb6722d53a6ba2d15",
+      "sha256": "63631dc9e520850445f690d4374bb325bd8431ec098c59d0c6e16b81e21f1320",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4594,11 +4594,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "9ab1604b190260f92ec89a6adb6d8f4edd2e42b6b572eb803c3e65747c8974c0",
+      "sha256": "c71344bd9c037fb800432b050e87ad350994d96ca27b2bcad7324a1913d57d47",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "d6fda405b824becc06b9a950631bae06275252ae84c96858267721e5590d6d09",
+      "sha256": "f4a9d0c4f4faadd46c62332bd8895215a0a1bad01c9c2b147a601783e09adc6e",
       "executable": false
     },
     "rer-project.json": {
@@ -5470,7 +5470,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "8dd9c22b766d571ce4fc3c11e63a38d0203cd9807a19364fb7c3d8b8fb9d3efb",
+      "sha256": "04126f3a382c3aac51ca8acbf3c369443e8db35def4459c587e30a74ee97b5e3",
       "executable": false
     },
     "src/archive-evidence.d.ts": {
@@ -10822,7 +10822,7 @@
       "executable": false
     },
     "src/ui/workbench/ImportedMembers.tsx": {
-      "sha256": "7d98da9ab523c3ad67cd66fb8868ac11d4506b6d17ea2832659be72078f3375c",
+      "sha256": "82ca1bd88af1549b9133624bb3495a0deec0c13c3705da6a2c6f39d6cf47d4d5",
       "executable": false
     },
     "src/ui/workbench/inbound-filters.css": {
