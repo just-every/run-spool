@@ -52,7 +52,7 @@ export function sentryOrganization(profile='baseline') {
  list('issues',[...issues,structuredClone(issues[0])],project);
  capture.collections.push({kind:'events',project,responses:issues.map((issue,i)=>{
   const eventID=i.toString(16).padStart(32,'0');
-  return {url:url(paths.events+eventID+'/'),status:200,body:JSON.stringify({eventID,groupID:issue.id,title:issue.title,release:{version:'checkout@1.0.0',shortVersion:'1.0.0'},dist:'build-1',environment:'production',dateCreated:date,dateReceived:'2026-02-02T00:00:01Z',tags:[{key:'environment',value:'production'},{key:'region',value:'synthetic'}],contexts:{browser:{name:'Synthetic browser'}},
+  return {url:url(paths.events+eventID+'/'),status:200,body:JSON.stringify({eventID,groupID:issue.id,platform:'javascript',title:issue.title,release:{version:'checkout@1.0.0',shortVersion:'1.0.0'},dist:'build-1',environment:'production',dateCreated:date,dateReceived:'2026-02-02T00:00:01Z',tags:[{key:'environment',value:'production'},{key:'region',value:'synthetic'}],contexts:{browser:{name:'Synthetic browser'}},
    entries:[{type:'exception',data:{values:[{type:'Error',value:'Earlier exception',stacktrace:{frames:[{filename:'earlier.js',lineNo:1,colNo:1}] }},{type:'TypeError',value:issue.title,mechanism:{handled:true,type:'generic'},rawStacktrace:{frames:[{filename:'src/checkout.ts',absPath:'https://checkout.example.test/app.js',lineNo:12,colNo:4,function:'checkout',vars:{ordinary:'safe'}}]},stacktrace:{frames:[{filename:'src/original.ts',lineNo:3,colNo:2,function:'original'}]}}]}},
     {type:'breadcrumbs',data:{values:[{type:'default',category:'navigation',message:'Checkout opened',data:{method:'GET',status_code:200},event_id:'source-only'}]}},
     {type:'request',data:{method:'GET',url:'https://checkout.example.test/',headers:[['Accept','application/json']]}}]})};
@@ -83,18 +83,25 @@ export function largeOrganization({eventsFor=()=>true}={}) {
  const long=i=>`TypeError: Cannot read properties of undefined (reading 'customer') while rendering the invoice summary for account ${i} `+'with the extended billing context and the retry queue state '.repeat(4+i%3);
  const issues=Array.from({length:164},(_,i)=>({id:String(9000+i),shortId:`APP-${i}`,title:i<18?(i===0?long(i).replace('summary','summary\n'):long(i)):`Error ${i}: request failed`,
   status:["unresolved","resolved","ignored"][i%3],firstSeen:day(164-i),lastSeen:day(364-i),count:String(10+i),userCount:i%7,project:{slug:`app-${i%8}`}}));
- const frames=i=>Array.from({length:30},(_,j)=>({filename:`src/module-${j}.ts`,absPath:`https://app.example.test/assets/chunk-${j}.js`,lineNo:10+j,colNo:5+j,function:`handler${j}`,
-  context:Array.from({length:9},(_,k)=>[10+j-4+k,`    const value${k} = await service.call(request, ${i}, ${j}); // synthetic context line`]),vars:{request:'[filtered]',attempt:j}}));
+ // Shaped like Sentry's event detail: a JavaScript exception has the processed
+ // (source-mapped) stack Sentry shows and the minified rawStacktrace it received;
+ // a PHP (Laravel) exception has one stack whose frames have no column.
+ const context=(i,j,line)=>Array.from({length:9},(_,k)=>[line-4+k,`    const value${k} = await service.call(request, ${i}, ${j}); // synthetic context line`]);
+ const frames=i=>Array.from({length:30},(_,j)=>({filename:`src/module-${j}.ts`,absPath:`https://app.example.test/src/module-${j}.ts`,lineNo:10+j,colNo:5+j,function:`handler${j}`,
+  context:context(i,j,10+j),vars:{request:'[filtered]',attempt:j}}));
+ const minified=()=>Array.from({length:30},(_,j)=>({filename:'/assets/app.5f3c2a.js',absPath:'https://app.example.test/assets/app.5f3c2a.js',lineNo:1,colNo:1000+j*40,function:`t${j}`}));
+ const phpFrames=i=>Array.from({length:30},(_,j)=>({filename:`/app/Http/Controllers/Controller${j}.php`,absPath:`/var/www/app/Http/Controllers/Controller${j}.php`,lineNo:20+j,colNo:null,
+  function:`App\\Http\\Controllers\\Controller${j}::handle`,context:context(i,j,20+j),vars:{attempt:j}}));
  const event=(issue,i)=>{
-  const eventID=(0xe000+i).toString(16).padStart(32,'0'),project=issue.project.slug;
+  const eventID=(0xe000+i).toString(16).padStart(32,'0'),project=issue.project.slug,php=project==='app-7';
   const release={version:i>=40&&i<43?`${project}@9.9.${i}`:releases.filter(r=>r.projects[0].slug===project).at(-1).version};
-  const common={eventID,groupID:issue.id,title:issue.title,release,dist:null,environment:'production',dateCreated:issue.lastSeen,tags:[{key:'environment',value:'production'}],
-   contexts:{browser:{name:'Synthetic browser',version:'1'}},sdk:{name:'sentry.javascript.browser',version:'8.0.0'}};
+  const common={eventID,groupID:issue.id,platform:php?'php':'javascript',title:issue.title,release,dist:null,environment:'production',dateCreated:issue.lastSeen,tags:[{key:'environment',value:'production'}],
+   contexts:{browser:{name:'Synthetic browser',version:'1'}},sdk:{name:php?'sentry.php.laravel':'sentry.javascript.browser',version:'8.0.0'}};
   const crumbs={type:'breadcrumbs',data:{values:Array.from({length:8},(_,k)=>({type:'default',category:'ui.click',level:'info',timestamp:issue.lastSeen,message:`clicked control ${k}`}))}};
   if(i>=20&&i<23)return {...common,type:'default',entries:[{type:'message',data:{formatted:`Payment webhook retried ${i} times`}},crumbs]};
   if(i>=23&&i<25)return {...common,type:'csp',title:"Blocked 'script' from 'cdn.unexpected.example'",entries:[{type:'csp',data:{blocked_uri:'https://cdn.unexpected.example/x.js',violated_directive:'script-src'}}]};
   const stackless=i>=25&&i<37;
-  return {...common,type:'error',entries:[{type:'exception',data:{values:[{type:'TypeError',value:issue.title.slice(0,120),mechanism:{handled:false,type:'onerror'},...stackless?{}:{stacktrace:{frames:frames(i)}}}]}},crumbs,
+  return {...common,type:'error',entries:[{type:'exception',data:{values:[{type:'TypeError',value:issue.title.slice(0,120),mechanism:{handled:false,type:'onerror'},...stackless?{}:php?{stacktrace:{frames:phpFrames(i)}}:{stacktrace:{frames:frames(i)},rawStacktrace:{frames:minified()}}}]}},crumbs,
    {type:'request',data:{method:'GET',url:'https://app.example.test/invoices',headers:[['Accept','text/html']]}}]};
  };
  for(const project of projects){

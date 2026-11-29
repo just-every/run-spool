@@ -57,7 +57,7 @@ export function catchupCaptures() {
       if (index < 3) event.release = { version: shared };
       if (index === 3) event.release = { version: retired };
       if (index >= 8 && index <= 11) event.release = { version: added };
-      if (index >= 43 && index < 62) delete event.entries[0].data.values[0].stacktrace;
+      if (index >= 43 && index < 62) { delete event.entries[0].data.values[0].stacktrace; delete event.entries[0].data.values[0].rawStacktrace; }
       if (index === 0) {
         event._meta = { request: { data: {
           password: { '': { rem: [['password', 'x']] } },
@@ -129,7 +129,7 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
   const expectedEvents = new Map(rows(next, 'events').map(e => [e.eventID, e]));
   const expectedIssues = new Map(rows(next, 'issues').map(i => [i.id, i]));
   const seen = new Set();
-  let stacks = 0, messages = 0, released = 0, shortened = 0, unchanged = 0;
+  let stacks = 0, php = 0, messages = 0, released = 0, shortened = 0, unchanged = 0;
   for (const project of imported) {
     const order = await releaseSequences(json, project), previous = held.get(project.id);
     for (const [name, seq] of previous) assert.equal(order.get(name), seq, 'an existing release keeps its project sequence, even after leaving the capture');
@@ -156,15 +156,30 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
         assert.equal(issue.latest_release_seq, watermark, 'the issue resolves its named release or the newest release of its events');
         if (issue.state === 'resolved') assert.equal(issue.resolved_seq, watermark);
       }
-      if (latest.event.frames.length) stacks++;
+      if (latest.event.frames.length) {
+        stacks++;
+        // The copy shows the frames Sentry shows: a PHP stack located by file and
+        // line, a JavaScript stack's source-mapped (not minified) top frame.
+        const shown = source.entries[0].data.values.at(-1).stacktrace.frames.at(-1), [top] = latest.event.frames;
+        if (source.platform === 'php') {
+          php++;
+          assert.equal(latest.event.sentry.platform, 'php', 'a PHP event keeps Sentry\'s platform');
+          assert.equal(latest.event.frames.length, 30, 'every PHP frame with a file and line is located');
+          assert.deepEqual(top, { file: shown.absPath, line: shown.lineNo, column: null, function: shown.function });
+          assert.equal(latest.currentLookup[0].status, 'imported_raw_stack', 'Sentry kept the PHP stack as sent');
+        } else {
+          assert.deepEqual(top, { file: shown.absPath, line: shown.lineNo, column: shown.colNo - 1, function: shown.function });
+          assert.equal(latest.currentLookup[0].status, 'imported_symbolicated_stack');
+        }
+      }
       else { messages++; assert.ok(latest.event.message, 'an event without a stack is shown as its message'); }
       if (expected) released++;
       if (issue.title.endsWith('…')) { shortened++; assert.equal(issue.title.length, 200); }
       else unchanged++;
     }
   }
-  assert.deepEqual({ issues: seen.size, stacks, messages, released, shortened, unchanged },
-    { issues: 160, stacks: 124, messages: 36, released: 157, shortened: 18, unchanged: 142 });
+  assert.deepEqual({ issues: seen.size, stacks, php, messages, released, shortened, unchanged },
+    { issues: 160, stacks: 124, php: 16, messages: 36, released: 157, shortened: 18, unchanged: 142 });
 
   const repeat = await cli('dry-run', '--file', lastFile, '--catchup');
   assert.deepEqual(repeat.rejected, []);
@@ -178,5 +193,5 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
   }
   assert.equal((await cli('undo', '--organization', organization, '--plan', baseline.planId)).job.state, 'undone');
   assert.deepEqual((await json('/api/projects')).map(project => project.id), before, 'undo removes all imported projects and preserves pre-existing projects');
-  console.log(`Sentry parts catch-up: ${parts.length} catch-up parts, 160 latest events and 124 stacks, undone.`);
+  console.log(`Sentry parts catch-up: ${parts.length} catch-up parts, 160 latest events and 124 stacks (16 PHP located, JavaScript source-mapped), undone.`);
 }

@@ -21,11 +21,11 @@ function disposition(kind,path) {
  if(kind==='teams'&&path==='/dateCreated'||kind==='projects'&&/^\/teams\/\d+\/(id|slug)$/.test(path))return 'transformed';
  if(kind==='keys'&&['/public','/secret','/dsn/secret','/dsn/cdn'].includes(path))return 'redacted';
  const exact={projects:['/id','/slug'],releases:['/version'],issues:['/id']};
- const converted={projects:['/name','/dateCreated'],releases:['/dateCreated'],issues:['/title','/status','/firstSeen','/lastSeen'],events:['/eventID','/groupID','/dist','/environment','/release/version','/dateCreated','/entries/0/type','/entries/0/data/values/1/type','/entries/0/data/values/1/value','/entries/1/type']};
+ const converted={projects:['/name','/dateCreated'],releases:['/dateCreated'],issues:['/title','/status','/firstSeen','/lastSeen'],events:['/eventID','/groupID','/platform','/dist','/environment','/release/version','/dateCreated','/entries/0/type','/entries/0/data/values/1/type','/entries/0/data/values/1/value','/entries/1/type']};
  if(exact[kind]?.includes(path))return 'mapped';
  if(converted[kind]?.includes(path))return 'transformed';
  if(kind==='releases'&&/^\/projects\/\d+\/slug$/.test(path))return 'mapped';
- if(kind==='events'&&(/^\/entries\/0\/data\/values\/1\/rawStacktrace\/frames\/0\/(filename|absPath|lineNo|colNo|function)$/.test(path)||/^\/entries\/1\/data\/values\/0\/(type|category|message|data\/(method|status_code))$/.test(path)))return 'transformed';
+ if(kind==='events'&&(/^\/entries\/0\/data\/values\/1\/stacktrace\/frames\/0\/(filename|lineNo|colNo|function)$/.test(path)||/^\/entries\/1\/data\/values\/0\/(type|category|message|data\/(method|status_code))$/.test(path)))return 'transformed';
  return 'unmapped';
 }
 export async function fieldAccounting({origin,cookie,scratch,json,req}) {
@@ -63,8 +63,8 @@ export async function fieldAccounting({origin,cookie,scratch,json,req}) {
   assert.equal(unique+1,planned.counts.unique);
   const events=facts.fields.filter(row=>row.kind==='events');
   assert.ok(events.some(row=>row.path==='/entries/0/data/values/0/type'&&row.disposition==='unmapped'),'earlier exception is explicitly lost');
-  assert.ok(events.some(row=>row.path==='/entries/0/data/values/1/rawStacktrace/frames/0/lineNo'&&row.disposition==='transformed'));
-  assert.ok(events.some(row=>row.path==='/entries/0/data/values/1/stacktrace/frames/0/lineNo'&&row.disposition==='unmapped'),'unused symbolicated coordinates are named');
+  assert.ok(events.some(row=>row.path==='/entries/0/data/values/1/stacktrace/frames/0/lineNo'&&row.disposition==='transformed'),'the stack Sentry shows is the one carried');
+  assert.ok(events.some(row=>row.path==='/entries/0/data/values/1/rawStacktrace/frames/0/lineNo'&&row.disposition==='unmapped'),'unused raw coordinates are named');
   assert.ok(facts.arrays.some(row=>row.path==='/entries/0/data/values'&&row.omitted.includes(0)),'array loss lists the exact earlier exception index');
   assert.equal(facts.loaders.length,1);assert.equal(facts.loaders[0].replacementScriptTag,null);assert.match(facts.loaders[0].reason,/No key was minted/);
   assert.equal(facts.loaders[0].settings.rateLimit.count,37);
@@ -98,7 +98,7 @@ export async function fieldAccounting({origin,cookie,scratch,json,req}) {
   assert.deepEqual(await json(`/api/projects/${imported.id}/keys`),[],'source keys never become native authority');
   const issue=(await json(`/api/projects/${imported.id}/issues`))[0];
   const packet=await json(`/api/projects/${imported.id}/issues/${issue.id}/packet`);
-  assert.equal(packet.events[0].event.frames[0].line,12,'reported converted coordinates actually reach native evidence');
+  assert.deepEqual(packet.events[0].event.frames[0],{file:'src/original.ts',line:3,column:1,function:'original'},'the reported source-mapped coordinates actually reach native evidence');
   // Byte-identical reviewed apply is idempotent; a catch-up of exact source adds no rows.
   assert.equal((await resumed.apply(planned.planId,planned.fingerprint)).job.id,first.job.id);
   const same=await resumed.plan(await readFile(path),{catchup:true});
@@ -136,10 +136,10 @@ export async function fieldAccounting({origin,cookie,scratch,json,req}) {
  assert.equal((await client.call('undo',{planId:malformedPlan.planId})).state,'cancelled');
  const deepStack=exportCapture(sentryOrganization()).bundle;delete deepStack.capture;
  const event=deepStack.collections.find(c=>c.kind==='events').pages[0].response[0];
- const frame=event.entries[0].data.values[1].rawStacktrace.frames[0];
- event.entries[0].data.values[1].rawStacktrace.frames=Array.from({length:1002},(_,i)=>({...frame,lineNo:i+1}));
+ const frame=event.entries[0].data.values[1].stacktrace.frames[0];
+ event.entries[0].data.values[1].stacktrace.frames=Array.from({length:1002},(_,i)=>({...frame,lineNo:i+1}));
  const trimmed=await client.plan(Buffer.from(JSON.stringify(deepStack)));
- const omissions=trimmed.sentry.arrays.find(row=>row.sourceId.endsWith('"00000000000000000000000000000000"]')&&row.path==='/entries/0/data/values/1/rawStacktrace/frames');
+ const omissions=trimmed.sentry.arrays.find(row=>row.sourceId.endsWith('"00000000000000000000000000000000"]')&&row.path==='/entries/0/data/values/1/stacktrace/frames');
  assert.deepEqual(omissions.omitted,[500,501],'middle-frame loss names every omitted array element');
  assert.equal((await client.call('undo',{planId:trimmed.planId})).state,'cancelled');
  assert.deepEqual((await archiveProjection(await req('/api/archive'))).data,beforeRefusals,'duplicate, quota and stack review paths preserve native state');

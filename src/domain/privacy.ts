@@ -2,7 +2,7 @@ import { nativeGroupingInfo } from './grouping/native.ts';
 import { validateGroupingSnapshot, type GroupingSnapshot } from './grouping/rules.ts';
 import { releaseIdentity } from './releases/identity.ts';
 import { absentDist } from './releases/build.ts';
-import { sanitizeSentry, type SentryEvidence } from './sentry/evidence.ts';
+import { sanitizeSentry, javascriptPlatform, type SentryEvidence } from './sentry/evidence.ts';
 import { sentryGroupingInfo } from './sentry/grouping.ts';
 import { parseStack, goFunction } from './stacks.ts';
 import { scrub } from './scrub.ts';
@@ -33,6 +33,8 @@ export function normalize(v: any, clean = scrub): Envelope {
   if (!v || (v.language !== undefined && !['javascript','python','go'].includes(v.language))) throw new Error('Unsupported language');
   const language = v.language === 'javascript' ? undefined : v.language;
   const nativeJava = ['java','android'].includes(v.sentry?.platform);
+  // A Sentry event from a platform other than JavaScript locates frames by file and line.
+  const columnOptional = !!language || nativeJava || (!!v.sentry && !javascriptPlatform(v.sentry.platform));
   const stack = Object.hasOwn(v, 'stack');
   if (stack) {
     const {stack: text, ...rest} = v;
@@ -50,7 +52,7 @@ export function normalize(v: any, clean = scrub): Envelope {
   if (v.dropped !== undefined && (!Number.isSafeInteger(v.dropped) || v.dropped < 1 || v.dropped > 1e9)) throw new Error('Invalid dropped count');
   if ((v.breadcrumbs ?? []).length > 20 || (v.breadcrumbs ?? []).some((b:any)=>typeof b!=='string')) throw new Error('Invalid breadcrumbs');
   return { version: 1, ...(language ? {language} : {}), eventId: identity(v.eventId,'eventId'),release:v.sentry?(v.release===''?'':releaseIdentity(v.release)):identity(v.release,'release'),build:v.sentry&&v.sentry.dist===undefined&&v.build===absentDist?absentDist:identity(v.build,'build'),environment:identity(v.environment,'environment'),type:v.sentry ? (typeof v.type==='string'?clean(v.type):'Error') : language==='go' ? goType(v.type) : identity(v.type,'type'),message:clean(v.message),frames:v.frames.map((f:any)=>{
-    if (!f || typeof f.file!=='string' || typeof f.function!=='string' || !Number.isSafeInteger(f.line) || f.line<1 || f.line>1e7 || (!((language || nativeJava) && (f.column === undefined || f.column === null)) && (!Number.isSafeInteger(f.column) || f.column<0 || f.column>1e7)) || Object.keys(f).some(k=>!['file','line','column','function','debugId'].includes(k))) throw new Error('Invalid frame');
+    if (!f || typeof f.file!=='string' || typeof f.function!=='string' || !Number.isSafeInteger(f.line) || f.line<1 || f.line>1e7 || (!(columnOptional && (f.column === undefined || f.column === null)) && (!Number.isSafeInteger(f.column) || f.column<0 || f.column>1e7)) || Object.keys(f).some(k=>!['file','line','column','function','debugId'].includes(k))) throw new Error('Invalid frame');
     const path=framePath(f.file,language);
     return {file:path,line:f.line,column:f.column ?? null,function:clean(language==='go'?goFunction(f.function):f.function),...(f.debugId ? {debugId:identity(f.debugId,'debugId')} : {})};
   }),breadcrumbs:(v.breadcrumbs??[]).map(clean),...(v.dropped !== undefined ? { dropped: v.dropped } : {}),...(v.client !== undefined ? { client: client(v.client) } : {}),...(v.exceptionSource !== undefined ? {exceptionSource:v.exceptionSource} : {}),...(v.grouping !== undefined ? {grouping:validateGroupingSnapshot(v.grouping)} : {}),...(v.sdkSession !== undefined ? {sdkSession:sdkSessionReference(v.sdkSession)} : {}),...(v.sentry !== undefined ? {sentry:sanitizeSentry(v.sentry)} : {})};

@@ -7,6 +7,9 @@ export type { SentryEvidence, SentryFrame, SentryException, Truncation } from '.
 const textKeys=['module','package','function','raw_function','symbol','platform','instruction_addr','symbol_addr','image_addr','addr_mode','trust'] as const;
 const finite=(v:any)=>typeof v==='number'&&Number.isFinite(v);
 const platformName=(value:unknown)=>typeof value==='string'&&value.length?value:undefined;
+/** JavaScript is the default platform: an SDK event that names none is JavaScript.
+ * Only its frames carry the generated column source-map lookup needs. */
+export const javascriptPlatform=(platform:unknown)=>platform===undefined||platform===null||platform==='javascript'||platform==='node';
 function stack(value:any,path:string,notes:Truncation[],eventPlatform:string|undefined):SentryStack|undefined {
  if(!isObject(value)||!Array.isArray(value.frames))return undefined;
  const all=value.frames.filter(isObject);

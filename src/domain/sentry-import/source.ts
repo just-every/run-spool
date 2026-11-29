@@ -2,7 +2,9 @@ import { sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { sentryRuleKinds } from './alert-rules';
 import type { Json, ParsedRecord } from '../../modules/import-kit/src/types.ts';
 export const importFormat = 'spool-sentry-org-export';
-export const mappingVersion = 'spool-sentry-org-v4';
+// v5: events carry Sentry's platform and the stack Sentry shows (processed, not
+// raw); a catch-up remaps every event an earlier version imported.
+export const mappingVersion = 'spool-sentry-org-v5';
 export function sourceText(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\u0000-\u001f]/.test(value)) throw new Error(`Invalid ${field}`);
   return value;
@@ -124,6 +126,7 @@ export function sentryFieldAccounting(kind:string,data:any,rejection?:string):Fi
 
  if(kind==='events'){
   transform('eventID','groupID','dist','environment');
+  if(typeof data.platform==='string'&&data.platform)transform('platform');
   transform(typeof data.release==='object'?'release/version':'release');
   transform(data.dateCreated!==undefined?'dateCreated':'dateReceived');
   if(!data.environment&&Array.isArray(data.tags))data.tags.forEach((tag:any,i:number)=>{if(tag?.key==='environment')transform(`tags/${i}/key`,`tags/${i}/value`)});
@@ -132,7 +135,7 @@ export function sentryFieldAccounting(kind:string,data:any,rejection?:string):Fi
    const e=entries.findIndex((e:any)=>e?.type==='exception'),b=entries.findIndex((e:any)=>e?.type==='breadcrumbs');
    const values=entries[e]?.data?.values;
    if(Array.isArray(values)&&values.length){
-    const i=values.length-1,p=`entries/${e}/data/values/${i}`,ex=values[i],stack=ex.rawStacktrace?'rawStacktrace':'stacktrace';
+    const i=values.length-1,p=`entries/${e}/data/values/${i}`,ex=values[i],stack=ex.stacktrace?'stacktrace':'rawStacktrace';
     transform(`entries/${e}/type`,`${p}/type`,`${p}/value`);
     const frames=ex[stack]?.frames;
     if(Array.isArray(frames))frames.forEach((frame:any,j:number)=>{

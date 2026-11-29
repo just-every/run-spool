@@ -3427,7 +3427,16 @@
         "modules/import-kit/src/storage/schema.ts",
         "modules/import-kit/src/storage/sqlite.ts",
         "modules/import-kit/src/types.ts"
-      ]
+      ],
+      "adapted": {
+        "src/modules/import-kit/src/d1/plans.ts": "8fa76d1ceef21535d0c1fa31298326d971bd8520"
+      },
+      "acknowledged": {
+        "src/modules/import-kit/src/d1/plans.ts": {
+          "sha256": "1a1c84dc36664e83d6975db623abccb762246608d83a28240eb08c0eab4cb0f1",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/integrations/core",
