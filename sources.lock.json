@@ -5425,8 +5425,12 @@
       "sha256": "a18337174a8f2d546180a3fd96b7bd4ae5d62578af419fd5f1bad6e75e73243e",
       "executable": false
     },
+    "scripts/sentry-export-scrub-notes.mjs": {
+      "sha256": "b27def407ce49a118274d0482369f49178416089cc69e9affc0e0e7622044639",
+      "executable": false
+    },
     "scripts/sentry-export.mjs": {
-      "sha256": "159966d494e2d89da473d3f9e6b5cc54265f0badd0fd2cf1b93d0d091e44f97a",
+      "sha256": "81a4ab9502471f7fceda593bf11cec6072fbcf1ea09e9a25623724258c6edd6d",
       "executable": false
     },
     "scripts/sentry-import.mjs": {
@@ -7218,7 +7222,7 @@
       "executable": false
     },
     "src/domain/sentry-import/door.server.ts": {
-      "sha256": "9a443d949d8625728125921df5986988028bb54398cd31cd87224d17e865c199",
+      "sha256": "2a1a457dd536c3fa6f0095e445c82bc371f24cbac069f91f7e28b70fb07f6270",
       "executable": false
     },
     "src/domain/sentry-import/event.ts": {
@@ -7226,7 +7230,7 @@
       "executable": false
     },
     "src/domain/sentry-import/mapping.ts": {
-      "sha256": "be2f9315efbc9785a8b244e3369ed0eb09e1a9e66183f68d09b39f316bd8b000",
+      "sha256": "688d5958a5e008092652bc254dd1b2cf5bec20aefce51432c203ca8489bf9eb1",
       "executable": false
     },
     "src/domain/sentry-import/owner-reads.server.ts": {
@@ -7241,6 +7245,10 @@
       "sha256": "358e087cb57c907d773a4028ea575860770078b61597ca89d57105e1b279acab",
       "executable": false
     },
+    "src/domain/sentry-import/release-order.ts": {
+      "sha256": "8690dfbb83ab7bc7fd7d9f822984aa7d4fb2527445fc07d2a783c9fbee05692e",
+      "executable": false
+    },
     "src/domain/sentry-import/roster-team.ts": {
       "sha256": "622152c35d0be31c7026351920cb72a4b43f9b7ba473749fa478692f6f2d97bf",
       "executable": false
@@ -7250,7 +7258,7 @@
       "executable": false
     },
     "src/domain/sentry-import/source.ts": {
-      "sha256": "9484d802eea1238292a9b6563f44258d309f517a0670e58d6475c8e5c7b94c58",
+      "sha256": "7fe1d539f84f87a7e0353c68b300b0cac7d7f6393d5be5d13b924319e1c65998",
       "executable": false
     },
     "src/domain/sentry-import/targets.ts": {
@@ -12302,7 +12310,7 @@
       "executable": false
     },
     "tests/sentry-import/parts-catchup.mjs": {
-      "sha256": "2dfbece68e504511c0015e927437b295d35e4552d9e38e0d22eb5d5d66130308",
+      "sha256": "f591805efb53df6cb91e5547013ab87e5956dae9b23a0f095a5230c57d9e6330",
       "executable": false
     },
     "tests/sentry-import/reads.mjs": {
