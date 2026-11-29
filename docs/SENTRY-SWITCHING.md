@@ -161,7 +161,7 @@ No token is requested by Spool's importer and no provider is called. Owner-gener
 }
 ```
 
-Preserve API objects verbatim in `response`. Projects need `id`, `slug`, `name`, `dateCreated`. Releases need `version`, `dateCreated`, `projects[].slug`. Issues need `id`, `title`, `status`, `firstSeen`, `lastSeen`. Event details need `eventID`, `groupID`, `dateCreated`/`dateReceived` and `entries`. An exception event keeps its last exception and its stack when Sentry has one (the API's `lineNo`, `colNo`, `absPath` fields, not SDK wire fields); one with no stack is kept without frames. An event with no exception (a message, a CSP report and the like) is kept as its message: its `message` entry, else its `message`, else its `title`. An event naming a release the export does not import (absent or refused) is kept with no release, as native intake keeps one it cannot register, and the plan says so. An issue title over Spool's 200 characters is shortened to 199 characters and an ellipsis (control characters become spaces); its full title stays with the import record and shows on the issue page. Raw stacks are preferred. If only a symbolicated stack was exported, the native diagnostic explicitly records that limitation. Source maps are not recovered from those stacks; upload available original deployment maps separately.
+Preserve API objects verbatim in `response`. Projects need `id`, `slug`, `name`, `dateCreated`. Releases need `version`, `dateCreated`, `projects[].slug`. Issues need `id`, `title`, `status`, `firstSeen`, `lastSeen`. Event details need `eventID`, `groupID`, `dateCreated`/`dateReceived` and `entries`. An exception event keeps its last exception and its stack when Sentry has one (the API's `lineNo`, `colNo`, `absPath` fields, not SDK wire fields); one with no stack is kept without frames. An event with no exception (a message, a CSP report and the like) is kept as its message: its `message` entry, else its `message`, else its `title`. An event naming a release the export does not import (absent or refused) is kept with no release, as native intake keeps one it cannot register, and the plan says so. An issue title over Spool's 200 characters is shortened to 199 characters and an ellipsis (control characters become spaces); its full title stays in the import's private source record. Raw stacks are preferred. If only a symbolicated stack was exported, the native diagnostic explicitly records that limitation. Source maps are not recovered from those stacks; upload available original deployment maps separately.
 
 The importer bounds one uploaded file to 2 MiB, 1,000 source records and 100 collections/pages per collection; a larger export arrives in parts (below). Unsupported collections and fields remain explicitly accounted for as omissions; invalid supported records are shown as rejections. Duplicates with identical source identities collapse; conflicting duplicates fail. Review every rejection before applying.
 
@@ -304,7 +304,9 @@ It writes `BUNDLE_DIR/part-001.json` and on (the directory must not exist). An
 export within `--part-bytes` (default 256 KiB, at most 2 MiB) is one part, the
 whole bundle. A larger one is cut into self-contained parts: each holds the
 organization's projects and releases, each issue travels with its own events,
-the people, keys, ownership and alert collections go in the first, and every
+the people, keys, ownership and alert collections go in the first; no part
+exceeds 1,000 records (an organization whose projects and releases alone
+exceed that is refused with `part_record_limit`), and every
 part names the whole export's SHA-256 (the receipt keeps its capture inventory
 and each part's size and digest) and every release's distributions across it.
 Each part plans in one bounded request, so no plan needs a raised Worker CPU

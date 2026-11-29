@@ -77,8 +77,6 @@ export async function issuePacket(db: D1Database, project: string, id: string, r
   query(db, "SELECT id,project,kind,detail,created FROM audit WHERE project=? AND kind='retention_gap' ORDER BY created DESC,id DESC LIMIT 20", project),
   query(db, "SELECT COUNT(*) count FROM audit WHERE project=? AND kind='retention_gap'", project),
   query(db, commitLinkSql('?', '?'), project, id),
-  // An imported title Spool shortened keeps its full text in the import record.
-  query(db, "SELECT json_extract(source,'$.title') title FROM sentry_import_targets WHERE kind='issue' AND id=? AND json_type(source,'$.title')='text'", id),
  ]);
  const deploymentReads = new Map<string, ReturnType<typeof observedDeployment>>();
  const deployment = (row: any) => {
@@ -116,7 +114,7 @@ export async function issuePacket(db: D1Database, project: string, id: string, r
   readRetentionPolicy(db, project),
   affectedUsers(db, project, id),
  ]);
- const [, , firstRead, lastRead, totalsRead, losses, windows, auditRows, auditCount, commitLinks, importedTitle] = evidence;
+ const [, , firstRead, lastRead, totalsRead, losses, windows, auditRows, auditCount, commitLinks] = evidence;
  const first = firstRead.results[0], last = lastRead.results[0], totals = totalsRead.results[0];
  const retention = auditRows.results.map(row => {
   const detail = object(row.detail);
@@ -135,7 +133,6 @@ export async function issuePacket(db: D1Database, project: string, id: string, r
  const packet = {
   affectedUsers:identity,
   version: 1, project, issue, events,
-  ...(importedTitle.results[0]?.title ? { importedTitle: text(importedTitle.results[0].title, 8192) } : {}),
   ...(requested ? { shortIdRequest: { requested: text(requested.id), shortId: text(requested.shortId), alias: requested.alias } } : {}),
   // TEAM-004: cited commits and the release each resolved in; author and message only by the owner's sharing choice.
   commits: { sharing: sharing.share ? 'author_and_message_shared_by_owner' : 'sha_only', rows: commitLinks.results.map(row => sharedCommit(row, sharing.share)) },

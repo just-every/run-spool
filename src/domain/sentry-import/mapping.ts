@@ -2,7 +2,6 @@ import { memberIdentity, proposalId, timestamp } from '../members/import-model';
 import { sha256, canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts';
 import type { ImportMapping, MappingResult, SourceBundle, SourceRecord } from '../../modules/import-kit/src/types.ts';
 import { identity, normalize, scrub } from '../privacy.ts';
-import { scrubText } from '../scrub.ts';
 import { absentDist, sentryDistBuild } from '../releases/build.ts';
 import { apiEvent } from './event.ts';
 import { mapAlert, sentryRuleKinds } from './alert-rules';
@@ -64,6 +63,9 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
     }
     const key=JSON.stringify([p.project,decoded.event.release]);
     if(decoded.event.release&&(distSets.get(key)?.size??0)>1){eventErrors.set(record.sourceId,'Multiple distributions for one release are outside the native release contract');continue}
+    // A release has one build: an event of another build (only possible when a
+    // part's declared distributions disagree with its events) is refused.
+    if(decoded.event.release&&!distSets.get(key)?.has(decoded.event.build)){eventErrors.set(record.sourceId,'Event distribution differs from its release');continue}
     acceptedEvents.set(record.sourceId,decoded);
     if(!seenEvents.has(record.sourceId)){seenEvents.add(record.sourceId);const group=JSON.stringify([p.project,p.data.groupID]);counts.set(group,(counts.get(group)??0)+1)}
   }
@@ -191,10 +193,10 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const sourceId=sourceText(data.id,'issue id'),id=issueId(org,p.project,sourceId),fingerprint=sha256(JSON.stringify([vendor+'-import',org,p.project,sourceId]));
         const states:Record<string,string>={unresolved:'open',resolved:'resolved',ignored:'suppressed'};const state=states[data.status];if(!state)throw new Error('Unsupported source issue state');
         const ceiling=Math.max(0,...[...seqs].filter(([key])=>JSON.parse(key)[0]===p.project).map(([,seq])=>seq));
-        const title=issueTitle(scrub(data.title)),full=title.full===undefined?{}:{title:scrubText(data.title,8192)};
-        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...full});
+        const title=issueTitle(scrub(data.title));
+        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId});
         result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen']);
-        if(title.full!==undefined)result.unmapped.push({field:'title',reason:'Title shortened to Spool\'s 200 characters; the full title is kept with the import record.'});
+        if(title.full!==undefined)result.unmapped.push({field:'title',reason:'Title shortened to Spool\'s 200 characters; the full title stays in this import\'s source record.'});
         return result;
       }
       if(record.kind==='events'){

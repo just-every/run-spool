@@ -16,10 +16,7 @@ export async function validateImportedRows(data:any){
       const key=JSON.stringify([row.kind,row.id]);if(metadata.has(key))throw new Error('Archive duplicate import target');metadata.set(key,source);
       continue;
     }
-    // An issue whose title Spool shortened keeps the full (scrubbed) title in its provenance.
-    const {title,...identityFields}=source??{};
-    if(!source||!['id,organization,project','id,organization,project,vendor'].includes(Object.keys(identityFields).sort().join())||Object.values(identityFields).some(value=>typeof value!=='string'||!value||value.length>200)
-      ||title!==undefined&&(row.kind!=='issue'||typeof title!=='string'||!title||title.length>8192))throw new Error('Archive import source');
+    if(!source||!['id,organization,project','id,organization,project,vendor'].includes(Object.keys(source).sort().join())||Object.values(source).some(value=>typeof value!=='string'||!value||value.length>200))throw new Error('Archive import source');
     if(canonical(source)!==row.source)throw new Error('Archive import source encoding');
     const key=JSON.stringify([row.kind,row.id]);if(metadata.has(key))throw new Error('Archive duplicate import target');metadata.set(key,source);
     const vendor=source.vendor??'sentry';if(!['sentry','bugsnag'].includes(vendor))throw new Error('Archive import vendor');

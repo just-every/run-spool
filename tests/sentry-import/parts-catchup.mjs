@@ -8,7 +8,7 @@ import { sentryDoorClient } from '../../scripts/sentry-import.mjs';
 /** An organization export over the door's 2 MiB bound arrives in parts: the
  * first plans as the import, each later part as a catch-up over it. Every
  * issue then has its latest event (a stack where Sentry has one, the message
- * where it has none), a long title is shortened with its full text kept, a
+ * where it has none), a long title is shortened, a
  * repeated part changes nothing, and undo, newest first, removes it all. */
 export async function partsCatchup({ origin, cookie, cli, json, scratch }) {
   const { bundle } = exportCapture(largeOrganization()), organization = bundle.organization.slug;
@@ -25,7 +25,7 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }) {
   }
   const imported = (await json('/api/projects')).filter(project => !before.includes(project.id));
   assert.equal(imported.length, 8);
-  let issues = 0, stacks = 0, messages = 0, released = 0, shortened = 0;
+  let issues = 0, stacks = 0, messages = 0, released = 0, shortened = 0, unchanged = 0;
   for (const project of imported) for (const issue of await json(`/api/projects/${project.id}/issues`)) {
     issues++;
     const packet = await json(`/api/projects/${project.id}/issues/${issue.id}/packet`), [latest] = packet.events;
@@ -33,12 +33,10 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }) {
     assert.equal(issue.count, packet.events.length, 'the count is the events imported with the issue');
     if (latest.event.frames.length) stacks++; else { messages++; assert.ok(latest.event.message, 'an event without a stack is shown as its message'); }
     if (latest.event.release) released++;
-    if (packet.importedTitle) {
-      shortened++;
-      assert.ok(issue.title.length === 200 && issue.title.endsWith('…') && packet.importedTitle.startsWith(issue.title.slice(0, 60)), 'a long title is shortened, its full text kept');
-    }
+    if (issue.title.endsWith('…')) { shortened++; assert.equal(issue.title.length, 200, 'a long title is shortened to Spool\'s 200 characters'); }
+    else unchanged++;
   }
-  assert.deepEqual({ issues, stacks, messages, released, shortened }, { issues: 164, stacks: 147, messages: 17, released: 161, shortened: 18 });
+  assert.deepEqual({ issues, stacks, messages, released, shortened, unchanged }, { issues: 164, stacks: 147, messages: 17, released: 161, shortened: 18, unchanged: 146 });
   const repeat = await cli('dry-run', '--file', join(scratch, `large-part-${parts.length}.json`), '--catchup');
   assert.equal(repeat.summary.created + repeat.summary.updated, 0, 'a repeated part changes nothing');
   assert.equal((await sentryDoorClient({ endpoint: origin, cookie, organization }).call('undo', { planId: repeat.planId })).state, 'cancelled');

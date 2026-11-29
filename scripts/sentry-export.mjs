@@ -12,6 +12,8 @@ export const digest = value => createHash('sha256').update(value).digest('hex');
 export const MAX_PART_BYTES = 2 * 1024 * 1024;
 /** Each part plans in one request; a smaller part is a shorter plan step. */
 export const DEFAULT_PART_BYTES = 256 * 1024;
+/** The import door's bound on the records one bundle parses into, the manifest included. */
+export const MAX_PART_RECORDS = 1000;
 const MAX_CAPTURE_BYTES = 64 * 1024 * 1024;
 const fail = code => { throw new Error(`Sentry capture refused: ${code}`); };
 const cursorOf = url => url.searchParams.get('cursor');
@@ -140,9 +142,13 @@ export function splitBundle(bundle, {partBytes = DEFAULT_PART_BYTES} = {}) {
   for(const {project} of collections.filter(c=>c.kind==='issues'||c.kind==='events').filter((c,i,all)=>all.findIndex(o=>o.project===c.project)===i)){
     const issues=collections.find(c=>c.kind==='issues'&&c.project===project)?.pages.flatMap(p=>p.response)??[];
     const events=collections.find(c=>c.kind==='events'&&c.project===project)?.pages.flatMap(p=>p.response)??[];
+    // Declare only what a whole bundle's mapping would count: events of an
+    // exported issue whose distribution Spool accepts.
+    const issueIds=new Set(issues.map(issue=>String(issue?.id)));
     for(const event of events){
-      const version=releaseVersion(event);if(typeof version!=='string')continue;
-      const key=JSON.stringify([project,version]);if(!builds.has(key))builds.set(key,new Set());builds.get(key).add(event.dist??null);
+      const version=releaseVersion(event),dist=event?.dist??null;
+      if(typeof version!=='string'||!issueIds.has(String(event?.groupID))||dist!==null&&(typeof dist!=='string'||!/^[a-zA-Z0-9._:-]{1,100}$/.test(dist)))continue;
+      const key=JSON.stringify([project,version]);if(!builds.has(key))builds.set(key,new Set());builds.get(key).add(dist);
     }
     const byIssue=new Map();
     for(const issue of issues){const id=String(issue?.id);if(!byIssue.has(id))byIssue.set(id,{project,issues:[],events:[]});byIssue.get(id).issues.push(issue)}
@@ -160,13 +166,15 @@ export function splitBundle(bundle, {partBytes = DEFAULT_PART_BYTES} = {}) {
     }
     return {...head,part:{index,total:0,bundleSha256,builds:declared},collections:[...shared,...index===1?first:[],...grouped]};
   };
+  const records=part=>1+part.collections.reduce((n,c)=>n+c.pages.reduce((m,p)=>m+p.response.length,0),0);
+  const over=part=>bytesOf(part)>partBytes||records(part)>MAX_PART_RECORDS;
   const parts=[];let members=[];
   for(const unit of units){
-    if(members.length&&bytesOf(build(parts.length+1,[...members,unit]))>partBytes){parts.push(build(parts.length+1,members));members=[]}
+    if(members.length&&over(build(parts.length+1,[...members,unit]))){parts.push(build(parts.length+1,members));members=[]}
     members.push(unit);
   }
   if(members.length||!parts.length)parts.push(build(parts.length+1,members));
-  for(const part of parts){part.part.total=parts.length;if(bytesOf(part)>MAX_PART_BYTES)fail('part_byte_limit')}
+  for(const part of parts){part.part.total=parts.length;if(bytesOf(part)>MAX_PART_BYTES)fail('part_byte_limit');if(records(part)>MAX_PART_RECORDS)fail('part_record_limit')}
   return parts;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
