@@ -25,6 +25,7 @@ import { RepairPanel } from './RepairPanel';
 import { ExecutionPanel } from './ExecutionPanel';
 import { attentionLabel, issueStatusLabel, type Alert } from './attention';
 import { hrefFor } from './location';
+import { innermostFirst } from '../../domain/sentry/frame-order';
 import { date, displayFile, download, states, useDraft, Field, type Request, type Run } from './shared';
 // Match the bounded diagnostic projection back to its retained SDK frames in order.
 // Keeping original indices preserves repository links and native frame classifications.
@@ -33,7 +34,7 @@ function hiddenSourceRows(event: any) {
   if (!sentry) return hidden;
   const exceptions = sentry.exceptions ?? [];
   const stack = exceptions.at(-1)?.stacktrace ?? sentry.stacktrace ?? [...exceptions].reverse().find(exception => exception.stacktrace)?.stacktrace;
-  const reported = [...(stack?.frames ?? [])].reverse();
+  const reported = innermostFirst<any>(stack?.frames);
   let next = 0;
   for (const [index, frame] of (event.frames ?? []).entries()) {
     while (next < reported.length) {

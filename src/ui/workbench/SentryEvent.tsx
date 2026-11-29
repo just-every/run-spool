@@ -2,7 +2,10 @@ import {useEffect,useState} from 'react';
 import {GroupingFacts} from './GroupingExplanation';
 import {Details} from './Details';
 import {api} from './client';
+import {innermostFirst} from '../../domain/sentry/frame-order';
 
+// Frames list innermost first, as the source lookup and Sentry do; each keeps its stored index for classification and labels.
+const listed=(frames:any[]|undefined)=>innermostFirst((frames??[]).map((frame,index)=>({frame,index})));
 const hidden=(frame:any)=>frame.vars?.__traceback_hide__===true||frame.vars?.__traceback_hide__==='true'||frame.vars?.__traceback_hide__==='True';
 function rawStack(data:any) {
  const python=data.platform==='python',java=['java','jvm'].includes(data.platform);
@@ -53,7 +56,7 @@ function Exception({exception,index,children,classification,lookupPath}:{excepti
  return <article className="exception"><h3>{exception.type??'Error'}: {exception.value??''} {index===0&&!exception.mechanism?.is_exception_group&&<small>Root cause</small>}</h3>
   {exception.mechanism&&<p className="muted">{exception.mechanism.type??'Reported exception'} · {exception.mechanism.handled===false?'Unhandled':exception.mechanism.handled===true?'Handled':'Handling unknown'}{exception.mechanism.is_exception_group?' · Exception group':''}</p>}
   {lookupPath&&!!exception.stacktrace?.frames?.length&&<MappedFrames path={lookupPath} index={index} frames={exception.stacktrace.frames}/>}
-  {exception.stacktrace?.frames?.length?<ol className="exception-stack">{exception.stacktrace.frames.map((frame:any,i:number)=><Frame key={i} frame={frame} index={i} classification={classification?.frames?.[i]}/>)}</ol>:<p>No stack sent for this exception.</p>}
+  {exception.stacktrace?.frames?.length?<ol className="exception-stack">{listed(exception.stacktrace.frames).map(({frame,index:i})=><Frame key={i} frame={frame} index={i} classification={classification?.frames?.[i]}/>)}</ol>:<p>No stack sent for this exception.</p>}
   {children&&<div className="exception-children">{children}</div>}
  </article>;
 }
@@ -65,7 +68,7 @@ export function SentryEvent({data,grouping,lookupPath}:{data:any;grouping:any;lo
  const trees=roots.map(tree);trees.push(...exceptions.map((_:any,i:number)=>tree(i)));
  const raw=rawStack(data),sections=['tags','contexts','request','extra','threads','breadcrumbs','sdk','modules','debug_meta','_meta'];
  return <div className="event-diagnostic">
-  <h2>Related Exceptions</h2>{exceptions.length?trees:<><h3>{data.logentry?.formatted??data.message??'Message event'}</h3>{data.stacktrace?.frames&&<ol className="exception-stack">{data.stacktrace.frames.map((f:any,i:number)=><Frame key={i} frame={f} index={i} classification={grouping?.stack?.[i]}/>)}</ol>}</>}
+  <h2>Related Exceptions</h2>{exceptions.length?trees:<><h3>{data.logentry?.formatted??data.message??'Message event'}</h3>{data.stacktrace?.frames&&<ol className="exception-stack">{listed(data.stacktrace.frames).map(({frame:f,index:i})=><Frame key={i} frame={f} index={i} classification={grouping?.stack?.[i]}/>)}</ol>}</>}
   {!!data.truncation?.length&&<div className="callout"><h3>Reported capture bounds</h3><ul>{data.truncation.map((t:any,i:number)=><li key={i}>{t.path}: {t.omitted?`${t.omitted} ${t.reason==='value_bytes'?'bytes':t.reason.includes('frames')?'frames':'values'} omitted · `:''}{t.reason}</li>)}</ul></div>}
   <div className="event-diagnostic-actions">
    <Details title="Raw stack trace" triggerLabel="Raw stack trace"><button className="text-button" onClick={async()=>{try{await navigator.clipboard.writeText(raw);setCopied(true);setFailure('')}catch{setFailure('Clipboard access was refused. Select and copy the text below.')}}}>{copied?'Stack trace copied':'Copy raw stack trace'}</button>{failure&&<p role="alert">{failure}</p>}<pre>{raw}</pre></Details>

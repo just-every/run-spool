@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Stack order.** An issue's "Related Exceptions" lists each exception's frames innermost first (the throwing frame on top), the order the source lookup below it and Sentry use. Stored events are unchanged. The heading also gets the same top spacing as the page's other sections.
+
 ## 0.7.42 — 2026-11-29
 
 Spool 0.7.42 makes an imported Sentry issue recognisable as the one in Sentry. In 0.7.41 it was named only by Spool's own short ID (`SENTRY-<32 hex>-7`), and its occurrence count was the events Spool copied (1 or 2), not Sentry's total. Now it shows Sentry's short ID (`Sentry CHARGEDESK-WEB-DC`) and Sentry's total beside the copied events (`1,205 in Sentry · 2 copied`). Search, issue links and the agent CLI also find it by Sentry's short ID.

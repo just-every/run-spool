@@ -2,6 +2,7 @@ import { sentryRelease } from '../releases/identity.ts';
 import { normalize, sdkSessionReference, type Envelope, type Frame } from '../privacy.ts';
 import { sanitizeSentry, javascriptPlatform } from './evidence';
 import { SentryWireError, isErrorEventType, type WireObject } from './wire.ts';
+import { innermostFirst } from './frame-order';
 import { sentryDistBuild } from '../releases/build.ts';
 export { absentDist } from '../releases/build.ts';
 // This boundary contains only synchronous payload conversion. Policy reads,
@@ -39,7 +40,7 @@ function convertEvent(value: WireObject, envelopeId?: unknown,identityReason?:st
  // located by its file and line, the way the tracker it came from shows it.
  const columnOptional=!!language||nativeJava||(imported&&!javascriptPlatform(sentry.platform));
  const frames:Frame[]=[];
- for(const frame of [...stack?.frames??[]].reverse()){
+ for(const frame of innermostFirst(stack?.frames)){
   const path=frame.abs_path??frame.filename;
   // Unlocated frames stay in the Sentry stack for issue detail and grouping.
   const column=Number.isSafeInteger(frame.colno)&&frame.colno!>=1&&frame.colno!<=1e7?frame.colno!-1:null;

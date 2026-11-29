@@ -62,7 +62,7 @@ export async function causeChainProof({runtime,app,dir,origin,cookie,identity}){
     const frames=article.locator(':scope > ol.exception-stack > li');
     assert.equal(await frames.count(),exception.stacktrace.frames.length,'each exception displays its own complete stack');
     for(const [frameIndex,frame] of exception.stacktrace.frames.entries()){
-     const row=frames.nth(frameIndex),collapsed=row.locator(':scope > details');
+     const row=frames.nth(exception.stacktrace.frames.length-1-frameIndex),collapsed=row.locator(':scope > details');
      if(await collapsed.count())await collapsed.locator('summary').click();
      const code=row.locator('code').first();
      await code.waitFor({state:'visible'});

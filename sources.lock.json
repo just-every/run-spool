@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "56661bda64715d0064add57ccec46d1e2e1b34398a718215d91e8969e8c53f43",
+      "sha256": "2b37bbfd1f18b451e6bc1751473743a3bfcb782c7c43dad0e1763cb85e7148b0",
       "executable": false
     },
     "CLAUDE.md": {
@@ -7282,7 +7282,7 @@
       "executable": false
     },
     "src/domain/sentry/convert.ts": {
-      "sha256": "fc0ad1a7a602e9faeaf6f74ec14aee8499e856106042e679842a006f85cdd170",
+      "sha256": "1f7a6b2a2805f6aab9a27c89dc9a221db613e74d708edce2983f287293dad344",
       "executable": false
     },
     "src/domain/sentry/deploy-routes.ts": {
@@ -7307,6 +7307,10 @@
     },
     "src/domain/sentry/evidence.ts": {
       "sha256": "7e864606103bdf61ffeef7c3ecbd450de2f40900526b037dd279b3cec632db1f",
+      "executable": false
+    },
+    "src/domain/sentry/frame-order.ts": {
+      "sha256": "6ec7ab6df5cf806501c1f848ea5f2672f637f8dfbd4aea1d4a1eff198b1ece67",
       "executable": false
     },
     "src/domain/sentry/grouping.ts": {
@@ -10750,7 +10754,7 @@
       "executable": false
     },
     "src/ui/workbench/event-explorer.css": {
-      "sha256": "0e39c2ff815446e6200d41b71d270404d9c548b828ce18480a1fdaa717b89dab",
+      "sha256": "ff6bd5ffd7db5622a50fd4fa89d760b71b368080ed32ea8eb5d9643a7aa13645",
       "executable": false
     },
     "src/ui/workbench/EventExplorer.tsx": {
@@ -10842,7 +10846,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueView.tsx": {
-      "sha256": "2318592de587b6880b0ee415c3c27d2bed0daee36a3f8e12c40f341e8f86d1b2",
+      "sha256": "48f27cb7191919fe595088d5a9d222aca976ddf3f233e863f0f73c8ed9b97e85",
       "executable": false
     },
     "src/ui/workbench/KeyName.tsx": {
@@ -11066,7 +11070,7 @@
       "executable": false
     },
     "src/ui/workbench/SentryEvent.tsx": {
-      "sha256": "9e0bad3aed81681fc2e2bc747d2ca0ec27423011e2609dd54e820ae9e1fa0bc5",
+      "sha256": "c308581c4a984ad9205b71f02dc5f63a816e5e7523d4eb457de0ada63f2ebc79",
       "executable": false
     },
     "src/ui/workbench/SessionRates.tsx": {
@@ -12042,7 +12046,7 @@
       "executable": false
     },
     "tests/runtimes/chain-proof.mjs": {
-      "sha256": "ad42114084b9ac1808eac6a1c3ef5ce02a82d6c383a4db80adabd87859047a99",
+      "sha256": "3064c9aeef5a24418b53090dfa17392ea45b62b9462a26528aff3596288b7278",
       "executable": false
     },
     "tests/runtimes/dotnet.mjs": {
@@ -12158,7 +12162,7 @@
       "executable": false
     },
     "tests/runtimes/python.mjs": {
-      "sha256": "1a254107c79155fcd57c74f7f0a8a0f68917be71f019a07df4cd4b6868a611a0",
+      "sha256": "ac4b6c1cf53db7885840df9f8e2606c7cdf98f64556277d7e024656b4e55cc88",
       "executable": false
     },
     "tests/runtimes/python/app.py": {

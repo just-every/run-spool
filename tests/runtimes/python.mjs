@@ -186,7 +186,7 @@ async function inspectEvidence(page,sdk){
   const article=heading.locator('..'),frames=exception.stacktrace?.frames??[];
   for(let i=0;i<frames.length;i++){
    const frame=frames[i];if(frame.in_app===false||!frame.context_line)continue;
-   const item=article.locator(':scope > ol.exception-stack > li').nth(i);
+   const item=article.locator(':scope > ol.exception-stack > li').nth(frames.length-1-i);
    assert.equal(await item.locator('.sdk-context pre').innerText(),[...(frame.pre_context??[]),frame.context_line,...(frame.post_context??[])].join('\n'));
    if(frame.vars){const locals=item.getByText('Local variables · sent by SDK',{exact:true});await locals.click();for(const key of ['quantity','order_note','password','api_key'])if(key in frame.vars){const variable=item.locator('details details').filter({has:item.page().locator('summary > code').filter({hasText:new RegExp('^'+key+'$')})});await variable.locator('summary').click();assert.deepEqual(JSON.parse(await variable.locator('pre').innerText()),frame.vars[key])}}
   }
