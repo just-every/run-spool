@@ -59,6 +59,51 @@ export function sentryOrganization(profile='baseline') {
  })});
  return capture;
 }
+/** A fixed organization with the shapes a real one has and the small fixtures
+ * lack: 8 projects, 89 releases, 164 issues (18 titled past Spool's 200
+ * characters, one with a line break), and every issue's latest event (12
+ * exceptions with no stack, 3 message and 2 CSP events, 3 naming a release
+ * outside the export), together over 2 MiB. `eventsFor(issue)` chooses which
+ * issues carry their event (a capture cut to an older importer's bound). */
+export function largeOrganization({eventsFor=()=>true}={}) {
+ const slug='synthetic-large-org',day=index=>new Date(Date.UTC(2026,0,1)+index*3600_000).toISOString();
+ const capture={schema,synthetic:true,organization:{id:'synthetic-large-1',slug,region:'us'},window:{start:day(0),end:day(400)},
+  omissions:['Synthetic organization shaped like a real export; no provider data.'],collections:[]};
+ const projects=Array.from({length:8},(_,i)=>({id:`synthetic-large-project-${i}`,slug:`app-${i}`,name:`App ${i}`,dateCreated:day(0),platform:'javascript',features:['releases']}));
+ const releases=Array.from({length:89},(_,i)=>({version:`app-${i%8}@1.${i}.0`,dateCreated:day(i+1),projects:[{slug:`app-${i%8}`,name:`App ${i%8}`,platform:'javascript'}],commitCount:0}));
+ const pages=(kind,rows,scope)=>{
+  const paths=endpoints(slug,scope??''),base=new URL(url(paths[kind]));base.searchParams.set('per_page','100');if(kind==='issues')base.searchParams.set('query','');
+  const parts=[];for(let at=0;at<rows.length;at+=100)parts.push(rows.slice(at,at+100));parts.push([]);
+  capture.collections.push({kind,project:scope,responses:parts.map((part,index)=>{
+   const current=new URL(base),next=new URL(base),cursor=`large-${index+1}`;if(index)current.searchParams.set('cursor',`large-${index}`);next.searchParams.set('cursor',cursor);
+   return {url:current.href,status:200,link:`<${next.href}>; rel="next"; results="${index<parts.length-1}"; cursor="${cursor}"`,body:JSON.stringify(part)};
+  })});
+ };
+ pages('projects',projects,null);pages('releases',releases,null);
+ const long=i=>`TypeError: Cannot read properties of undefined (reading 'customer') while rendering the invoice summary for account ${i} `+'with the extended billing context and the retry queue state '.repeat(4+i%3);
+ const issues=Array.from({length:164},(_,i)=>({id:String(9000+i),shortId:`APP-${i}`,title:i<18?(i===0?long(i).replace('summary','summary\n'):long(i)):`Error ${i}: request failed`,
+  status:["unresolved","resolved","ignored"][i%3],firstSeen:day(164-i),lastSeen:day(364-i),count:String(10+i),userCount:i%7,project:{slug:`app-${i%8}`}}));
+ const frames=i=>Array.from({length:30},(_,j)=>({filename:`src/module-${j}.ts`,absPath:`https://app.example.test/assets/chunk-${j}.js`,lineNo:10+j,colNo:5+j,function:`handler${j}`,
+  context:Array.from({length:9},(_,k)=>[10+j-4+k,`    const value${k} = await service.call(request, ${i}, ${j}); // synthetic context line`]),vars:{request:'[filtered]',attempt:j}}));
+ const event=(issue,i)=>{
+  const eventID=(0xe000+i).toString(16).padStart(32,'0'),project=issue.project.slug;
+  const release={version:i>=40&&i<43?`${project}@9.9.${i}`:releases.filter(r=>r.projects[0].slug===project).at(-1).version};
+  const common={eventID,groupID:issue.id,title:issue.title,release,dist:null,environment:'production',dateCreated:issue.lastSeen,tags:[{key:'environment',value:'production'}],
+   contexts:{browser:{name:'Synthetic browser',version:'1'}},sdk:{name:'sentry.javascript.browser',version:'8.0.0'}};
+  const crumbs={type:'breadcrumbs',data:{values:Array.from({length:8},(_,k)=>({type:'default',category:'ui.click',level:'info',timestamp:issue.lastSeen,message:`clicked control ${k}`}))}};
+  if(i>=20&&i<23)return {...common,type:'default',entries:[{type:'message',data:{formatted:`Payment webhook retried ${i} times`}},crumbs]};
+  if(i>=23&&i<25)return {...common,type:'csp',title:"Blocked 'script' from 'cdn.unexpected.example'",entries:[{type:'csp',data:{blocked_uri:'https://cdn.unexpected.example/x.js',violated_directive:'script-src'}}]};
+  const stackless=i>=25&&i<37;
+  return {...common,type:'error',entries:[{type:'exception',data:{values:[{type:'TypeError',value:issue.title.slice(0,120),mechanism:{handled:false,type:'onerror'},...stackless?{}:{stacktrace:{frames:frames(i)}}}]}},crumbs,
+   {type:'request',data:{method:'GET',url:'https://app.example.test/invoices',headers:[['Accept','text/html']]}}]};
+ };
+ for(const project of projects){
+  const own=issues.filter(issue=>issue.project.slug===project.slug);pages('issues',own,project.slug);
+  const events=own.map(issue=>[issue,issues.indexOf(issue)]).filter(([issue])=>eventsFor(issue)).map(([issue,i])=>event(issue,i));
+  if(events.length)capture.collections.push({kind:'events',project:project.slug,responses:events.map(row=>({url:url(endpoints(slug,project.slug).events+row.eventID+'/'),status:200,body:JSON.stringify(row)}))});
+ }
+ return capture;
+}
 export async function writeFixture(directory,profile='baseline') {
  const capture=sentryOrganization(profile),{bundle,receipt}=exportCapture(capture);
  await mkdir(directory,{recursive:true});

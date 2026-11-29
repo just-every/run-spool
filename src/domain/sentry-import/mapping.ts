@@ -1,11 +1,12 @@
 import { memberIdentity, proposalId, timestamp } from '../members/import-model';
 import { sha256, canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts';
 import type { ImportMapping, MappingResult, SourceBundle, SourceRecord } from '../../modules/import-kit/src/types.ts';
-import { identity, scrub } from '../privacy.ts';
-import { absentDist } from '../releases/build.ts';
+import { identity, normalize, scrub } from '../privacy.ts';
+import { scrubText } from '../scrub.ts';
+import { absentDist, sentryDistBuild } from '../releases/build.ts';
 import { apiEvent } from './event.ts';
 import { mapAlert, sentryRuleKinds } from './alert-rules';
-import { mappingVersion, sourceText } from './source.ts';
+import { issueTitle, mappingVersion, sourceText } from './source.ts';
 export const nativeProject=(organization:string,slug:string,vendor='sentry')=>`${vendor}-${sha256(JSON.stringify([organization,slug])).slice(0,32)}`;
 const time=(value:any)=>{const n=Date.parse(value);if(!Number.isSafeInteger(n)||n<0)throw new Error('Source timestamp required');return n};
 const effects=(targetKind:string,targetId:string,native:any,source:any):MappingResult=>({effects:[{targetKind,targetId,value:{native,source}}]});
@@ -22,7 +23,12 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   const eventErrors=new Map<string,string>(),counts=new Map<string,number>(),distSets=new Map<string,Set<string>>();
   for(const record of bundle.records){const p=record.payload as any;if(record.kind==='projects'){const slug=sourceText(p.data.slug,'project slug');if(projects.has(slug)&&canonicalJson(projects.get(slug))!==canonicalJson(p.data))throw new Error('Conflicting project slug');projects.set(slug,p.data)}if(record.kind==='issues')issues.set(JSON.stringify([p.project,p.data.id]),p.data)}
   for(const [slug,data] of projects){try{sourceText(data.name,'project name');time(data.dateCreated)}catch(error){projectErrors.set(slug,(error as Error).message)}}
-  for(const [key,data] of issues){try{const [slug]=JSON.parse(key);if(!projects.has(slug)||projectErrors.has(slug))throw new Error('Issue project is missing or rejected');sourceText(data.id,'issue id');sourceText(data.title,'issue title');if(!['unresolved','resolved','ignored'].includes(data.status))throw new Error('Unsupported source issue state');if(time(data.firstSeen)>time(data.lastSeen))throw new Error('Issue timestamps are reversed')}catch(error){issueErrors.set(key,(error as Error).message)}}
+  for(const [key,data] of issues){try{const [slug]=JSON.parse(key);if(!projects.has(slug)||projectErrors.has(slug))throw new Error('Issue project is missing or rejected');sourceText(data.id,'issue id');issueTitle(data.title);if(!['unresolved','resolved','ignored'].includes(data.status))throw new Error('Unsupported source issue state');if(time(data.firstSeen)>time(data.lastSeen))throw new Error('Issue timestamps are reversed')}catch(error){issueErrors.set(key,(error as Error).message)}}
+  // A part of a larger export declares every release's distributions across the
+  // whole export; a whole bundle reads them from its own events.
+  const declared:any[]|undefined=(bundle.records.find(r=>r.kind==='manifest')?.payload as any)?.part?.builds;
+  // An invalid distribution's event is refused when it decodes, so it adds no build.
+  for(const [slug,version,dists] of declared??[])distSets.set(JSON.stringify([slug,version]),new Set(dists.flatMap((dist:unknown)=>{try{return [sentryDistBuild(dist)]}catch{return []}})));
   for(const record of bundle.records.filter(r=>r.kind==='events')){
     const p=record.payload as any;
     try {
@@ -31,7 +37,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
       if(!issues.has(JSON.stringify([p.project,issueId]))||issueErrors.has(JSON.stringify([p.project,issueId])))throw new Error('Event issue is missing or rejected');
       const decoded=decodeEvent(p.data);decodedEvents.set(record.sourceId,decoded);
       const key=JSON.stringify([p.project,decoded.event.release]);
-      if(!distSets.has(key))distSets.set(key,new Set());distSets.get(key)!.add(decoded.event.build);
+      if(!declared){if(!distSets.has(key))distSets.set(key,new Set());distSets.get(key)!.add(decoded.event.build)}
     }catch(error){eventErrors.set(record.sourceId,(error as Error).message)}
   }
   // Native release identity has one build. Ambiguous exported distributions are rejected explicitly.
@@ -48,9 +54,16 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   const seenEvents=new Set<string>();
   for(const record of bundle.records.filter(r=>r.kind==='events')){
     const p=record.payload as any,decoded=decodedEvents.get(record.sourceId);if(!decoded)continue;
+    // An event naming a release this export does not import (absent, or refused)
+    // is kept and stored without a release, as native intake stores one it
+    // cannot register: release '' at sequence 0, with a truncation note.
+    if(!releases.has(JSON.stringify([p.project,decoded.event.release]))&&decoded.event.release){
+      const event=decoded.event;
+      decoded.event=normalize({...event,release:'',sentry:{...event.sentry!,release:undefined,truncation:[...event.sentry!.truncation,{path:'release',reason:'release_not_imported'}]}});
+      decoded.releaseDropped=true;
+    }
     const key=JSON.stringify([p.project,decoded.event.release]);
-    if(!releases.has(key)){eventErrors.set(record.sourceId,'Event release missing from export');continue}
-    if((distSets.get(key)?.size??0)>1){eventErrors.set(record.sourceId,'Multiple distributions for one release are outside the native release contract');continue}
+    if(decoded.event.release&&(distSets.get(key)?.size??0)>1){eventErrors.set(record.sourceId,'Multiple distributions for one release are outside the native release contract');continue}
     acceptedEvents.set(record.sourceId,decoded);
     if(!seenEvents.has(record.sourceId)){seenEvents.add(record.sourceId);const group=JSON.stringify([p.project,p.data.groupID]);counts.set(group,(counts.get(group)??0)+1)}
   }
@@ -178,15 +191,18 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const sourceId=sourceText(data.id,'issue id'),id=issueId(org,p.project,sourceId),fingerprint=sha256(JSON.stringify([vendor+'-import',org,p.project,sourceId]));
         const states:Record<string,string>={unresolved:'open',resolved:'resolved',ignored:'suppressed'};const state=states[data.status];if(!state)throw new Error('Unsupported source issue state');
         const ceiling=Math.max(0,...[...seqs].filter(([key])=>JSON.parse(key)[0]===p.project).map(([,seq])=>seq));
-        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:scrub(sourceText(data.title,'issue title')),state,revision:1,count:counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId});
-        result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen']);return result;
+        const title=issueTitle(scrub(data.title)),full=title.full===undefined?{}:{title:scrubText(data.title,8192)};
+        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...full});
+        result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen']);
+        if(title.full!==undefined)result.unmapped.push({field:'title',reason:'Title shortened to Spool\'s 200 characters; the full title is kept with the import record.'});
+        return result;
       }
       if(record.kind==='events'){
         const decoded=acceptedEvents.get(record.sourceId);if(!decoded)throw new Error(eventErrors.get(record.sourceId)??'Event unavailable');
-        const {event,received,raw}=decoded,issue=issueId(org,p.project,data.groupID),payload=JSON.stringify(event);
+        const {event,received,raw,releaseDropped}=decoded,issue=issueId(org,p.project,data.groupID),payload=JSON.stringify(event);
         const diagnostic=JSON.stringify(event.frames.map(generated=>({generated,status:raw?'imported_raw_stack':'imported_symbolicated_stack',source:vendor+'-api-export'})));
-        const result=effects('event',JSON.stringify([project,event.eventId]),{id:event.eventId,project,issue,release:event.release,release_seq:seqs.get(JSON.stringify([p.project,event.release]))!,build:event.build,environment:event.environment,payload,digest:sha256(canonicalJson(event)),diagnostic,received,occurrence:occurrence(record.sourceId),historical:1},{organization:org,project:p.project,id:data.eventID});
-        result.unmapped=[...omitted(data,['eventID','groupID','release','dist','environment','dateCreated','dateReceived','entries']),{field:'entries',reason:'Only exception locations and breadcrumb labels are scrubbed into evidence. User, request, contexts, extra data and original source text stay out of native events.'},...(!raw?[{field:'stacktrace',reason:'Only symbolicated locations were exported; generated positions and a fresh source-map verification are unavailable.'}]:[])];return result;
+        const result=effects('event',JSON.stringify([project,event.eventId]),{id:event.eventId,project,issue,release:event.release,release_seq:event.release?seqs.get(JSON.stringify([p.project,event.release]))!:0,build:event.build,environment:event.environment,payload,digest:sha256(canonicalJson(event)),diagnostic,received,occurrence:occurrence(record.sourceId),historical:1},{organization:org,project:p.project,id:data.eventID});
+        result.unmapped=[...omitted(data,['eventID','groupID','release','dist','environment','dateCreated','dateReceived','entries']),{field:'entries',reason:'Only exception locations and breadcrumb labels are scrubbed into evidence. User, request, contexts, extra data and original source text stay out of native events.'},...(!raw&&event.frames.length?[{field:'stacktrace',reason:'Only symbolicated locations were exported; generated positions and a fresh source-map verification are unavailable.'}]:[]),...(!event.frames.length?[{field:'stacktrace',reason:'Sentry holds no located stack for this event; it is kept as its message.'}]:[]),...(releaseDropped?[{field:'release',reason:'The release this event names is not imported from this export (absent or refused); the event is kept without a release.'}]:[])];return result;
       }
       return {effects:[],unmapped:[{reason:'Unsupported collection retained in the private source journal, without native effects.'}]};
     }catch(error){return {effects:[],rejection:(error as Error).message}}

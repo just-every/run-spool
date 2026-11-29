@@ -2,17 +2,38 @@ import { sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { sentryRuleKinds } from './alert-rules';
 import type { Json, ParsedRecord } from '../../modules/import-kit/src/types.ts';
 export const importFormat = 'spool-sentry-org-export';
-export const mappingVersion = 'spool-sentry-org-v2';
+export const mappingVersion = 'spool-sentry-org-v3';
 export function sourceText(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\u0000-\u001f]/.test(value)) throw new Error(`Invalid ${field}`);
   return value;
+}
+/** Sentry titles have no length limit; Spool's issue title has 200 characters.
+ * Control characters become spaces and a longer title keeps its first 199
+ * characters and an ellipsis. `full` is set only when the title changed. */
+export function issueTitle(value: unknown): { title: string; full?: string } {
+  if (typeof value !== 'string' || !value.trim() || value.length > 65536) throw new Error('Invalid issue title');
+  const plain = value.replace(/[\u0000-\u001f\u007f]+/g, ' ');
+  if (plain.length <= 200) return plain === value ? { title: value } : { title: plain, full: value };
+  const cut = /[\ud800-\udbff]/.test(plain[198]) ? 198 : 199;
+  return { title: plain.slice(0, cut) + '\u2026', full: value };
+}
+/** One part of an export too large for one bundle: its place, the whole
+ * sanitized export it was cut from (the exporter's receipt holds that export's
+ * capture inventory) and every release's distributions across that export
+ * (`[project slug, release version, [dist or null]]`). */
+function validatePart(part: any) {
+  fields(part, ['index', 'total', 'bundleSha256', 'builds']);
+  if (!Number.isSafeInteger(part.total) || part.total < 1 || part.total > 1000 || !Number.isSafeInteger(part.index) || part.index < 1 || part.index > part.total || typeof part.bundleSha256 !== 'string' || !/^[a-f0-9]{64}$/.test(part.bundleSha256)) throw new Error('Invalid export part');
+  const text = (value: unknown, limit: number) => typeof value === 'string' && value.length > 0 && value.length <= limit;
+  if (!Array.isArray(part.builds) || part.builds.length > 10000 || part.builds.some((row: any) => !Array.isArray(row) || row.length !== 3 || !text(row[0], 200) || !text(row[1], 200)
+    || !Array.isArray(row[2]) || !row[2].length || row[2].length > 100 || row[2].some((dist: unknown) => dist !== null && !text(dist, 100)))) throw new Error('Invalid export part');
 }
 function fields(value: any, allowed: string[]) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key=>!allowed.includes(key))) throw new Error('Unsupported bundle shape');
 }
 export function parseSentryOrganization(value: Json): ParsedRecord[] {
     const bundle = value as any;
-    fields(bundle,['format','version','organization','window','collections','omissions','capture']);
+    fields(bundle,['format','version','organization','window','collections','omissions','capture','part']);
     if (bundle.format !== importFormat || bundle.version !== 1) throw new Error('Unsupported organization bundle format');
     fields(bundle.organization,['id','slug','region']); fields(bundle.window,['start','end']);
     const organization = sourceText(bundle.organization.slug,'organization'); sourceText(bundle.organization.id,'organization id');
@@ -20,8 +41,12 @@ export function parseSentryOrganization(value: Json): ParsedRecord[] {
     const start=Date.parse(bundle.window.start),end=Date.parse(bundle.window.end);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start>end) throw new Error('Invalid export window');
     if (!Array.isArray(bundle.collections) || !bundle.collections.length || bundle.collections.length>100 || !Array.isArray(bundle.omissions) || bundle.omissions.some((s:any)=>typeof s!=='string' || s.length>500)) throw new Error('Invalid collections or omissions');
+    if(bundle.capture!==undefined&&bundle.part!==undefined)throw new Error('An export part carries no capture inventory');
     if(bundle.capture!==undefined)validateCapture(bundle);
-    const records: ParsedRecord[]=[{kind:'manifest',sourceId:organization,payload:{organization:bundle.organization,window:bundle.window,omissions:bundle.omissions,...bundle.capture?{capture:bundle.capture}:{}},pointer:''}];
+    if(bundle.part!==undefined)validatePart(bundle.part);
+    // Every record names the mapping that reads it, so a mapping change re-plans
+    // each record once, in whichever part of a catch-up it arrives.
+    const records: ParsedRecord[]=[{kind:'manifest',sourceId:organization,payload:{organization:bundle.organization,window:bundle.window,omissions:bundle.omissions,...bundle.capture?{capture:bundle.capture}:{},...bundle.part?{part:bundle.part}:{},mapping:mappingVersion},pointer:''}];
     const collectionKeys=new Set<string>();
     for (const [collectionIndex,collection] of bundle.collections.entries()) {
       fields(collection,['kind','project','team','pages']);
@@ -44,11 +69,14 @@ export function parseSentryOrganization(value: Json): ParsedRecord[] {
           const pointer = `/collections/${collectionIndex}/pages/${pageIndex}/response/${rowIndex}`;
           const ruleIdentity = typeof row.id === 'string' && row.id.trim() ? row.id : Number.isSafeInteger(row.id) ? String(row.id) : pointer;
           const id=sourceText(sentryRuleKinds.includes(kind) ? ruleIdentity : kind==='ownership'?project:kind==='events' ? row.eventID : kind==='releases' ? row.version : row.id,'source id');
-          records.push({kind,sourceId:JSON.stringify(team?[organization,project,team,id]:[organization,project,id]),payload:{organization,project,...team?{team}:{},data:row},pointer});
+          records.push({kind,sourceId:JSON.stringify(team?[organization,project,team,id]:[organization,project,id]),payload:{organization,project,...team?{team}:{},data:row,mapping:mappingVersion},pointer});
         }
       }
     }
     if(!collectionKeys.has(JSON.stringify(['projects',null,null])) || !collectionKeys.has(JSON.stringify(['releases',null,null])))throw new Error('Projects and releases collections required');
+    // A part's release carries its distributions across the whole export, so it
+    // maps the same in every part, and changes when they do.
+    if(bundle.part)for(const record of records)if(record.kind==='releases'){const version=(record.payload as any).data.version;(record.payload as any).builds=bundle.part.builds.filter((row:any)=>row[1]===version)}
     const exportedProjects=records.filter(r=>r.kind==='projects').map(r=>(r.payload as any).data.slug);
     for(const record of records)if(['members','teams','team-members'].includes(record.kind))(record.payload as any).projects=exportedProjects;
     const rank:Record<string,number>={manifest:0,projects:1,releases:2,issues:3,events:4};

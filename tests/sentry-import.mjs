@@ -2,6 +2,7 @@ import { alertRulesImport } from './sentry-import/alert-rules.mjs';
 import { schemaPages } from './sentry-import/schema-pages.mjs';
 import { fieldAccounting } from './sentry-import/field-accounting.mjs';
 import { rosterOwnershipFlow } from './sentry-import/roster-ownership.mjs';
+import { partsCatchup } from './sentry-import/parts-catchup.mjs';
 import { bugsnagMigrationFlow } from './bugsnag-import.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -125,6 +126,7 @@ try{
   await json(`/api/projects/${importedProject.id}/releases`,'POST',{name:'native-cite',build:'b1',commits:[{sha:'e'.repeat(40),message:`Fixes ${imported.short_id.toLowerCase()}`,author:{name:'Importer',email:'importer@example.test'}}]});
   assert.deepEqual((await json(`/api/projects/${importedProject.id}/commits/link-log`)).rows.map(r=>[r.citation,r.reason]),[[`Fixes ${imported.short_id.toLowerCase()}`,'inaccessible']]);
   assert.deepEqual((await json(`/api/projects/${importedProject.id}/issues`))[0],imported,'a citation of imported history changes nothing');
+  await partsCatchup({origin,cookie,cli,json,scratch});
   await fieldAccounting({origin,cookie,scratch,json,req});
   const nativeArchive=await (await req('/api/archive')).arrayBuffer();
   await req('/auth/signout','POST',{});

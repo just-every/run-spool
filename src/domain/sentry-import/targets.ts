@@ -96,19 +96,28 @@ export const sentryTargets:D1TargetAdapter={
     }
     return rows;
   },
-  // Compact, exact comparisons use every listed native column and custody value.
-  // No revision-only shortcut or digest of caller-supplied metadata can hide an edit.
+  // Compact, exact comparisons use every listed native column and custody value,
+  // except an event's payload and diagnostic, which would carry every imported
+  // event into one read: the payload is compared through the event's native
+  // digest (sha256 of the canonical event, which every native writer of a
+  // payload sets in the same statement) and its byte length, the diagnostic
+  // (written only by the importer) through its byte length. Single-row
+  // `matches` stays exact. No revision-only shortcut or digest of
+  // caller-supplied metadata can hide an edit.
   matchesMany(rows,destination){
     if(destination!=='spool-owner')throw new Error('Invalid import destination');
     const guards:D1Sql[]=[];
+    const encoder=new TextEncoder();
     for(const [kind,d] of Object.entries(definitions)){
+      const compact=kind==='event'?['payload','diagnostic']:[];
+      const exact=d.columns.filter(key=>!compact.includes(key));
       const expected=rows.filter(row=>row.targetKind===kind).map(row=>{
         const a=address(destination,kind,row.targetId),value=row.value as any;
         if(!value?.native||value.source===null||Object.keys(value.native).some(key=>!a.columns.includes(key))||a.columns.some(key=>!(key in value.native)))throw new Error('Native row schema changed');
-        return [row.targetId,row.revision,canonicalJson(value.source),...a.columns.map(key=>value.native[key])];
+        return [row.targetId,row.revision,canonicalJson(value.source),...exact.map(key=>value.native[key]),...compact.map(key=>typeof value.native[key]==='string'?encoder.encode(value.native[key]).length:null)];
       });
       const revision=kind==='import-proposal'?`CASE WHEN ${editedAlert('n.id')} THEN 'native-edited:'||m.revision ELSE m.revision END`:'m.revision';
-      const match=d.columns.map((key,i)=>`n.${key} IS json_extract(e.value,'$[${i+3}]')`).join(' AND ');
+      const match=[...exact.map((key,i)=>`n.${key} IS json_extract(e.value,'$[${i+3}]')`),...compact.map((key,i)=>`length(CAST(n.${key} AS BLOB)) IS json_extract(e.value,'$[${exact.length+i+3}]')`)].join(' AND ');
       guards.push(sql(`(SELECT COUNT(*) FROM sentry_import_targets WHERE kind=?)=? AND NOT EXISTS(
         SELECT 1 FROM json_each(?) e WHERE NOT EXISTS(
           SELECT 1 FROM sentry_import_targets m JOIN ${d.table} n ON ${d.keys.map((key,i)=>`n.${key}=${d.keys.length===1?'m.id':`json_extract(m.id,'$[${i}]')`}`).join(' AND ')}

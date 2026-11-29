@@ -22,7 +22,7 @@ const definitions = {
  release_project_unavailable: ['The release belongs to a missing or rejected project.', 'Release project is missing or rejected', 'Release project missing'],
  multiple_distributions: ['Spool cannot represent multiple distributions of one release.', 'Multiple distributions for one release are outside the native release contract'],
  event_release_unavailable: ['The event release is missing from the export.', 'Event release missing from export'],
- event_detail_required: ['The event has no supported exception detail.', 'Event detail entries required', 'Exception event detail required', 'Event unavailable'],
+ event_detail_required: ['The event has no supported exception detail.', 'Event detail entries required', 'Exception event detail required', 'Event detail has no exception or message', 'Event unavailable'],
  event_stack_required: ['The event has no supported stack locations.', 'Event detail stack required'],
  conflicting_environment: ['The event names conflicting environments.', 'Conflicting exported environment'],
  invalid_source_reference: ['A required source reference is missing or invalid.', 'Invalid issue id', 'Invalid event groupID', 'Invalid release project', 'Source project missing'],

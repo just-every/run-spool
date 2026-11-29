@@ -1,12 +1,18 @@
 #!/usr/bin/env node
 import { createHash } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { removeCredentials, assertNoCredentials, reflectedCredentialMatcher } from '../src/modules/import-kit/src/provenance/credentials.ts';
 
 export const schema = 'sentry-web-api-0-capture-v1';
 export const bytesOf = value => Buffer.byteLength(JSON.stringify(value));
 export const digest = value => createHash('sha256').update(value).digest('hex');
+/** The import door's bound on one uploaded bundle. */
+export const MAX_PART_BYTES = 2 * 1024 * 1024;
+/** Each part plans in one request; a smaller part is a shorter plan step. */
+export const DEFAULT_PART_BYTES = 256 * 1024;
+const MAX_CAPTURE_BYTES = 64 * 1024 * 1024;
 const fail = code => { throw new Error(`Sentry capture refused: ${code}`); };
 const cursorOf = url => url.searchParams.get('cursor');
 /** Sentry's opaque next cursor comes from Link, only when results=true. Never fetch a supplied host. */
@@ -58,7 +64,7 @@ export function exportCapture(capture) {
   if(!Array.isArray(collection.responses))fail('response_pages');
   for(const page of collection.responses){
    if(typeof page?.body!=='string')fail('http_response');
-   totalBytes+=Buffer.byteLength(page.body);if(totalBytes>2*1024*1024)fail('capture_byte_limit');
+   totalBytes+=Buffer.byteLength(page.body);if(totalBytes>MAX_CAPTURE_BYTES)fail('capture_byte_limit');
    let response;try{response=JSON.parse(page.body)}catch{fail('invalid_json')}
    const clean=removeCredentials(response);cleanPages.set(page,{response,clean});secrets.push(...clean.secrets);
   }
@@ -114,11 +120,70 @@ export function exportCapture(capture) {
   return {bundle:output,receipt:{schema,synthetic:capture.synthetic===true,inventory,redactions,
     sourceBytes:inventory.reduce((n,p)=>n+p.sourceBytes,0),sanitizedBytes:inventory.reduce((n,p)=>n+p.sanitizedBytes,0),bundleBytes:bytesOf(output)}};
 }
+const page = response => [{cursor:null,nextCursor:null,response}];
+const releaseVersion = event => typeof event?.release==='object'&&event.release!==null ? event.release.version : event?.release;
+/** Cut a whole export into self-contained parts of at most `partBytes` each
+ * (one unit over it still stands alone, up to the door's 2 MiB). Every part
+ * holds the organization's projects and releases, so release order and
+ * membership are the same in each; the people, keys, ownership and alert
+ * collections go in the first. Each issue travels with its own events, so its
+ * count and its latest event arrive together. `builds` names every release's
+ * distributions across the whole export, so a release maps the same in every part.
+ * An export that fits in one part is returned unchanged. */
+export function splitBundle(bundle, {partBytes = DEFAULT_PART_BYTES} = {}) {
+  if(!Number.isSafeInteger(partBytes)||partBytes<1||partBytes>MAX_PART_BYTES)fail('part_bytes');
+  if(bytesOf(bundle)<=partBytes)return [bundle];
+  const {capture,collections,...head}=bundle;
+  const shared=collections.filter(c=>['projects','releases'].includes(c.kind));
+  const first=collections.filter(c=>!['projects','releases','issues','events'].includes(c.kind));
+  const builds=new Map(),units=[];
+  for(const {project} of collections.filter(c=>c.kind==='issues'||c.kind==='events').filter((c,i,all)=>all.findIndex(o=>o.project===c.project)===i)){
+    const issues=collections.find(c=>c.kind==='issues'&&c.project===project)?.pages.flatMap(p=>p.response)??[];
+    const events=collections.find(c=>c.kind==='events'&&c.project===project)?.pages.flatMap(p=>p.response)??[];
+    for(const event of events){
+      const version=releaseVersion(event);if(typeof version!=='string')continue;
+      const key=JSON.stringify([project,version]);if(!builds.has(key))builds.set(key,new Set());builds.get(key).add(event.dist??null);
+    }
+    const byIssue=new Map();
+    for(const issue of issues){const id=String(issue?.id);if(!byIssue.has(id))byIssue.set(id,{project,issues:[],events:[]});byIssue.get(id).issues.push(issue)}
+    for(const event of events){const unit=byIssue.get(String(event?.groupID));if(unit)unit.events.push(event);else units.push({project,issues:[],events:[event]})}
+    units.push(...byIssue.values());
+  }
+  const declared=[...builds].map(([key,dists])=>[...JSON.parse(key),[...dists].sort((a,b)=>String(a).localeCompare(String(b)))]).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b)));
+  const bundleSha256=digest(JSON.stringify(bundle));
+  const build=(index,members)=>{
+    const projects=[...new Set(members.map(u=>u.project))],grouped=[];
+    for(const project of projects){
+      const own=members.filter(u=>u.project===project),issues=own.flatMap(u=>u.issues),events=own.flatMap(u=>u.events);
+      if(issues.length)grouped.push({kind:'issues',project,pages:page(issues)});
+      if(events.length)grouped.push({kind:'events',project,pages:page(events)});
+    }
+    return {...head,part:{index,total:0,bundleSha256,builds:declared},collections:[...shared,...index===1?first:[],...grouped]};
+  };
+  const parts=[];let members=[];
+  for(const unit of units){
+    if(members.length&&bytesOf(build(parts.length+1,[...members,unit]))>partBytes){parts.push(build(parts.length+1,members));members=[]}
+    members.push(unit);
+  }
+  if(members.length||!parts.length)parts.push(build(parts.length+1,members));
+  for(const part of parts){part.part.total=parts.length;if(bytesOf(part)>MAX_PART_BYTES)fail('part_byte_limit')}
+  return parts;
+}
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const [input,output,receipt,...extra]=process.argv.slice(2);
-  if(!input||!output||!receipt||extra.length)throw new Error('Usage: node scripts/sentry-export.mjs CAPTURE.json BUNDLE.json RECEIPT.json');
-  const data=await readFile(input);if(data.length>8*1024*1024)fail('capture_file_limit');
+  const args=process.argv.slice(2),at=args.indexOf('--part-bytes');
+  const partBytes=at<0?DEFAULT_PART_BYTES:Number(args.splice(at,2)[1]);
+  const [input,output,receipt,...extra]=args;
+  if(!input||!output||!receipt||extra.length)throw new Error('Usage: node scripts/sentry-export.mjs CAPTURE.json BUNDLE_DIRECTORY RECEIPT.json [--part-bytes N]');
+  const data=await readFile(input);if(data.length>MAX_CAPTURE_BYTES+8*1024*1024)fail('capture_file_limit');
   const result=exportCapture(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data)));
-  await writeFile(output,JSON.stringify(result.bundle),{mode:0o600,flag:'wx'});
-  await writeFile(receipt,JSON.stringify(result.receipt,null,2)+'\n',{mode:0o600,flag:'wx'});
+  const parts=splitBundle(result.bundle,{partBytes});
+  await mkdir(output,{mode:0o700});
+  const written=[];
+  for(const [index,part] of parts.entries()){
+    const name=`part-${String(index+1).padStart(3,'0')}.json`,body=JSON.stringify(part);
+    await writeFile(join(output,name),body,{mode:0o600,flag:'wx'});
+    const rows=kind=>part.collections.filter(c=>c.kind===kind).flatMap(c=>c.pages.flatMap(p=>p.response)).length;
+    written.push({file:name,bytes:Buffer.byteLength(body),sha256:digest(body),issues:rows('issues'),events:rows('events')});
+  }
+  await writeFile(receipt,JSON.stringify({...result.receipt,bundleSha256:digest(JSON.stringify(result.bundle)),parts:written},null,2)+'\n',{mode:0o600,flag:'wx'});
 }
