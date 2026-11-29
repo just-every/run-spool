@@ -5846,7 +5846,7 @@
       "executable": false
     },
     "src/domain/alerts/dispatch.ts": {
-      "sha256": "8514c8bc777e994de60659b2053f4130e3ea13b94cc0d13041c84442ea994a67",
+      "sha256": "92e55c7ff2f2cf943bbf255c87bb26dfc8b628bd43228213800546f56b496ed9",
       "executable": false
     },
     "src/domain/alerts/filters.ts": {
@@ -5882,7 +5882,7 @@
       "executable": false
     },
     "src/domain/alerts/mail.ts": {
-      "sha256": "b2d7139d87e3871acea4d58902913cc299e29b55034f494454c70c7eca5f3e38",
+      "sha256": "ea20acb9134f68fdfcd3c9f9ca0538f6554c859ee6ed8bafa0f5f324609c10a2",
       "executable": false
     },
     "src/domain/alerts/measure.ts": {
@@ -11486,7 +11486,7 @@
       "executable": false
     },
     "tests/cron-d1-budget.mjs": {
-      "sha256": "08655119c3e1a9ff52e1912293355f69fb72823ebcbfd2ce04c9a2b0e9a6258d",
+      "sha256": "3f9c694d1c1c5916db71df863e5f7a5da70fef74010c77c0a600cf23d7081216",
       "executable": false
     },
     "tests/d1-budget/metered-entry.mjs": {

@@ -123,10 +123,13 @@ async function spikeBursts(request,run,db){
    rows.push(db.prepare("INSERT INTO issues(id,project,fingerprint,algorithm,title,state,count,first_seen,last_seen) VALUES(?,?,?,'js-frame-v1',?,'open',4,?,?)").bind(id,project,'burst'+n+i,'Error: burst '+i,start,start+4));
    for(let k=0;k<4;k++)rows.push(db.prepare("INSERT INTO events(id,project,issue,release,release_seq,build,environment,payload,digest,diagnostic,received,occurrence,historical) VALUES(?,?,?,'r0',1,'b1','production','{}','d','{}',?,?,0)").bind(`${id.slice(0,24)}${k}`,project,id,start+k,crypto.randomUUID()));}
   await db.batch(rows);
-  const runs=[];for(let k=0;k<4;k++)runs.push((await run(start+minute+4000+k*1000)).calls);
+  // A burst larger than one run's share finishes over the following minutes.
+  const pending=async()=>(await db.prepare("SELECT COUNT(*) n FROM alert_intents i LEFT JOIN alert_mail_jobs j ON j.id=i.id WHERE i.rule_id=? AND (i.expanded=0 OR j.state IN ('queued','sending'))").bind(created.id).first()).n;
+  const runs=[];for(let k=0;k<10&&(!k||await pending());k++)runs.push((await run(start+(k+1)*minute+4000)).calls);
   const jobs=(await db.prepare("SELECT j.state,j.attempts FROM alert_mail_jobs j JOIN alert_intents i ON i.id=j.id WHERE i.rule_id=? AND i.event='spool.issue.spike' AND i.created>=?").bind(created.id,start+minute).all()).results;
   assert.equal(jobs.length,n,'one spike mail per issue');
   assert.ok(jobs.every(job=>job.state==='accepted'&&job.attempts===1),'every spike mail was sent once');
+  assert.equal(await pending(),0,'the burst finished');
   results.push({first:runs[0],runs,sent:jobs.length});
  }
  return results;

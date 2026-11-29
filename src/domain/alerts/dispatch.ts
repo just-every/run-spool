@@ -31,16 +31,18 @@ function environmentMailDestinations(env:AlertEnvironment) {
  try{return destinations(env).filter(row=>row.channel==='mail');}catch{return [];}
 }
 
+// A project's visit reads this many pending intents; the minute run's private invocations carry them.
+const pendingPage=12;
 async function pendingExpansion(db:D1Database,project:string) {
  // Seek on either side of the cursor. Sorting the selected IDs keeps work bounded by the page size.
  return (await s(db,`WITH cursor(last) AS MATERIALIZED (
    SELECT COALESCE((SELECT last_intent FROM alert_expansion_cursors WHERE project=?1),'')
   ), after AS MATERIALIZED (
    SELECT id FROM alert_intents INDEXED BY alert_intents_unexpanded
-   WHERE project=?1 AND expanded=0 AND state IN ('pending','blocked') AND id>(SELECT last FROM cursor) ORDER BY id LIMIT 30
+   WHERE project=?1 AND expanded=0 AND state IN ('pending','blocked') AND id>(SELECT last FROM cursor) ORDER BY id LIMIT ${pendingPage}
   ), around AS (
    SELECT id FROM alert_intents INDEXED BY alert_intents_unexpanded
-   WHERE project=?1 AND expanded=0 AND state IN ('pending','blocked') AND id<=(SELECT last FROM cursor) ORDER BY id LIMIT (30-(SELECT COUNT(*) FROM after))
+   WHERE project=?1 AND expanded=0 AND state IN ('pending','blocked') AND id<=(SELECT last FROM cursor) ORDER BY id LIMIT (${pendingPage}-(SELECT COUNT(*) FROM after))
   ), selected AS (
    SELECT 0 segment,id FROM after UNION ALL SELECT 1,id FROM around
   ) SELECT i.*, CASE WHEN i.channel='mail' AND i.state='blocked' AND i.code='configuration_or_authority' THEN
@@ -95,7 +97,7 @@ function unchangedIntents(env:AlertEnvironment,project:string,intents:PendingAle
 
 // One expansion takes at most this many intents, which keeps its private invocation within Workers Free's
 // 10 ms of CPU (a hosted 20-intent expansion took 7 to 13 ms); later intents wait for the next minute.
-const mailIntentsPerRun=8;
+const mailIntentsPerRun=6;
 /** Expands a project's mail intents in queue order with one batch that also moves its cursor. */
 export async function expandProjectMail(env:AlertEnvironment,project:string,intents:PendingAlertIntent[],time:number,allowance:number,advance:boolean):Promise<ProjectExpansion> {
  const unchanged=unchangedIntents(env,project,intents),expandable=intents.filter((_,k)=>!unchanged[k]);

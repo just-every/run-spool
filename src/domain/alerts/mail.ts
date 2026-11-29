@@ -55,7 +55,7 @@ export async function dispatchBoundMail(env:AlertEnvironment,time:number,work:Ma
 }
 // One delivery run claims and records at most this many messages, in queue order, which keeps the minute
 // run's CPU within Workers Free's 10 ms (claiming 20 took it to 11 to 21 ms hosted); the rest wait a minute.
-const mailJobsPerRun=8;
+const mailJobsPerRun=6;
 function queuedMail(db:D1Database,time:number,only?:string[]) {
  return s(db,`SELECT j.*,i.rule_id,i.rule_revision,i.destination,i.channel,
   EXISTS(SELECT 1 FROM spool_agent_custody c WHERE c.kind='alert' AND c.id=i.rule_id AND c.project=j.project) AS standing
