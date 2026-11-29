@@ -3018,7 +3018,7 @@
       "executable": false
     },
     "docs/IMPORT-READS.md": {
-      "sha256": "9c2aa861ffdb30cffb48cddd5bbc1cbaf19abf12af87f410db5fba0efd3cfadf",
+      "sha256": "8e2c60cd3832a9fe60d2271a1804d943356599391d4b971e2d7198f9cf6ee915",
       "executable": false
     },
     "docs/INBOUND-FILTERS.md": {
@@ -3730,7 +3730,7 @@
       "executable": false
     },
     "docs/SENTRY-SWITCHING.md": {
-      "sha256": "9ddfabe4a6e260b2727072c2b842de036d4d0072701a89d3882f8fb5641782f4",
+      "sha256": "8dd6ccc0a176afa670c606a6e35946f48b98f30143058764b6128a91e017bc0d",
       "executable": false
     },
     "docs/SHORT-IDS.md": {

@@ -67,7 +67,7 @@ contains an exact JSON pointer, source location, encoded value byte count,
 disposition and readable reason for every scalar and empty container in every
 unique source record. Numeric array indices are preserved; `arrays` separately
 names each array's element count and wholly omitted indices. Earlier exceptions,
-unused symbolicated stacks, frame locals, non-environment tags, unsupported
+unused raw stacks, frame locals, non-environment tags, unsupported
 nested extensions and rejected records are therefore visible individually.
 `transformed` means converted, scrubbed or bounded, rather than exact preservation.
 The existing mapping still retains only its selected exception and supported
