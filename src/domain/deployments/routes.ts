@@ -8,7 +8,7 @@ import { canonical,hash } from '../privacy';
 import { releaseIdentity } from '../releases/identity';
 import { jsonBody } from '../owner-router';
 import { findDestination } from '../alerts/destinations.server';
-import { sender } from '../alerts/mail';
+import { sender } from '../alerts/mail-sender';
 import { startInput,stepInput } from './input';
 import { auditCommit } from '../audit/context';
 import { commitsInput } from '../commits/input';

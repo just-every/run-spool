@@ -3,11 +3,11 @@ import type { Bindings } from '../../auth/bindings';
 import { auditLabelFromLookup, auditLabelStatements, subjectBinding } from '../audit/identity';
 import { auditStatement } from '../audit/record';
 import type { AuditFact } from '../audit/types';
-import { recipientsAllowed } from '../../auth/mail.server.mjs';
+import { recipientsAllowed } from '../../auth/mail-policy.mjs';
 import { validateMessage } from '../../modules/mail/src/core/validation.mjs';
 import { authorizedMailDestinations, destinationHash, mailKey } from './destinations.server';
 import { mailOutcome } from './mail';
-import { mailTransport, type MailAttribution } from './mail-transport';
+import { mailConfigured, type MailAttribution } from './mail-config';
 import type { MailSend, MailSent } from './mail-send';
 import { meterCalls } from '../scheduled/calls';
 import { statement as s } from './types';
@@ -47,7 +47,7 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
   try {
    const destination = lookups.get(mailKey(job))!;
    if (destination instanceof Error) throw destination;
-   mailTransport(env);
+   mailConfigured(env);
    let recipients: string | string[] = destination.recipient!;
    if (destination.kind === 'target') {
     if (!kept && !fits(1)) break;

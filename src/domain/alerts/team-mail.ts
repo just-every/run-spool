@@ -1,6 +1,6 @@
 import { activeTeamRecipient } from '../members/notifications';
-import { sender } from './mail';
-import { alertServiceBatch } from './scheduled-mail';
+import { sender } from './mail-sender';
+import { alertServiceBatch } from './service-batch';
 import { statement as s,type AlertEnvironment } from './types';
 
 export async function scheduledTeamMail(env:AlertEnvironment,time:number) {

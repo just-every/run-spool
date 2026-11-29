@@ -1,4 +1,5 @@
-import { agentMailFrom, mailTransport } from './mail-transport';
+import { agentMailFrom } from './mail-config';
+import { mailTransport } from './mail-transport';
 import type { AlertEnvironment } from './types';
 
 export type MailSend = {id: string; message: string; attribution: string | null; claimUntil: number};

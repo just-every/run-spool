@@ -4,7 +4,7 @@ import { scrubDigest } from './digest-text';
 export { scrubDigest } from './digest-text';
 import { primaryShortIdSql } from '../short-ids/lookup';
 import { digestPeriod } from './calendar';
-import { alertServiceBatch } from './scheduled-mail';
+import { alertServiceBatch } from './service-batch';
 import { queueTeamDigests } from './team-digests';
 import { statement as s,type AlertEnvironment } from './types';
 export async function queueDigests(env:AlertEnvironment,time:number){

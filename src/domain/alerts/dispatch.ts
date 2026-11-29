@@ -1,7 +1,6 @@
 import { destinations, findDestination } from './destinations.server';
 import { holdAlerts, expireSnoozes } from './snoozes';
-import { webhookService } from './webhook.server';
-export { webhookService } from './webhook.server';
+import type { webhookService } from './webhook.server';
 import { dispatchBoundMail, dispatchMail, recoverMail } from './mail';
 import { blockIntent, blockReason, expandMailIntents } from './mail-expansion';
 import { alertCalls, meterCalls } from '../scheduled/calls';
@@ -10,16 +9,19 @@ import { alertBody } from '../stored-text';
 import type { ScheduledDue } from '../scheduled/due';
 import { namespace, statement as s } from './types';
 import type { AlertEnvironment, ImmediateAlertWork, Intent, MailExpansionIntent, MailIntent, PendingAlertIntent, ProjectExpansion, ScheduledAlertWork } from './types';
+// Webhook delivery loads its service, the agent door and Slack only when a project has webhook work.
+type WebhookService=ReturnType<typeof webhookService>;
+const webhookServiceFor=(env:AlertEnvironment,project:string,now:()=>number)=>{let service:Promise<WebhookService>|undefined;return ()=>service??=import('./webhook.server').then(m=>m.webhookService(env,project,now));};
 // Expansion is idempotent: mail jobs and webhook deliveries are keyed by the intent id, and every send first takes a
 // durable claim, so the scheduled run and the dispatch after ingest can both reach the same intent without a second send.
-async function expandWebhook(env:AlertEnvironment,service:()=>ReturnType<typeof webhookService>,intent:Intent) {
+async function expandWebhook(env:AlertEnvironment,service:()=>Promise<WebhookService>,intent:Intent) {
  try {
   if(!await s(env.DB,"SELECT 1 FROM alert_intents WHERE id=? AND state IN ('pending','blocked')",intent.id).first())return null;
   // An intent routed before a scrubber change is delivered with today's scrub.
   const body=alertBody(intent.body)!;
   if(body!==intent.body){await s(env.DB,'UPDATE alert_intents SET body=? WHERE id=? AND body=?',body,intent.id,intent.body).run();intent.body=body;}
   if((await findDestination(env,intent.project,intent.destination,'webhook')).kind==='slack')await s(env.DB,'INSERT INTO slack_delivery_meta(project,delivery_id,message_id) VALUES(?,?,NULL) ON CONFLICT(delivery_id) DO NOTHING',intent.project,intent.id).run();
-  await service().enqueue({id:intent.id,tenant:namespace(intent.project),destinationId:intent.destination,event:intent.event,protocol:'webhook',body:intent.body});
+  await (await service()).enqueue({id:intent.id,tenant:namespace(intent.project),destinationId:intent.destination,event:intent.event,protocol:'webhook',body:intent.body});
   await s(env.DB,`UPDATE alert_intents SET expanded=1,state='queued',code=NULL WHERE id=? AND state IN ('pending','blocked')`,intent.id).run();
   return 'queued';
  } catch(error) {
@@ -69,12 +71,11 @@ export async function dispatchAdmitted(env:AlertEnvironment,alertId:string,work?
   await synchronizeHistory(env,now());
   return;
  }
- let webhooks:ReturnType<typeof webhookService>|undefined;
- const service=()=>webhooks??=webhookService(env,intents[0].project,now);
+ const service=webhookServiceFor(env,intents[0].project,now);
  const mailIntents=intents.filter(row=>row.channel==='mail');
  if(mailIntents.length)await expandMailIntents(env,mailIntents,now());
  for(const intent of intents.filter(row=>row.channel==='webhook'))await expandWebhook(env,service,intent);
- for(const intent of intents.filter(row=>row.channel==='webhook'))await service().dispatch(intent.id);
+ for(const intent of intents.filter(row=>row.channel==='webhook'))await (await service()).dispatch(intent.id);
  if(mailIntents.length)await dispatchMail(env,now(),mailIntents.map(row=>row.id));
  await synchronizeHistory(env,now());
 }
@@ -115,7 +116,7 @@ export async function expandProjectMail(env:AlertEnvironment,project:string,inte
 // Calls one intent of a project with webhook destinations can take: the webhook
 // enqueue reads its destination, rule and signing intent before writing.
 const mixedIntentCalls=10;
-async function expandProjectAlerts(env:AlertEnvironment,project:string,intents:PendingAlertIntent[],now:()=>number,service:()=>ReturnType<typeof webhookService>,fits:Fits):Promise<ProjectExpansion> {
+async function expandProjectAlerts(env:AlertEnvironment,project:string,intents:PendingAlertIntent[],now:()=>number,service:()=>Promise<WebhookService>,fits:Fits):Promise<ProjectExpansion> {
  const unchanged=unchangedIntents(env,project,intents);
  let last:string|undefined,changed=false,mail=false,webhook=false;
  try {
@@ -167,9 +168,8 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
  // A project left unvisited keeps its place: the scheduler's project cursor moves only past finished projects.
  for(const {project} of projects) {
   if(!fits('project',projectCalls))break;
-  let webhook:ReturnType<typeof webhookService>|undefined;
-  const service=()=>webhook??=webhookService(metered,project,now);
-  if(due.webhooks&&(await service().recoverExpired()).length)deliveryChanged=true;
+  const service=webhookServiceFor(metered,project,now);
+  if(due.webhooks&&(await (await service()).recoverExpired()).length)deliveryChanged=true;
   const intents=await pendingExpansion(metered.DB,project);
   const mailOnly=intents.length>0&&intents.every((intent): intent is MailExpansionIntent => intent.channel==='mail');
   let result:ProjectExpansion;
@@ -184,7 +184,7 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
   let sent=0;
   for(const delivery of webhooks){
    if(!fits('webhook',webhookCalls))break;
-   await service().dispatch(delivery.id);sent++;
+   await (await service()).dispatch(delivery.id);sent++;
   }
   if(sent)deliveryChanged=true;
   if(sent<webhooks.length)break;

@@ -1,6 +1,6 @@
 import { holdable, statement as s,type AlertEnvironment } from './types';
 import { localDate } from './calendar';
-import { alertServiceBatch } from './scheduled-mail';
+import { alertServiceBatch } from './service-batch';
 export async function expireSnoozes(env:AlertEnvironment,time:number){
  const rows=(await s(env.DB,'SELECT * FROM alert_snoozes WHERE historical=0 AND resumed_at IS NULL AND until<=?',time).all<any>()).results;
  for(const row of rows){

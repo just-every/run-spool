@@ -1,7 +1,6 @@
 import { targetChoicesStatement, targetDestination, type TargetDestination, type TargetDestinationRow } from './targets';
-import { savedSlack } from './slack-destinations.server';
 import { localDevelopmentEnabled } from '../../auth/local.server.mjs';
-import { productionMailConfig } from '../../auth/mail.server.mjs';
+import { productionMailConfig } from '../../auth/mail-policy.mjs';
 import { validateConfig, parseAddress } from '../../modules/mail/src/core/validation.mjs';
 import { identity, scrub } from '../privacy';
 import { validateDestination } from '../../modules/integrations/core/destination';
@@ -73,7 +72,8 @@ export async function authorizedMailDestinations(env:AlertEnvironment,deliveries
 
 export async function findDestination(env:AlertEnvironment,project:string,id:string,channel:string) {
  if(channel==='mail')return findMailDestination(env,project,id);
- const slack=channel==='webhook'?await savedSlack(env,project,id):null;
+ // Slack destinations load their owner-authority graph only for a webhook lookup.
+ const slack=channel==='webhook'?await (await import('./slack-destinations.server')).savedSlack(env,project,id):null;
  return slack??configuredDestination(env,project,id,channel);
 }
 export async function authorizedDestination(env:AlertEnvironment,intent:Pick<Intent,'project'|'destination'|'channel'|'rule_id'|'rule_revision'>) {
@@ -118,6 +118,7 @@ export async function destinationChoices(env:AlertEnvironment,project:string) {
   ...saved.results.map(d=>({...d,project,channel:'mail' as const,editable:true})),
  ];
  const tests=testResults.results;
+ const {savedSlack}=await import('./slack-destinations.server');
  return Promise.all(rows.map(async d=>{const privateDestination=d.kind==='slack'?await savedSlack(env,project,d.id):d;const fingerprint=hashConfigured?await destinationFingerprint(env,privateDestination!):null;return ({id:d.id,label:d.label,channel:d.channel,editable:!!d.editable,...(d.kind==='target'?{kind:'target',targetType:d.targetType,target:d.target,fallthrough:d.fallthrough}:d.kind==='slack'?{kind:'slack',channelId:d.channelId,tokenSaved:true}:d.editable?{recipient:d.recipient}:{}),test:tests.find(t=>t.destination===d.id&&t.fingerprint===fingerprint)??null,configured:hashConfigured&&(d.channel==='webhook'?!!env.INTEGRATION_EGRESS:mailConfigured)}); }));
 }
 

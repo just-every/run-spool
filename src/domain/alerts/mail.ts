@@ -1,24 +1,7 @@
-import { auditLabelFromLookup, auditLabelStatements, subjectBinding } from '../audit/identity';
-import { recordAudit } from '../audit/record';
-import { mailTransport, type MailAttribution } from './mail-transport';
+import type { MailAttribution } from './mail-config';
 import { meterCalls } from '../scheduled/calls';
 import { statement as s } from './types';
 import type { AlertEnvironment, MailDeliveryWork, QueuedAlertMail } from './types';
-export function sender(env:AlertEnvironment) {
- const result=mailTransport(env);
- return {...result,async send(message:Parameters<typeof result.send>[0]) {
-  const aliases=await Promise.all([
-   auditLabelStatements(env.DB,{kind:'service',authority:'mail'}),
-   auditLabelStatements(env.DB,subjectBinding('delivery',message.deliveryId)),
-  ]);
-  const [,actor,,subject]=await env.DB.batch(aliases.flat());
-  const fact={source:'service' as const,actor:{kind:'service' as const,label:auditLabelFromLookup(actor)},
-   subject:{kind:'delivery' as const,label:auditLabelFromLookup(subject)},action:'notification.attempt' as const};
-  await recordAudit(env.DB,{...fact,outcome:'started'});
-  try{const reply=await result.send(message);await recordAudit(env.DB,{...fact,outcome:mailOutcome(reply.status)});return reply}
-  catch(error){await recordAudit(env.DB,{...fact,outcome:'uncertain'});throw error}
- }};
-}
 export const mailOutcome=(status:string)=>status==='development'?'suppressed' as const:status==='accepted'?'accepted' as const:status==='uncertain'?'uncertain' as const:'failed' as const;
 export async function recoverMail(env:AlertEnvironment,time:number) {
  if(!await s(env.DB,"SELECT 1 FROM alert_mail_jobs WHERE state='sending' AND claim_until<=? LIMIT 1",time).first())return;

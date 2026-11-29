@@ -3,7 +3,7 @@ import { activeTeamRecipient } from '../members/notifications';
 import { scrub } from '../privacy';
 import { primaryShortIdSql } from '../short-ids/lookup';
 import { digestPeriod } from './calendar';
-import { alertServiceBatch } from './scheduled-mail';
+import { alertServiceBatch } from './service-batch';
 import { statement as s,type AlertEnvironment } from './types';
 
 export async function queueTeamDigests(env:AlertEnvironment,time:number) {

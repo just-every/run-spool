@@ -1,7 +1,7 @@
 import { jsonBody, ownerWrites } from '../owner-router';
 import { recordAudit } from '../audit/record';
 import { currentAuditScope, auditCommit } from '../audit/context';
-import { sender } from '../alerts/mail';
+import { sender } from '../alerts/mail-sender';
 import { mailSuppressed } from '../../auth/mail.server.mjs';
 import { scrub } from '../privacy';
 import { prepareScrubbing } from '../scrubbing/model';

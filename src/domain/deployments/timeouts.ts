@@ -1,7 +1,7 @@
 import { canonical,hash } from '../privacy';
 import type { AlertEnvironment } from '../alerts/types';
 import { findDestination } from '../alerts/destinations.server';
-import { sender } from '../alerts/mail';
+import { sender } from '../alerts/mail-sender';
 import { auditCommit, auditedBatch } from '../audit/context';
 import { auditSubject, projectAuditLabel, serviceActor } from '../audit/identity';
 const s=(db:D1Database,sql:string,...args:any[])=>db.prepare(sql).bind(...args);

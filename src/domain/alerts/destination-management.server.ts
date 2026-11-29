@@ -5,7 +5,7 @@ import { parseAddress } from '../../modules/mail/src/core/validation.mjs';
 import { ownerBatch, type OwnerSession } from '../owner-authority';
 import { auditCommit } from '../audit/context';
 import { scrub } from '../privacy';
-import { sender } from './mail';
+import { sender } from './mail-sender';
 import { findDestination } from './destinations.server';
 import { statement as s, type AlertEnvironment } from './types';
 

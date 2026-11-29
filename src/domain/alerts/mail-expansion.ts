@@ -1,6 +1,6 @@
 import { intentRecipients } from './targets';
 import { authorizedMailDestinations, destinationHash, mailKey } from './destinations.server';
-import { mailTransport } from './mail-transport';
+import { mailConfigured } from './mail-config';
 import { mailMessage } from './payload';
 import { alertBody } from '../stored-text';
 import { validateMessage } from '../../modules/mail/src/core/validation.mjs';
@@ -36,7 +36,7 @@ export async function expandMailIntents(env: AlertEnvironment, intents: Intent[]
    if (body !== intent.body) current.push(s(db, 'UPDATE alert_intents SET body=? WHERE id=? AND body=?', body, intent.id, intent.body));
    const destination = lookups.get(mailKey(intent))!;
    if (destination instanceof Error) throw destination;
-   mailTransport(env);
+   mailConfigured(env);
    if (destination.kind === 'target' && !fits(targetCalls)) break;
    const recipients = destination.kind === 'target' ? (await intentRecipients(metered, {...intent, body}, destination, time)).map(r => r.email) : destination.recipient!;
    const message = mailMessage(intent.id, body, env.MAIL_FROM!, recipients); validateMessage(message, env.MAIL_PROVIDER);
