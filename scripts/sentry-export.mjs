@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { removeCredentials, assertNoCredentials, reflectedCredentialMatcher } from '../src/modules/import-kit/src/provenance/credentials.ts';
+import { prepareSentryScrubNotes } from './sentry-export-scrub-notes.mjs';
 
 export const schema = 'sentry-web-api-0-capture-v1';
 export const bytesOf = value => Buffer.byteLength(JSON.stringify(value));
@@ -68,7 +69,12 @@ export function exportCapture(capture) {
    if(typeof page?.body!=='string')fail('http_response');
    totalBytes+=Buffer.byteLength(page.body);if(totalBytes>MAX_CAPTURE_BYTES)fail('capture_byte_limit');
    let response;try{response=JSON.parse(page.body)}catch{fail('invalid_json')}
-   const clean=removeCredentials(response);cleanPages.set(page,{response,clean});secrets.push(...clean.secrets);
+   if(collection.kind==='events')prepareSentryScrubNotes(response?._meta);
+   const clean=removeCredentials(response);
+   if(collection.kind==='events' && clean.value && Object.hasOwn(clean.value,'_meta')){
+     delete clean.value._meta;
+   }
+   cleanPages.set(page,{response,clean});secrets.push(...clean.secrets);
   }
  }
  const reflected=reflectedCredentialMatcher([...new Set(secrets)]);

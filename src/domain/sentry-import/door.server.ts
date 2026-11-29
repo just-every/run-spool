@@ -9,6 +9,7 @@ import { ownerSession, ownerWrite } from '../../auth/session.server';
 import { ownerClaimConfig } from '../../editor/owner-claim-config.server';
 import type { ManagedBindings } from '../../editor/bindings';
 import { parseSentryOrganization, mappingVersion, sourceText } from './source';
+import { heldReleases, type HeldRelease } from './release-order';
 import { organizationMapping } from './mapping';
 import { sentryTargets } from './targets';
 import { ownerImportPredicate } from './context';
@@ -38,7 +39,7 @@ export async function doorKey(env: ManagedBindings): Promise<string> {
 /** One Sentry organization bundle per request: the parser checks the bundle
  * belongs to its namespace and builds the whole-bundle mapping it needs. Every
  * read of the upload parses it again from the start. */
-function sentryImport(organization?: string): ImportDoorSource {
+function sentryImport(releases: HeldRelease[], organization?: string): ImportDoorSource {
  let mapping: ImportMapping | undefined;
  return {
   parse(value, index) {
@@ -46,7 +47,7 @@ function sentryImport(organization?: string): ImportDoorSource {
    const records = parseSentryOrganization(value);
    if (organization !== undefined && (records[0].payload as any).organization.slug !== organization) throw new Error('Bundle organization differs from its import namespace');
    // The operation key Business imports have always used: one bundle, one set of occurrence ids.
-   mapping = organizationMapping({ records } as SourceBundle, 'business:' + sha256(canonicalJson(value)));
+   mapping = organizationMapping({ records } as SourceBundle, 'business:' + sha256(canonicalJson(value)), 'sentry', undefined, releases);
    return records;
   },
   mapping: { version: mappingVersion, map(record) {
@@ -59,7 +60,7 @@ function sentryImport(organization?: string): ImportDoorSource {
 /** The server-owned allow-list: `sentry-org:<organization slug>`, plus every
  * namespace this installation's door already holds, so earlier imports keep
  * their status, reconcile, undo and catch-up. Anything else is refused. */
-export async function importSource(db: D1Database, key: string, name: string): Promise<ImportDoorSource | null> {
+export async function importSource(db: D1Database, key: string, name: string, action?: string): Promise<ImportDoorSource | null> {
  // RER's Business export names the vendor: one `sentry` namespace per installation.
  if (name === 'bugsnag') return bugsnagImport();
  if (name.startsWith('bugsnag-org:')) {
@@ -68,12 +69,15 @@ export async function importSource(db: D1Database, key: string, name: string): P
  if (name.startsWith('rollbar-project:')) {
   try { return rollbarSource(rollbarId(name.slice('rollbar-project:'.length))); } catch { return null; }
  }
- if (name === 'sentry') return sentryImport();
+ const releases = () => action === 'plan' || action === 'archive' || action === 'restore-check' ? heldReleases(db, key, name) : [];
+ if (name === 'sentry') return sentryImport(await releases());
  if (name.startsWith(namespacePrefix)) {
-  try { return sentryImport(sourceText(name.slice(namespacePrefix.length), 'organization')); } catch { return null; }
+  let organization: string;
+  try { organization = sourceText(name.slice(namespacePrefix.length), 'organization'); } catch { return null; }
+  return sentryImport(await releases(), organization);
  }
  const held = await db.prepare('SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=?').bind(key, name).first();
- return held ? sentryImport() : null;
+ return held ? sentryImport(await releases()) : null;
 }
 
 async function activeOwner(db: D1Database) {
@@ -121,7 +125,7 @@ async function grantResponse(request: Request, env: ManagedBindings) {
  const limits=sentry?sentryLimits:legacyLimits;
  return createImportDoorHandler({ database: env.DB, targets: sentryTargets, claim, installationId: key,
   ownerPrincipalId: owner.id, destination: doorDestination, format: 'json', limits,
-  source: namespace => importSource(env.DB, key, namespace) })(request);
+  source: namespace => importSource(env.DB, key, namespace, new URL(request.url).pathname.slice(grantPrefix.length)) })(request);
 }
 
 /** The owner's own imports: the current owner session, same-origin writes. */
@@ -130,11 +134,11 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  const predicate: D1Sql | null = session && ownerWrite(request, env) ? ownerImportPredicate(session) : null;
  if (!owner || !predicate) return Response.json({ error: 'owner_required' }, { status: 401 });
  const name = request.headers.get('X-Import-Source') ?? '', key = await doorKey(env);
- const source = await importSource(env.DB, key, name);
+ const action = new URL(request.url).pathname.slice(operatorPrefix.length);
+ const source = await importSource(env.DB, key, name, action);
  if (!source) return Response.json({ error: 'unknown_import_source' }, { status: 400 });
  await openDoorAtClaim(env);
  if (!await env.DB.prepare('SELECT 1 FROM ik_door_settings WHERE installation_id=?').bind(key).first()) await writeImportDoorSettings(env.DB, key, { enabled: false }, predicate);
- const action = new URL(request.url).pathname.slice(operatorPrefix.length);
  const read = await ownerReadRequest(env,session!,key,name,source);
  // A Rollbar reversal is reviewed against the complete native set before its
  // first bounded reverse step, so a known edit cannot leave a half-undone graph.

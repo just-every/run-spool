@@ -2,7 +2,7 @@ import { sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { sentryRuleKinds } from './alert-rules';
 import type { Json, ParsedRecord } from '../../modules/import-kit/src/types.ts';
 export const importFormat = 'spool-sentry-org-export';
-export const mappingVersion = 'spool-sentry-org-v3';
+export const mappingVersion = 'spool-sentry-org-v4';
 export function sourceText(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\u0000-\u001f]/.test(value)) throw new Error(`Invalid ${field}`);
   return value;
@@ -102,7 +102,11 @@ export function sentryFieldAccounting(kind:string,data:any,rejection?:string):Fi
   keep('version');transform('dateCreated');
   if(Array.isArray(data.projects))data.projects.forEach((_:any,i:number)=>keep(`projects/${i}/slug`));
  }
- if(kind==='issues'){keep('id');transform('title','status','firstSeen','lastSeen')}
+ if(kind==='issues'){
+  keep('id');transform('title','status','firstSeen','lastSeen');
+  const field=['lastRelease','release','firstRelease'].find(key=>data[key]!=null);
+  if(field)transform(typeof data[field]==='object'?field+'/version':field);
+ }
  if(kind==='projects'&&Array.isArray(data.teams))data.teams.forEach((_:any,i:number)=>transform(`teams/${i}/id`,`teams/${i}/slug`));
  if(kind==='members'){keep('id','user/id');transform('email','name','orgRole','pending','expired','dateCreated')}
  if(kind==='teams'){
