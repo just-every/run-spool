@@ -1,6 +1,6 @@
 import { isShortId, normalizeShortId } from './format';
 import { ensureShortIds } from './assign';
-import { sentryLabelSql } from '../sentry-import/issue-label';
+import { sentryLabelSql, shownShortId } from '../sentry-import/issue-label';
 
 /** An issue shows the first ID it was given that still resolves to it, else its first ID
  * (merged into another issue). Aliases are the other IDs that resolve to it. */
@@ -18,7 +18,7 @@ export function decodeShortIds<T extends Record<string, any>>(row: T) {
  try { aliases = JSON.parse(row.short_id_aliases ?? '[]'); } catch { /* none */ }
  const { sentry_short_id: sentry, sentry_count: total, ...rest } = row;
  return { ...rest, short_id: row.short_id ?? null, short_id_aliases: Array.isArray(aliases) ? aliases.filter(value => typeof value === 'string') : [], short_id_resolves_to: row.short_id_resolves_to ?? null,
-  ...typeof sentry === 'string' && isShortId(sentry) ? { sentry_short_id: sentry } : {},
+  ...shownShortId(sentry) ? { sentry_short_id: sentry } : {},
   ...typeof total === 'string' && /^(0|[1-9][0-9]{0,14})$/.test(total) ? { sentry_count: Number(total) } : {} };
 }
 /** An issue argument is its stored identity or any short ID/alias of this project, in any case. */

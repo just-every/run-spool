@@ -2,7 +2,7 @@ import { proposalId } from '../members/import-model';
 import { eventId as bugsnagEventId } from '../bugsnag-import/event';
 import { validateRollbarTarget, importedAlgorithm } from '../rollbar-import/archive.ts';
 import { canonical, hash, identity } from '../privacy';
-import { sentryIssueLabel } from './issue-label';
+import { storedLabel } from './issue-label';
 export const importedTables:Record<string,string[]>={sentry_project_aliases:['id','project'],sentry_import_targets:['kind','id','revision','source']};
 export function legacyImportDefaults(data:any){return {...data,events:data.events.map((event:any)=>({...event,historical:0})),sentry_project_aliases:data.projects.map((project:any,index:number)=>({id:index+1,project:project.id})),sentry_import_targets:[]}}
 export async function validateImportedRows(data:any){
@@ -20,7 +20,7 @@ export async function validateImportedRows(data:any){
     const {shortId,count,...named}=source??{},label=Object.fromEntries(Object.entries({shortId,count}).filter(([,value])=>value!==undefined));
     if(!source||!['id,organization,project','id,organization,project,vendor'].includes(Object.keys(named).sort().join())||Object.values(source).some(value=>typeof value!=='string'||!value||value.length>200))throw new Error('Archive import source');
     // Only a Sentry issue carries Sentry's short ID and total, exactly as the importer keeps them.
-    if(Object.keys(label).length&&(row.kind!=='issue'||source.vendor!==undefined||canonical(sentryIssueLabel(label))!==canonical(label)))throw new Error('Archive import source');
+    if(Object.keys(label).length&&(row.kind!=='issue'||source.vendor!==undefined||!storedLabel(label)))throw new Error('Archive import source');
     if(canonical(source)!==row.source)throw new Error('Archive import source encoding');
     const key=JSON.stringify([row.kind,row.id]);if(metadata.has(key))throw new Error('Archive duplicate import target');metadata.set(key,source);
     const vendor=source.vendor??'sentry';if(!['sentry','bugsnag'].includes(vendor))throw new Error('Archive import vendor');

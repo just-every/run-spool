@@ -9,12 +9,21 @@ export type SentryIssueLabel = { shortId?: string; count?: string };
  * source record, so a later capture refreshes both in place. */
 export function sentryIssueLabel(data: any): SentryIssueLabel {
   const label: SentryIssueLabel = {};
+  const id = typeof data?.shortId === 'string' ? normalizeShortId(data.shortId) : undefined;
   // A short ID the title scrubber would change (a credential-shaped slug) is not kept.
-  if (isShortId(data?.shortId) && scrub(data.shortId) === data.shortId) label.shortId = normalizeShortId(data.shortId);
+  if (id !== undefined && shownShortId(id)) label.shortId = id;
   const count = typeof data?.count === 'string' ? data.count : Number.isSafeInteger(data?.count) ? String(data.count) : undefined;
-  if (count !== undefined && /^(0|[1-9][0-9]{0,14})$/.test(count)) label.count = count;
+  if (count !== undefined && totalPattern.test(count)) label.count = count;
   return label;
 }
+const totalPattern = /^(0|[1-9][0-9]{0,14})$/;
+/** A stored short ID is shown only while the current scrubber leaves it unchanged. */
+export const shownShortId = (id: unknown): id is string => isShortId(id) && scrub(id) === id;
+/** The shape a stored label must have. An archive checks only this, so a later scrubber
+ * pattern hides a stored short ID on read instead of refusing the whole archive. */
+export const storedLabel = (label: Record<string, unknown>) => Object.keys(label).every(key => ['shortId', 'count'].includes(key))
+  && (label.shortId === undefined || isShortId(label.shortId) && normalizeShortId(label.shortId) === label.shortId)
+  && (label.count === undefined || typeof label.count === 'string' && totalPattern.test(label.count));
 /** The label as an issue read shows it: the Sentry short ID and total, from the issue's own source record. */
 export const sentryLabelSql = (issue: string) => `(SELECT json_extract(m.source,'$.shortId') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_short_id,
  (SELECT json_extract(m.source,'$.count') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_count`;
