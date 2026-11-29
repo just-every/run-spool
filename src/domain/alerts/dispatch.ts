@@ -159,7 +159,7 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
  }
  if(due.transactions)await s(metered.DB,'DELETE FROM sentry_transactions WHERE received<?',Math.floor(scheduledTime/60000)*60000-30*86400000).run();
  // A newly activated metric has no state and is evaluated in this minute.
- const metricsChanged=(due.metrics||due.importedRules)&&await (await import('./metrics')).evaluateMetrics(metered,scheduledTime,fits);
+ const metricsChanged=(due.metrics||due.importedRules)&&await (await import('./metrics')).evaluateMetrics(metered,scheduledTime);
  const newAlerts=spikesChanged||metricsChanged;
  if(due.hold||newAlerts&&due.holdsConfigured)await holdAlerts(metered,scheduledTime);
  const dispatch=due.expand||due.webhooks||newAlerts;

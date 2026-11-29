@@ -6,21 +6,24 @@ import type { AlertEnvironment, Rule } from './types';
 import { statement as s } from './types';
 import { routeStatements } from './admission';
 import { hash } from '../privacy';
-import { metricConfig, metricMeasure, metricStatus, names, type MetricConfig, type Status } from './metric-rules';
+import { metricConfig, metricReading, metricStatement, metricStatus, names, type MetricConfig, type MetricRow, type Status } from './metric-rules';
 const shown=(n:number)=>Number.isInteger(n)?String(n):n.toFixed(2);
-// Each rule takes one measure; all of a run's state changes commit in one batch. Rules left behind
-// stay due, oldest window first.
-export async function evaluateMetrics(env:AlertEnvironment,time:number,fits:(unit:string,calls:number)=>boolean) {
+// All due rules' measures read in one batch and all their state changes commit in one more, so
+// a run costs three D1 calls however many of its fifty rules are due.
+export async function evaluateMetrics(env:AlertEnvironment,time:number) {
  const end=Math.floor(time/60000)*60000;
  const commits:D1PreparedStatement[]=[],writes:number[][]=[];
  const rules=(await s(env.DB,`SELECT r.*,cfg.config,m.status state_status,m.revision state_revision,m.window_end state_end FROM alert_rules r JOIN alert_rule_configs cfg ON cfg.rule_id=r.id LEFT JOIN alert_metric_states m ON m.rule_id=r.id WHERE r.enabled=1 AND EXISTS(SELECT 1 FROM json_each(r.kinds) WHERE value='metric') AND (m.rule_id IS NULL OR m.revision<>r.revision OR m.window_end<=?-CASE WHEN r.window_ms<=600000 THEN 60000 ELSE 300000 END) ORDER BY COALESCE(m.window_end,0),r.id LIMIT 50`,end).all<Rule&{state_status:Status|null;state_revision:number|null;state_end:number|null}>()).results;
- for(const rule of rules){
-  if(!fits('metric',1))break;
-  let c:MetricConfig;try{c=metricConfig(JSON.parse(rule.config))}catch{continue}
+ const due=rules.flatMap(rule=>{
+  let c:MetricConfig;try{c=metricConfig(JSON.parse(rule.config))}catch{return []}
   const start=end-rule.window_ms;
   const from=rule.revision===1&&rule.id.startsWith(importedAlertPrefix)?Math.max(start,rule.created):start;
-  if(from>=end)continue;
-  const previous:Status=rule.state_revision===rule.revision?rule.state_status!:'ok',m=await metricMeasure(env.DB,rule.project,c,from,end);
+  return from<end?[{rule,c,start,from}]:[];
+ });
+ if(!due.length)return false;
+ const readings=await env.DB.batch<MetricRow>(due.map(({rule,c,from})=>metricStatement(env.DB,rule.project,c,from,end)));
+ for(const [k,{rule,c,start}] of due.entries()){
+  const previous:Status=rule.state_revision===rule.revision?rule.state_status!:'ok',m=metricReading(c,readings[k].results[0]);
   const next=m.value===null?{status:previous} as ReturnType<typeof metricStatus>:metricStatus(c,previous,m.value);
   // Compare-and-set on the read state: a concurrent run of the same minute writes nothing twice.
   const jobs=[s(env.DB,`INSERT INTO alert_metric_states SELECT ?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM alert_rules WHERE id=? AND revision=? AND enabled=1) ON CONFLICT(rule_id) DO UPDATE SET revision=excluded.revision,status=excluded.status,value=excluded.value,reason=excluded.reason,window_end=excluded.window_end,updated=excluded.updated,

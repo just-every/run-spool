@@ -29,8 +29,15 @@ export function metricQuery(project:string,c:MetricConfig,start:number,end:numbe
  const value=c.aggregate==='session_count'?total:c.aggregate==='failure_rate'?`100.0*${failures}/${total}`:`100.0*(1.0-1.0*${crashes}/${total})`;
  return {sql:`WITH sessions AS (SELECT 1 quantity,status,errors FROM health_sessions WHERE ${where} UNION ALL SELECT quantity,status,0 errors FROM health_aggregates WHERE ${where}) SELECT ${value} value,COALESCE(${total},0) samples FROM sessions`,args:[...args,...args]};
 }
+export type MetricRow={value:number|null;samples:number};
+export function metricStatement(db:D1Database,project:string,c:MetricConfig,start:number,end:number){
+ const query=metricQuery(project,c,start,end);
+ return s(db,query.sql,...query.args);
+}
 export async function metricMeasure(db:D1Database,project:string,c:MetricConfig,start:number,end:number){
- const query=metricQuery(project,c,start,end),row=(await s(db,query.sql,...query.args).first<{value:number|null;samples:number}>())!;
+ return metricReading(c,(await metricStatement(db,project,c,start,end).first<MetricRow>())!);
+}
+export function metricReading(c:MetricConfig,row:MetricRow){
  const reason=row.value===null?'No retained observations in this window'
   :c.aggregate==='users'?`${row.value} distinct retained users`
   :c.dataset==='errors'?`${row.samples} accepted error events`

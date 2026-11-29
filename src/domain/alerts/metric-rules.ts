@@ -60,4 +60,4 @@ export function validMetricAlert(a:any,p:any,rule:any){
   &&t(m,['dataset','aggregate','from','to','label','value','threshold','thresholdType','reason'])&&hasAggregate(m.dataset,m.aggregate)&&statuses.includes(m.from)&&statuses.includes(m.to)&&m.from!==m.to&&['critical','warning','resolve'].includes(m.label)&&finite(m.value)&&finite(m.threshold)&&['above','below'].includes(m.thresholdType)&&typeof m.reason==='string'&&m.reason.length<=500&&scrub(m.reason)===m.reason;
 }
 
-export { metricMeasure } from './metric-measure';
+export { metricMeasure, metricReading, metricStatement, type MetricRow } from './metric-measure';
