@@ -2807,7 +2807,7 @@
     {
       "path": "src/modules/import-kit/src",
       "originPath": "modules/import-kit/src",
-      "revision": "8fa76d1ceef21535d0c1fa31298326d971bd8520",
+      "revision": "980fc1d8a963be5139d27fd6f77afd3f21672deb",
       "files": {
         "src/modules/import-kit/src/d1/apply-effects.ts": "4d384011459557e64530728be72fc309e1c6f8e2419ae04b9cb1af29923dd553",
         "src/modules/import-kit/src/d1/apply-reads.ts": "0d1a10552f2c1dd6a3b079969c60ca3050c52314262ff93ded0d2735a6733d51",
@@ -2868,7 +2868,7 @@
         "src/modules/import-kit/src/d1/original-storage.ts": "affe636899b54d99cd5e383d7b3d6a55f3469f1808de3dc14788df43c6d10387",
         "src/modules/import-kit/src/d1/originals.ts": "2419e873aec0f9ff8556e91caeccc321b37456d28474ee1225a703d671772ef7",
         "src/modules/import-kit/src/d1/plan-dictionary.ts": "408ba1ffeb295efc67fae52759da284e2eea627b21a00331d391868ded195782",
-        "src/modules/import-kit/src/d1/plans.ts": "1601f76d14db9ea8b0c7e11e6d9b59469292c197be8c10e335cad97927a62b13",
+        "src/modules/import-kit/src/d1/plans.ts": "1a1c84dc36664e83d6975db623abccb762246608d83a28240eb08c0eab4cb0f1",
         "src/modules/import-kit/src/d1/preparation-fingerprint.ts": "566ffe073ab090265cf3d2d745bad012d355e41bbe3cb454c486824ec6bf9e8c",
         "src/modules/import-kit/src/d1/preparation-header.ts": "9b9f7a678ee0bdfd596bb6e9812c8b018c6b137c4e5e14f1521650250a2469b9",
         "src/modules/import-kit/src/d1/preparation-reader.ts": "4f0a152f7c2a16e0d52eb60260e3fc6213c918accf0cda21d2b7fd7a1e98d0c7",
@@ -3427,16 +3427,7 @@
         "modules/import-kit/src/storage/schema.ts",
         "modules/import-kit/src/storage/sqlite.ts",
         "modules/import-kit/src/types.ts"
-      ],
-      "adapted": {
-        "src/modules/import-kit/src/d1/plans.ts": "8fa76d1ceef21535d0c1fa31298326d971bd8520"
-      },
-      "acknowledged": {
-        "src/modules/import-kit/src/d1/plans.ts": {
-          "sha256": "1a1c84dc36664e83d6975db623abccb762246608d83a28240eb08c0eab4cb0f1",
-          "mode": "100644"
-        }
-      }
+      ]
     },
     {
       "path": "src/modules/integrations/core",
@@ -4443,6 +4434,9 @@
     }
   ],
   "ignore": [
+    "migrations/core/0090_business_settings.sql",
+    "migrations/core/0097_business_people.sql",
+    "migrations/core/0098_agent_door.sql",
     "src/modules/egress-service/tls/spool-egress.ts"
   ]
 }
