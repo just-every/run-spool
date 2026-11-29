@@ -22,7 +22,7 @@ export function apiEvent(value: any): { event: Envelope; received: number; raw: 
   const common={event_id:value.eventID,platform:typeof value.platform==='string'&&value.platform?value.platform:undefined,release:typeof value.release==='object'?value.release?.version:value.release,dist:value.dist,environment:value.environment??environmentTags[0],breadcrumbs};
   const event=convertSentry(exception
     ? {...common,exception:{values:[{type:exception.type,value:exception.value,...frames.length?{stacktrace:{frames}}:{}}]}}
-    : {...common,message:messageOf(value)});
+    : {...common,message:messageOf(value)},undefined,undefined,undefined,true);
   const received=Date.parse(value.dateCreated??value.dateReceived);
   if(!Number.isSafeInteger(received)||received<0)throw new Error('Event detail timestamp required');
   return {event,received,raw:!(exception?.rawStacktrace&&stack===exception.stacktrace)&&frames.length>0};

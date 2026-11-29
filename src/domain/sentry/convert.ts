@@ -6,20 +6,18 @@ import { sentryDistBuild } from '../releases/build.ts';
 export { absentDist } from '../releases/build.ts';
 // This boundary contains only synchronous payload conversion. Policy reads,
 // identity preparation and storage failures remain the caller's responsibility.
-export function convertSentry(value: WireObject, envelopeId?: unknown,identityReason?:string,sampleRate?:number): Envelope {
- try{return convertEvent(value,envelopeId,identityReason,sampleRate)}catch(error){
+// `imported`: history from another tracker's export, never source-mapped.
+export function convertSentry(value: WireObject, envelopeId?: unknown,identityReason?:string,sampleRate?:number,imported=false): Envelope {
+ try{return convertEvent(value,envelopeId,identityReason,sampleRate,imported)}catch(error){
   if(error instanceof SentryWireError)throw error;
   throw new SentryWireError('invalid_item');
  }
 }
 /** The first thirty located frames remain the bounded source-map diagnostic view. */
-function convertEvent(value: WireObject, envelopeId?: unknown,identityReason?:string,sampleRate?:number): Envelope {
+function convertEvent(value: WireObject, envelopeId?: unknown,identityReason?:string,sampleRate?:number,imported=false): Envelope {
  if(value.type!==undefined&&!isErrorEventType(value.type))throw new SentryWireError('unsupported_event_type',422);
  const language=['python','go'].includes(value.platform)?value.platform:undefined;
  const nativeJava=['java','android'].includes(value.platform);
- // Source-map lookup and live grouping need a JavaScript frame's generated
- // column; every other platform's frame is located by its file and line.
- const columnRequired=javascriptPlatform(value.platform);
  // sentry-cli send-event writes the canonical hyphenated UUID; it names the same 128-bit identity as 32 hex digits.
  const plain=(id:unknown)=>typeof id==='string'&&/^[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}$/.test(id)?id.replaceAll('-',''):id;
  const eventId=plain(value.event_id??envelopeId);
@@ -35,12 +33,17 @@ function convertEvent(value: WireObject, envelopeId?: unknown,identityReason?:st
  const exception=sentry.exceptions.at(-1);
  const stack=exception?.stacktrace??sentry.stacktrace??[...sentry.exceptions].reverse().find(e=>e.stacktrace)?.stacktrace;
  const images=Array.isArray(sentry.debug_meta?.images)?sentry.debug_meta.images:[];
+ // Live capture locates a frame without a column only for Python, Go and Java:
+ // JavaScript's generated column feeds source-map lookup and grouping. Imported
+ // history is never source-mapped, so there any other platform's frame is
+ // located by its file and line, the way the tracker it came from shows it.
+ const columnOptional=!!language||nativeJava||(imported&&!javascriptPlatform(sentry.platform));
  const frames:Frame[]=[];
  for(const frame of [...stack?.frames??[]].reverse()){
   const path=frame.abs_path??frame.filename;
   // Unlocated frames stay in the Sentry stack for issue detail and grouping.
   const column=Number.isSafeInteger(frame.colno)&&frame.colno!>=1&&frame.colno!<=1e7?frame.colno!-1:null;
-  if(!path||!Number.isSafeInteger(frame.lineno)||frame.lineno!<1||frame.lineno!>1e7||(columnRequired&&column===null))continue;
+  if(!path||!Number.isSafeInteger(frame.lineno)||frame.lineno!<1||frame.lineno!>1e7||(!columnOptional&&column===null))continue;
   const matches=images.filter((image:any)=>image?.type==='sourcemap'&&image.code_file===path) as any[];
   if(new Set(matches.map(image=>image.debug_id)).size>1)throw new SentryWireError('conflicting_debug_ids');
   const debugId=matches[0]?.debug_id;

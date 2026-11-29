@@ -33,7 +33,7 @@ export function normalize(v: any, clean = scrub): Envelope {
   if (!v || (v.language !== undefined && !['javascript','python','go'].includes(v.language))) throw new Error('Unsupported language');
   const language = v.language === 'javascript' ? undefined : v.language;
   const nativeJava = ['java','android'].includes(v.sentry?.platform);
-  // A Sentry event from a platform other than JavaScript locates frames by file and line.
+  // Imported Sentry history from a platform other than JavaScript locates frames by file and line.
   const columnOptional = !!language || nativeJava || (!!v.sentry && !javascriptPlatform(v.sentry.platform));
   const stack = Object.hasOwn(v, 'stack');
   if (stack) {

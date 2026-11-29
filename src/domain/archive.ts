@@ -53,7 +53,7 @@ const archiveEventsPerProject=160000;
 const fieldsHaveProject=(table:string)=>tables[table]?.includes('project');
 function shape(value:any, fields:string[]){if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).sort().join()!==[...fields].sort().join())throw new Error('Archive derived field shape');}
 function safeText(value:any){if(typeof value!=='string'||scrub(value)!==value)throw new Error('Archive unsanitized text');}
-function frame(value:any,language?:any,platform?:string){shape(value,Object.prototype.hasOwnProperty.call(value??{},'debugId')?['file','line','column','function','debugId']:['file','line','column','function']);const normalized=normalize({version:1,...(language?{language}:{}),eventId:'validation',release:'validation',build:'validation',environment:'validation',type:'Error',message:'',frames:[value],breadcrumbs:[],...(typeof platform==='string'?{sentry:{version:1,platform,exceptions:[],truncation:[]}}:{})}).frames[0];if(canonical(normalized)!==canonical(value))throw new Error('Archive unsanitized frame');}
+function frame(value:any,language?:any,nativeJava=false){shape(value,Object.prototype.hasOwnProperty.call(value??{},'debugId')?['file','line','column','function','debugId']:['file','line','column','function']);const normalized=normalize({version:1,...(language?{language}:{}),eventId:'validation',release:'validation',build:'validation',environment:'validation',type:'Error',message:'',frames:[value],breadcrumbs:[],...(nativeJava?{sentry:{version:1,platform:'java',exceptions:[],truncation:[]}}:{})}).frames[0];if(canonical(normalized)!==canonical(value))throw new Error('Archive unsanitized frame');}
 function diagnostic(value:any,event:any,data:any,project:string){
  if(!Array.isArray(value)||value.length!==event.frames.length)throw new Error('Archive diagnostic');
  for(let i=0;i<value.length;i++){
@@ -65,9 +65,9 @@ function diagnostic(value:any,event:any,data:any,project:string){
   const fields=['generated','status'];if(['mapped','unmapped_position','invalid_artifact','native_symbol_unmapped','native_symbol_ambiguous','native_symbol_source_unavailable','invalid_native_symbols'].includes(d.status))fields.push('artifactDigest');if(d.status==='mapped')fields.push('original');
   if(d.status==='python_source')fields.push('source');
   if(d.status==='go_path_mapped')fields.push('source','original','mapping');
-  shape(d,fields);frame(d.generated,language,event.sentry?.platform);if(canonical(d.generated)!==canonical(event.frames[i]))throw new Error('Archive generated frame mismatch');
+  shape(d,fields);frame(d.generated,language,nativeJava);if(canonical(d.generated)!==canonical(event.frames[i]))throw new Error('Archive generated frame mismatch');
   if('artifactDigest' in d && !/^[a-f0-9]{64}$/.test(d.artifactDigest))throw new Error('Archive diagnostic digest');
-  if(d.original){shape(d.original,['file','line','column','function']);frame(d.original,language,event.sentry?.platform);}
+  if(d.original){shape(d.original,['file','line','column','function']);frame(d.original,language,nativeJava);}
   if(d.status==='python_source'&&d.source!=='reported_source_path')throw new Error('Archive source provenance');
   if(d.status==='go_path_mapped'){
    shape(d.mapping,['from','to','repository','commitSha','release','build','environment']);
