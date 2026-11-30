@@ -44,7 +44,8 @@ try{
  await app.json('/api/projects/door-triage/releases','POST',{name:'1.0.0',build:'web-1'});
  const admitted=await app.json('/api/ingest/door-triage','POST',{version:1,eventId:'door-failure',release:'1.0.0',build:'web-1',environment:'production',type:'TypeError',message:'Cannot read total',frames:[{file:'https://checkout.example/app.js',line:1,column:0,function:'total'}],breadcrumbs:[]},{Authorization:`Bearer ${p.ingestKey}`});
  const project='door-triage',issue=admitted.issue;
- assert.equal(code(await app.call('spool.issues.list',{project})),'policy_unset');
+ // No Business token is admitted until a signed policy envelope binds the Business (BASE-AGENT-004.8).
+ assert.equal((await app.mcp('tools/call',{name:'spool.issues.list',arguments:{project}},{},'2025-11-25',401)).httpStatus,401);
  const ack=await app.adopt();assert.deepEqual(Object.keys(ack).sort(),['adopted','door']);
  const discovery=await app.mcp('server/discover');
  assert.deepEqual(discovery._meta['com.runeditrun/capabilities'],{mode:'declared',declared:['tools','policy','pause','audit','idempotency'],refused:['events','resources','prompts','subscriptions'],unscoped:['multiSponsor','mailEdges','resourceRefresh','timedLifecycle','dualHost','queuedLifecycle','ownerNativeApi']});

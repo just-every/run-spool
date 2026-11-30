@@ -11174,7 +11174,7 @@
       "executable": false
     },
     "tests/agent-door.mjs": {
-      "sha256": "1a1b02edbad921af291eb7e02c36657d1ba22d18db84396d41c856f6d09fa600",
+      "sha256": "d11902cbec4f49126f651d290704232e5895416aedb873617c4817df0289deec",
       "executable": false
     },
     "tests/agent-door/audit-contract.mjs": {
