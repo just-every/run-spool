@@ -1,20 +1,19 @@
-# Spool 0.7.43
+# Spool 0.7.44
 
-Spool 0.7.43 puts the throwing frame first in Related Exceptions, matching Sentry and the source lookup on the same issue page.
+Spool 0.7.44 deploys with rer 0.2.152, so a first hosted deploy applies its D1 migrations.
 
 ### What changed
 
-- **Stack order.** An issue's "Related Exceptions" lists each exception's frames innermost first (the throwing frame on top), the order the source lookup below it and Sentry use. Stored events are unchanged. The heading also gets the same top spacing as the page's other sections.
-- **ImportKit provenance.** Spool commit `369c745e` records the existing import-plan implementation as a copy from Base. The imported data format and import behavior are unchanged.
-- **Settings.** The roster panel renders member, team, and ownership proposals. Organizations with imported alert proposals can open Settings and continue to Alerts.
+- **First hosted deploy.** On rer 0.2.135 a first `rer deploy` stopped at Spool's first D1 migration with `d1-import-upload-transport-failed` (`UND_ERR_INVALID_ARG`): rer set its own Content-Length on the D1 import upload, Node's fetch added a second one, and the undici 7 that Wrangler loads refused the request before sending a byte. rer 0.2.152 leaves the length to fetch. Spool's data format and migrations are unchanged.
+- **Agent door.** Before the owner signs the first Business policy, the agent door now refuses every Business token with 401 instead of admitting it, and an installation with no Business settings row counts as a stopped Business. This is Base's agent door as rer 0.2.152 checks it (`BASE-AGENT-004.8`). An agent paired after the owner's policy is unaffected.
 
 ### Updating
 
-If you are updating from 0.7.42, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.43`, then run `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.135. Existing Sentry imports show the new order immediately after the upgrade. ChargeDesk needs no Sentry recapture or catch-up.
+If you are updating from 0.7.43, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.44`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.152. ChargeDesk needs no Sentry recapture or catch-up.
 
 ### Rollback
 
-Redeploy 0.7.42. This release contains no database migration or Durable Object class or binding changes. Never roll back below 0.7.35.
+Redeploy 0.7.43. This release contains no database migration or Durable Object class or binding changes. Never roll back below 0.7.35.
 
 ### Known limits
 
@@ -34,4 +33,4 @@ Redeploy 0.7.42. This release contains no database migration or Durable Object c
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-11-29 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-01 (UTC).
