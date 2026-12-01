@@ -9,6 +9,7 @@ import { successorConfirmation } from '../domain/erasure/owner-transfer.ts';
 import type { MailSender } from '../modules/operator-auth/index.mjs';
 import type { Session } from '../modules/operator-auth/index.mjs';
 import type { TeamSession } from '../domain/members/model';
+import { budgetedClientIp } from './sign-in-budget.server';
 export function authConfig(env: Bindings) {
  return { origin: env.AUTH_ORIGIN, OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET,
   SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_PROVIDER === 'none' ? undefined : env.MAIL_FROM, local: env.AUTH_LOCAL === 'true', dependencies: true,
@@ -21,7 +22,7 @@ export function operatorAuth(env: Bindings, teamInvites = false, mailSender: Mai
    if (!teamInvites || action!=='operators:invite' || role!=='member') return false;
    return actor.role==='owner' || !!await env.DB.prepare("SELECT 1 FROM spool_members WHERE operator_id=? AND role='admin' AND state='active'").bind(actor.id).first();
   },
-  mailSender, clientIp: request => request.headers.get('CF-Connecting-IP') ?? '',
+  mailSender, clientIp: budgetedClientIp(env),
   hooks: { beforeMagicLink: ownerOnlySignIn(env) },
  });
  // MAIL_RECIPIENTS=owner mails sign-in links to OWNER_EMAIL alone, so the owner keeps that address: moving it would end

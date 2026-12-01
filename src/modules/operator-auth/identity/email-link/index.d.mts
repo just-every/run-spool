@@ -7,7 +7,7 @@ export interface NativeLinkPreview { kind: 'magic'; email: string; operatorId: s
 export interface StepUpChallenge { id: string; hash: string; action: StepUpAction; returnTo: string; now: number; expiresAt: number }
 /** Persistence is the authority boundary. Consumption + current authority check + issuance are one transaction, not separate read/write calls. */
 export interface NativeProofPersistence<R extends string = string> {
-  limits(keys: string[], now: number, windowMs: number, budgets?: number[]): Promise<number[]>;
+  limits(keys: string[], now: number, windowMs: number): Promise<number[]>;
   token(record: LinkRecord): Promise<boolean>;
   preview(digest: string, now: number): Promise<NativeLinkPreview | null>;
   consumeLink(input: {request: Request; digest: string; person: NativePerson<R>; now: number; returnTo: string}): Promise<CompletedSession<R> | null>;

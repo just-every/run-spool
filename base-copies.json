@@ -4066,36 +4066,7 @@
         "modules/operator-auth/tests/runtime.mjs",
         "modules/operator-auth/tests/vendor/axe-core/axe.min.js",
         "modules/operator-auth/tests/worker.mjs"
-      ],
-      "adapted": {
-        "src/modules/operator-auth/accounts/store.mjs": "88032f29ab14a8d2f9a976acacce12b6172a7e77",
-        "src/modules/operator-auth/config.mjs": "88032f29ab14a8d2f9a976acacce12b6172a7e77",
-        "src/modules/operator-auth/identity/email-link/index.d.mts": "88032f29ab14a8d2f9a976acacce12b6172a7e77",
-        "src/modules/operator-auth/identity/email-link/index.mjs": "88032f29ab14a8d2f9a976acacce12b6172a7e77",
-        "src/modules/operator-auth/index.d.mts": "88032f29ab14a8d2f9a976acacce12b6172a7e77"
-      },
-      "acknowledged": {
-        "src/modules/operator-auth/accounts/store.mjs": {
-          "sha256": "f52c8e893621fe810f55d6e3dfd46b2a8805a835cbbca98f43678e601d6c0e3a",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/config.mjs": {
-          "sha256": "6c9aef0f61e71ca4cb731b52fc92899bf74e07cbd908f96991712a5878b63371",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/identity/email-link/index.d.mts": {
-          "sha256": "ad4241e52eb81857969c27f4534bc945fb9563e12b0a27ad8fb1b0a321df8a1a",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/identity/email-link/index.mjs": {
-          "sha256": "c1d8b37ed7ba1487380bbe4f3ac1111b2b4bad712130b81d7a811a5c70f8caea",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/index.d.mts": {
-          "sha256": "c92da5a8a2cc04a5cc3ef3f7eaacdbc9f61f5b7cde86aabb70fdcca7c0efc891",
-          "mode": "100644"
-        }
-      }
+      ]
     },
     {
       "path": "src/modules/owner-claim",

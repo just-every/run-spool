@@ -25,18 +25,3 @@ the declared toolchain. A later Base refresh must reconcile these adaptations
 while retaining a patched rustls version.
 
 — Run Edit Run fleet, 2026-11-17.
-
-## Sign-in limiter bound (2026-12-01)
-
-Spool admits every non-bootstrap email-link attempt (magic link, confirmation,
-step-up, review, invite) from one installation budget per scope (default 300
-per window), then the IP's, before it allocates a mailbox counter; a counter
-past its budget is not written again, and the scheduled job removes counters
-from earlier windows in bounded batches. Refused public traffic therefore adds
-no lasting rows. Bootstrap keeps its single IP counter and exact SQL, which the
-managed owner claim adapter matches. `accounts/store.mjs`, `config.mjs` and the
-email-link lifecycle and declarations are declared adaptations in
-`base-copies.json`, retaining their Base comparison baselines; Base should take
-the same bound so a later refresh can drop them.
-
-— Run Edit Run fleet, 2026-12-01.

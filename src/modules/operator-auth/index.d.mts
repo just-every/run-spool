@@ -49,7 +49,7 @@ export interface AuthConfig {
   /** Invitation lifetime in seconds, up to seven days (the default); independent of sign-in/step-up links. */
   invitationSeconds?: number;
   review?: { enabled: boolean; operatorEmail: string }; reviewSeconds?: number;
-  limitWindowSeconds?: number; ipLimit?: number; emailLimit?: number; installationLimit?: number;
+  limitWindowSeconds?: number; ipLimit?: number; emailLimit?: number;
   /** Issuers the original admitVerifiedIdentity/createIdentityAdmission seams accept. */
   externalIssuers?: string[];
   /** Linked identity providers, offered as "Continue with…" on the sign-in page. */
