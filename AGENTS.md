@@ -20,6 +20,8 @@ A fresh installation opens `/setup`: name the installation, create the first pro
 
 To send alerts to the owner's inbox and no one else, deploy with `MAIL_PROVIDER`, a verified `MAIL_FROM` outside any zone you cannot change DNS for, its key as `MAIL_API_KEY` and `MAIL_RECIPIENTS=owner` through `rer deploy` (see [Send alerts to the owner only](docs/HOSTED.md#send-alerts-to-the-owner-only)); never `wrangler secret put`. First check: add the owner address as an email destination and run its test.
 
+To prove the hosted tool's mail once, run `rer signin --mail` from the checkout that deployed it: it asks the tool, through its own sign-in door, for the owner's sign-in mail and prints the tool's answer.
+
 Stop dev before deploy, verify, reset or data transfer. Reset is destructive to the displayed local installation inventory. Export reads a stopped local installation; import requires an empty destination and creates no owner or project grants. Fresh browser restore is available from `/setup` before project creation; browser-downloaded private archives need `chmod 600` before CLI import. Hosted removal is `rer deploy --remove --yes` (add `--environment <name>` to select the deployed environment; default `production`) from the original deploying checkout with its retained private deployment receipt. Use the deploy dry run to build and validate locally; it makes no provider request. Run `rer describe` for other supported commands and flags.
 
 ## Product and source boundaries
