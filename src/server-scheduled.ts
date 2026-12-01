@@ -47,6 +47,7 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
  } finally {
   try {
    if (due.browserArchives) await (await import('./domain/archive-pages')).expireBrowserArchives(env.DB,time);
+   if (time % 900000 < 60000) await (await import('./domain/scheduled/auth-limits')).expireAuthLimits(env,time);
   } finally {
    if (due.erasure) {
     const [{spoolAgentDoor}, {continueErasures}] = await Promise.all([

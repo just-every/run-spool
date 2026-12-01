@@ -19,6 +19,24 @@ export const authorityGuard = (db: D1Database, session: NativeAuthority) => sess
  ...session.membership ? [session.membership.id,session.membership.version,session.membership.role,session.membership.organization,
   ...session.membership.project ? [session.membership.project,...session.membership.role==='admin'?[]:[session.membership.project,session.membership.projectRole]]:[]]:[]);
 
+// Installation custody (the complete private archive) belongs to the current
+// native owner alone: an organization admin's membership never stands in for it,
+// at the entrance or in any batch the export commits.
+export const custodian = (session: NativeAuthority | undefined): session is OwnerSession =>
+ !!session && session.kind !== 'agent' && session.kind !== 'reviewer' && session.operator.role === 'owner' && !session.membership;
+export const custodyGuard = (db: D1Database, session: OwnerSession) => authorityGuard(db, { ...session, membership: undefined });
+// Every batch of a streamed export commits only while this session is still the owner's.
+export function custodyDatabase(db: D1Database, session: OwnerSession): D1Database {
+ return new Proxy(db, { get(target, key) {
+  if (key === 'batch') return async (statements: D1PreparedStatement[]) => {
+   try { const results = await target.batch([custodyGuard(target, session), ...statements, custodyGuard(target, session), target.prepare('DELETE FROM spool_authority_guards')]); return results.slice(1, 1 + statements.length); }
+   catch (error) { if (/CHECK constraint failed: ok=1/.test(String(error))) throw new AuthError('authority_changed', 409); throw error; }
+  };
+  const value = Reflect.get(target, key, target);
+  return typeof value === 'function' ? value.bind(target) : value;
+ } });
+}
+
 export async function ownerBatch(db: D1Database, session: NativeAuthority, statements: D1PreparedStatement[]) {
  // The request's audit context opens and closes the batch: a journal row or an
  // explicit commit inside it records the attributed fact in this transaction.

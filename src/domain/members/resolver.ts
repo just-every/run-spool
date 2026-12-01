@@ -21,7 +21,7 @@ export async function resolveMembership<T extends Pick<Session, 'operator'>>(req
  }
  if (path==='/api/organization/usage') return member.role==='admin'||member.role==='billing' ? result : missing();
  if (path==='/api/organization'||path.startsWith('/api/organization/')) return member.role==='admin'&&!path.endsWith('/transfer') ? result : missing();
- if (path==='/api/audit'||path.startsWith('/api/audit/')||path==='/api/archive') return member.role==='admin'&&read(request) ? result : missing();
+ if (path==='/api/audit'||path.startsWith('/api/audit/')) return member.role==='admin'&&read(request) ? result : missing();
  // Installation custody, erasure, identity-provider configuration and imports
  // remain with the installation owner. Team roles confer no native admin role.
  const match = /^\/(?:api\/)?projects\/([^/]+)(?:\/(.*))?$/.exec(path);

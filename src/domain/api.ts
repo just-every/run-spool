@@ -82,7 +82,7 @@ import { clientDroppedSql, issueAttentionSql, decodeIssueAttention, listedIssueS
 import { recordDevMint } from './dev-credentials';
 import { alertProjection, issueProjection, outcomeProjection } from './agent-projection';
 import { issuePacket } from './packet';
-import { ownerBatch, ownerDatabase, type OwnerSession } from './owner-authority';
+import { ownerBatch, ownerDatabase, custodian, custodyDatabase, type OwnerSession } from './owner-authority';
 
 import { apiAccess, apiError } from './api-middleware';
 import { ingestRoutes } from './ingest-api';
@@ -231,23 +231,25 @@ api.get('/api/projects/:project/issues/:issue/packet',async c=>{
   return packet===null?c.json({error:'Issue not found'},404):c.body(packet,200,{'Content-Type':'application/json; charset=UTF-8'});
 });
 api.get('/api/archive',async c=>{
+ // The complete archive is the installation owner's alone (owner-authority.ts custodian).
+ const session = c.get('session');
+ if (!session) return c.json({error:'Sign in required'},401);
+ if (!custodian(session)) return c.json({error:'Project not found'},404);
  if (c.req.header(archiveProgressHeader) === '2') {
-  const session = c.get('session');
-  if (!session || session.kind === 'agent' || session.kind === 'reviewer') return c.json({error:'Sign in required'},401);
   const response = await browserArchive(c.env.DB, session, c.req.raw, new URL(c.req.url).searchParams);
   response.headers.set(archiveProgressHeader, '2');
   response.headers.set('Cache-Control', 'no-store');
   return response;
  }
  const { signal } = c.req.raw;
- const db = c.env.DB, scope = currentAuditScope();
+ const db = c.env.DB, custody = custodyDatabase(db, session), scope = currentAuditScope();
  const progress = c.req.header(archiveProgressHeader) === '1';
  const waitUntil = (work:Promise<unknown>) => c.executionCtx.waitUntil(work);
  const prepare = (signal: AbortSignal) => {
   const lifetime = {signal,waitUntil};
   return auditedExport(db,async () => {
    signal.throwIfAborted();
-   const service = await portability(db);
+   const service = await portability(custody);
    signal.throwIfAborted();
    return archiveStream(service,lifetime);
   },lifetime,scope,progress);

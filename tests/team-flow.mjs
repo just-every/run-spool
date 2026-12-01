@@ -344,6 +344,7 @@ export async function teamFlow() {
   await concealed(first,projectRoot(projects[1])+'/issues');
   await denied(second.req(projectRoot(projects[0])+'/issue-export?format=json'),'exports obey project membership');
   await denied(admin.req('/api/editor/config'),'organization admin is not installation editor owner');
+  for(const headers of [{},{'X-Spool-Archive-Progress':'2'}])assert.equal(await status(admin.req('/api/archive?archive=start','GET',undefined,headers)),404,'organization admin cannot export the installation owner\'s private archive');
   const initial=await owner.json(projectRoot(projects[0])+'/identity-policy'),policy={...initial.policy,email:'keep'};
   const preview=await owner.json(projectRoot(projects[0])+'/identity-policy/preview','POST',{policy});
   await owner.json(projectRoot(projects[0])+'/identity-policy','PUT',{revision:initial.revision,policy,token:preview.token});

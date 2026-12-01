@@ -32,5 +32,6 @@ export function configure(input) {
     reviewSeconds: seconds(input.reviewSeconds, 3600, 3600),
     limitWindowSeconds: seconds(input.limitWindowSeconds, 900, 86400),
     ipLimit: seconds(input.ipLimit, 30, 10000), emailLimit: seconds(input.emailLimit, 5, 1000),
+    installationLimit: seconds(input.installationLimit, 300, 100000),
   });
 }

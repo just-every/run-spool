@@ -26,11 +26,31 @@ export class AuthStore {
     const { email, displayName, role, status, version, operatorCreatedAt, ...fields } = session;
     return { ...fields, operator: { id: session.operatorId, email, displayName, role, status, version, createdAt: operatorCreatedAt } };
   }
-  async limits(keys, now, windowMs) {
+  async limits(keys, now, windowMs, budgets) {
     const window = Math.floor(now / windowMs);
-    const rows = await this.batch(keys.map((key) => [`INSERT INTO oa_limits(key,window,count) VALUES(?,?,1)
+    if (!budgets) {
+      const rows = await this.batch(keys.map((key) => [`INSERT INTO oa_limits(key,window,count) VALUES(?,?,1)
       ON CONFLICT(key) DO UPDATE SET window=excluded.window,count=CASE WHEN oa_limits.window=excluded.window THEN oa_limits.count+1 ELSE 1 END RETURNING count`, [key, window]]));
-    return rows.map((r) => r.results[0].count);
+      return rows.map((r) => r.results[0].count);
+    }
+    // One transaction: each counter is allocated only while every earlier
+    // counter is within its budget, and a counter past its budget is not written
+    // again, so refused traffic adds no rows. An unallocated counter reads 0.
+    const within = (key, budget) => [`COALESCE((SELECT count FROM oa_limits WHERE key=? AND window=?),0)<=?`, [key, window, budget]];
+    const rows = await this.batch([...keys.map((key, i) => {
+      const gates = keys.slice(0, i).map((earlier, j) => within(earlier, budgets[j]));
+      return [`INSERT INTO oa_limits(key,window,count) SELECT ?,?,1 WHERE ${['1', ...gates.map(([sql]) => sql)].join(' AND ')}
+      ON CONFLICT(key) DO UPDATE SET window=excluded.window,count=CASE WHEN oa_limits.window=excluded.window THEN oa_limits.count+1 ELSE 1 END
+      WHERE oa_limits.window<>excluded.window OR oa_limits.count<=?`, [key, window, ...gates.flatMap(([, args]) => args), budgets[i]]];
+    }), ['SELECT key,count FROM oa_limits WHERE window=? AND key IN (SELECT value FROM json_each(?))', [window, JSON.stringify(keys)]]]);
+    const counts = new Map(rows.at(-1).results.map((r) => [r.key, r.count]));
+    return keys.map((key) => counts.get(key) ?? 0);
+  }
+  // Counters from an earlier window decide nothing; the scheduled job removes
+  // them in bounded batches. Returns how many rows this batch removed.
+  async expireLimits(now, windowMs, batch) {
+    const result = await this.run('DELETE FROM oa_limits WHERE rowid IN (SELECT rowid FROM oa_limits WHERE window<? LIMIT ?)', [Math.floor(now / windowMs), batch]);
+    return result.meta.changes;
   }
   async bootstrap({ id, email, displayName, now, session }) {
     await this.batch([

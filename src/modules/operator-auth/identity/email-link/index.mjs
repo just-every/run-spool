@@ -27,12 +27,15 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     if (typeof ip !== 'string' || !ip || ip.length > 128) deny('client_ip_unavailable', 503);
     // Bootstrap's email is the configured owner, shared by every caller. An
     // unauthenticated caller must not spend another client's setup budget.
-    const subjects = [`${scope}:ip:${ip}`];
-    if (scope !== 'bootstrap') subjects.push(`${scope}:email:${email}`);
+    // Every other scope is admitted from one installation budget, then the IP's,
+    // before a mailbox counter is allocated: unauthenticated traffic can create
+    // at most one IP and one mailbox counter per admitted attempt.
+    const subjects = scope === 'bootstrap' ? [`${scope}:ip:${ip}`] : [`${scope}:installation`, `${scope}:ip:${ip}`, `${scope}:email:${email}`];
+    const budgets = scope === 'bootstrap' ? [config.ipLimit] : [config.installationLimit, config.ipLimit, config.emailLimit];
     const keys = await Promise.all(subjects.map(subject => hash('rate', subject)));
-    const counts = await store.limits(keys, clock(), config.limitWindowSeconds * 1000);
+    const counts = await store.limits(keys, clock(), config.limitWindowSeconds * 1000, scope === 'bootstrap' ? undefined : budgets);
     if (!Array.isArray(counts) || counts.length !== keys.length || counts.some(value => !Number.isSafeInteger(value) || value < 0)) deny('invalid_proof_persistence', 503);
-    if (counts[0] > config.ipLimit || (scope !== 'bootstrap' && counts[1] > config.emailLimit)) deny('rate_limited', 429);
+    if (counts.some((count, i) => count > budgets[i])) deny('rate_limited', 429);
   }
   async function newToken(kind, returnTo) {
     const token = opaqueToken();

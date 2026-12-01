@@ -6,7 +6,7 @@ import { guard, quote } from '../modules/portability/storage.mjs';
 import { auditColumns, projectAuditRow, SAFE_AUDIT_PAYLOAD } from './audit/archive';
 import { currentAuditScope } from './audit/context';
 import { auditStatement } from './audit/record';
-import { authorityGuard, type OwnerSession } from './owner-authority';
+import { custodian, custodyGuard, type OwnerSession } from './owner-authority';
 import { portabilityPolicy } from './portability';
 
 const kind = 'browser-export';
@@ -81,7 +81,7 @@ async function start(db: D1Database, session: OwnerSession, signal: AbortSignal)
  const startAuditId = crypto.randomUUID();
  const metadata = { startAuditId, tables, inventory: all.map(row => row.name), tableCount: tables.length, until: time + lifetime, epoch, sourceIdentity };
  await db.batch([
-  authorityGuard(db, session),
+  custodyGuard(db, session),
   db.prepare('INSERT OR IGNORE INTO rer_portability_state(id,source_identity) VALUES(1,?)').bind(sourceIdentity),
   guard(db, 'EXISTS(SELECT 1 FROM rer_portability_state WHERE id=1 AND applying=0 AND source_identity=? AND epoch=?)', sourceIdentity, epoch),
   db.prepare("INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES(?,?,?,'planning',?)")
@@ -123,7 +123,7 @@ async function capture(db: D1Database, session: OwnerSession, id: string, snapsh
   writes.push(i + 5 >= groups.length ? command.bind(startAuditId) : command);
  }
  const results = await db.batch([
-  authorityGuard(db, session),
+  custodyGuard(db, session),
   guard(db, `EXISTS(SELECT 1 FROM rer_portability_jobs j JOIN rer_portability_state s
    ON s.id=1 AND s.applying=0 AND s.source_identity=? AND s.epoch=?
    WHERE j.id=? AND j.kind=? AND j.actor=? AND j.phase='planning')`, sourceIdentity, epoch, id, kind, session.operator.id),
@@ -239,6 +239,7 @@ function integer(query: URLSearchParams, key: string) {
 }
 
 export async function browserArchive(db: D1Database, session: OwnerSession, request: Request, query: URLSearchParams) {
+ if (!custodian(session)) return Response.json({ error: 'Project not found' }, { status: 404 });
  if (query.get('archive') === 'start') return start(db, session, request.signal);
  const id = query.get('id') ?? '';
  if (!jobId.test(id)) throw new PortabilityError('archive_id');
