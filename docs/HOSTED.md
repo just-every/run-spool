@@ -25,7 +25,7 @@ Choose a tagged checkout from [Spool's GitHub Releases](https://github.com/just-
 1. Set `SPOOL_TAG` to your chosen release tag, then install and set up Spool on this computer:
 
    ```sh
-   test -n "$SPOOL_TAG" && mkdir run-spool && git init -q run-spool && git -C run-spool remote add origin https://github.com/just-every/run-spool.git && git -C run-spool fetch --no-tags origin "refs/tags/$SPOOL_TAG:refs/tags/$SPOOL_TAG" && git -C run-spool checkout --quiet --detach "refs/tags/$SPOOL_TAG^{commit}" &&
+   test -n "$SPOOL_TAG" && mkdir run-spool && git init -q run-spool && git -C run-spool remote add origin https://github.com/just-every/run-spool.git && git -C run-spool fetch --no-tags origin "refs/tags/${SPOOL_TAG}:refs/tags/${SPOOL_TAG}" && git -C run-spool checkout --quiet --detach "refs/tags/$SPOOL_TAG^{commit}" &&
    cd run-spool &&
    curl -fsSL https://runeditrun.com/install.sh | sh -s -- setup
    export PATH="$HOME/.local/bin:$PATH"
