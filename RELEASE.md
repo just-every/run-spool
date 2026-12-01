@@ -1,19 +1,20 @@
-# Spool 0.7.44
+# Spool 0.7.45
 
-Spool 0.7.44 deploys with rer 0.2.152, so a first hosted deploy applies its D1 migrations.
+Spool 0.7.45 is a security release: only the installation owner can export the private archive, public sign-in attempts can no longer grow the database without bound, and anonymous sign-outs no longer each add an audit row.
 
 ### What changed
 
-- **First hosted deploy.** On rer 0.2.135 a first `rer deploy` stopped at Spool's first D1 migration with `d1-import-upload-transport-failed` (`UND_ERR_INVALID_ARG`): rer set its own Content-Length on the D1 import upload, Node's fetch added a second one, and the undici 7 that Wrangler loads refused the request before sending a byte. rer 0.2.152 leaves the length to fetch. Spool's data format and migrations are unchanged.
-- **Agent door.** Before the owner signs the first Business policy, the agent door now refuses every Business token with 401 instead of admitting it, and an installation with no Business settings row counts as a stopped Business. This is Base's agent door as rer 0.2.152 checks it (`BASE-AGENT-004.8`). An agent paired after the owner's policy is unaffected.
+- **Archive custody.** An active organization admin could download the installation owner's complete private archive. Both archive downloads now admit only the current installation owner, and each export step checks the owner again. An admin gets "not found". The owner's archive is unchanged.
+- **Sign-in limits.** Every sign-in or link-confirmation attempt stored a counter for its address and its mailbox before it was refused, and those counters never expired. Attempts are now admitted from one installation budget per kind (300 every 15 minutes), counted only while the sender's address still has its own 30. Refused attempts store nothing, and the scheduled job removes counters from earlier windows. A real operator signing in sees no change.
+- **Audit history.** Every anonymous sign-out added a permanent audit row even when it ended no session. Anonymous sign-outs within one hour now share a single row. A signed-in person's sign-out still records its own row. There is no schema change.
 
 ### Updating
 
-If you are updating from 0.7.43, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.44`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.152. ChargeDesk needs no Sentry recapture or catch-up.
+If you are updating from 0.7.44, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.45`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.152. ChargeDesk needs no Sentry recapture or catch-up.
 
 ### Rollback
 
-Redeploy 0.7.43. This release contains no database migration or Durable Object class or binding changes. Never roll back below 0.7.35.
+Redeploy 0.7.44 (this reopens the three issues above). This release contains no database migration or Durable Object class or binding changes. Never roll back below 0.7.35.
 
 ### Known limits
 
@@ -24,6 +25,7 @@ Redeploy 0.7.43. This release contains no database migration or Durable Object c
 - Passkey enrollment and sign-in are available to the local owner on `localhost`. Keep the private terminal sign-in link as a recovery option.
 - Local development sends no email. Email verification for ownership transfer remains unavailable there; only an owner session opened through the local access link uses local confirmation.
 - Browser restore is limited to 16 MiB. Use the CLI for larger current JSONL archives. Legacy JSON uploads over 16 MiB are refused and can end in a connection reset after the restore engine has begun reading.
+- With a bounded sign-in budget, traffic from many addresses can use up one kind's 300 attempts for the rest of a 15-minute window; sign-in then answers "too many attempts" until the window ends.
 - Agent setup requires an owner to save all six policy answers, choose Yes or No for paid AI and create a project agent key. The agent CLI runs from a Spool checkout; it is not an npm-published package. Local agent calls also require the private dev gate described in the panel.
 - Erasing the owner is held while other stored agent text contains a different address that ends with the owner's address. The erasure match is case-sensitive.
 - Before the first project is created, opening a missing project URL as the owner redirects to setup instead of showing a not-found page.
