@@ -36,12 +36,17 @@ export class AuthStore {
     // One transaction: each counter is allocated only while every earlier
     // counter is within its budget, and a counter past its budget is not written
     // again, so refused traffic adds no rows. An unallocated counter reads 0.
-    const within = (key, budget) => [`COALESCE((SELECT count FROM oa_limits WHERE key=? AND window=?),0)<=?`, [key, window, budget]];
+    // The first (shared) counter is charged only while the second (the caller's
+    // own address) still has budget, so one address cannot spend it for everyone.
+    const count = key => `COALESCE((SELECT count FROM oa_limits WHERE key=? AND window=?),0)`;
+    const within = (key, budget) => [`${count(key)}<=?`, [key, window, budget]];
+    const unspent = keys.length > 1 ? [`${count(keys[1])}<?`, [keys[1], window, budgets[1]]] : ['1', []];
     const rows = await this.batch([...keys.map((key, i) => {
-      const gates = keys.slice(0, i).map((earlier, j) => within(earlier, budgets[j]));
+      const gates = i === 0 ? [unspent] : keys.slice(0, i).map((earlier, j) => within(earlier, budgets[j]));
+      const own = i === 0 ? unspent : ['1', []];
       return [`INSERT INTO oa_limits(key,window,count) SELECT ?,?,1 WHERE ${['1', ...gates.map(([sql]) => sql)].join(' AND ')}
       ON CONFLICT(key) DO UPDATE SET window=excluded.window,count=CASE WHEN oa_limits.window=excluded.window THEN oa_limits.count+1 ELSE 1 END
-      WHERE oa_limits.window<>excluded.window OR oa_limits.count<=?`, [key, window, ...gates.flatMap(([, args]) => args), budgets[i]]];
+      WHERE (oa_limits.window<>excluded.window OR oa_limits.count<=?) AND ${own[0]}`, [key, window, ...gates.flatMap(([, args]) => args), budgets[i], ...own[1]]];
     }), ['SELECT key,count FROM oa_limits WHERE window=? AND key IN (SELECT value FROM json_each(?))', [window, JSON.stringify(keys)]]]);
     const counts = new Map(rows.at(-1).results.map((r) => [r.key, r.count]));
     return keys.map((key) => counts.get(key) ?? 0);

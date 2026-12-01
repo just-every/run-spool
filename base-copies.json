@@ -4076,7 +4076,7 @@
       },
       "acknowledged": {
         "src/modules/operator-auth/accounts/store.mjs": {
-          "sha256": "b897ea1b448d842aabd6d88bcf7c6b991129cff50fe73f62ec7d314bfb00fa2c",
+          "sha256": "f52c8e893621fe810f55d6e3dfd46b2a8805a835cbbca98f43678e601d6c0e3a",
           "mode": "100644"
         },
         "src/modules/operator-auth/config.mjs": {

@@ -2654,7 +2654,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "dd5f79f073007ece659f8bc8b98cc8b9eec76b4ccc27287b8e7bd17847ff0105",
+      "sha256": "91dc925fe5177eb1881505b70bdde7f4c4f63f63dfba360aa5ef643d5dcd1646",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -6790,7 +6790,7 @@
       "executable": false
     },
     "src/domain/owner-authority.ts": {
-      "sha256": "dc474bdf7655fd3672b9a2b1c5b2fae3164cc75fbf4e5bac0bf8b016411fb716",
+      "sha256": "b76fd6368a04044390d44af124b06e803a4957740e0026051375c6ff48ec9d2d",
       "executable": false
     },
     "src/domain/owner-router.ts": {
@@ -7075,6 +7075,10 @@
     },
     "src/domain/rollbar-import/source.ts": {
       "sha256": "4cd7b60794d7fbb6e230cd6afb6cc9ff8d94b92ae3e93606868c34f192582eb8",
+      "executable": false
+    },
+    "src/domain/scheduled/auth-limits.ts": {
+      "sha256": "5f359d4071057dc083e924e36007d114cbd133cc07d46a2a1bc731b85158a41c",
       "executable": false
     },
     "src/domain/scheduled/calls.ts": {
@@ -9778,7 +9782,7 @@
       "executable": false
     },
     "src/modules/operator-auth/accounts/store.mjs": {
-      "sha256": "b897ea1b448d842aabd6d88bcf7c6b991129cff50fe73f62ec7d314bfb00fa2c",
+      "sha256": "f52c8e893621fe810f55d6e3dfd46b2a8805a835cbbca98f43678e601d6c0e3a",
       "executable": false
     },
     "src/modules/operator-auth/branding.mjs": {

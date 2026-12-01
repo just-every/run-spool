@@ -26,11 +26,14 @@ export const custodian = (session: NativeAuthority | undefined): session is Owne
  !!session && session.kind !== 'agent' && session.kind !== 'reviewer' && session.operator.role === 'owner' && !session.membership;
 export const custodyGuard = (db: D1Database, session: OwnerSession) => authorityGuard(db, { ...session, membership: undefined });
 // Every batch of a streamed export commits only while this session is still the owner's.
+// Once one is refused, later batches pass unchecked so the engine's abort removes its copies.
 export function custodyDatabase(db: D1Database, session: OwnerSession): D1Database {
+ let refused = false;
  return new Proxy(db, { get(target, key) {
   if (key === 'batch') return async (statements: D1PreparedStatement[]) => {
+   if (refused) return target.batch(statements);
    try { const results = await target.batch([custodyGuard(target, session), ...statements, custodyGuard(target, session), target.prepare('DELETE FROM spool_authority_guards')]); return results.slice(1, 1 + statements.length); }
-   catch (error) { if (/CHECK constraint failed: ok=1/.test(String(error))) throw new AuthError('authority_changed', 409); throw error; }
+   catch (error) { if (/CHECK constraint failed: ok=1/.test(String(error))) { refused = true; throw new AuthError('authority_changed', 409); } throw error; }
   };
   const value = Reflect.get(target, key, target);
   return typeof value === 'function' ? value.bind(target) : value;
