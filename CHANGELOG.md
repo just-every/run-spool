@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **First hosted deploy.** A first `rer deploy` no longer stops on `ALERT_DESTINATIONS` ("the deploy declaration lists as a secret and the Worker does not hold"). deploy.json now declares it optional, as `rer-setup.json` and the managed deployment spec already did: with no value the Worker has no destinations secret and Spool reads an empty list, so page-managed email destinations work and signed webhooks wait until the owner sets it with `rer deploy --set-secret ALERT_DESTINATIONS`.
+
 ## 0.7.44 — 2026-12-01
 
 Spool 0.7.44 deploys with rer 0.2.152, so a first hosted deploy applies its D1 migrations.

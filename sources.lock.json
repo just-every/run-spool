@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "16bd581ed779786fdc6c30d158de66526a6332a7f1e7678f0d0d73a27e87db80",
+      "sha256": "22c8091564396905f5c06f5e69890ade94e2166b73a32553f5461def3b8d0980",
       "executable": false
     },
     "CLAUDE.md": {
@@ -2686,7 +2686,7 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "20f38dc58a338fda018a0ca613642a1c5f45c7ed09b55ab5c6345472464c21d8",
+      "sha256": "b8c4bb5b72b8222865e15e48903d2b051bfd08063393b127a224761b8c4727d0",
       "executable": false
     },
     "design/ALIGNMENT.md": {

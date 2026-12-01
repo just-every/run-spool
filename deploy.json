@@ -48,7 +48,8 @@
     {
       "binding": "ALERT_DESTINATIONS",
       "environment": "ALERT_DESTINATIONS",
-      "verifyStandIn": "[]"
+      "verifyStandIn": "[]",
+      "optional": true
     },
     {
       "binding": "ALERT_DESTINATION_HASH_KEY",
