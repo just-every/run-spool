@@ -3014,7 +3014,7 @@
       "executable": false
     },
     "docs/HOSTED.md": {
-      "sha256": "3615d889c6551147f8c0597cff20394875c7858091240f6548dff9cca1128d2e",
+      "sha256": "987a076a2edb7331cdfed5a6102e185b15ae968bffa15d934cc7b02c6c3a5b6a",
       "executable": false
     },
     "docs/IMPORT-READS.md": {
@@ -4558,7 +4558,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "fc5464e7f0cfee1e5ff471e67f06a1fcfd2fda2f38e4f7dd637986f51b236f20",
+      "sha256": "8946b34cecc3bfe9ee826eb027bf89cbcecc749c868f0390d812595da207927e",
       "executable": false
     },
     "release-history/0.6.0.json": {
@@ -10442,7 +10442,7 @@
       "executable": false
     },
     "src/site/run.ts": {
-      "sha256": "081d4a3a938ec54379665f774acd25bd4e31271f4b2e8b27e81ca08d0e875036",
+      "sha256": "c7ce4a1bd3d0679bd66967280d2d88ade0e610340a5c20f41bfc6be192dd8fdd",
       "executable": false
     },
     "src/site/site.css": {
