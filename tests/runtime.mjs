@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';import {emitRuntimeDiagnostic,observeRun
 import {startTestWorker} from './worker.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
-import {existsSync} from 'node:fs';
+import {assertHealthBuildCommit} from './health-build.mjs';
 import {launchBrowser} from './browser-launch.mjs';
 import {signIn,authBindings,testSetupToken,testDevKey} from './auth.mjs';
 const deploymentSource='0'.repeat(40);
@@ -24,9 +24,7 @@ try {
  assert.equal(health.status,'ok');
  assert.equal(health.ok,true);
  assert.equal(health.buildVersion,JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version);
- const sourceRoot=new URL('../',import.meta.url);
- const commit=existsSync(new URL('.git',sourceRoot))?execFileSync('git',['rev-parse','--verify','HEAD'],{cwd:sourceRoot,encoding:'utf8'}).trim():null;
- assert.equal(health.commit,commit,'signed-out health identifies the emitted Worker commit');
+ await assertHealthBuildCommit(health.commit);
  assert.equal(health.deployment.sourceSha,deploymentSource);
  await assertLobby(await fetch(origin+'/',{redirect:'manual'}));
  // The public docs are built from the repository Markdown and served to everyone; unknown pages are 404.

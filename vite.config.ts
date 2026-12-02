@@ -16,7 +16,11 @@ import { existsSync } from 'node:fs'
 const sourceRoot = new URL('.', import.meta.url)
 // A source archive may have no Git metadata, even inside another checkout.
 const buildCommit = existsSync(new URL('.git', sourceRoot))
-  ? execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: sourceRoot, encoding: 'utf8' }).trim()
+  ? execFileSync('git', ['--git-dir=.git', 'rev-parse', '--verify', 'HEAD^{commit}'], {
+      cwd: sourceRoot, encoding: 'utf8',
+      // A calling Git hook may export repository and object paths for its own checkout.
+      env: { PATH: process.env.PATH, HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME },
+    }).trim()
   : null
 
 // Only `vite dev` loads the local-only entry and the checkout's dev key; a build keeps src/server.ts
