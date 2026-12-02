@@ -191,7 +191,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const name=identity(data.version,'release');const result:MappingResult={effects:[],unmapped:omitted(data,['version','dateCreated','projects'])};
         const seen=new Set<string>();
         for(const linked of data.projects){const slug=sourceText(linked.slug,'release project');if(seen.has(slug))continue;seen.add(slug);if(!projects.has(slug))throw new Error('Release project missing');const key=JSON.stringify([slug,name]);if((distSets.get(key)?.size??0)>1)throw new Error('Multiple distributions for one release are outside the native release contract');const order=orderByProject.get(slug)!,existing=order.byName.get(name);
-          const build=[...distSets.get(key)??[]][0]??existing?.build??absentDist;const project=projectId(org,slug);
+          const build=(vendor==='bugsnag'?p.data.importBuild:undefined)??[...distSets.get(key)??[]][0]??existing?.build??absentDist;const project=projectId(org,slug);
           result.effects.push(...effects('release',JSON.stringify([project,name]),{project,name,seq:order.sequences.get(name)!,build,created:time(data.dateCreated)},{organization:org,project:slug,id:name}).effects)}
         return result;
       }

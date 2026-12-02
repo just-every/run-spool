@@ -4,6 +4,7 @@ import { fieldAccounting } from './sentry-import/field-accounting.mjs';
 import { rosterOwnershipFlow } from './sentry-import/roster-ownership.mjs';
 import { partsCatchup } from './sentry-import/parts-catchup.mjs';
 import { bugsnagMigrationFlow } from './bugsnag-import.mjs';
+import { bugsnagMoveInFlow } from './bugsnag-move-in.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
@@ -155,6 +156,7 @@ try{
 }finally{await stopWorker();await rm(scratch,{recursive:true,force:true});delete process.env.SPOOL_TEST_SESSION}
 
 await bugsnagMigrationFlow();
+await bugsnagMoveInFlow();
 
 await rosterOwnershipFlow();
 

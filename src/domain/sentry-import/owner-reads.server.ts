@@ -7,6 +7,7 @@ import { authorized, erasedSince, loadSnapshot, planRow } from '../../modules/im
 import { readD1PersistedImport } from '../../modules/import-kit/src/d1/index.ts';
 import { attachmentHash, canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { bugsnagReport } from '../bugsnag-import/report';
+import { bugsnagMoveIn, bugsnagRosterBlocksUndo } from '../bugsnag-import/collaborators';
 import { recordLabel, snapshotOrganization } from './read-labels';
 import { importedRuleId, importedRuleStates } from './alert-approval';
 import { localImportDestination, missingImportDestination } from '../alerts/import-state';
@@ -72,11 +73,14 @@ export async function readOwnerPlan(request:DoorRequest, planId:string, inventor
   reason:entry.rejection!, reasonCode:rejectionReasonCode(entry.rejection!), ...recordLabel(entry.source,snapshot!)})) ?? null;
  const comparison=snapshot?rollbarComparison(snapshot,live):undefined;
  const sentry=snapshot?await sentryAccounting(db,snapshot,live,job):undefined;
- const details = {...(sentry?{sentry}:{}),...(comparison?{comparison}:{}),...snapshot?{bugsnag:bugsnagReport(snapshot)}:{},organization, organizationReasonCode:organization === null ? (snapshot ? 'organization_unavailable' : 'snapshot_withdrawn') : null,
+ const bugsnag = snapshot && bugsnagReport(snapshot);
+ const undo = await undoAvailability(request,job,snapshot,live);
+ const rosterBound = bugsnag && await bugsnagRosterBlocksUndo(db,request.access.installationId,request.access.namespace,planId);
+ const details = {...(sentry?{sentry}:{}),...(comparison?{comparison}:{}),...bugsnag?{bugsnag,bugsnagMoveIn:await bugsnagMoveIn(db,snapshot!,live,job?.state)}:{},organization, organizationReasonCode:organization === null ? (snapshot ? 'organization_unavailable' : 'snapshot_withdrawn') : null,
   projectIds, projectIdsReasonCode:snapshot ? null : 'snapshot_withdrawn',
   counts:snapshot?.plan.counts ?? null, countsReasonCode:snapshot ? null : 'snapshot_withdrawn',
   rejected, rejectedReasonCode:snapshot ? null : 'snapshot_withdrawn',
-  undo:await undoAvailability(request,job,snapshot,live),
+  undo:rosterBound?{available:false,blockers:undo.blockers,reasonCode:'bugsnag_roster_project_in_use'}:undo,
   ...unknownJobTimes()};
  await finishOwnerRead(request);
  return details;

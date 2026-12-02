@@ -22,7 +22,7 @@ export function bugsnagDoorClient(options) {
 
 export async function bugsnagImportCli(args) {
   const [action, ...rest] = args, options = {};
-  const verbs = ['dry-run', 'apply', 'status', 'reconcile', 'undo', 'resume'];
+  const verbs = ['dry-run', 'apply', 'status', 'reconcile', 'undo', 'resume', 'activate-collaborators'];
   if (!verbs.includes(action)) throw new Error(`Expected ${verbs.join(', ')}`);
   const names = new Map([['--endpoint', 'endpoint'], ['--session-env', 'sessionEnv'], ['--file', 'file'], ['--organization', 'organization'], ['--fingerprint', 'fingerprint'], ['--plan', 'plan']]);
   for (let index = 0; index < rest.length; index++) {
@@ -44,8 +44,9 @@ export async function bugsnagImportCli(args) {
   if (!options.organization) throw new Error('organization is required');
   if (!options.plan) throw new Error('plan is required');
   const client = bugsnagDoorClient({ ...connection, organization: options.organization });
-  if (['apply', 'resume'].includes(action)) {
+  if (['apply', 'resume', 'activate-collaborators'].includes(action)) {
     if (!/^[a-f0-9]{64}$/.test(options.fingerprint ?? '')) throw new Error('The reviewed fingerprint is required');
+    if (action === 'activate-collaborators') return client.call(action, { planId: options.plan, reviewedFingerprint: options.fingerprint });
     return client.apply(options.plan, options.fingerprint);
   }
   return client[action](options.plan);

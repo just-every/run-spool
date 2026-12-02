@@ -4,7 +4,7 @@ const text=(value:any)=>typeof value==='string'?value:undefined;
 /** Native frames: an address or binary identity with no source line, so only a debug file could name them. */
 export function nativeFrames(data:any){
  const found={frames:0,machoUuids:new Set<string>(),buildIds:new Set<string>()};
- const stacks=[...(data.exceptions??[]).map((e:any)=>e?.stacktrace),...(data.threads??[]).map((t:any)=>t?.stacktrace)];
+ const stacks=[...(Array.isArray(data.exceptions)?data.exceptions:[]),...(Array.isArray(data.threads)?data.threads:[])].map(entry=>entry?.stacktrace);
  for(const stack of stacks)for(const f of Array.isArray(stack)?stack:[]){
   if(!f||f.line_number!==undefined||f.lineNumber!==undefined)continue;
   const uuid=machoUuid(f.macho_uuid),id=buildId(text(f.build_id)??text(f.buildId));

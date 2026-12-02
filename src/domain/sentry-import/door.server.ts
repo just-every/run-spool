@@ -16,6 +16,9 @@ import { ownerImportPredicate } from './context';
 import { ensureShortIds } from '../short-ids/assign';
 import type { OwnerSession } from '../owner-authority';
 import { bugsnagImport } from '../bugsnag-import/door';
+import { activateBugsnagCollaborators, bugsnagRosterBlocksUndo } from '../bugsnag-import/collaborators';
+import { AuthError } from '../../modules/operator-auth/index.mjs';
+import { jsonBody } from '../owner-router';
 import { ownerReadResponse, readOwnerPlan } from './owner-reads.server';
 import { rollbarSource } from '../rollbar-import/door.ts';
 import { sourceId as rollbarId } from '../rollbar-import/identity.ts';
@@ -140,6 +143,26 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  await openDoorAtClaim(env);
  if (!await env.DB.prepare('SELECT 1 FROM ik_door_settings WHERE installation_id=?').bind(key).first()) await writeImportDoorSettings(env.DB, key, { enabled: false }, predicate);
  const read = await ownerReadRequest(env,session!,key,name,source);
+ const bugsnag = name === 'bugsnag' || name.startsWith('bugsnag-org:');
+ if (action === 'activate-collaborators' && bugsnag && request.method === 'POST') {
+  try {
+   if (new URL(request.url).search) throw new DoorError('query_transport_forbidden',400);
+   const input = await jsonBody(request,1024);
+   if (!input || Object.keys(input).length !== 2 || typeof input.planId !== 'string' || typeof input.reviewedFingerprint !== 'string'
+     || !/^[a-f0-9]{64}$/.test(input.reviewedFingerprint)) throw new DoorError('invalid_roster_review',400);
+   const result = await activateBugsnagCollaborators(env.DB,read,session!,input.planId,input.reviewedFingerprint);
+   return Response.json(result,{headers:{'Cache-Control':'no-store'}});
+  } catch (error) {
+   if (error instanceof DoorError) return Response.json({error:error.code},{status:error.status});
+   if (error instanceof AuthError) return Response.json({error:error.message},{status:error.status});
+   throw error;
+  }
+ }
+ if (action==='undo' && bugsnag) {
+  const input = await request.clone().json().catch(()=>null) as any;
+  if (typeof input?.planId==='string' && await bugsnagRosterBlocksUndo(env.DB,key,name,input.planId))
+   return Response.json({error:'bugsnag_roster_project_in_use'},{status:409,headers:{'Cache-Control':'no-store'}});
+ }
  // A Rollbar reversal is reviewed against the complete native set before its
  // first bounded reverse step, so a known edit cannot leave a half-undone graph.
  if (action==='undo' && (name.startsWith('rollbar-project:')||name==='sentry'||name.startsWith(namespacePrefix))) {
@@ -171,6 +194,6 @@ export async function importDoorResponse(request: Request, env: ManagedBindings)
  const path = new URL(request.url).pathname;
  const response = path.startsWith(grantPrefix) ? await grantResponse(request, env) : path.startsWith(operatorPrefix) ? await operatorResponse(request, env) : null;
  // Imported issues take short IDs in first-seen order; issues an undo removed release theirs (TEAM-004).
- if (response?.ok && request.method === 'POST') await ensureShortIds(env.DB);
+ if (response?.ok && request.method === 'POST' && path!==operatorPrefix+'activate-collaborators') await ensureShortIds(env.DB);
  return response;
 }
