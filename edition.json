@@ -25,6 +25,7 @@
           "wrangler.jsonc",
           "src/ui",
           "src/branding.json",
+          "src/first-run.json",
           "public",
           "design",
           "vite.config.ts",
@@ -2447,6 +2448,16 @@
         ]
       },
       "role": "module"
+    },
+    {
+      "id": "runeditrun/first-run",
+      "role": "module",
+      "source": {
+        "kind": "local",
+        "paths": [
+          "src/modules/first-run"
+        ]
+      }
     },
     {
       "id": "runeditrun/demo",

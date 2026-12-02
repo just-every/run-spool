@@ -1,3 +1,4 @@
+import { activeOwnerEmail, ownerMailbox } from './owner-mailbox';
 import { authorizedMembersStatement, type Recipient } from './targets';
 import type { Bindings } from '../../auth/bindings';
 import { auditLabelFromLookup, auditLabelStatements, subjectBinding } from '../audit/identity';
@@ -88,7 +89,9 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
     (SELECT recipients FROM alert_intent_recipients WHERE intent=i.id AND project=i.project) recipients
    FROM json_each(?) c JOIN alert_mail_jobs j ON j.id=json_extract(c.value,'$[0]') AND j.claim=json_extract(c.value,'$[1]')
    JOIN alert_intents i ON i.id=j.id JOIN alert_rules r ON r.id=i.rule_id AND r.revision=i.rule_revision AND r.enabled=1
-   WHERE i.state<>'snoozed' AND j.state='sending' AND j.claim_until>?`, JSON.stringify(claims.map(c => [c.job.id, c.claim])), claimedAt),
+   LEFT JOIN alert_destinations d ON d.project=i.project AND d.id=i.destination
+   WHERE i.state<>'snoozed' AND j.state='sending' AND j.claim_until>?
+   AND (d.recipient IS NOT '${ownerMailbox}' OR (json_array_length(j.message,'$.to')=1 AND json_extract(j.message,'$.to[0]')=${activeOwnerEmail}))`, JSON.stringify(claims.map(c => [c.job.id, c.claim])), claimedAt),
   ...projects.map(project => authorizedMembersStatement(db, project)),
  ]);
  const named = claimed.slice(blocked.length, blocked.length + labels.length), results = claimed.slice(blocked.length + labels.length);

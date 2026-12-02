@@ -1,0 +1,8 @@
+{
+  "opens": "the first project's Issues workbench at /",
+  "takes": {
+    "projectName": { "label": "first project product name" },
+    "website": { "label": "first project website" },
+    "name": { "label": "project name when no website is supplied" }
+  }
+}

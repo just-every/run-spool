@@ -1,3 +1,4 @@
+import { savedRecipient } from './owner-mailbox';
 import { saveTarget } from './target-management.server';
 import type { NativeAuthority } from '../agent-door/native-authority';
 import { saveSlack } from './slack-destinations.server';
@@ -16,9 +17,9 @@ export async function saveDestination(env:AlertEnvironment,session:NativeAuthori
  const recipient=parseAddress(input.recipient.trim()).email,id=`ui-${crypto.randomUUID()}`,time=Date.now();
  // A label edit keeps recipient identity, enabled rules and queued work intact.
  if(previous){
-  const current=await s(env.DB,'SELECT recipient FROM alert_destinations WHERE project=? AND id=?',project,previous).first<{recipient:string}>();
+  const current=await s(env.DB,`SELECT ${savedRecipient} recipient FROM alert_destinations d WHERE project=? AND id=?`,project,previous).first<{recipient:string}>();
   if(current?.recipient===recipient){
-   const changed=await ownerBatch(env.DB,session,[s(env.DB,'UPDATE alert_destinations SET label=? WHERE project=? AND id=? AND recipient=? RETURNING id',input.label.trim(),project,previous,recipient),auditCommit(env.DB,'changes()>0')]);
+   const changed=await ownerBatch(env.DB,session,[s(env.DB,`UPDATE alert_destinations AS d SET label=? WHERE project=? AND id=? AND ${savedRecipient}=? RETURNING id`,input.label.trim(),project,previous,recipient),auditCommit(env.DB,'changes()>0')]);
    if(!changed[0].results.length)throw new Error('Destination changed in another page; refresh and try again');
    return {id:previous};
   }

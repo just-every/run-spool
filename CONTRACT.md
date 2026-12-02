@@ -891,11 +891,11 @@ The primary journey: a US development team points its existing error capture at 
 
 *Tier:* Core · *Cites:* BASE-MAIL-001 · *Rules:* D-4, D-6 · *Register:* R-8, R-9
 
-**Requirement.** Test every destination before enabling a rule with distinct test wording and no issue mutation, then show each channel's delivery states separately: email accepted by provider, delivered, bounced or complained (from provider events); Slack and Teams posted with message identifier; PagerDuty and Oncall triggered, acknowledged and resolved; webhook HTTP status and signature receipt. Deliver daily/weekly project and personal error digests in the buyer timezone, with new/regressed/unowned work, usage and failed automation. Snooze by issue/rule/team with an expiry and one resumption notice; maintenance and quiet hours cannot hide event loss or erase backlog. Delivery tests, provider events, digest schedules and the held backlog work as docs/ALERT-DELIVERY.md describes.
+**Requirement.** Company setup may enable the empty installation’s first new-issue email rule for its active installation owner. Spool resolves that recipient from the owner identity at delivery. All other rule enables require a reviewed destination test with distinct test wording and no issue mutation. Show each channel's delivery states separately: email accepted by provider, delivered, bounced or complained (from provider events); Slack and Teams posted with message identifier; PagerDuty and Oncall triggered, acknowledged and resolved; webhook HTTP status and signature receipt. Deliver daily/weekly project and personal error digests in the buyer timezone, with new/regressed/unowned work, usage and failed automation. Snooze by issue/rule/team with an expiry and one resumption notice; maintenance and quiet hours cannot hide event loss or erase backlog. Delivery tests, provider events, digest schedules and the held backlog work as docs/ALERT-DELIVERY.md describes.
 
 **Acceptance.**
 1. Each channel is added and tested with distinct test wording, and its named delivery states show separately.
-2. A rule is enabled only after its destination's test result is reviewed.
+2. The installer can route new issues only to the active installation owner on first project creation. Creating or re-enabling a rule through the rules screen or API requires a reviewed passing test for the destination.
 3. A test send leaves the issue evidence unchanged.
 4. A US-timezone digest is scheduled and sends one digest for its period.
 5. Snoozing through a burst and its expiry sends one resumption notice.

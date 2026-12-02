@@ -1,6 +1,8 @@
 import { wrapRequest } from './domain/audit/request';
 import type { RequestAuditWork } from './domain/audit/request';
 import { currentAuditScope } from './domain/audit/context';
+import firstRun from './first-run.json';
+import { withFirstRun, type FirstRunContent } from './modules/first-run/index.mjs';
 import { withDemo } from './modules/demo/index.mjs';
 import { privateRuntimePath } from './auth/private-runtime.server';
 import { runtimeBindings, type Bindings } from './auth/bindings';
@@ -21,7 +23,7 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
  return scheduler.scheduled(event, bindings, execution);
 }
 
-export default withDemo({
+const worker = {
  scheduled,
  async fetch(request, bindings, execution) {
   const env = runtimeBindings(bindings) as Bindings & AlertEnvironment;
@@ -77,6 +79,11 @@ export default withDemo({
    return handle(request, env, execution, path);
   },auditWork).catch(refused);
  },
-} satisfies ExportedHandler<WorkerBindings>, {
+} satisfies ExportedHandler<WorkerBindings>;
+
+export default withDemo<WorkerBindings, typeof worker>(withFirstRun<WorkerBindings, typeof worker>(worker, {
+ content: (firstRun as { content?: FirstRunContent }).content,
+ apply: async (env: WorkerBindings, content) => (await import('./domain/first-run')).applyFirstRun(env, content),
+}), {
  seed: async (env: WorkerBindings, options: { ownerEmail: string; now: Date }) => (await import('./demo')).seedDemo(env, options),
 });

@@ -22,7 +22,7 @@ export async function testDestination(env:AlertEnvironment,session:NativeAuthori
  const saved=await s(env.DB,'SELECT 1 FROM alert_destinations WHERE project=? AND id=?',project,id).first();
  const {destinations}=await import('./destinations.server');const channel=saved||await findTarget(env,project,id)?'mail':await savedSlack(env,project,id)?'webhook':destinations(env).find(d=>d.id===id&&d.project===project)?.channel;
  if(!channel)throw new Error('Destination not found');
- const destination=await findDestination(env,project,id,channel),fingerprint=await testFingerprint(env,project,id,channel),time=Date.now(),testId=crypto.randomUUID();
+ const destination=await findDestination(env,project,id,channel),fingerprint=await destinationFingerprint(env,destination),time=Date.now(),testId=crypto.randomUUID();
  // Claiming the operational send slot is not a second completed owner change.
  const claim=await ownerBatch(env.DB,session,[s(env.DB,`INSERT INTO alert_destination_tests VALUES(?,?,?,?,'running','Test send started',?,NULL)
  ON CONFLICT(project,destination) DO UPDATE SET fingerprint=excluded.fingerprint,id=excluded.id,state='running',detail=excluded.detail,tested_at=excluded.tested_at,reviewed_at=NULL WHERE alert_destination_tests.tested_at<=? RETURNING id`,project,id,fingerprint,testId,time,time-60000)]);

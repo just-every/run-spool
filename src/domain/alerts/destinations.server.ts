@@ -1,3 +1,4 @@
+import { savedRecipient } from './owner-mailbox';
 import { targetChoicesStatement, targetDestination, type TargetDestination, type TargetDestinationRow } from './targets';
 import { localDevelopmentEnabled } from '../../auth/local.server.mjs';
 import { productionMailConfig } from '../../auth/mail-policy.mjs';
@@ -37,9 +38,10 @@ type MailDestinationLookup = {
 function mailDestination(env:AlertEnvironment,project:string,id:string,row:MailDestinationLookup):Destination {
  if(row.target_label!==null)return {id,project,label:row.target_label,channel:'mail',kind:'target',targetType:row.targetType,target:row.target,fallthrough:row.fallthrough,editable:true};
  if(row.recipient!==null)return {id,project,label:row.label,recipient:row.recipient,channel:'mail',editable:true};
+ if(row.label!==null)throw new Error('owner_mailbox_unavailable');
  return configuredDestination(env,project,id,'mail');
 }
-const mailLookup=`SELECT t.label target_label,t.target_type targetType,t.target,t.fallthrough,d.label,d.recipient
+const mailLookup=`SELECT t.label target_label,t.target_type targetType,t.target,t.fallthrough,d.label,${savedRecipient} recipient
   FROM scope
   LEFT JOIN alert_target_destinations t ON t.project=scope.project AND t.id=scope.destination
   LEFT JOIN alert_destinations d ON d.project=scope.project AND d.id=scope.destination`;
@@ -101,7 +103,7 @@ export async function destinationChoices(env:AlertEnvironment,project:string) {
  }catch{}
  const db=env.DB;
  const [saved,slack,targets,testResults]=await db.batch([
-  s(db,'SELECT id,label,recipient FROM alert_destinations WHERE project=? ORDER BY created,id',project),
+  s(db,`SELECT id,label,${savedRecipient} recipient FROM alert_destinations d WHERE project=? ORDER BY created,id`,project),
   s(db,'SELECT id,label,channel_id channelId FROM slack_destinations WHERE project=? ORDER BY created,id',project),
   targetChoicesStatement(db,project),
   s(db,'SELECT * FROM alert_destination_tests WHERE project=?',project),

@@ -4,7 +4,7 @@ export type AuditActor = { kind: ActorKind; label: string };
 export const subjectKinds = ['installation','project','credential','issue','policy','release','artifact','correction','destination','rule','delivery','repair','reproducer','run','workflow','feedback','import','erasure','identity','session','audit','unknown'] as const;
 export type SubjectKind = typeof subjectKinds[number];
 export const auditActions = [
- 'notification.preferences',
+ 'first_run.applied','notification.preferences',
  'report.read','report.export','reporting.create','reporting.change','reporting.share','reporting.view','reporting.export','reporting.query',
  'organization.create','organization.change','member.invite','member.change','member.remove','member.transfer','team.change','service.create','service.credential','service.remove','billing.read',
  'scrubbing.preview','scrubbing.policy','review.views','retention.policy','retention.hold','retention.scheduled','identity.preview','identity.erasure_preview','identity.policy','project.create','credential.create','credential.revoke','credential.rate_limit','credential.loader','checkin.route','issue.suspect','origin.change','issue.triage','issue.assign','issue.bulk_triage','suppression.change',
