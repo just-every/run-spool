@@ -178,6 +178,7 @@ export function sentryFieldAccounting(kind:string,data:any,rejection:string|unde
 
  if(kind==='events'){
   transform('eventID','groupID','dist','environment');
+  if(richHistory&&typeof data.level==='string')transform('level');
   if(typeof data.platform==='string'&&data.platform)transform('platform');
   transform(typeof data.release==='object'?'release/version':'release');
   transform(data.dateCreated!==undefined?'dateCreated':'dateReceived');
