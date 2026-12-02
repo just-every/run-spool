@@ -28,7 +28,7 @@ try{
   let cookie=await signIn(origin,{emailLink:true});
   // Without Run Edit Run's owner-claim trust there is no signer: the cutover read does not exist.
   assert.equal((await fetch(origin+'/api/rer/cutover-status',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({since:new Date().toISOString()})})).status,404);
-  const req=(path,method='GET',value,headers={})=>fetch(origin+path,{method,headers:{Origin:origin,Cookie:cookie,...value?{'Content-Type':'application/json'}:{},...headers},...value?{body:JSON.stringify(value)}:{}});
+  const req=(path,method='GET',value,headers={})=>worker.call(path,value,{Cookie:cookie,...headers},method);
   const json=async(path,method,value,headers)=>{const response=await req(path,method,value,headers);assert.ok(response.ok,`${method??'GET'} ${path}: HTTP ${response.status}`);return response.json()};
   // The documented CLI, through the import door, with the session in an environment variable.
   const cli=(...args)=>{process.env.SPOOL_TEST_SESSION=cookie;return sentryImportCli([args[0],'--endpoint',origin,'--session-env','SPOOL_TEST_SESSION',...args.slice(1)])};
