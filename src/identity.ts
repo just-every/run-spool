@@ -1,9 +1,9 @@
 import type { EditionIdentity } from './base/identity';
-import branding from './branding.json';
+import branding, { seedName } from './branding';
 import site from '../deploy-site.json';
 
 export const identity: EditionIdentity = {
- product: 'Spool', deployment: branding.name,
+ product: seedName, deployment: branding.name,
  purpose: '{deployment} catches your JavaScript errors and points to the exact line in your own source.',
  tagline: `${branding.name} catches your JavaScript errors and points to the exact line in your own source.`,
  signInPath: '/sign-in', runSite: `https://${site.domain}`, installedHome: 'lobby', accentColor: branding.primaryColor,

@@ -1,5 +1,4 @@
-import { identity as productIdentity } from '../../identity';
-import branding from '../../branding.json';
+import branding, { seedName } from '../../branding';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../workbench/client';
 import { ProjectForm } from '../workbench/ProjectForm';
@@ -38,7 +37,7 @@ export function Setup() {
  // The first key is shown once, in memory only. Continue is an explicit owner
  // action; a reload uses durable project existence and never recreates a key.
  return <main className="setup-shell">
-  <header className="setup-brand"><Wordmark className={identity.value.installationName || branding.name !== productIdentity.product ? 'setup-installation-wordmark' : undefined} name={installationName} /><span className="setup-tagline">JavaScript evidence workbench</span></header>
+  <header className="setup-brand"><Wordmark className={identity.value.installationName || branding.name !== seedName ? 'setup-installation-wordmark' : undefined} name={installationName} /><span className="setup-tagline">JavaScript evidence workbench</span></header>
   <section className="setup-panel" aria-labelledby="setup-title">
    <div className="setup-intro"><p className="setup-eyebrow">Your private installation</p>
     <h1 id="setup-title" ref={heading} tabIndex={-1}>{created ? 'Your project is ready' : restoring ? 'Restore a private archive' : 'Create your first project'}</h1>

@@ -1,5 +1,4 @@
-import branding from '../../branding.json';
-import { identity } from '../../identity';
+import branding, { seedName } from '../../branding';
 import { identityMessage } from '../workbench/identityMessage';
 import { useEffect, useState } from 'react';
 import { Field, type Request } from '../workbench/shared';
@@ -26,7 +25,7 @@ export function useSetupIdentity(request: Request) {
     void Promise.all([request('/auth/session'), request('/api/organization/me')]).then(([session, access]) => {
       if (!live) return;
       const localDefault = !access.organization && access.localTransferConfirmation && /^owner@[^@]+\.test$/i.test(session.operator.email);
-      const configuredName = branding.name !== identity.product ? branding.name : '';
+      const configuredName = branding.name !== seedName ? branding.name : '';
       setValue({ installationName: access.organization?.name ?? configuredName, name: localDefault ? '' : session.operator.displayName, email: localDefault ? '' : session.operator.email });
       setReady(true);
     }).catch(failure => { if (live) setError(identityMessage(failure)); });
