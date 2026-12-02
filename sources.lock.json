@@ -4305,7 +4305,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "fabdb1c60501352ba363245ef1bb4502ebf3ebdeb571b93d1cb875d7fc572617",
+      "sha256": "102558fc9ea1f380e32e82445651cb10c56c8f23c4efa2a19e726650bb956833",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -5925,7 +5925,7 @@
       "executable": false
     },
     "src/domain/alerts/mail-expansion.ts": {
-      "sha256": "0ee60cd09d3c3be49a7bd6531cc755af0cf3fe3eb8263a639d52aa55e9812632",
+      "sha256": "12d0f105a4a734398f8f301c82c104f4fe05b614d0dffdd8ad049ce0193ce4cf",
       "executable": false
     },
     "src/domain/alerts/mail-send.ts": {
@@ -5965,7 +5965,7 @@
       "executable": false
     },
     "src/domain/alerts/payload.ts": {
-      "sha256": "b955ebd77d53b4dd9566bcc9a5bfcec798e60ce0d24c0c592b3e8e69d3a0c38e",
+      "sha256": "629df023c5c9608506f9c588f8341ca611932e50cacd37e9537ced147e9bb686",
       "executable": false
     },
     "src/domain/alerts/preview.ts": {
@@ -11673,7 +11673,7 @@
       "executable": false
     },
     "tests/first-run.mjs": {
-      "sha256": "64d8c304292b3e7e495b5d1804a38705ef17d4455a8f0b103a03acb61a04eaa0",
+      "sha256": "0a741178c14c6a034ac779c0eaf2920f362a6b8b5997c726fb70fe31cf81f4c4",
       "executable": false
     },
     "tests/fixtures/adblock/easyprivacy-sentry.txt": {

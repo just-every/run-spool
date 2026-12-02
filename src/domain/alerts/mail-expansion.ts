@@ -39,7 +39,7 @@ export async function expandMailIntents(env: AlertEnvironment, intents: Intent[]
    mailConfigured(env);
    if (destination.kind === 'target' && !fits(targetCalls)) break;
    const recipients = destination.kind === 'target' ? (await intentRecipients(metered, {...intent, body}, destination, time)).map(r => r.email) : destination.recipient!;
-   const message = mailMessage(intent.id, body, env.MAIL_FROM!, recipients); validateMessage(message, env.MAIL_PROVIDER);
+   const message = mailMessage(intent.id, body, env.MAIL_FROM!, recipients, env.MAIL_PROVIDER); validateMessage(message, env.MAIL_PROVIDER);
    const digest = await destinationHash(env, JSON.stringify([recipients, env.MAIL_FROM, env.MAIL_PROVIDER])), encoded = JSON.stringify(message);
    statements.push(...current);
    prepared.push({intent, at: statements.length, mail: true});

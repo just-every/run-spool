@@ -16,6 +16,7 @@ const entry = `
  import { dispatchMail } from './src/domain/alerts/mail';
  import { expandMailIntents } from './src/domain/alerts/mail-expansion';
  import { authorizedDestination } from './src/domain/alerts/destinations.server';
+ import { assignShortId } from './src/domain/short-ids/assign';
  import { admissionAlerts } from './src/domain/alerts/admission';
  export default { async fetch(request,env) {
   const input=await request.json();
@@ -28,12 +29,15 @@ const entry = `
    return new Response(null,{status:204});
   }
   if(input.admission) {
-   await env.DB.batch(admissionAlerts(env.DB,input.admission).statements);
+   await env.DB.batch([...assignShortId(env.DB,input.admission.project,input.admission.issue,1),...admissionAlerts(env.DB,input.admission).statements]);
    return new Response(null,{status:204});
   }
   if(input.alert) {
    const intent=await env.DB.prepare('SELECT * FROM alert_intents WHERE alert_id=?').bind(input.alert).first();
-   if(input.queue)await expandMailIntents(env,[intent],Date.now());
+   if(input.queue) {
+    const mailEnv = input.relay ? {...env,MAIL_PROVIDER:'rer',MAIL_RELAY_URL:'https://relay.example.test/',MAIL_API_KEY:crypto.randomUUID()} : env;
+    await expandMailIntents(mailEnv,[intent],Date.now());
+   }
    return Response.json((await authorizedDestination(env,intent)).recipient);
   }
   await applyFirstRun({...env,ALERT_DESTINATIONS:input.destinationSetting ?? JSON.stringify(input.destinations??[])},input.company);
@@ -58,7 +62,36 @@ async function withDatabase(check) {
  } finally { await runtime.dispose(); }
 }
 
+async function captureIssue(db,call,project,id,title) {
+ await db.batch([
+  db.prepare(`INSERT INTO issues(id,project,fingerprint,algorithm,title,count,first_seen,last_seen)
+   VALUES(?,?,?,'js-frame-v1',?,1,1,1)`).bind(id,project,id,title),
+  db.prepare(`INSERT INTO events(id,occurrence,project,issue,release,release_seq,build,environment,payload,digest,diagnostic,received)
+   VALUES(?,'first',?,?,'v1',1,'one','local','{}','digest','{}',1)`).bind(id,project,id),
+ ]);
+ assert.equal((await call({admission:{alertId:id,project,issue:id,eventId:id,
+  occurrence:'first',release:'v1',build:'one',sequence:1,time:1}})).status,204);
+ assert.equal(await db.prepare('SELECT kind FROM alerts WHERE id=?').bind(id).first('kind'),'new_issue');
+}
+
 const company = {name:'Cedar Loom',website:'https://cedar.example.com/store',email:'contact@example.com'};
+await test('a website-named project can queue a long first error for the managed relay', () => withDatabase(async (db,call) => {
+ const profile = {website:'https://monitoring.copper-finch.example.com'};
+ assert.equal((await call({hook:true,company:profile})).status,204);
+ const project = await db.prepare('SELECT id FROM projects').first('id');
+ await db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('owner','owner@example.com','Owner','owner','active',1)").run();
+ const title = 'Failed to load the requested page. '.repeat(6);
+ await captureIssue(db,call,project,'first-relay-error',title);
+ assert.equal((await call({alert:'first-relay-error',queue:true,relay:true})).status,200);
+ const job = await db.prepare('SELECT message FROM alert_mail_jobs').first();
+ assert.ok(job,'the first error passes the relay validation and enters the queue');
+ const message = JSON.parse(job.message);
+ assert.ok(message.subject.includes(project.toUpperCase()+'-1'));
+ assert.ok(message.subject.length <= 200);
+ assert.ok(message.text.includes(title.trim()));
+ assert.deepEqual(message.to,['owner@example.com']);
+}));
+
 await test('the same Worker can serve a second database with its own applied marker', () => withDatabase(async first => {
  await withDatabase(async second => {
   const worker = withFirstRun({fetch:() => new Response()}, {content:company,apply:async env => {
@@ -114,17 +147,7 @@ await withDatabase(async (db,call) => {
 
  // The alert admission used by ingest routes the first event. Its mailbox becomes
  // available only when setup claims the owner.
- async function capture(id) {
-  await db.batch([
-   db.prepare(`INSERT INTO issues(id,project,fingerprint,algorithm,title,count,first_seen,last_seen)
-    VALUES(?,?,?,'js-frame-v1','First error',1,1,1)`).bind(id,project.id,id),
-   db.prepare(`INSERT INTO events(id,occurrence,project,issue,release,release_seq,build,environment,payload,digest,diagnostic,received)
-    VALUES(?,'first',?,?,'v1',1,'one','local','{}','digest','{}',1)`).bind(id,project.id,id),
-  ]);
-  assert.equal((await call({admission:{alertId:id,project:project.id,issue:id,eventId:id,
-   occurrence:'first',release:'v1',build:'one',sequence:1,time:1}})).status,204);
-  assert.equal(await db.prepare('SELECT kind FROM alerts WHERE id=?').bind(id).first('kind'),'new_issue');
- }
+ const capture = id => captureIssue(db,call,project.id,id,'First error');
  await capture('first-error');
  assert.equal((await call({alert:'first-error'})).status,500);
  await db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('owner','owner@example.com','Owner','owner','active',1)").run();
