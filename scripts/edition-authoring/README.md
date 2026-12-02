@@ -59,13 +59,17 @@ gain the release's refresh behavior until the package refresh delivers it.
 Commands, run at the edition root:
 
 - `node scripts/edition-authoring/cli.mjs inspect`: validate and describe selections.
-- `... lock`: resolve exact source bytes and retain comparison snapshots under
-  `.edition/sources/`; writes `sources.lock.json`. Commit both with the recipe.
+- `... lock`: the one re-lock. Resolves exact source bytes (tracked files and
+  untracked files Git does not ignore, so a new file needs no `git add`), refreshes
+  every stale `path` + `sha256`/`digest` declaration in `rer-project.json`, retains
+  comparison snapshots under `.edition/sources/`, writes `sources.lock.json` and
+  prints what it changed: files added, modified and removed, untracked files taken,
+  digests refreshed. Commit the lock, snapshots and every file it lists with the recipe.
 - `... check`: verify recipe, tool version, retained baselines and selected bytes
   match the lock. Re-lock after intentional edits; no command silently updates pins.
 - `... changes`: report added, removed and modified effective file identities,
   manifest/selection metadata and tool changes since the lock. It does not write
-  or accept a new lock. Stage new files to include them in authoring inputs.
+  or accept a new lock. Untracked files that Git does not ignore are included.
 - `... extract publisher/component /absolute/new-directory`: validate the selected
   baseline against its lock and extract retained source without overwriting any
   existing destination. Use `parent` for the parent edition. Works offline when

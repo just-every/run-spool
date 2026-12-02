@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Public root and sign-in name this installation.** The root page ("This Spool is waiting for its owner"), its title and wordmark, and the sign-in page now read the installation's name and colour from `src/branding.json`, the file setup and a company's own agent edit, instead of the word "Spool". Spool pins rer 0.2.171 and carries Base's current Lobby and sign-in copies. No schema or data change.
+
 ## 0.7.45 — 2026-12-01
 
 Spool 0.7.45 is a security release: only the installation owner can export the private archive, public sign-in attempts can no longer grow the database without bound, and anonymous sign-outs no longer each add an audit row.

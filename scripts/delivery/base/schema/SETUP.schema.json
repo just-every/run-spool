@@ -160,6 +160,10 @@
         }
       }
     },
+    "setupInputName": {
+      "type": "string",
+      "pattern": "^(?:[A-Z][A-Z0-9_]{0,127}|displayName)$"
+    },
     "field": {
       "type": "object",
       "additionalProperties": false,
@@ -170,8 +174,7 @@
       ],
       "properties": {
         "name": {
-          "type": "string",
-          "pattern": "^[A-Z][A-Z0-9_]{0,127}$"
+          "$ref": "#/$defs/setupInputName"
         },
         "label": {
           "type": "string",
@@ -294,6 +297,25 @@
         {
           "if": {
             "properties": {
+              "name": {
+                "const": "displayName"
+              }
+            },
+            "required": [
+              "name"
+            ]
+          },
+          "then": {
+            "properties": {
+              "kind": {
+                "const": "text"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
               "kind": {
                 "const": "secret"
               }
@@ -403,8 +425,7 @@
       ],
       "properties": {
         "field": {
-          "type": "string",
-          "pattern": "^[A-Z][A-Z0-9_]{0,127}$"
+          "$ref": "#/$defs/setupInputName"
         },
         "equals": {
           "type": "string"
@@ -427,8 +448,7 @@
         "exclude": {
           "type": "array",
           "items": {
-            "type": "string",
-            "pattern": "^[A-Z][A-Z0-9_]{0,127}$"
+            "$ref": "#/$defs/setupInputName"
           },
           "uniqueItems": true
         }

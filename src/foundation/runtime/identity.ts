@@ -4,9 +4,9 @@
 // src/branding.json). Nothing in Base's renderers is written per seed.
 // This file is copied unchanged to src/base by both maintained exporters.
 export interface EditionIdentity {
-  /** The seed's name, as its wordmark: "Cradle". */
+  /** The seed's name: "Cradle". The Lobby credits it ("Powered by Cradle") and never shows it as the installation's name. */
   product: string
-  /** This installation's own name, set by its owner: "Northwind". */
+  /** This installation's own name, set by its owner (setup's name): "Northwind". The Lobby's wordmark and title. */
   deployment: string
   /** One line about this installation; `{deployment}` is replaced by its name. */
   purpose: string
@@ -30,8 +30,10 @@ export interface EditionIdentity {
   band?: string
   /** The served stylesheet with the seed's @font-face rules ("/fonts/fonts.css"), linked before the theme; omit when the theme declares them. */
   fonts?: string
-  /** #rrggbb for buttons when the theme declares no --rer-accent (as the frames use it). */
+  /** #rrggbb: this installation's colour (setup's, src/branding.json primaryColor). Buttons in the Lobby and the frames use it over a theme's --rer-accent. */
   accentColor?: string
+  /** This installation's customer-facing wording (src/branding.json `wording`); `lobby` replaces the Lobby's signed-out line. Other keys are read by sign-in and mail. */
+  wording?: { lobby?: string; signIn?: string; mail?: string }
   /** The business's IANA time zone ("Australia/Sydney"): times people read render in it, with its abbreviation (actor.ts). */
   timeZone?: string
 }
@@ -40,12 +42,19 @@ const servedPath = /^\/(?!\/)[A-Za-z0-9._~/-]{1,200}$/
 
 export function checkIdentity(identity: EditionIdentity): EditionIdentity {
   for (const key of ['product', 'deployment', 'purpose', 'tagline'] as const) if (typeof identity[key] !== 'string' || !identity[key].trim()) throw new Error(`Edition identity needs ${key}.`)
-  if (!identity.purpose.includes('{deployment}')) throw new Error('Edition identity purpose names the deployment as {deployment}.')
+  if (!identity.purpose.includes('{deployment}')) throw new Error(`Edition identity purpose needs the {deployment} placeholder, which the Lobby and the run site replace with this installation's name. Put it in the purpose field of the seed's identity (src/identity.ts in a foundation edition, src/core/app/identity.ts in the default seed), for example purpose: '{deployment} keeps its orders, customers and stock in one place.' The purpose now reads ${JSON.stringify(identity.purpose)}.`)
   if (!['lobby', 'page'].includes(identity.installedHome)) throw new Error('Edition identity installedHome is lobby or page.')
   if (identity.manualSetupTokenClaim !== undefined && typeof identity.manualSetupTokenClaim !== 'boolean') throw new Error('Edition identity manualSetupTokenClaim is a boolean.')
   for (const path of [identity.signInPath, identity.theme, identity.mark, ...(identity.band ? [identity.band] : []), ...(identity.fonts ? [identity.fonts] : [])]) if (!servedPath.test(path) || path.includes('/.')) throw new Error('Edition identity paths are same-origin paths.')
   if (!/^https:\/\/[a-z0-9.-]+$/.test(identity.runSite)) throw new Error('Edition identity runSite is an https origin.')
   if (identity.accentColor !== undefined && !/^#[0-9a-f]{6}$/i.test(identity.accentColor)) throw new Error('An accent color is #rrggbb.')
+  if (identity.wording !== undefined) {
+    if (!identity.wording || typeof identity.wording !== 'object' || Array.isArray(identity.wording)) throw new Error('Edition identity wording is an object of lines.')
+    for (const key of ['lobby', 'signIn', 'mail'] as const) {
+      const line = identity.wording[key]
+      if (line !== undefined && !(typeof line === 'string' && line.trim() && line.trim().length <= 280 && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/u.test(line))) throw new Error(`Edition identity wording.${key} is one line of at most 280 characters.`)
+    }
+  }
   if (identity.timeZone !== undefined) try { new Intl.DateTimeFormat('en', { timeZone: identity.timeZone }) } catch { throw new Error('Edition identity timeZone is an IANA time zone such as Australia/Sydney.') }
   return identity
 }

@@ -24,6 +24,9 @@ export function setupConditionMatches(condition, values) {
 export function validateSetupValue(field, value) {
   if (typeof value !== 'string' || value.length > 16384) throw Error(`Invalid setup value for ${field.name}`);
   if (!value) return;
+  if (field.name === 'displayName' && (!value.trim() || value.length > 120 || /[\p{Cc}\p{Cf}]/u.test(value))) {
+    throw Error(`Invalid owner name for ${field.name}`);
+  }
   if (field.kind === 'email') {
     const email = value.trim().toLowerCase();
     if (email.length > 254 || !/^[^\s@<>\x00-\x1f]+@[^\s@<>\x00-\x1f]+\.[^\s@<>\x00-\x1f]+$/.test(email)) throw Error(`Invalid email for ${field.name}`);

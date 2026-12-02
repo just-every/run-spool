@@ -10,10 +10,11 @@ import type { MailSender } from '../modules/operator-auth/index.mjs';
 import type { Session } from '../modules/operator-auth/index.mjs';
 import type { TeamSession } from '../domain/members/model';
 import { budgetedClientIp } from './sign-in-budget.server';
+import branding from '../branding.json';
 export function authConfig(env: Bindings) {
  return { origin: env.AUTH_ORIGIN, OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET,
   SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_PROVIDER === 'none' ? undefined : env.MAIL_FROM, local: env.AUTH_LOCAL === 'true', dependencies: true,
-  branding: { productName: 'Spool', accentColor: '#1C1C1B', signInPath: '/sign-in' } };
+  branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };
 }
 export function operatorAuth(env: Bindings, teamInvites = false, mailSender: MailSender | undefined = operatorMail(env)) {
  const auth = createOperatorAuth({ db: env.DB, config: authConfig(env),
@@ -66,7 +67,7 @@ export async function authResponse(request: Request, env: Bindings) {
  // (the public /auth/owner-claim route stays the signed managed claim).
  const config = authConfig(env), clientIp = () => request.headers.get('CF-Connecting-IP') ?? '';
  const claimOwner = (token: string) => createIdpOwnerClaimHandler({ db: env.DB, authConfig: config, clientIp, expectedPin: undefined })(new Request(config.origin + '/auth/owner-claim', { method: 'POST', headers: { Host: new URL(config.origin).host, Origin: config.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }));
- const linked = await createDependencies({ db: env.DB, origin: config.origin, name: 'Spool', provider: env.IDENTITY_PROVIDER || undefined, local: config.local, auth, claimOwner }).handle(request);
+ const linked = await createDependencies({ db: env.DB, origin: config.origin, name: branding.name, provider: env.IDENTITY_PROVIDER || undefined, local: config.local, auth, claimOwner }).handle(request);
  return invitationPage(request,env,auth,linked ?? await createAuthHandler(auth)(request));
 }
 export function ownerWrite(request: Request, env: Bindings) {

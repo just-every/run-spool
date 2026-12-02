@@ -71,8 +71,12 @@ export function administration(context) {
     async listOperators(request) {
       const actor = await actorFor(request, 'operators:list', undefined, undefined, false);
       const fence = store.actorFence(actor, clock());
-      const rows = await store.statement(`SELECT ${operatorColumns} FROM oa_operators WHERE ${fence.sql} ORDER BY created_at,id`, fence.args).all();
-      return rows.results;
+      // needsInvite: inactive behind an invitation-cancellation marker (a cancelled
+      // invitation, or staff held by an archive restore). Reactivate refuses them;
+      // only the normal invite, accepted, lets them sign in again.
+      const rows = await store.statement(`SELECT ${operatorColumns}, status='inactive' AND EXISTS(SELECT 1 FROM oa_invitation_cancellations c WHERE c.operator_id=oa_operators.id) AS needsInvite
+        FROM oa_operators WHERE ${fence.sql} ORDER BY created_at,id`, fence.args).all();
+      return rows.results.map(row => ({ ...row, needsInvite: !!row.needsInvite }));
     },
     async cancelInvitation(request, operatorId) {
       const target = await targetFor(operatorId);

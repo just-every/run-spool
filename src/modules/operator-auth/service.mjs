@@ -130,6 +130,9 @@ export function createOperatorAuth(options) {
     requestMagicLink: email.requestMagicLink,
     previewLink: email.previewLink,
     confirmLink: email.confirmLink,
+    async expireLimits() {
+      await store.expireLimits(clock(), config.limitWindowSeconds * 1000);
+    },
     async signOut(request) {
       requirePost(request, config);
       const token = readCookie(request, config);

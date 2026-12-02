@@ -1,6 +1,7 @@
 import { createOwnerClaimHandler, OwnerClaimError } from '../modules/owner-claim/index.mjs';
 import type { ManagedBindings } from './bindings';
 import { ownerClaimConfig } from './owner-claim-config.server';
+import branding from '../branding.json';
 
 /** Only deployment configuration supplies claim authority; POST supplies the signed claim. */
 export async function ownerClaimResponse(request: Request, env: ManagedBindings): Promise<Response> {
@@ -9,7 +10,7 @@ export async function ownerClaimResponse(request: Request, env: ManagedBindings)
    db: env.DB,
    authConfig: { origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true',
     OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, SETUP_TOKEN: env.SETUP_TOKEN,
-    branding: { productName: 'Spool', accentColor: '#cb541f', signInPath: '/sign-in' } },
+    branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } },
    clientIp: request => request.headers.get('CF-Connecting-IP') ?? '',
    ...ownerClaimConfig(env),
   })(request);

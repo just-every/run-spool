@@ -105,9 +105,21 @@ export function noLinks(root, relative) {
     if (stat?.isSymbolicLink()) throw Error(`Symlink in destination path: ${relative} (${path.relative(root, current)})`);
   }
 }
+// Edition source is what Git tracks plus untracked files that Git does not ignore, so a new file
+// needs no `git add` before the lock. Ignored files (dependencies, secrets, build output) stay out.
+const untrackedLimit = 1000;
+export function untracked(root) {
+  const names = git(root, 'ls-files', '-z', '--others', '--exclude-standard').split('\0').filter(Boolean);
+  if (names.length > untrackedLimit) {
+    const folders = [...new Set(names.map(name => name.split('/')[0]))].slice(0, 5).join(', ');
+    throw Error(`${names.length} untracked files are not ignored (in ${folders}). Add dependency, build and log folders to .gitignore, or move them outside the checkout, then repeat.`);
+  }
+  return names;
+}
 export function tracked(root, allowMissing = false) {
   const result = Object.create(null);
-  for (const name of git(root, 'ls-files', '-z').split('\0').filter(Boolean)) {
+  const names = [...new Set([...git(root, 'ls-files', '-z').split('\0').filter(Boolean), ...untracked(root)])].sort();
+  for (const name of names) {
     safe(name);
     if (name === 'sources.lock.json' || name.startsWith('.edition/')) continue;
     noLinks(root, name);

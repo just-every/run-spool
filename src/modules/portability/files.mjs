@@ -93,7 +93,7 @@ export async function importArchive(service, path, transient, journal, progress,
   const status = await archiveStep('finishing the restore', () => service.imports.finalize(id, { contentHash: closing.contentHash, archiveHash: closing.archiveHash, ...(later ? { laterJournal: later } : {}) }));
   complete = true;
   if(status.schemaUnverified)progress?.({phase:'schema-unverified',receipt:status.schemaUnverified});
-  return { ...receipt(manifest, closing, transient), ...(status.schemaUnverified?{schemaUnverified:status.schemaUnverified}:{}), ...(status.bridged ? { bridged: status.bridged } : {}), ...(status.skippedTables ? { skippedTables: status.skippedTables } : {}), ...(status.safetyChanges ? { safetyChanges: status.safetyChanges } : {}) };
+  return { ...receipt(manifest, closing, transient), ...(status.schemaUnverified?{schemaUnverified:status.schemaUnverified}:{}), ...(status.bridged ? { bridged: status.bridged } : {}), ...(status.skippedTables ? { skippedTables: status.skippedTables } : {}), ...(status.safetyChanges ? { safetyChanges: status.safetyChanges } : {}), ...(status.heldStaff ? { heldStaff: status.heldStaff } : {}) };
  } catch (error) {
   // A dead storage connection may also prevent cleanup. Preserve the original
   // failure and stage; the next local import can clean up the abandoned job.

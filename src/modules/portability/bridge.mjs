@@ -30,6 +30,45 @@ function recordedPlacement(manifest, recorded, applied) {
   return recorded;
 }
 
+const historyMismatch=name=>'schema_mismatch:migration_history'+(name?':'+name:'');
+
+async function nameOnlyPlacement(manifest,applied,schemaAfter) {
+  const recorded=manifest.migrations,selected=new Set(recorded);
+  const earlier=applied.filter(name=>selected.has(name));
+  const unapplied=applied.filter(name=>!selected.has(name));
+  insist(earlier.length===recorded.length,historyMismatch(),409);
+
+  const last=applied.indexOf(earlier.at(-1));
+  const interior=applied.slice(0,Math.max(0,last)).filter(name=>!selected.has(name));
+  if(!interior.length) {
+    // Existing backups can record a different chronology for a complete
+    // prefix. Their full schema is still checked in destination order.
+    await verifyRecordedSchema(manifest,earlier,schemaAfter,earlier.some((name,i)=>name!==recorded[i]));
+    return {earlier,unapplied};
+  }
+
+  // A fresh grouped installation can apply a newer file from an earlier group
+  // before some archived files. Name-only histories provide no group boundaries
+  // or fixed chronology. Replay the recorded set in destination order and
+  // require that each skipped interior file changes the archived schema.
+  const schemaFor=async migration=>{
+    try { return await schemaAfter(applied.filter(name=>selected.has(name)),true); }
+    catch(error) {
+      if(error?.code!=='ERR_SQLITE_ERROR' && error?.code!=='schema_mismatch:legacy_evidence')throw error;
+      throw new PortabilityError(historyMismatch(migration),409);
+    }
+  };
+  let schema=await schemaFor(interior[0]);
+  insist(schema===manifest.schema,historyMismatch(interior[0]),409);
+  for(const name of interior) {
+    selected.add(name);
+    const next=await schemaFor(name);
+    insist(next!==schema,historyMismatch(name),409);
+    schema=next;
+  }
+  return {earlier,unapplied};
+}
+
 async function verifyRecordedSchema(manifest, earlier, schemaAfter, legacyNameOrder) {
   const owner=manifest.migrationLedger?.origin==='d1_migrations';
   const platform=platformPlacement(manifest);
@@ -68,9 +107,8 @@ async function placement(db,manifest,cat,replay,ledger,history,legacyRecovery,un
   // v2 uses the replayed complete identity; acknowledged recovery places by tables only.
   const schemaAfter=(names,allowSubsequence)=>replay.schemaAfter(names,legacyRecovery && manifest.schemaObjects===undefined?{legacyExcludedObjects:true}:unverified?{tablesOnly:true}:undefined,allowSubsequence);
   if(unverified && archived && manifest.migrations)insist(canonicalJson(matchMigrationLedger(archived,files,replay))===canonicalJson(recorded),'schema_mismatch:migration_history',409);
-  // Name-only v2 archives can list the same files in a different order from
-  // Wrangler. Every recorded file must belong to the applied prefix, so a
-  // migration omitted from its interior cannot be treated as a later change.
+  // Complete name-only v2 archives can prove gaps in the native history by
+  // replaying the recorded names and checking the omitted files against it.
   const hosted=archived===undefined && manifest.version===2 && manifest.schemaObjects!==undefined
     && ledger?.table==='d1_migrations' && recorded!==undefined
     && (!ledger.owners || !entries.some(row=>row.table!==ledger.table && recorded.includes(row.name)));
@@ -78,15 +116,12 @@ async function placement(db,manifest,cat,replay,ledger,history,legacyRecovery,un
   let earlier,unapplied;
   if(recorded) {
     if(hosted) {
-      earlier=applied.slice(0,recorded.length);
-      insist(earlier.length===manifest.migrations.length && earlier.every(name=>manifest.migrations.includes(name)),
-        'schema_mismatch:migration_history',409);
-      unapplied=applied.slice(earlier.length);
+      ({earlier,unapplied}=await nameOnlyPlacement(manifest,applied,schemaAfter));
     }else{
       earlier=recordedPlacement(manifest,recorded,applied);
       unapplied=applied.filter(name=>!earlier.includes(name));
+      await verifyRecordedSchema(manifest,earlier,schemaAfter);
     }
-    await verifyRecordedSchema(manifest,earlier,schemaAfter,hosted && earlier.some((name,i)=>name!==recorded[i]));
   }else{
     // Unrecorded: the latest matching prefix. Migrations that change no archived
     // definition (excluded tables or data-only changes) cannot be told apart
