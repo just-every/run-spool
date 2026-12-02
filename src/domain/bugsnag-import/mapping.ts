@@ -1,6 +1,7 @@
 import type { SourceBundle, SourceRecord, ImportMapping } from '../../modules/import-kit/src/types';
 import { organizationMapping } from '../sentry-import/mapping';
 import { bugsnagEvent, eventId, releaseIdentity } from './event';
+import type { Held } from '../sentry-import/release-order';
 import { mappingVersion } from './source';
 import { nativeFrames, nativeStackReason } from './native';
 const states:Record<string,string>={open:'unresolved','in progress':'unresolved',for_review:'unresolved',fixed:'resolved',ignored:'ignored',snoozed:'ignored'};
@@ -15,7 +16,7 @@ const fieldReasons:Record<string,string>={
  unhandled_sessions_count:'Source aggregate appears in the receipt; the historical session stream is unavailable.',
 };
 /** Translate vendor fields into the shared inert native graph, retaining original source rows. */
-export function bugsnagMapping(bundle:SourceBundle,operationKey:string):ImportMapping {
+export function bugsnagMapping(bundle:SourceBundle,operationKey:string,held:Held):ImportMapping {
  const translated=new Map<string,SourceRecord>();
  const refused=new Map<string,string>();
  const releases=new Map<string,string>();
@@ -40,7 +41,15 @@ export function bugsnagMapping(bundle:SourceBundle,operationKey:string):ImportMa
   if(kind==='events')data={...d,eventID:eventId(p.organization,p.project,d.id),groupID:d.error_id,__organization:p.organization,__project:p.project};
   translated.set(keyOf(record),{...record,kind,payload:kind==='manifest'?record.payload:{...p,data}});
  }
- const native=organizationMapping({...bundle,records:[...translated.values()]},operationKey,'bugsnag',data=>bugsnagEvent(data,data.__organization,data.__project));
+ const native=organizationMapping({...bundle,records:[...translated.values()]},operationKey,'bugsnag',data=>bugsnagEvent(data,data.__organization,data.__project),held);
+ // The door fingerprints the original Bugsnag records. Include dependencies
+ // computed by the shared mapper so catch-up reconsiders unchanged API rows.
+ for (const record of bundle.records) {
+  const converted=translated.get(keyOf(record))?.payload as any;
+  const payload=record.payload as any;
+  if (converted?.releaseSeq!==undefined) payload.releaseSeq=converted.releaseSeq;
+  if (converted?.eventCount!==undefined) payload.eventCount=converted.eventCount;
+ }
  return {version:mappingVersion,map(record){
   const failure=refused.get(keyOf(record));
   if(failure)return {effects:[],rejection:failure};

@@ -98,32 +98,30 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   // The door compares source hashes before remapping. Include the grouped
   // event count and the resolved references so an unchanged API row is
   // reconsidered when another record supplies its event or named release.
-  if (vendor === 'sentry') {
-    // An issue keeps the events earlier imports gave it that this capture no
-    // longer lists: its count and watermark cover them, as native archives require.
-    const capturedEvents = new Set<string>();
-    for (const record of bundle.records) if (acceptedEvents.has(record.sourceId)) {
-      capturedEvents.add(JSON.stringify([projectId(organization, (record.payload as any).project), acceptedEvents.get(record.sourceId)!.event.eventId]));
-    }
-    const keptEvents = new Map<string, number[]>();
-    for (const event of held.events) {
-      if (capturedEvents.has(JSON.stringify([event.project, event.id]))) continue;
-      if (!keptEvents.has(event.issue)) keptEvents.set(event.issue, []);
-      keptEvents.get(event.issue)!.push(event.seq);
-    }
-    for (const record of bundle.records) {
-      const payload = record.payload as any;
-      const sequences = orderByProject.get(payload.project)?.sequences;
-      if (record.kind === 'issues') {
-        const key = JSON.stringify([payload.project, payload.data.id]);
-        const named = payload.data.lastRelease ?? payload.data.release ?? payload.data.firstRelease;
-        const kept = keptEvents.get(issueId(organization, payload.project, payload.data.id)) ?? [];
-        payload.releaseSeq = Math.max(observed.get(key) ?? 0, sequences?.get(named?.version ?? named) ?? 0, ...kept);
-        payload.eventCount = (counts.get(key) ?? 0) + kept.length;
-      } else if (record.kind === 'events') {
-        const event = acceptedEvents.get(record.sourceId);
-        payload.releaseSeq = event ? sequences?.get(event.event.release) ?? 0 : null;
-      }
+  // An issue keeps the events earlier imports gave it that this capture no
+  // longer lists: its count and watermark cover them, as native archives require.
+  const capturedEvents = new Set<string>();
+  for (const record of bundle.records) if (acceptedEvents.has(record.sourceId)) {
+    capturedEvents.add(JSON.stringify([projectId(organization, (record.payload as any).project), acceptedEvents.get(record.sourceId)!.event.eventId]));
+  }
+  const keptEvents = new Map<string, number[]>();
+  for (const event of held.events) {
+    if (capturedEvents.has(JSON.stringify([event.project, event.id]))) continue;
+    if (!keptEvents.has(event.issue)) keptEvents.set(event.issue, []);
+    keptEvents.get(event.issue)!.push(event.seq);
+  }
+  for (const record of bundle.records) {
+    const payload = record.payload as any;
+    const sequences = orderByProject.get(payload.project)?.sequences;
+    if (record.kind === 'issues') {
+      const key = JSON.stringify([payload.project, payload.data.id]);
+      const named = payload.data.lastRelease ?? payload.data.release ?? payload.data.firstRelease;
+      const kept = keptEvents.get(issueId(organization, payload.project, payload.data.id)) ?? [];
+      payload.releaseSeq = Math.max(observed.get(key) ?? 0, sequences?.get(named?.version ?? named) ?? 0, ...kept);
+      payload.eventCount = (counts.get(key) ?? 0) + kept.length;
+    } else if (record.kind === 'events') {
+      const event = acceptedEvents.get(record.sourceId);
+      payload.releaseSeq = event ? sequences?.get(event.event.release) ?? 0 : null;
     }
   }
   const detectorRecords = bundle.records.filter(record => record.kind === 'detectors');
@@ -245,8 +243,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
       if(record.kind==='issues'){
         const sourceId=sourceText(data.id,'issue id'),id=issueId(org,p.project,sourceId),fingerprint=sha256(JSON.stringify([vendor+'-import',org,p.project,sourceId]));
         const states:Record<string,string>={unresolved:'open',resolved:'resolved',ignored:'suppressed'};const state=states[data.status];if(!state)throw new Error('Unsupported source issue state');
-        const sequences=orderByProject.get(p.project)!.sequences;
-        const ceiling=vendor==='sentry'?p.releaseSeq:Math.max(0,...sequences.values());
+        const ceiling=p.releaseSeq;
         const title=issueTitle(scrub(data.title));
         const label=vendor==='sentry'?sentryIssueLabel(data):{};
         const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:p.eventCount??counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...label});

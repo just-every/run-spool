@@ -4,6 +4,7 @@ import { fieldAccounting } from './sentry-import/field-accounting.mjs';
 import { rosterOwnershipFlow } from './sentry-import/roster-ownership.mjs';
 import { partsCatchup } from './sentry-import/parts-catchup.mjs';
 import { bugsnagMigrationFlow } from './bugsnag-import.mjs';
+import { bugsnagReconciliationFlow } from './bugsnag-reconciliation.mjs';
 import { bugsnagMoveInFlow } from './bugsnag-move-in.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -157,6 +158,7 @@ try{
 
 await bugsnagMigrationFlow();
 await bugsnagMoveInFlow();
+await bugsnagReconciliationFlow();
 
 await rosterOwnershipFlow();
 

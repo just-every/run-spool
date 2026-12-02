@@ -1,6 +1,6 @@
 import type { Json, ParsedRecord } from '../../modules/import-kit/src/types';
 import { sourceText } from '../sentry-import/source';
-export const mappingVersion = 'spool-bugsnag-org-v2';
+export const mappingVersion = 'spool-bugsnag-org-v3';
 const object = (v:any) => { if(!v || typeof v!=='object' || Array.isArray(v))throw new Error('Invalid Bugsnag object');return v; };
 /** The wrapper records complete API page chains; response rows retain API v2 fields. */
 export function parseBugsnagOrganization(value:Json):ParsedRecord[] {
@@ -34,6 +34,13 @@ export function parseBugsnagOrganization(value:Json):ParsedRecord[] {
     // The configured integration summaries endpoint names records by
     // notification_id. It does not return an id property.
     const id=sourceText(stability?data.project_id:kind==='integrations'?data.notification_id??data.id:data.id,'source id');
+    if (project && kind==='events') {
+     for (const [field,tail] of [['project_url',''],['url','/events/'+encodeURIComponent(id)]]) {
+      if (data[field]===undefined) continue;
+      const path=new URL(data[field]).pathname.replace(/\/$/,'');
+      if (!path.endsWith('/projects/'+encodeURIComponent(project)+tail)) throw new Error('Bugsnag event project mismatch');
+     }
+    }
     if(project&&data.project_id!==undefined&&data.project_id!==project)throw new Error('Bugsnag project mismatch');
     if(kind==='projects'&&data.organization_id!==undefined&&data.organization_id!==org)throw new Error('Bugsnag organization mismatch');
     records.push({kind,sourceId:JSON.stringify([org,project,id]),payload:{organization:org,project,data,vendor:'bugsnag'},pointer:`/collections/${ci}/pages/${pi}/response${stability&&!Array.isArray(page.response)?'':'/'+ri}`});

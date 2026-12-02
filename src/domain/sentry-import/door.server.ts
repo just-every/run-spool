@@ -19,7 +19,7 @@ import { bugsnagImport } from '../bugsnag-import/door';
 import { activateBugsnagCollaborators, bugsnagRosterBlocksUndo } from '../bugsnag-import/collaborators';
 import { AuthError } from '../../modules/operator-auth/index.mjs';
 import { jsonBody } from '../owner-router';
-import { ownerReadResponse, readOwnerPlan } from './owner-reads.server';
+import { finishOwnerRead, ownerReadResponse, readOwnerPlan } from './owner-reads.server';
 import { rollbarSource } from '../rollbar-import/door.ts';
 import { sourceId as rollbarId } from '../rollbar-import/identity.ts';
 
@@ -65,14 +65,16 @@ function sentryImport(held: Held, organization?: string): ImportDoorSource {
  * their status, reconcile, undo and catch-up. Anything else is refused. */
 export async function importSource(db: D1Database, key: string, name: string, action?: string): Promise<ImportDoorSource | null> {
  // RER's Business export names the vendor: one `sentry` namespace per installation.
- if (name === 'bugsnag') return bugsnagImport();
+ const imported = async () => action === 'plan' || action === 'archive' || action === 'restore-check' ? heldRecords(db, key, name) : nothingHeld;
+ if (name === 'bugsnag') return bugsnagImport(await imported());
  if (name.startsWith('bugsnag-org:')) {
-  try { return bugsnagImport(sourceText(name.slice('bugsnag-org:'.length),'organization')); } catch { return null; }
+  let organization: string;
+  try { organization=sourceText(name.slice('bugsnag-org:'.length),'organization'); } catch { return null; }
+  return bugsnagImport(await imported(),organization);
  }
  if (name.startsWith('rollbar-project:')) {
   try { return rollbarSource(rollbarId(name.slice('rollbar-project:'.length))); } catch { return null; }
  }
- const imported = async () => action === 'plan' || action === 'archive' || action === 'restore-check' ? heldRecords(db, key, name) : nothingHeld;
  if (name === 'sentry') return sentryImport(await imported());
  if (name.startsWith(namespacePrefix)) {
   let organization: string;
@@ -131,6 +133,15 @@ async function grantResponse(request: Request, env: ManagedBindings) {
   source: namespace => importSource(env.DB, key, namespace, new URL(request.url).pathname.slice(grantPrefix.length)) })(request);
 }
 
+async function rosterInput(request:Request) {
+ if (request.headers.get('Content-Type')?.split(';')[0]!=='application/json') throw new DoorError('json_body_required',400);
+ try { return await jsonBody(request,1024); }
+ catch (error) {
+  if (error instanceof Error && error.message==='Request body too large') throw new DoorError('request_too_large',413);
+  throw new DoorError('invalid_roster_review',400);
+ }
+}
+
 /** The owner's own imports: the current owner session, same-origin writes. */
 async function operatorResponse(request: Request, env: ManagedBindings) {
  const session = await ownerSession(request, env), owner = await activeOwner(env.DB);
@@ -147,10 +158,11 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  if (action === 'activate-collaborators' && bugsnag && request.method === 'POST') {
   try {
    if (new URL(request.url).search) throw new DoorError('query_transport_forbidden',400);
-   const input = await jsonBody(request,1024);
+   const input = await rosterInput(request);
    if (!input || Object.keys(input).length !== 2 || typeof input.planId !== 'string' || typeof input.reviewedFingerprint !== 'string'
      || !/^[a-f0-9]{64}$/.test(input.reviewedFingerprint)) throw new DoorError('invalid_roster_review',400);
    const result = await activateBugsnagCollaborators(env.DB,read,session!,input.planId,input.reviewedFingerprint);
+   await finishOwnerRead(read);
    return Response.json(result,{headers:{'Cache-Control':'no-store'}});
   } catch (error) {
    if (error instanceof DoorError) return Response.json({error:error.code},{status:error.status});
@@ -158,8 +170,11 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
    throw error;
   }
  }
- if (action==='undo' && bugsnag) {
-  const input = await request.clone().json().catch(()=>null) as any;
+ if (action==='undo' && bugsnag && request.method==='POST') {
+  let input;
+  try { input = await rosterInput(request); }
+  catch (error) { if (error instanceof DoorError) return Response.json({error:error.code},{status:error.status}); throw error; }
+  request = new Request(request.url,{method:'POST',headers:request.headers,body:JSON.stringify(input)});
   if (typeof input?.planId==='string' && await bugsnagRosterBlocksUndo(env.DB,key,name,input.planId))
    return Response.json({error:'bugsnag_roster_project_in_use'},{status:409,headers:{'Cache-Control':'no-store'}});
  }

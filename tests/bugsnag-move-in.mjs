@@ -5,13 +5,10 @@ import { performance } from 'node:perf_hooks';
 import { bugsnagImportCli } from '../scripts/bugsnag-import.mjs';
 import { startTestWorker } from './worker.mjs';
 import { freePort } from './admission-runtime.mjs';
-import { authBindings, openGate, signIn, testDevKey } from './auth.mjs';
+import { emailSignIn, openGate, signIn, testDevKey } from './auth.mjs';
 import { launchBrowser } from './browser-launch.mjs';
 import { archiveProjection } from './archive.mjs';
 import { signPersonaGrant } from '../src/modules/operator-auth/dev/persona-grant.mjs';
-import { AuthStore } from '../src/modules/operator-auth/accounts/store.mjs';
-import { oaSessions } from '../src/modules/operator-auth/accounts/oa.mjs';
-import { configure } from '../src/modules/operator-auth/config.mjs';
 
 const fixture = fileURLToPath(new URL('./fixtures/bugsnag/northstar-data-access-v2.json',import.meta.url));
 const expected = {
@@ -56,20 +53,6 @@ async function installCookies(context, origin, pairs) {
   return {name:part.slice(0,separator),value:part.slice(separator+1),url:origin};
  }));
 }
-async function testMemberSession(context, db, origin, email) {
- // The emitted Worker intentionally disables dev-session admission. Use its
- // native account store to sign this imported test identity in without mail.
- const bindings=authBindings(origin), store=new AuthStore(db);
- const config=configure({origin,local:true,OWNER_EMAIL:bindings.OWNER_EMAIL,SESSION_SECRET:bindings.SESSION_SECRET,SETUP_TOKEN:bindings.SETUP_TOKEN});
- const sessions=oaSessions({config,store,clock:Date.now});
- const operator=await store.byEmail(email);
- assert.equal(operator?.status,'active');
- const session=await sessions.newSession();
- const record=await store.issue({operatorId:operator.id,expectedVersion:operator.version,session,now:Date.now(),kind:'native'});
- const {cookie}=sessions.completed(session,record,'/app');
- await installCookies(context,origin,[cookie.split(';')[0]]);
-}
-
 export async function runNorthstarMoveIn({origin,cookie,key,db}) {
  const bundle=JSON.parse(await readFile(fixture,'utf8'));
  const rows=(kind,project=null)=>bundle.collections.find(c=>c.kind===kind&&c.project===project).pages.flatMap(page=>page.response);
@@ -118,14 +101,20 @@ export async function runNorthstarMoveIn({origin,cookie,key,db}) {
   assert.equal(report.ok,true);
   assert.deepEqual(Object.fromEntries(Object.entries(report.bugsnagMoveIn.totals).map(([kind,count])=>[kind,[count.input,count.carried,count.notCarried]])),expected);
   assert.equal(report.bugsnagMoveIn.dispositions.filter(x=>x.state==='not_carried').every(x=>x.reason),true);
-  assert.deepEqual(report.bugsnagMoveIn.dispositions.filter(x=>x.kind==='events'&&x.state==='not_carried').map(x=>x.reason).sort(),[
-   'Full Bugsnag event report with exceptions required.',
-   'Identical page duplicate; one native record per source ID.',
-  ]);
+  const omittedEvents=report.bugsnagMoveIn.dispositions.filter(r=>r.kind==='events'&&r.state==='not_carried');
+  const expectedOmissions=[];
+  for(const project of rows('projects')) {
+   const seen=new Set();
+   for(const event of rows('events',project.id)) {
+    if (!event.is_full_report || seen.has(event.id)) expectedOmissions.push(JSON.stringify([bundle.organization.id,project.id,event.id]));
+    seen.add(event.id);
+   }
+  }
+  assert.deepEqual(omittedEvents.map(r=>r.sourceId).sort(),expectedOmissions.sort());
   for (const field of ['title','linked_issues','assigned_collaborator_id','discarded','status','app']) {
    assert.ok(report.bugsnag.losses.some(row=>row.field===field),`receipt names ${field} conversion`);
   }
-  assert.ok(report.bugsnag.omissions.some(reason=>reason.includes('permanently deleted')));
+  assert.deepEqual(report.bugsnag.omissions,bundle.omissions);
   assert.equal(report.bugsnag.projects.find(p=>p.stability.length).stability[0].timeline.length,2);
   assert.ok(report.bugsnag.projects.every(p=>p.releases.every(r=>r.crashFreeRate===null)));
   const native=await archiveProjection(await req('/api/archive'));
@@ -170,7 +159,7 @@ export async function runNorthstarMoveIn({origin,cookie,key,db}) {
   await openGate(ownerContext,origin,key);
   await installCookies(ownerContext,origin,cookie.split('; '));
   const memberContext=await browser.newContext();
-  if (db) await testMemberSession(memberContext,db,origin,sourceMember.email);
+  if (db) await installCookies(memberContext,origin,[await emailSignIn(origin,sourceMember.email)]);
   else await scopedMember(memberContext,origin,key,sourceMember.email);
   const memberProjects=await memberContext.request.get(origin+'/api/projects');
   assert.equal(memberProjects.status(),200);

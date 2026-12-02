@@ -2934,7 +2934,7 @@
       "executable": false
     },
     "docs/BUGSNAG-SWITCHING.md": {
-      "sha256": "63844c762e370d270726aa126189f0d2ff538a3956b6f7944f848ef28254b8cf",
+      "sha256": "b41e68f0f62034c7585aceb7874a7e4b03f8f009e43a2d61746b8d917d399b38",
       "executable": false
     },
     "docs/BULK-TRIAGE.md": {
@@ -3790,7 +3790,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "98d6a1752ede8fa22f3abede859fe39b7776d1836f4cb5b9c052cc7ae069a9f8",
+      "sha256": "440c62f6726081a2ab70b679ec0c7653480d2c5383efdd73f4379ffff9462b96",
       "executable": false
     },
     "migrations/core/0001_errors.sql": {
@@ -4255,6 +4255,10 @@
     },
     "migrations/core/0122_bugsnag_roster_undo.sql": {
       "sha256": "d8d445c898c7a2c06581869b20029caefa88f416dad0b916925d0adfbdcd6853",
+      "executable": false
+    },
+    "migrations/core/0123_bugsnag_roster_binding.sql": {
+      "sha256": "8b0d5415e2c0e596266c2751daccc826a2bd58c4ab4b2a1ffd9b9715ae1baa13",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -6086,19 +6090,19 @@
       "executable": false
     },
     "src/domain/bugsnag-import/collaborators.ts": {
-      "sha256": "50ab02c05c64a18e6e627de13d58bec0c0301b3244999a67b74e56449a71886b",
+      "sha256": "8dacfe17f57a2d58443059e72a0551c1b344c343262120a107184fa7965b9847",
       "executable": false
     },
     "src/domain/bugsnag-import/door.ts": {
-      "sha256": "9fbc147a0748877cfa9b4673fd761bce5760a0803442e7aad3c3d050248f0423",
+      "sha256": "826eb1ddb9271e2dc08a00d4f2ba8a114f7dce58d52b5e8202da7e4132a6a81d",
       "executable": false
     },
     "src/domain/bugsnag-import/event.ts": {
-      "sha256": "828380a123db79a869a86e4055cd3e6ff09b1efc5c3345393794674c0617a606",
+      "sha256": "436b7a1c820dcd4b611437c231c325ebe8ef95c38aaced0488aea8542bb84c9e",
       "executable": false
     },
     "src/domain/bugsnag-import/mapping.ts": {
-      "sha256": "460aeef4ed82a01542080c5cf899514e071fa39205c786a59acee584ef1122c2",
+      "sha256": "6b126e8079e6a59eb74a7f8cc2590831f9aff7b6d050b611157c76665f04bafd",
       "executable": false
     },
     "src/domain/bugsnag-import/native.ts": {
@@ -6110,7 +6114,7 @@
       "executable": false
     },
     "src/domain/bugsnag-import/source.ts": {
-      "sha256": "00b294e1486388b15beeedb91ac3f253e40c5bfdec434eb8c4c88006c42ebfc4",
+      "sha256": "96030b94b7909850b2c9fef54b35159147e94511a93f310cfacf1ec78ad70bff",
       "executable": false
     },
     "src/domain/bundle-grouping.ts": {
@@ -7242,7 +7246,7 @@
       "executable": false
     },
     "src/domain/sentry-import/door.server.ts": {
-      "sha256": "378e3fc4faf1bf510085554a3ce6ce324e3784330a01f523021c452ddd56e61f",
+      "sha256": "f0b2af68eeda76e55bd50bc96a3ecd4f1d7a1a1ec3fc55129721c5e7797460b6",
       "executable": false
     },
     "src/domain/sentry-import/event.ts": {
@@ -7254,7 +7258,7 @@
       "executable": false
     },
     "src/domain/sentry-import/mapping.ts": {
-      "sha256": "354f2142ef36cb9fcb33cb55bab319825553eb2af996a5cc58a479021ca582d6",
+      "sha256": "0a67575dce694cd223d545f09c77ccc5c40e250a62d7e9b105bc25a7c44c8908",
       "executable": false
     },
     "src/domain/sentry-import/owner-reads.server.ts": {
@@ -11506,7 +11510,11 @@
       "executable": false
     },
     "tests/bugsnag-move-in.mjs": {
-      "sha256": "6b6d7f6d62284c7d4d2025ce611ab1e0ff630727586ac8349271fb6daf870c73",
+      "sha256": "c1b89d418e9836947ce22745a7f53643715aa2ebcebfc0535850d285c4361e5f",
+      "executable": false
+    },
+    "tests/bugsnag-reconciliation.mjs": {
+      "sha256": "e613b241a8e3799643bb6698fe952a06378dcb16a53241273e7d703c3ef48670",
       "executable": false
     },
     "tests/bulk-triage-flow.mjs": {
@@ -12346,7 +12354,7 @@
       "executable": false
     },
     "tests/sentry-import.mjs": {
-      "sha256": "5917e67c030ba6edb5c6a14b8da6b3ed48860e67ae05b67b7732a25867d63a3b",
+      "sha256": "a4e5bccfa7e1c08b771a6e18412fdfbe0e66087c1e9ecdf3ad2dce98ceb4023e",
       "executable": false
     },
     "tests/sentry-import/alert-rules.mjs": {

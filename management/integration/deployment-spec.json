@@ -702,6 +702,12 @@
       "name": "0122_bugsnag_roster_undo.sql",
       "sha256": "d8d445c898c7a2c06581869b20029caefa88f416dad0b916925d0adfbdcd6853",
       "sql": "-- The separately approved roster can bind an imported project to live\n-- members. Fence the very first undo transition, before any evidence is\n-- reversed, including when approval and undo arrive concurrently.\nCREATE TRIGGER spool_bugsnag_roster_blocks_undo\nBEFORE UPDATE OF state ON ik_jobs\nWHEN OLD.state='completed' AND NEW.state='undoing'\n AND EXISTS (\n  SELECT 1 FROM ik_door_plans p\n  JOIN ik_provenance r ON r.job_id=p.job_id AND r.target_kind='project' AND r.reversed=0\n  JOIN spool_project_grants g ON g.project=r.target_id\n  WHERE p.job_id=OLD.id AND (p.namespace='bugsnag' OR p.namespace GLOB 'bugsnag-org:*')\n )\nBEGIN\n SELECT RAISE(ABORT,'bugsnag_roster_project_in_use');\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0123_bugsnag_roster_binding.sql",
+      "sha256": "8b0d5415e2c0e596266c2751daccc826a2bd58c4ab4b2a1ffd9b9715ae1baa13",
+      "sql": "-- A reviewed installation roster belongs to one source organization.\nCREATE TABLE ik_bugsnag_organizations (\n organization TEXT PRIMARY KEY REFERENCES spool_organizations(id) ON DELETE CASCADE,\n source_id TEXT NOT NULL\n);\n\nDROP TRIGGER spool_bugsnag_roster_blocks_undo;\nCREATE TRIGGER spool_bugsnag_roster_blocks_undo\nBEFORE UPDATE OF state ON ik_jobs\nWHEN OLD.state='completed' AND NEW.state='undoing'\n AND EXISTS (\n  SELECT 1 FROM ik_door_plans p\n  JOIN ik_provenance r ON r.job_id=p.job_id AND r.target_kind='project' AND r.reversed=0\n  WHERE (EXISTS(SELECT 1 FROM spool_project_grants WHERE project=r.target_id)\n   OR EXISTS(SELECT 1 FROM spool_service_scopes WHERE project=r.target_id))\n   AND p.job_id=OLD.id AND (p.namespace='bugsnag' OR p.namespace GLOB 'bugsnag-org:*')\n )\nBEGIN\n SELECT RAISE(ABORT,'bugsnag_roster_project_in_use');\nEND;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

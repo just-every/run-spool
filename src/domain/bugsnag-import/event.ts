@@ -11,6 +11,7 @@ const coordinate=(value:any)=>{
  const n=typeof value==='string'&&/^\d+$/.test(value)?Number(value):value;
  return Number.isSafeInteger(n)&&n>=0&&n<=1e7?n:undefined;
 };
+const platforms=new Map([['ios','cocoa'],['android','java'],['browser','javascript'],['browserjs','javascript'],['nodejs','node']]);
 const frame=(f:any)=>{
  const column=coordinate(f.column_number??f.columnNumber);
  return {filename:f.file,function:f.method,lineno:coordinate(f.line_number??f.lineNumber),colno:Number.isSafeInteger(column)?column+1:undefined,
@@ -23,11 +24,11 @@ export function bugsnagEvent(data:any,org:string,project:string) {
  if(data.is_full_report===false||!Array.isArray(data.exceptions)||!data.exceptions.length)throw new Error('Full Bugsnag event report with exceptions required.');
  const app=data.app??{},received=Date.parse(data.received_at);
  if(!Number.isSafeInteger(received)||received<0)throw new Error('Bugsnag event timestamp required');
- const event=convertSentry({event_id:eventId(org,project,data.id),platform:app.type==='ios'?'cocoa':app.type==='android'?'java':'javascript',
+ const event=convertSentry({event_id:eventId(org,project,data.id),platform:platforms.get(app.type)??(typeof app.type==='string' && app.type ? app.type : 'unknown'),
  release:app.version&&app.releaseStage?releaseIdentity(app.version,app.releaseStage,app.versionCode??app.bundleVersion):undefined,
  dist:String(app.versionCode??app.bundleVersion??'unspecified'),environment:app.releaseStage??'unknown',
  exception:{values:[...data.exceptions].reverse().map((e:any)=>({type:e.error_class??e.errorClass,value:e.message,stacktrace:{frames:[...(e.stacktrace??[])].reverse().map(frame)}}))},
- threads:(data.threads??[]).map((t:any)=>({id:t.id,name:t.name,crashed:t.errorReportingThread,stacktrace:{frames:[...(t.stacktrace??[])].reverse().map(frame)}})),
- breadcrumbs:[...(data.breadcrumbs??[])].reverse().map((b:any)=>({message:b.name,category:b.type})),level:data.severity});
+ threads:(data.threads??[]).map((t:any)=>({id:t.id,name:t.name,crashed:t.error_reporting_thread??t.errorReportingThread,state:t.state,stacktrace:{frames:[...(t.stacktrace??[])].reverse().map(frame)}})),
+ breadcrumbs:[...(data.breadcrumbs??[])].reverse().map((b:any)=>({message:b.name,category:b.type})),level:data.severity},undefined,undefined,undefined,true);
  return {event,received,raw:false};
 }
