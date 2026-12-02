@@ -2,6 +2,8 @@
 
 This guide covers a buyer-authorized Bugsnag organization export and a separate SDK cutover. The importer reads Bugsnag API records directly, under `bugsnag-org:<organization.id>`. It does not turn them into a Sentry export. Historical import does not send notifications, create credentials or start live capture. Local synthetic evidence does not qualify a real buyer migration; MIG-004 register row R-5 still needs an authorized web and mobile project, reconciled source data and actual cutover evidence.
 
+The CLI requires a `spool-bugsnag-org-export` file assembled from Data Access v2 responses. A standalone API response or the file downloaded from a Bugsnag Event Data Request cannot be passed directly to this CLI. The Northstar rehearsal starts with the assembled file.
+
 ## Capture the authorized source
 
 Use the owner's authorized access to the [Bugsnag Data Access API](https://developer.smartbear.com/bugsnag/docs/data-access). Spool's CLI reads a local export and never requests a Bugsnag token or calls Bugsnag. Keep provider credentials in the capture tool's private environment or credential store. Never put tokens, authentication headers or credential-bearing URLs in the export, shell arguments, reports or source control.
