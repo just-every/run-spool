@@ -1,6 +1,7 @@
 // Run after the file import. This is a separate installation-owner decision
 // about native membership. An ordinary import or Business grant cannot admit.
 import { readFile, writeFile } from 'node:fs/promises';
+import { isDeepStrictEqual } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { importConnection } from './import-door-client.mjs';
 
@@ -11,8 +12,7 @@ export function rosterClient(endpoint,cookie) {
   if(!response.ok)throw new Error('Roster request refused (HTTP '+response.status+')');
   return response.json();
  }
- return {
-  async review(organization) {
+ async function reviewRoster(organization) {
    const me=await request('/api/organization/me');
    if(me.role!=='owner')throw new Error('Installation owner required');
    const {proposals}=await request('/api/organization/imports');
@@ -23,11 +23,23 @@ export function rosterClient(endpoint,cookie) {
      id:row.id,sourceId:row.payload.sourceId,name:row.payload.name,email:row.payload.email,
      sourceRole:row.payload.sourceRole,version:row.version,sourceRevision:row.sourceRevision,
      state:row.payload.sourceState,role:row.payload.role,projects:row.payload.grants,
-     decision:row.admitted||row.payload.email===me.profile.email?'existing':row.state==='pending'&&row.payload.directoryEligible?'admit':'hold',
+     decision:row.admitted||row.payload.email===me.profile.email?'existing':row.canAdmit?'admit':'hold',
     }))};
-  },
+ }
+ return {
+  review:reviewRoster,
   async apply(review) {
    if(review.schema!==1||review.endpoint!==endpoint||!Array.isArray(review.members))throw new Error('Review does not match this installation');
+   // Validate the entire file before creating the organization or admitting its first member.
+   // The server rechecks version and source revision inside each admission transaction.
+   const current=await reviewRoster(review.organization);
+   const byId=new Map(current.members.map(row=>[row.id,row]));
+   for(const row of review.members) {
+    const live=byId.get(row.id);
+    if(!live||!['admit','existing','hold'].includes(row.decision)
+      ||['sourceId','name','email','state','sourceRole','role','projects','sourceRevision'].some(
+        field=>!isDeepStrictEqual(row[field],live[field])))throw new Error('Roster review differs from the source proposal');
+   }
    let me=await request('/api/organization/me');
    if(me.role!=='owner')throw new Error('Installation owner required');
    if(!me.organization&&review.createOrganization) {

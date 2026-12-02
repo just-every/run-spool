@@ -28,9 +28,12 @@ export function memberIdentity(data:any){
  const directoryEligible=viewerEligible&&typeof user.id==='string'&&!!user.id
   &&user.isManaged===false&&data.flags?.['sso:linked']!==true&&data.flags?.['sso:invalid']!==true
   &&data.flags?.['idp:provisioned']!==true&&data.flags?.['member-limit:restricted']!==true
+  &&data.flags?.['idp:role-restricted']!==true&&data.flags?.['partnership:restricted']!==true
   &&['member','manager','billing'].includes(data.orgRole);
- return {email,name,sourceState,viewerEligible,directoryEligible,sourceCreated:timestamp(data.dateCreated),...rosterRole(data.orgRole)};
+ return {email,name,sourceState,viewerEligible,directoryEligible,directoryPolicy:2,sourceCreated:timestamp(data.dateCreated),...rosterRole(data.orgRole)};
 }
+// Older proposals did not check all source restrictions. Re-plan them before admission.
+export const canAdmitDirectoryMember = (payload:any) => payload.directoryPolicy===2 && payload.directoryEligible===true;
 // Older captures without activity evidence still permit a separate, explicit invitation.
 export function sourceAllowsInvitation(state:unknown) {
  return ['active','pending','expired','unknown'].includes(String(state));

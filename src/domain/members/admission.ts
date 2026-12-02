@@ -3,6 +3,7 @@
 import { normalizeEmail } from '../../modules/operator-auth/policy.mjs';
 import { ownerBatch, type OwnerSession } from '../owner-authority';
 import { auditCommit } from '../audit/context';
+import { canAdmitDirectoryMember } from './import-model';
 import { bindImportedTeams } from './import-teams';
 import { check, name, role } from './input';
 import { s } from './model';
@@ -20,7 +21,7 @@ export async function admitRosterMember(db:D1Database, session:OwnerSession, id:
  if(source.state!=='pending'||source.version!==version||source.sourceRevision!==revision)return {status:'held',reason:'review_changed'};
  if(member.sourceState!=='active')return {status:'held',reason:'source_'+member.sourceState};
  if(member.email===session.operator.email)return {status:'unchanged',reason:'installation_owner'};
- if(!member.directoryEligible)return {status:'held',reason:'identity_policy_requires_review'};
+ if(!canAdmitDirectoryMember(member))return {status:'held',reason:'identity_policy_requires_review'};
  if(await s(db,`SELECT 1 FROM sentry_import_targets m JOIN sentry_import_targets other ON other.kind='import-proposal'
    AND json_extract(other.source,'$.organization')=json_extract(m.source,'$.organization')
    JOIN spool_import_proposals p ON p.id=other.id AND p.kind='member'
@@ -45,6 +46,9 @@ export async function admitRosterMember(db:D1Database, session:OwnerSession, id:
   ...teams,
   check(db,'(SELECT COUNT(*) FROM spool_project_teams WHERE organization=? AND project IN (SELECT value FROM json_each(?)))=?',org.id,projectIds,scopes.length),
   s(db,`INSERT INTO spool_members(id,organization,operator_id,email,name,role,state,version,created) VALUES(?,?,NULL,?,?,?,'active',1,?)`,id,org.id,email,display,memberRole,source.created),
+  s(db,'INSERT INTO spool_pending_roster_members(member) VALUES(?)',id),
+  s(db,`INSERT INTO spool_pending_roster_scopes(member,project,role)
+   SELECT ?,json_extract(value,'$.project'),json_extract(value,'$.role') FROM json_each(?)`,id,JSON.stringify(scopes)),
   // Existing catch-up/undo guards must fence this owner decision.
   s(db,'UPDATE spool_import_proposals SET version=version+1 WHERE id=?',id),auditCommit(db),
  ]);

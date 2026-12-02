@@ -7,7 +7,7 @@ import { jsonBody } from '../owner-router';
 import { fields, version, check } from './input';
 import { invite } from './mutations';
 import { s } from './model';
-import { ownershipPreview, sourceAllowsInvitation } from './import-model';
+import { canAdmitDirectoryMember, ownershipPreview, sourceAllowsInvitation } from './import-model';
 import { bindImportedTeams } from './import-teams';
 
 // Mounted behind memberRoutes' session, same-origin and administrator checks.
@@ -23,7 +23,7 @@ importedMembers.get('/',async c=>{
  LEFT JOIN sentry_import_targets t ON t.kind='import-proposal' AND t.id=p.id ORDER BY p.created,p.id`).all()).results;
  return c.json({proposals:rows.map((row:any)=>{
   const payload=JSON.parse(row.payload);
-  return {...row,payload,...row.kind==='member'?{canInvite:!row.admitted&&row.state==='pending'&&sourceAllowsInvitation(payload.sourceState)}:{}};
+  return {...row,payload,...row.kind==='member'?{canAdmit:!row.admitted&&row.state==='pending'&&canAdmitDirectoryMember(payload),canInvite:!row.admitted&&row.state==='pending'&&sourceAllowsInvitation(payload.sourceState)}:{}};
  })});
 });
 importedMembers.post('/:id/admit',async c=>{

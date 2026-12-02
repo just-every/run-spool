@@ -27,6 +27,7 @@ export async function ownerDeclaration(db: D1Database,secret:string) {
   {table:'follow_up_attempts',from:'follow_up_notices',on:{notice:'id'}},
   {table:'follow_up_notice_meta',from:'follow_up_notices',on:{notice:'id'}},
   child('spool_notification_preferences'),child('issue_comments'),child('issue_subscriptions'),
+  ...['spool_pending_roster_members','spool_pending_roster_scopes'].map(table=>({table,from:'spool_members',on:{member:'id'}})),
   child('spool_members'),child('spool_local_owner_passkeys'),child('spool_local_invite_links','issuer'),
   {table:'spool_local_invite_links',from:'spool_member_invites',on:{invite:'id'}},
   child('spool_native_approvals','person'),

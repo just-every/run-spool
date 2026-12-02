@@ -5,7 +5,7 @@ import { sentryIssueLabel } from './issue-label';
 import type { Json, ParsedRecord } from '../../modules/import-kit/src/types.ts';
 export const importFormat = 'spool-sentry-org-export';
 // Re-plan earlier mappings when a catch-up brings richer evidence or roster state.
-export const mappingVersion = 'spool-sentry-org-v7';
+export const mappingVersion = 'spool-sentry-org-v8';
 export function sourceText(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\u0000-\u001f]/.test(value)) throw new Error(`Invalid ${field}`);
   return value;
@@ -137,7 +137,7 @@ export function canMatchViewerAddress(data:any) {
 export function sentryFieldAccounting(kind:string,data:any,rejection:string|undefined,mapping:string|undefined):FieldDisposition[] {
  if(rejection)return sourceLeaves(data).map(({path,bytes,redacted})=>({path,bytes,disposition:redacted?'redacted':'rejected',reason:redacted?'Credential removed before upload; only an exporter marker remains.':'Record rejected; no native effects.'}));
  // Owner history reads immutable plans, including those written by older versions.
- const richHistory=mapping===mappingVersion;
+ const richHistory=mapping===mappingVersion||mapping==='spool-sentry-org-v7';
  const retained=new Set<string>(),changed=new Set<string>();
  const keep=(...paths:string[])=>paths.forEach(path=>retained.add('/'+path));
  const transform=(...paths:string[])=>paths.forEach(path=>changed.add('/'+path));
@@ -161,6 +161,7 @@ export function sentryFieldAccounting(kind:string,data:any,rejection:string|unde
   keep('id','user/id');transform('email','name','orgRole','pending','expired','dateCreated');
   if(richHistory)transform('user/isActive','user/isSuspended','user/isManaged',
    'flags/sso:linked','flags/sso:invalid','flags/idp:provisioned','flags/member-limit:restricted');
+  if(mapping===mappingVersion)transform('flags/idp:role-restricted','flags/partnership:restricted');
   if(richHistory&&canMatchViewerAddress(data))data.user.emails.forEach((_:unknown,i:number)=>transform(`user/emails/${i}/email`,`user/emails/${i}/is_verified`));
  }
  if(kind==='teams'){

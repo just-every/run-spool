@@ -43,7 +43,7 @@ function MemberAccess({ member, grants, projects, current, owner, localTransferC
         <label className="checkbox"><input type="checkbox" checked={confirm} onChange={event => setConfirm(event.target.checked)} />Remove {member.name || member.email} and revoke their access</label>
         <button className="danger-button" disabled={busy || !confirm} onClick={remove}>Remove member</button>
       </> : <p>{member.state !== 'active' ? 'This member no longer has access.' : member.role === 'owner' ? 'Only an ownership transfer changes the owner.' : current === member.id ? 'Another administrator must change your access.' : 'Only the owner can change an admin’s access.'}</p>}
-      {owner && member.role !== 'owner' && member.state === 'active' && <details><summary>Transfer ownership</summary><p>The new owner receives control of this installation. {localTransferConfirmation ? 'Your local access confirms this transfer.' : 'Verify your identity before confirming the transfer.'}</p><button className="text-button" disabled={busy} onClick={() => { void transfer(); }}>Confirm owner transfer</button></details>}
+      {owner && member.role !== 'owner' && member.state === 'active' && member.operatorStatus !== 'admitted' && <details><summary>Transfer ownership</summary><p>The new owner receives control of this installation. {localTransferConfirmation ? 'Your local access confirms this transfer.' : 'Verify your identity before confirming the transfer.'}</p><button className="text-button" disabled={busy} onClick={() => { void transfer(); }}>Confirm owner transfer</button></details>}
     </Details>
   </div>;
 }

@@ -4,13 +4,11 @@ export const liveMember = `EXISTS(SELECT 1 FROM ik_provenance v JOIN ik_jobs j O
  WHERE v.destination='spool-owner' AND v.target_kind='import-proposal' AND v.target_id=p.id AND v.reversed=0 AND j.state='completed')`;
 
 /** Only a normal sign-in request can materialize a directory admission. A
- * removed member, restored archive, edited source or occupied identity cannot
+ * removed member, restored archive or occupied identity cannot
  * reactivate or acquire a different account. Native mail/SSO proof follows. */
 export async function prepareRosterSignIn(db:D1Database, email:string) {
- const eligible=`FROM spool_members m JOIN spool_import_proposals p ON p.id=m.id
+ const eligible=`FROM spool_members m JOIN spool_pending_roster_members pending ON pending.member=m.id
   WHERE m.email=? AND m.state='active' AND m.operator_id IS NULL
-    AND p.kind='member' AND p.state='pending' AND p.version>1 AND json_extract(p.payload,'$.email')=m.email
-    AND json_extract(p.payload,'$.directoryEligible')=1 AND ${liveMember}
     AND NOT EXISTS(SELECT 1 FROM oa_operators o WHERE o.email=m.email)`;
  const member=await s(db,`SELECT m.id ${eligible}`,email).first<{id:string}>();
  if(!member)return;
@@ -31,16 +29,14 @@ export async function prepareRosterSignIn(db:D1Database, email:string) {
  * captured scopes over a native edit or removal. */
 export async function completeRosterSignIn(db:D1Database, operator:string) {
  if(!operator.startsWith('sentry-member-'))return;
- const fresh=`m.operator_id=? AND m.state='active' AND m.version=1
-  AND p.kind='member' AND p.state='pending' AND p.version>1 AND ${liveMember}`;
+ const pending=`FROM spool_members m JOIN spool_pending_roster_members a ON a.member=m.id
+   WHERE m.operator_id=? AND m.state='active'`;
  await db.batch([
   s(db,`INSERT INTO spool_project_grants(member,project,role,created)
-   SELECT m.id,t.project,json_extract(g.value,'$.role'),? FROM spool_members m
-   JOIN spool_import_proposals p ON p.id=m.id JOIN json_each(p.payload,'$.grants') g
-   JOIN spool_project_teams t ON t.project=json_extract(g.value,'$.project') AND t.organization=m.organization
-   WHERE ${fresh} AND m.role='member'`,Date.now(),operator),
-  s(db,`UPDATE spool_members AS m SET version=version+1 WHERE m.operator_id=? AND m.state='active'
-    AND m.version=1 AND EXISTS(SELECT 1 FROM spool_import_proposals p WHERE p.id=m.id
-    AND p.kind='member' AND p.state='pending' AND p.version>1 AND ${liveMember})`,operator),
+   SELECT m.id,g.project,g.role,? FROM spool_members m JOIN spool_pending_roster_scopes g ON g.member=m.id
+   JOIN spool_project_teams t ON t.project=g.project AND t.organization=m.organization
+   WHERE m.operator_id=? AND m.state='active' AND m.version=1 AND m.role='member'`,Date.now(),operator),
+  s(db,`UPDATE spool_members SET version=version+1 WHERE id IN (SELECT m.id ${pending})`,operator),
+  s(db,`DELETE FROM spool_pending_roster_members WHERE member IN (SELECT m.id ${pending})`,operator),
  ]);
 }

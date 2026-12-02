@@ -1,6 +1,7 @@
 // Operational alert work is excluded from archives. Earlier native archives
 // retain the exact index and trigger inventory for their applied migrations.
 const objectsByMigration = {
+ '0122_pending_roster_admissions.sql': ['spool_pending_roster_project'],
  '0117_alert_work_indexes.sql': [
   'alert_history_alert_project','alerts_project_issue_kind_created','events_project_received',
   'alert_intents_unexpanded','alert_mail_jobs_active','alert_mail_jobs_due',
