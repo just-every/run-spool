@@ -1,20 +1,20 @@
-# Spool 0.7.45
+# Spool 0.7.46
 
-Spool 0.7.45 is a security release: only the installation owner can export the private archive, public sign-in attempts can no longer grow the database without bound, and anonymous sign-outs no longer each add an audit row.
+Spool 0.7.46 makes a company's own agent's work show: the public root and the sign-in page name the installation, not "Spool", and `/health` says which release is live.
 
 ### What changed
 
-- **Archive custody.** An active organization admin could download the installation owner's complete private archive. Both archive downloads now admit only the current installation owner, and each export step checks the owner again. An admin gets "not found". The owner's archive is unchanged.
-- **Sign-in limits.** Every sign-in or link-confirmation attempt stored a counter for its address and its mailbox before it was refused, and those counters never expired. Attempts are now admitted from one installation budget per kind (300 every 15 minutes), counted only while the sender's address still has its own 30. Refused attempts store nothing, and the scheduled job removes counters from earlier windows. A real operator signing in sees no change.
-- **Audit history.** Every anonymous sign-out added a permanent audit row even when it ended no session. Anonymous sign-outs within one hour now share a single row. A signed-in person's sign-out still records its own row. There is no schema change.
+- **Public root and sign-in name the installation.** A Spool set up for a company showed "This Spool is waiting for its owner" at its public address, with no company name. The root's wordmark, title and line, and the sign-in page's title, wordmark and back link, now read the installation's name from `src/branding.json`, the file setup and a company's own agent edit; the root's button takes the installation's colour. Spool carries Base's current Lobby and sign-in copies (Base dd98c098).
+- **Health reports its build.** `/health` returns `buildVersion`, the release's package version, beside `status`.
+- **rer 0.2.176.** Spool pins rer 0.2.176 (it was 0.2.152), which no longer needs `/bin/ps`.
 
 ### Updating
 
-If you are updating from 0.7.44, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.45`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.152. ChargeDesk needs no Sentry recapture or catch-up.
+If you are updating from 0.7.45, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.46`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.176. ChargeDesk needs no Sentry recapture or catch-up.
 
 ### Rollback
 
-Redeploy 0.7.44 (this reopens the three issues above). This release contains no database migration or Durable Object class or binding changes. Never roll back below 0.7.35.
+Redeploy 0.7.45. This release contains no database migration or Durable Object class or binding changes. Never roll back below 0.7.35.
 
 ### Known limits
 
@@ -35,4 +35,4 @@ Redeploy 0.7.44 (this reopens the three issues above). This release contains no 
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-01 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-02 (UTC).

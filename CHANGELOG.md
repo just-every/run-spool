@@ -2,8 +2,15 @@
 
 ## Unreleased
 
-- **Public root and sign-in name this installation.** The root page ("This Spool is waiting for its owner"), its title and wordmark, and the sign-in page now read the installation's name and colour from `src/branding.json`, the file setup and a company's own agent edit, instead of the word "Spool". Spool pins rer 0.2.171 and carries Base's current Lobby and sign-in copies. No schema or data change.
-- **Health reports its build.** `/health` returns `buildVersion` (the release's package version) beside `status`, so a deploy check can tell which release is live.
+## 0.7.46 — 2026-12-02
+
+Spool 0.7.46 makes a company's own agent's work show: the public root and the sign-in page name the installation, not "Spool", and `/health` says which release is live.
+
+### What changed
+
+- **Public root and sign-in name the installation.** A Spool set up for a company showed "This Spool is waiting for its owner" at its public address, with no company name. The root's wordmark, title and line, and the sign-in page's title, wordmark and back link, now read the installation's name from `src/branding.json`, the file setup and a company's own agent edit; the root's button takes the installation's colour. Spool carries Base's current Lobby and sign-in copies (Base dd98c098).
+- **Health reports its build.** `/health` returns `buildVersion`, the release's package version, beside `status`.
+- **rer 0.2.176.** Spool pins rer 0.2.176 (it was 0.2.152), which no longer needs `/bin/ps`.
 
 ## 0.7.45 — 2026-12-01
 
