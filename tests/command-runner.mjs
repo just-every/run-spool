@@ -8,7 +8,8 @@ import {boundedCleanup,journeyDiagnostics,classifyCommandOutput} from './command
 import {resourceRefusalFamily,waitForServerResources} from './command-resources.mjs';
 import {legacyCheckout} from './legacy-mail.mjs';
 import {commandCustody} from '@runeditrun/rer/internal/onboarding/command-custody.mjs';
-import {createProcessBaseline,createProcessScope,processScopeEnvironment} from '@runeditrun/rer/process-scope';
+import {recoverCommand} from '@runeditrun/rer/internal/onboarding/command-recovery.mjs';
+import {createProcessScope,processScopeEnvironment} from '@runeditrun/rer/process-scope';
 
 export const commandDeadlineMilliseconds=15*60*1000;
 
@@ -66,12 +67,16 @@ export async function commandCheckout(diagnostics=journeyDiagnostics()) {
   const cloned=spawnSync('git',['clone','--no-local','--depth','1','--quiet',process.cwd(),root],{encoding:'utf8'});assert.equal(cloned.status,0,'isolated command checkout succeeds');
   legacyCheckout(root);
   const env={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false',RER_SERVERS_DIR:resolve(directory,'servers'),RER_SERVER_JOURNEY:'1'};delete env.RER_LOCAL_OPERATION;
-  const baseline=await createProcessBaseline();
   function start(args,diagnostic=diagnostics.started(args[0])){
-   const scope=createProcessScope(baseline);let child;
+   const scope=createProcessScope();let child;
    try{child=spawn(process.execPath,[rerBin,...args,'--cwd',root,'--non-interactive','--json'],{cwd:root,env:processScopeEnvironment(scope,env),stdio:['ignore','pipe','pipe'],detached:true});}catch(error){diagnostic.spawnFailed=true;throw error;}
    diagnostic.spawned=true;
-   let output='';const item={child,settled:false,spawnError:null,custody:commandCustody(child,scope)};owned.add(item);
+   const group=commandCustody(child);
+   // The runner owns both the immediate process group and any marked, detached server.
+   const custody=group && {async stop(){
+    try {await group.stop();} finally {await recoverCommand({pid:child.pid,token:scope.token});}
+   }};
+   let output='';const item={child,settled:false,spawnError:null,custody};owned.add(item);
    const capture=b=>{output=(output+b).slice(-100000);Object.assign(diagnostic,classifyCommandOutput(output,args[0]));};
    child.stdout.on('data',capture);child.stderr.on('data',capture);
    child.once('error',error=>{item.spawnError=error;diagnostic.spawnFailed=true;});
