@@ -12338,7 +12338,7 @@
       "executable": false
     },
     "tests/sentry-import.mjs": {
-      "sha256": "7829b7ab46a04540ce8cade6629f7eabf549c8ffdecaf23097985dd54f0dc3fa",
+      "sha256": "f5f5f67ea203b3877c82e091b3aab9f9d06b6119df20f82f470740b9ff1218c7",
       "executable": false
     },
     "tests/sentry-import/alert-rules.mjs": {
