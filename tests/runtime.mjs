@@ -15,7 +15,7 @@ let restoreFetch=()=>{};
 try{restoreFetch=observeRuntimeFetch();}catch{}
 try {
  assert.deepEqual(await (await fetch(origin+'/setup/state')).json(),{state:'unclaimed'});
- const health=await (await fetch(origin+'/health')).json();assert.equal(health.status,'ok');assert.equal(health.ok,true);
+ const health=await (await fetch(origin+'/health')).json();assert.equal(health.status,'ok');assert.equal(health.ok,true);assert.equal(health.buildVersion,JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version);
  await assertLobby(await fetch(origin+'/',{redirect:'manual'}));
  // The public docs are built from the repository Markdown and served to everyone; unknown pages are 404.
  {

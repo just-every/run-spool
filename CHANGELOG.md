@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **Public root and sign-in name this installation.** The root page ("This Spool is waiting for its owner"), its title and wordmark, and the sign-in page now read the installation's name and colour from `src/branding.json`, the file setup and a company's own agent edit, instead of the word "Spool". Spool pins rer 0.2.171 and carries Base's current Lobby and sign-in copies. No schema or data change.
+- **Health reports its build.** `/health` returns `buildVersion` (the release's package version) beside `status`, so a deploy check can tell which release is live.
 
 ## 0.7.45 — 2026-12-01
 

@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "7ff8b877d6d3e09045d855a7c7b7ce39d5be421d7f53adfd9a08c945529d8083",
+      "sha256": "f43470e4a2dd8a400245454875d73c932fe67e1d0a51675a43d7fb2023ed0f25",
       "executable": false
     },
     "CLAUDE.md": {
@@ -6498,7 +6498,7 @@
       "executable": false
     },
     "src/domain/health.ts": {
-      "sha256": "fc9b5cc2a39aa63b2be9dcd5c4df88d9540d890eb5eb3cdd9e9abd29ccf0480a",
+      "sha256": "0d2da804dfa1b85da2e6b4af819f217c2804ab679bd9fdeb0170198a357f2cb9",
       "executable": false
     },
     "src/domain/identities/archive.ts": {
@@ -12054,7 +12054,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "4bd67831681028fb6885a5b218c567bcc17d50886507110cef26354fd157fe8d",
+      "sha256": "e0fe62379a8f3c2139abb4e10bae886848588d2519fcdb72e0e82ed8a5a7891a",
       "executable": false
     },
     "tests/runtimes/browser.mjs": {
