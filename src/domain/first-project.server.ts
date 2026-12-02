@@ -1,0 +1,100 @@
+import type { Bindings } from '../auth/bindings';
+import { displayName } from '../modules/operator-auth/accounts/admin.mjs';
+import { AuthError } from '../modules/operator-auth/index.mjs';
+import type { AgentAuthority } from './agent-door/native-authority';
+import { auditedBatch } from './audit/context';
+import { auditActor, auditSubject } from './audit/identity';
+import { mintedByCurrentPerson } from './credential-fence';
+import { newOrganization } from './members/create-organization';
+import { check, fields, name } from './members/input';
+import { s } from './members/model';
+import { websiteOrigin } from './origins';
+import { ownerBatch } from './owner-authority';
+import { identity } from './privacy';
+import { registrationStatements } from './sentry-cli/release';
+import { storedBuild } from './releases/build';
+import { releaseIdentity } from './releases/identity';
+import { initialPolicy, initialPolicyStatement } from './first-project-policy.server';
+import { newProject } from './project-create';
+
+type Owner = { id: string; version: number; email: string; displayName: string };
+export interface ProjectAnswers {
+ workspace: string; projectId: string; name: string; ingestKeySha256: string; website?: string; ownerName?: string; release?: string; build?: string;
+}
+
+// Only the public digest crosses the installer/agent door. The application
+// keeps the original 32-byte random key. Spool never needs to return it.
+export function projectAnswers(input: ProjectAnswers) {
+ fields(input,['workspace','projectId','name','ingestKeySha256','website','release','build','ownerName']);
+ if (typeof input.ingestKeySha256 !== 'string' || !/^[0-9a-f]{64}$/.test(input.ingestKeySha256)) throw new AuthError('invalid_ingest_key_sha256',400);
+ return {
+  workspace: name(input.workspace), project: identity(input.projectId,'project'), label: name(input.name),
+  origin: input.website ? websiteOrigin(input.website) : null, digest: input.ingestKeySha256,
+  release: releaseIdentity(input.release ?? '1.0.0'), build: storedBuild(input.build ?? 'local'),
+  ownerName: input.ownerName === undefined ? undefined : displayName(input.ownerName),
+ };
+}
+
+export async function connectProject(env: Bindings, answers: ReturnType<typeof projectAnswers>, owner: Owner, agent?: AgentAuthority, policy?: ReturnType<typeof initialPolicy>) {
+ const {workspace,project,label,origin,digest,release,build} = answers;
+ const ownerName = answers.ownerName ?? owner.displayName;
+ const db = env.DB;
+ const org = await db.prepare('SELECT id,name FROM spool_organizations LIMIT 1').first<{id:string;name:string}>();
+ const rename = ownerName !== owner.displayName;
+ if (org && rename && owner.displayName !== 'Owner') throw new AuthError('setup_owner_name_conflict',409);
+ if (org && org.name !== workspace) throw new AuthError('workspace_conflict',409);
+ const existing = await db.prepare('SELECT name FROM projects WHERE id=?').bind(project).first<{name:string}>();
+ if (existing) {
+  // A retry never reactivates a retired key or restores a removed origin.
+  const same = org && existing.name === label && await db.prepare(`SELECT 1 FROM credentials
+   JOIN spool_project_teams t ON t.project=credentials.project
+   WHERE credentials.project=? AND hash=? AND kind='ingest' AND revoked IS NULL AND ${mintedByCurrentPerson}
+   AND credentials.minted_by=? AND t.organization=? AND EXISTS(SELECT 1 FROM release_builds WHERE project=? AND release=? AND build=? AND registered=1)
+   AND (? IS NULL OR EXISTS(SELECT 1 FROM browser_origins WHERE project=? AND origin=?))`)
+   .bind(project,digest,owner.id,org.id,project,release,build,origin===env.AUTH_ORIGIN?null:origin,project,origin).first();
+  if (!same) throw new AuthError('project_conflict',409);
+  return {id:project,name:label,created:false};
+ }
+ if (await db.prepare('SELECT 1 FROM projects LIMIT 1').first()) throw new AuthError('first_project_already_exists',409);
+ const statements = [
+  check(db,'NOT EXISTS(SELECT 1 FROM projects)'),
+  check(db, "EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND email=? AND display_name=? AND role='owner' AND status='active')", owner.id,owner.version,owner.email,owner.displayName),
+  check(db, "NOT EXISTS(SELECT 1 FROM rer_erasure_operations WHERE phase<>'complete')"),
+ ];
+ if (rename) {
+  statements.push(s(db,'UPDATE oa_operators SET display_name=? WHERE id=?',ownerName,owner.id));
+  if (org) statements.push(s(db,'UPDATE spool_members SET name=? WHERE organization=? AND operator_id=?',ownerName,org.id,owner.id));
+ }
+ if (org) statements.push(check(db,'EXISTS(SELECT 1 FROM spool_organizations WHERE id=? AND name=?)',org.id,workspace));
+ else statements.push(...newOrganization(db, crypto.randomUUID(), workspace, {...owner,displayName:ownerName}, Date.now()));
+ const prepared = await newProject(db,{id:project,name:label},digest,owner,env.AUTH_LOCAL==='true');
+ statements.push(...prepared.statements, ...registrationStatements(db,project,release,build,Date.now()));
+ if (origin && origin !== env.AUTH_ORIGIN) statements.push(s(db,'INSERT INTO browser_origins VALUES(?,?,?)',project,origin,Date.now()));
+ if (agent) await ownerBatch(db,agent,statements);
+ else {
+  if (policy) statements.push(await initialPolicyStatement(db,policy));
+  const actor = await auditActor(db,{kind:'service',authority:'installation setup'});
+  const subject = await auditSubject(db,'installation','installation');
+  await auditedBatch(db,[...statements,db.prepare('DELETE FROM spool_authority_guards')],{actor,subject,action:'project.create',projectLabel:null});
+ }
+ return {id:project,name:label,created:true};
+}
+
+export function configuredProject(env: Bindings) {
+ if (!(env.WORKSPACE_NAME || env.FIRST_PROJECT_ID || env.FIRST_PROJECT_NAME || env.FIRST_PROJECT_INGEST_SHA256 ||
+  env.FIRST_PROJECT_WEBSITE || env.FIRST_PROJECT_RELEASE || env.FIRST_PROJECT_BUILD || env.SPOOL_AGENT_POLICY)) return null;
+ return {answers:projectAnswers({
+  workspace:env.WORKSPACE_NAME!, projectId:env.FIRST_PROJECT_ID!, name:env.FIRST_PROJECT_NAME!,
+  ingestKeySha256:env.FIRST_PROJECT_INGEST_SHA256!, website:env.FIRST_PROJECT_WEBSITE, ownerName:env.OWNER_NAME || undefined,
+  release:env.FIRST_PROJECT_RELEASE || undefined, build:env.FIRST_PROJECT_BUILD || undefined,
+ }), policy:initialPolicy(env)};
+}
+
+export async function applyProjectAnswers(env: Bindings, setup: NonNullable<ReturnType<typeof configuredProject>>) {
+ // The native claim establishes the owner. Neither a request parameter nor a
+ // Business email is allowed to select or replace that identity.
+ const owner = await env.DB.prepare(`SELECT o.id,o.email,o.display_name AS displayName,o.version FROM oa_bootstrap b
+  JOIN oa_operators o ON o.id=b.claim_id WHERE b.singleton=1 AND o.email=? AND o.role='owner' AND o.status='active'`).bind(env.OWNER_EMAIL.trim().toLowerCase()).first<Owner>();
+ if (!owner) throw new AuthError('setup_owner_changed',409);
+ return connectProject(env,setup.answers,owner,undefined,setup.policy);
+}

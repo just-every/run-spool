@@ -32,6 +32,21 @@
       "environment": "SESSION_SECRET"
     },
     {
+      "binding": "INSTALLATION_KEY",
+      "environment": "INSTALLATION_KEY",
+      "optional": true
+    },
+    {
+      "binding": "INSTALLATION_KEY_PREVIOUS",
+      "environment": "INSTALLATION_KEY_PREVIOUS",
+      "optional": true
+    },
+    {
+      "binding": "IDENTITY_PROVIDER",
+      "environment": "IDENTITY_PROVIDER",
+      "optional": true
+    },
+    {
       "binding": "SETUP_TOKEN",
       "environment": "SETUP_TOKEN"
     },
@@ -83,6 +98,51 @@
     {
       "binding": "MAIL_ACCOUNT_ID",
       "environment": "MAIL_ACCOUNT_ID",
+      "optional": true
+    },
+    {
+      "binding": "SPOOL_AGENT_POLICY",
+      "environment": "SPOOL_AGENT_POLICY",
+      "optional": true
+    },
+    {
+      "binding": "WORKSPACE_NAME",
+      "environment": "WORKSPACE_NAME",
+      "optional": true
+    },
+    {
+      "binding": "FIRST_PROJECT_ID",
+      "environment": "FIRST_PROJECT_ID",
+      "optional": true
+    },
+    {
+      "binding": "FIRST_PROJECT_NAME",
+      "environment": "FIRST_PROJECT_NAME",
+      "optional": true
+    },
+    {
+      "binding": "FIRST_PROJECT_INGEST_SHA256",
+      "environment": "FIRST_PROJECT_INGEST_SHA256",
+      "optional": true
+    },
+    {
+      "binding": "FIRST_PROJECT_WEBSITE",
+      "environment": "FIRST_PROJECT_WEBSITE",
+      "optional": true
+    },
+    {
+      "binding": "FIRST_PROJECT_RELEASE",
+      "environment": "FIRST_PROJECT_RELEASE",
+      "optional": true
+    },
+    {
+      "binding": "FIRST_PROJECT_BUILD",
+      "environment": "FIRST_PROJECT_BUILD",
+      "optional": true
+    },
+    {
+      "binding": "OWNER_NAME",
+      "environment": "OWNER_NAME",
       "optional": true
     }
   ],

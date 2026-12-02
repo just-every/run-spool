@@ -30,6 +30,14 @@ project roles, current grants, revisions, recipient controls and repository
 consent still apply. Approvals bind `revision` and `summary_sha256`; concurrent
 native changes can make an otherwise approved action stale.
 
+## Connect a company application
+
+After the designated owner has been claimed and Business has bound its sponsor and adopted the company policy, call `spool.projects.connect` through `/mcp` with the `spool:projects` scope and an idempotency key. The installation owner sponsors the access and security changes that issue the first project credential. A company that allows it autonomously needs no owner session or per-project confirmation. A company's review, pause and revocation settings also apply.
+
+Supply `workspace`, `projectId`, `name` and `ingestKeySha256`. Generate a random 32-byte ingest key in the application's private configuration and hash its lowercase hex text. Optional fields are `website` (the allowed browser origin), `release` and `build` (defaults `1.0.0` and `local`), and `ownerName` (the initial display name of the existing owner). Spool creates the organization if needed and connects the project, registered build and exact-project ingest grant in one transaction. The result contains `id`, `name` and `created`. The connection applies to the first project only. A different workspace, another project, or a conflicting credential is refused.
+
+The application can now submit a native event at `/api/ingest/{projectId}`. Verify its issue through `spool.issues.list`. Owners use their normal sign-in and land in the project workbench. For an installation managed from a local checkout, the agent can do the same setup with [rer setup answers](install.md#set-up-a-company-from-answers).
+
 ## Supported triage work
 
 Read a sanitized issue, bounded packet, capture-loss/traffic context and native

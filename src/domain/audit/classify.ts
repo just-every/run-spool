@@ -48,6 +48,7 @@ const rules: Rule[] = [
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/grouping-proposals\/(?<subject>[^/]+)\/reject$/,methods:['POST'],action:'grouping.reject',kind:'correction'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/deployments$/,methods:['POST'],action:'deployment.start',kind:'release'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/deployments\/(?<subject>[^/]+)\/callbacks$/,methods:['POST'],action:'deployment.callback',kind:'run'},
+ {pattern:/^\/api\/organization\/projects$/,methods:['POST'],action:'project.create',kind:'installation'},
  {pattern:/^\/api\/projects$/,methods:['POST'],action:'project.create',kind:'installation'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/keys$/,methods:['POST'],action:'credential.create',kind:'project'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/keys\/(?<subject>[^/]+)$/,methods:['DELETE'],action:'credential.revoke',kind:'credential'},

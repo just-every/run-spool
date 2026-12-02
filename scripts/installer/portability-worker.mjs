@@ -5,6 +5,8 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { getPlatformProxy } from 'wrangler';
+import { generateMigrationEvidence } from '@runeditrun/rer/portability-evidence';
+import { workerMigrations } from '@runeditrun/rer/modules/portability/worker-history';
 import { readArchive, PortabilityError } from '../../src/modules/portability/index.mjs';
 
 // Binding and filesystem adapter only. The bundled product module below is the
@@ -20,7 +22,10 @@ async function run(direction, path, journal) {
   await build({entryPoints:[join(root,'src/domain/portability.ts')],outfile:policy,bundle:true,format:'esm',platform:'node',logLevel:'silent'});
   const { portability, archiveStream, restoreStream, laterJournalOf } = await import(pathToFileURL(policy).href);
   proxy = await getPlatformProxy({configPath:join(root,'wrangler.jsonc'),persist:{path:join(root,'.wrangler/state/v3')},remoteBindings:false});
-  const service = await portability(proxy.env.DB);
+  // Validate earlier archives against this checkout's migration files and
+  // Wrangler's native name-only ledger, as the hosted Worker does.
+  const service = await portability(proxy.env.DB,true,async (db,policy) =>
+   workerMigrations(db,policy,await generateMigrationEvidence(root)));
   if (direction === 'import') {
    // --journal: a later archive of the same installation whose erasure journal also fences this restore.
    let later;

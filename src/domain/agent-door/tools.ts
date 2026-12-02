@@ -45,6 +45,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
  return catalogue.map((entry:any)=>{
   const {name,route,method,readOnly,scope,inputSchema,classes,clauses}=entry;
   const authorize=async(a:Args,c:ToolContext)=>{
+   if(route==='connect')return {subject:'project-ingest:'+a.projectId,widens:true};
    if(route==='access-member'){
     const target=await member(env,String(a.id));
     const nativeOwner=await env.DB.prepare('SELECT id,email,role FROM oa_operators WHERE id=? OR lower(email)=lower(?)').bind(a.id,a.id).first<any>();
@@ -62,6 +63,10 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    target:(a,c)=>spoolTarget(env,route,a,c),
    async classify(a,c){
     if(!readOnly)await authorizeNative(env,route,method,a,c);
+    if(route==='connect'){
+     if(!c.consent || c.person.role!=='owner'||localCredentialId(c.clientId))throw new ToolRefusal('not_found');
+     return [{class:'access',facts:{measure:1,direction:'widens'}},{class:'security',facts:{measure:1,setting:'first project ingest credential'}}];
+    }
     if(route==='proposals'&&!readOnly){
      const field=missingVariantStack(a.variants);
      if(field)throw new ToolRefusal('invalid_arguments','Missing required field',{field});
@@ -151,6 +156,10 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='repair-fact')summary.items=[`Record the ${a.fact} claim`,...a.release?[`Release ${a.release}`]:[]];
    else if(route==='proposals')summary.items=[`Save an inert ${a.kind} proposal`,scrub(String(a.rationale)),'Grouping, capture and alerts remain unchanged on submission'];
    else if(route.startsWith('grouping-'))summary.items=[`${route==='grouping-undo'?'Undo':route==='grouping-apply'?'Apply':'Preview'} the saved native grouping correction`,...Array.isArray(a.events)?[`${a.events.length} selected retained occurrence(s)`]:[]];
+   else if(route==='connect'){
+    summary.target={id:String(a.projectId),name:String(a.name)};
+    summary.items=[`Connect application to ${a.workspace}`,...a.ownerName?[`Owner display name: ${a.ownerName}`]:[],`Register ${a.release??'1.0.0'} build ${a.build??'local'}`,`Install one ingest-only key for ${a.projectId}`,...a.website?[`Allow website ${a.website}`]:[]];
+   }
    else if(route==='projects')summary.items=[`Create private project “${scrub(String(a.name))}”`];
    else if(route==='fixes')summary.items=[`Prepare a data-PR request for ${a.repository}`,`Reproducer ${a.reproducer}; confirmed run ${a.run}`,'No provider write until native repository consent and company policy allow it'];
    else if(route==='reproducers')summary.items=[`Record a bounded recipe for retained event ${a.event}`,'Run only inside the isolated native workerd sandbox'];

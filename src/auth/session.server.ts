@@ -1,3 +1,4 @@
+import { finishProjectAtClaim } from '../domain/first-project-claim.server';
 import { invitationPage } from './invitation.server';
 import { AuthError, createOperatorAuth, createAuthHandler, securityHeaders } from '../modules/operator-auth/index.mjs';
 import { readInput } from '../modules/operator-auth/input.mjs';
@@ -13,6 +14,7 @@ import { budgetedClientIp } from './sign-in-budget.server';
 import branding from '../branding.json' with { type: 'json' };
 export function authConfig(env: Bindings) {
  return { origin: env.AUTH_ORIGIN, OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET,
+  INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS,
   SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_PROVIDER === 'none' ? undefined : env.MAIL_FROM, local: env.AUTH_LOCAL === 'true', dependencies: true,
   branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };
 }
@@ -66,8 +68,11 @@ export async function authResponse(request: Request, env: Bindings) {
  // app-local approvals, and an IdP owner claim used only inside link redemption
  // (the public /auth/owner-claim route stays the signed managed claim).
  const config = authConfig(env), clientIp = () => request.headers.get('CF-Connecting-IP') ?? '';
- const claimOwner = (token: string) => createIdpOwnerClaimHandler({ db: env.DB, authConfig: config, clientIp, expectedPin: undefined })(new Request(config.origin + '/auth/owner-claim', { method: 'POST', headers: { Host: new URL(config.origin).host, Origin: config.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) }));
- const linked = await createDependencies({ db: env.DB, origin: config.origin, name: branding.name, provider: env.IDENTITY_PROVIDER || undefined, local: config.local, auth, claimOwner }).handle(request);
+ const claimOwner = (token: string) => {
+  const claim = new Request(config.origin + '/auth/owner-claim', { method: 'POST', headers: { Host: new URL(config.origin).host, Origin: config.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
+  return finishProjectAtClaim(claim,env,() => createIdpOwnerClaimHandler({ db: env.DB, authConfig: config, clientIp, expectedPin: undefined })(claim));
+ };
+ const linked = await createDependencies({ db: env.DB, INSTALLATION_KEY: config.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: config.INSTALLATION_KEY_PREVIOUS, origin: config.origin, name: branding.name, provider: env.IDENTITY_PROVIDER || undefined, local: config.local, auth, claimOwner }).handle(request);
  return invitationPage(request,env,auth,linked ?? await createAuthHandler(auth)(request));
 }
 export function ownerWrite(request: Request, env: Bindings) {

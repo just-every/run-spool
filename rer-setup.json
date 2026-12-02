@@ -7,6 +7,11 @@
       "label": "First owner"
     },
     {
+      "id": "workspace",
+      "label": "Company and first project",
+      "help": "Supply the workspace, project name, identifier and ingest key digest together to open directly in the workbench. Leave the group empty for a manual setup or archive restore."
+    },
+    {
       "id": "email",
       "label": "Sign-in email",
       "help": "Choose a provider for email links and invitations, or turn email off and sign in with rer signin from the deploying checkout."
@@ -25,11 +30,89 @@
       "kind": "email",
       "required": true,
       "prefill": "account-email",
-      "group": "owner"
+      "group": "owner",
+      "businessField": "owner_email"
+    },
+    {
+      "name": "OWNER_NAME",
+      "label": "Owner display name",
+      "kind": "text",
+      "required": false,
+      "group": "owner",
+      "businessField": "owner_name"
+    },
+    {
+      "name": "WORKSPACE_NAME",
+      "label": "Company name",
+      "kind": "text",
+      "required": false,
+      "group": "workspace",
+      "businessField": "display_name"
+    },
+    {
+      "name": "FIRST_PROJECT_ID",
+      "label": "First project identifier",
+      "kind": "text",
+      "required": false,
+      "group": "workspace"
+    },
+    {
+      "name": "FIRST_PROJECT_NAME",
+      "label": "First project name",
+      "kind": "text",
+      "required": false,
+      "group": "workspace"
+    },
+    {
+      "name": "FIRST_PROJECT_INGEST_SHA256",
+      "label": "SHA-256 of the application’s ingest key",
+      "kind": "text",
+      "required": false,
+      "group": "workspace",
+      "help": "Generate a random 32-byte key for the application. Supply the lowercase SHA-256 of its hex text."
+    },
+    {
+      "name": "FIRST_PROJECT_WEBSITE",
+      "label": "Website allowed to send errors",
+      "kind": "url",
+      "required": false,
+      "group": "workspace"
+    },
+    {
+      "name": "FIRST_PROJECT_RELEASE",
+      "label": "First release (defaults to 1.0.0)",
+      "kind": "text",
+      "required": false,
+      "group": "workspace"
+    },
+    {
+      "name": "FIRST_PROJECT_BUILD",
+      "label": "First build (defaults to local)",
+      "kind": "text",
+      "required": false,
+      "group": "workspace"
+    },
+    {
+      "name": "SPOOL_AGENT_POLICY",
+      "label": "Standalone agent policy",
+      "kind": "text",
+      "required": false,
+      "group": "workspace",
+      "help": "Optional rer-agent-policy/1 JSON. Answered first-project setup defaults to autonomous actions with no paid AI. Business manages its own signed policy."
     },
     {
       "name": "SESSION_SECRET",
       "label": "Session secret",
+      "kind": "secret",
+      "required": true,
+      "ownerVisible": false,
+      "input": "managed",
+      "generate": "hex",
+      "group": "owner"
+    },
+    {
+      "name": "INSTALLATION_KEY",
+      "label": "Installation encryption key",
       "kind": "secret",
       "required": true,
       "ownerVisible": false,

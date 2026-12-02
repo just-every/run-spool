@@ -1,3 +1,5 @@
+import { newOrganization } from './create-organization';
+import { connectProject, projectAnswers } from '../first-project.server';
 import { importedMembers } from './imports';
 import { mailSuppressed } from '../../auth/mail.server.mjs';
 import { localDevelopmentEnabled } from '../../auth/local.server.mjs';
@@ -75,10 +77,15 @@ memberRoutes.post('/',async c=>{
  const session=c.get('teamSession');if(session.operator.role!=='owner')return c.json({error:'Project not found'},404);
  const b=await jsonBody(c.req.raw,2048);fields(b,['id','name']);const id=identity(b.id??crypto.randomUUID(),'organization'), label=name(b.name),time=Date.now();
  if(await organization(c.env.DB))return c.json({error:'Organization already exists'},409);
- await ownerBatch(c.env.DB,session,[check(c.env.DB,'NOT EXISTS(SELECT 1 FROM spool_organizations)'),s(c.env.DB,'INSERT INTO spool_organizations VALUES(?,?,?)',id,label,time),
-  s(c.env.DB,"INSERT INTO spool_members VALUES(?,?,?,?,?,'admin','active',1,?)",crypto.randomUUID(),id,session.operator.id,session.operator.email,session.operator.displayName,time),
-  s(c.env.DB,"INSERT INTO spool_project_teams SELECT id,?,'Default team' FROM projects",id),auditCommit(c.env.DB)]);
+ await ownerBatch(c.env.DB,session,[...newOrganization(c.env.DB,id,label,session.operator,time),auditCommit(c.env.DB)]);
  return c.json({id,name:label,created:time},201);
+});
+// The company agent uses the door's live sponsor and policy fences at commit.
+memberRoutes.post('/projects', async c => {
+ const actor = c.get('teamSession') as NativeAuthority;
+ if (actor.kind !== 'agent' || !actor.context.consent || actor.operator.role !== 'owner') return c.json({error:'Owner sponsorship required'},403);
+ const input = await jsonBody(c.req.raw,4096);
+ return c.json(await connectProject(c.env, projectAnswers(input), actor.operator, actor),201);
 });
 memberRoutes.put('/',async c=>{
  const org=await organization(c.env.DB);if(!org)return c.json({error:'Organization not found'},404);

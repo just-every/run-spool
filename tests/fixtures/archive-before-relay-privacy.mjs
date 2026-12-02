@@ -33,6 +33,14 @@ export async function rebuiltArchive(text,edit,{objectIdentity=false}={}){
  const [manifest]=records;let items=records.filter(record=>record.kind==='part').flatMap(part=>part.items);
  await edit(manifest);
  items=items.filter(item=>item.kind!=='row'||manifest.tables.some(table=>table.name===item.table));
+ const sector=manifest.tables.find(table=>table.name==='rer_dependency_installation');
+ if(sector&&!sector.columns.some(column=>column.name==='keys_sealed')){
+  items=items.map(item=>{
+   if(item.kind!=='row'||item.table!=='rer_dependency_installation')return item;
+   const {keys_sealed,key_ids,...row}=item.row;
+   return {...item,row};
+  });
+ }
  const parts=[];for(let offset=0;offset<items.length;offset+=500)parts.push(await makePart(parts.length,items.slice(offset,offset+500)));
  const earlier={...manifest,partCount:parts.length,schema:objectIdentity?await schemaIdentityOf(manifest.tables,manifest.schemaObjects):await sha256(canonicalJson(manifest.tables.map(({name,sql})=>({name,sql}))))};
  const verifier=new ContentVerifier(earlier),binding=new ArchiveVerifier(earlier);for(const item of items)verifier.add(item);for(const part of parts)binding.add(part);
