@@ -11510,7 +11510,7 @@
       "executable": false
     },
     "tests/bugsnag-move-in.mjs": {
-      "sha256": "c1b89d418e9836947ce22745a7f53643715aa2ebcebfc0535850d285c4361e5f",
+      "sha256": "f7298f6faef7446e0820846b568ab53395712146731dda693c245bbe4ef7ab68",
       "executable": false
     },
     "tests/bugsnag-reconciliation.mjs": {

@@ -3,9 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { performance } from 'node:perf_hooks';
 import { bugsnagImportCli } from '../scripts/bugsnag-import.mjs';
-import { startTestWorker } from './worker.mjs';
-import { freePort } from './admission-runtime.mjs';
-import { emailSignIn, openGate, signIn, testDevKey } from './auth.mjs';
+import { admissionRuntime } from './admission-runtime.mjs';
+import { emailSignIn, openGate, signIn } from './auth.mjs';
 import { launchBrowser } from './browser-launch.mjs';
 import { archiveProjection } from './archive.mjs';
 import { signPersonaGrant } from '../src/modules/operator-auth/dev/persona-grant.mjs';
@@ -50,7 +49,8 @@ async function scopedMember(context,origin,key,email) {
 async function installCookies(context, origin, pairs) {
  await context.addCookies(pairs.map(part=>{
   const separator=part.indexOf('=');
-  return {name:part.slice(0,separator),value:part.slice(separator+1),url:origin};
+  const name=part.slice(0,separator);
+  return {name,value:part.slice(separator+1),domain:new URL(origin).hostname,path:'/',secure:name.startsWith('__Host-') || new URL(origin).protocol==='https:'};
  }));
 }
 export async function runNorthstarMoveIn({origin,cookie,key,db}) {
@@ -156,18 +156,22 @@ export async function runNorthstarMoveIn({origin,cookie,key,db}) {
   assert.deepEqual([release.build,release.created],['801',Date.parse(rows('releases',androidSource.id)[1].release_time)]);
   browser=await launchBrowser();
   const ownerContext=await browser.newContext();
-  await openGate(ownerContext,origin,key);
+  if (key) await openGate(ownerContext,origin,key);
   await installCookies(ownerContext,origin,cookie.split('; '));
   const memberContext=await browser.newContext();
   if (db) await installCookies(memberContext,origin,[await emailSignIn(origin,sourceMember.email)]);
   else await scopedMember(memberContext,origin,key,sourceMember.email);
-  const memberProjects=await memberContext.request.get(origin+'/api/projects');
+  const pages=[await ownerContext.newPage(),await memberContext.newPage()];
+  const memberPage=pages[1];
+  const memberProjects=await memberPage.goto(origin+'/api/projects');
   assert.equal(memberProjects.status(),200);
   assert.deepEqual((await memberProjects.json()).map(project=>project.id).sort(),[android.id,web.id].sort());
-  assert.equal((await memberContext.request.get(origin+`/api/projects/${portal.id}/issues`)).status(),404);
-  assert.ok([401,403,404].includes((await memberContext.request.post(origin+activatePath,{data:approval,headers:{Origin:origin,...sourceHeader}})).status()));
+  assert.equal((await memberPage.goto(origin+`/api/projects/${portal.id}/issues`)).status(),404);
+  const memberApproval=await memberPage.evaluate(async ({path,body,headers})=>(await fetch(path,{
+   method:'POST',headers:{'Content-Type':'application/json',...headers},body:JSON.stringify(body),
+  })).status,{path:activatePath,body:approval,headers:sourceHeader});
+  assert.ok([401,403,404].includes(memberApproval));
   assert.ok([401,403,404].includes((await signedOut(`/api/projects/${web.id}/issues`)).status));
-  const pages=[await ownerContext.newPage(),await memberContext.newPage()];
   const checked=[];
   for (const [sourceProject,destination,index] of [[webSource,web,0],[webSource,web,1],[webSource,web,2],[androidSource,android,3],[androidSource,android,6]]) {
    const sourceError=rows('errors',sourceProject.id)[index];
@@ -179,8 +183,8 @@ export async function runNorthstarMoveIn({origin,cookie,key,db}) {
    assert.deepEqual([issue.state,issue.first_seen,issue.last_seen,issue.count],[
     sourceStates[sourceError.status],Date.parse(sourceError.first_seen),Date.parse(sourceError.last_seen),occurrences.length,
    ]);
-   const path=packetPath(destination.id,issue.id), packets=await Promise.all([ownerContext,memberContext].map(async context=>{
-    const response=await context.request.get(origin+path);
+   const path=packetPath(destination.id,issue.id), packets=await Promise.all(pages.map(async page=>{
+    const response=await page.goto(origin+path);
     assert.equal(response.status(),200);
     return response.json();
    }));
@@ -215,10 +219,11 @@ export async function runNorthstarMoveIn({origin,cookie,key,db}) {
 }
 
 export async function bugsnagMoveInFlow() {
- const worker=await startTestWorker(await freePort());
+ // Exercise normal native sign-in. All mail is intercepted by the local D1 sink.
+ const worker=await admissionRuntime({},{hostedMail:true});
  try {
-  await runNorthstarMoveIn({origin:worker.origin,cookie:await signIn(worker.origin),key:testDevKey,db:await worker.db()});
- } finally { await worker.stop(); }
+  await runNorthstarMoveIn({origin:worker.origin,cookie:await signIn(worker.origin,{emailLink:true}),db:worker.DB});
+ } finally { await worker.close(); }
 }
 
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) await bugsnagMoveInFlow();
