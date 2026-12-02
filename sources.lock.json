@@ -5550,7 +5550,7 @@
       "executable": false
     },
     "src/auth/session.server.ts": {
-      "sha256": "2da9aed5357a5336e2b32b62a80026794ef7d3cec83d2995080e8424f69e8dae",
+      "sha256": "d90c9ef63cebe88bf5dabc3df2872a40cf577bf242028f3cddc1f33835e0c452",
       "executable": false
     },
     "src/auth/sign-in-budget.server.ts": {
@@ -5558,7 +5558,7 @@
       "executable": false
     },
     "src/auth/sign-in.server.ts": {
-      "sha256": "b28eb5a1e2ab9675583c0ad8d496ef02e96b6c01f82a8a29a95449fbd0a4428a",
+      "sha256": "0a04c8dd87f6fbc35f4d0019ba005796a6e4347e3fbf33b1e1ec996ae267a7f7",
       "executable": false
     },
     "src/base/contract-anchor.mjs": {
@@ -7494,7 +7494,7 @@
       "executable": false
     },
     "src/editor/owner-claim.server.ts": {
-      "sha256": "6e0c72fb15eed6dcdb0d85c1352ff95570932f6ddeba248ef03b8acae3166978",
+      "sha256": "7d413364df944e4b3b673257f58f624eeff121172dba8a92eebbf14af4e19b0d",
       "executable": false
     },
     "src/editor/OwnerEditor.tsx": {
@@ -11534,7 +11534,7 @@
       "executable": false
     },
     "tests/command-runner.mjs": {
-      "sha256": "f1803595174065f2604cddc3c8f20ae4438da712e0fd2b8e8abb4ec97658acc2",
+      "sha256": "890be9d6ed02f8e967e6b9affb01ab65c5932897530d903a5ac6b1a9bb9707d0",
       "executable": false
     },
     "tests/commands.mjs": {
