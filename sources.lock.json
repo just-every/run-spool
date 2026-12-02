@@ -11645,7 +11645,7 @@
       "executable": false
     },
     "tests/first-run.mjs": {
-      "sha256": "1ac6dfd56dbac3c866f38a3875cad9a5fa22bc80a8f1155edc288241bcaae0b4",
+      "sha256": "4d5f197e50555fd9f6ed94d01de9b03d8fdc79d7ac31d676b5e44c4821faccc4",
       "executable": false
     },
     "tests/fixtures/adblock/easyprivacy-sentry.txt": {

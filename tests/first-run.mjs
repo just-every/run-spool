@@ -14,7 +14,7 @@ const entry = `
  import { dispatchMail } from './src/domain/alerts/mail';
  import { expandMailIntents } from './src/domain/alerts/mail-expansion';
  import { authorizedDestination } from './src/domain/alerts/destinations.server';
- import { routeStatements } from './src/domain/alerts/admission';
+ import { admissionAlerts } from './src/domain/alerts/admission';
  export default { async fetch(request,env) {
   const input=await request.json();
   if(input.hook) {
@@ -25,8 +25,11 @@ const entry = `
    await dispatchMail(env,Date.now());
    return new Response(null,{status:204});
   }
+  if(input.admission) {
+   await env.DB.batch(admissionAlerts(env.DB,input.admission).statements);
+   return new Response(null,{status:204});
+  }
   if(input.alert) {
-   await env.DB.batch(routeStatements(env.DB,input.alert,Date.now()));
    const intent=await env.DB.prepare('SELECT * FROM alert_intents WHERE alert_id=?').bind(input.alert).first();
    if(input.queue)await expandMailIntents(env,[intent],Date.now());
    return Response.json((await authorizedDestination(env,intent)).recipient);
@@ -71,24 +74,38 @@ await withDatabase(async (db,call) => {
  assert.equal(await db.prepare('SELECT 1 FROM credentials').first(),null);
  assert.equal(await db.prepare('SELECT 1 FROM alert_destination_tests').first(),null);
 
- // A saved new-issue alert acquires one delivery intent through native routing. Recipient
- // resolution needs a claimed owner, even though setup can precede that claim.
- await db.batch([
-  db.prepare("INSERT INTO issues(id,project,fingerprint,algorithm,title,count,first_seen,last_seen) VALUES('issue',?,'fingerprint','js-frame-v1','First error',1,1,1)").bind(project.id),
-  db.prepare("INSERT INTO alerts(id,project,issue,kind,created,payload) VALUES('alert',?,'issue','new_issue',1,?)").bind(project.id,
-   JSON.stringify({kind:'new_issue',title:'First error',projectId:project.id,issueId:'issue',release:{name:'v1',build:'one'},occurredAt:new Date(1).toISOString()})),
- ]);
- assert.equal((await call({alert:'alert'})).status,500);
+ // The alert admission used by ingest routes the first event. Its mailbox becomes
+ // available only when setup claims the owner.
+ async function capture(id) {
+  await db.batch([
+   db.prepare(`INSERT INTO issues(id,project,fingerprint,algorithm,title,count,first_seen,last_seen)
+    VALUES(?,?,?,'js-frame-v1','First error',1,1,1)`).bind(id,project.id,id),
+   db.prepare(`INSERT INTO events(id,occurrence,project,issue,release,release_seq,build,environment,payload,digest,diagnostic,received)
+    VALUES(?,'first',?,?,'v1',1,'one','local','{}','digest','{}',1)`).bind(id,project.id,id),
+  ]);
+  assert.equal((await call({admission:{alertId:id,project:project.id,issue:id,eventId:id,
+   occurrence:'first',release:'v1',build:'one',sequence:1,time:1}})).status,204);
+  assert.equal(await db.prepare('SELECT kind FROM alerts WHERE id=?').bind(id).first('kind'),'new_issue');
+ }
+ await capture('first-error');
+ assert.equal((await call({alert:'first-error'})).status,500);
  await db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('owner','owner@example.com','Owner','owner','active',1)").run();
- assert.equal(await (await call({alert:'alert',queue:true})).json(),'owner@example.com');
+ assert.equal(await (await call({alert:'first-error',queue:true})).json(),'owner@example.com');
  const job = await db.prepare('SELECT state,message FROM alert_mail_jobs').first();
  assert.equal(job.state,'queued');
  assert.deepEqual(JSON.parse(job.message).to,['owner@example.com']);
- await db.prepare("UPDATE oa_operators SET email='verified@example.com' WHERE id='owner'").run();
- assert.equal(await (await call({alert:'alert'})).json(),'verified@example.com');
- assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM alert_intents').first('n'),1);
  assert.equal((await call({dispatch:true})).status,204);
- assert.deepEqual(await db.prepare('SELECT state,attempts FROM alert_mail_jobs').first(),{state:'blocked',attempts:0});
+ assert.deepEqual(await db.prepare('SELECT state,code,attempts FROM alert_mail_jobs').first(),
+  {state:'accepted',code:'mail_development',attempts:1});
+
+ await capture('later-error');
+ assert.equal(await (await call({alert:'later-error',queue:true})).json(),'owner@example.com');
+ await db.prepare("UPDATE oa_operators SET email='verified@example.com' WHERE id='owner'").run();
+ assert.equal(await (await call({alert:'later-error'})).json(),'verified@example.com');
+ assert.equal((await call({dispatch:true})).status,204);
+ assert.deepEqual((await db.prepare('SELECT state,attempts FROM alert_mail_jobs ORDER BY id').all()).results,
+  [{state:'accepted',attempts:1},{state:'blocked',attempts:0}]);
+ assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM rer_mail_development_outbox').first('n'),0);
  await db.prepare("UPDATE projects SET name='Edited by owner'").run();
  await db.prepare("UPDATE alert_rules SET enabled=0,name='My rule'").run();
  assert.equal((await call({company:{name:'Different company'}})).status,204);
@@ -114,6 +131,11 @@ await withDatabase(async (db,call) => {
 await withDatabase(async (db,call) => {
  const apply = (profile, demo=false) => call({hook:true,company:profile,demo});
  const profile = {...company,projectName:'Café Compass'};
+ await db.prepare(`INSERT INTO rer_portability_state(id,source_identity,import_job) VALUES(1,'source','restore')
+  ON CONFLICT(id) DO UPDATE SET import_job='restore'`).run();
+ assert.equal((await call({company:profile})).status,204);
+ assert.equal(await db.prepare('SELECT 1 FROM projects').first(),null);
+ await db.prepare('UPDATE rer_portability_state SET import_job=NULL WHERE id=1').run();
  assert.equal((await apply(profile,true)).status,204);
  assert.equal(await db.prepare('SELECT 1 FROM projects').first(),null);
  assert.equal((await apply({...company,projectName:'  '})).status,500);
