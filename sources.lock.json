@@ -11514,7 +11514,7 @@
       "executable": false
     },
     "tests/business-import.mjs": {
-      "sha256": "0c3108aed04f8d4f69d89929eb92386a6db1fb3932771c19e99ba76549300a5f",
+      "sha256": "644f19e83364fb0b81f1d0aa564479f66e93ce62e4b725dbd70ff33ffd3cd549",
       "executable": false
     },
     "tests/busy-member-writes.mjs": {

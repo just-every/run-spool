@@ -1,6 +1,7 @@
 import {followErasure} from './project-erasure/follow.mjs';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID, webcrypto } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { readFile } from 'node:fs/promises';
 import { startTestWorker } from './worker.mjs';
 import { signIn, testOwner } from './auth.mjs';
@@ -77,9 +78,16 @@ const worker=await startTestWorker(port,{
  RER_OWNER_CLAIM_APP_ORIGIN:origin,
 });
 
+// Long erasure steps can outlive workerd's idle sockets. Use a fresh loopback
+// connection for each request, including refusals, without replaying any POST.
+const require=createRequire(import.meta.url);
+const {Agent}=require(require.resolve('undici',{paths:[require.resolve('wrangler/package.json')]}));
+const transport=new Agent({pipelining:0});
+const localFetch=(url,options)=>globalThis.fetch(url,{...options,dispatcher:transport});
+
 try {
  const cookie=await signIn(origin);
- const ownerRequest=(path,method='GET',body,authenticated=true)=>fetch(origin+path,{
+ const ownerRequest=(path,method='GET',body,authenticated=true)=>localFetch(origin+path,{
   method,redirect:'manual',headers:{Origin:origin,...authenticated?{Cookie:cookie}:{},
    ...body===undefined?{}:{'Content-Type':'application/json'}},
   ...body===undefined?{}:{body:JSON.stringify(body)},
@@ -109,7 +117,7 @@ try {
   const signature=await webcrypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},keys.privateKey,Buffer.from(message));
   return message+'.'+Buffer.from(signature).toString('base64url');
  }
- const doorRequest=async(action,grantNamespace,body,extra={})=>fetch(`${origin}/api/rer/import/${action}`,{
+ const doorRequest=async(action,grantNamespace,body,extra={})=>localFetch(`${origin}/api/rer/import/${action}`,{
   method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${await grant(action,grantNamespace,extra)}`},
   body:JSON.stringify(body),
  });
@@ -191,7 +199,7 @@ try {
   const signature=await webcrypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},signingKey,Buffer.from(message));
   return message+'.'+Buffer.from(signature).toString('base64url');
  }
- const cutoverRequest=async(body,token,method='POST')=>fetch(origin+cutoverPath,{method,
+ const cutoverRequest=async(body,token,method='POST')=>localFetch(origin+cutoverPath,{method,
   headers:{'Content-Type':'application/json',...token?{Authorization:`Bearer ${token}`}:{}},...method==='POST'?{body:JSON.stringify(body)}:{}});
  const cutoverRead=async since=>{
   const response=await cutoverRequest({since},await rerGrant());
@@ -205,7 +213,7 @@ try {
  const epoch='1970-01-01T00:00:00.000Z',beforeCapture=new Date().toISOString();
  assert.deepEqual(await cutoverRead(epoch),{events_since:0,last_event_at:null,created_since:{issues:0,events:0}});
  await json(await ownerRequest(`/api/projects/${control.id}/releases`,'POST',{name:'control@1.0.0',build:'web'}),201);
- const captured=await fetch(`${origin}/api/ingest/${control.id}`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${control.ingestKey}`},
+ const captured=await localFetch(`${origin}/api/ingest/${control.id}`,{method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${control.ingestKey}`},
   body:JSON.stringify({version:1,eventId:'cutover-live-event',release:'control@1.0.0',build:'web',environment:'production',type:'TypeError',message:'Cutover canary',frames:[{file:'https://control.example/app.js',function:'run',line:1,column:1}],breadcrumbs:[]})});
  assert.ok(captured.ok,`live capture: HTTP ${captured.status}`);
  const liveIssue=(await captured.json()).issue;
@@ -364,7 +372,7 @@ try {
   },
   async assertUndone(before,after) { assert.deepEqual(after,before,'undo leaves exactly the pre-import native records'); },
  });
- await conformance((action,body)=>fetch(`${origin}/api/operator/import/${action}`,{method:'POST',
+ await conformance((action,body)=>localFetch(`${origin}/api/operator/import/${action}`,{method:'POST',
   headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json','X-Import-Source':namespace},body:JSON.stringify(body)}),variant(2));
  const operatorHistory=(await ownerJson(settingsPath)).history.filter(row=>/^approved by /.test(row.caption));
  assert.equal(operatorHistory.length,1,'the owner\'s own import shows in history as approved by the owner');
@@ -385,7 +393,7 @@ try {
  assert.equal(archived.counts.rejected,0);
  assert.deepEqual(await doorJson('archive',namespace,{uploadId:eraseUpload,tool:'sentry',takenAt}),archived,'the same archive request answers the same archive');
  assert.equal((await json(await doorRequest('archive',namespace,{uploadId:eraseUpload,tool:'sentry',takenAt:new Date(Date.now()+1000).toISOString()}),409)).error,'archive_exists');
- assert.equal((await fetch(`${origin}/api/operator/import/archive`,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json','X-Import-Source':namespace},body:JSON.stringify({uploadId:eraseUpload,tool:'sentry',takenAt})})).status,404,'archives are Business grant actions only');
+ assert.equal((await localFetch(`${origin}/api/operator/import/archive`,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json','X-Import-Source':namespace},body:JSON.stringify({uploadId:eraseUpload,tool:'sentry',takenAt})})).status,404,'archives are Business grant actions only');
  const restoreChecked=await doorJson('restore-check',namespace,{archiveId:archived.archiveId});
  assert.equal(restoreChecked.archiveId,archived.archiveId);
  assert.equal(restoreChecked.bundleSha256,archived.bundleSha256);
@@ -460,7 +468,7 @@ try {
  assert.equal((await doorJson('restore-check',peerNamespace,{archiveId:peerArchive.archiveId})).bundleSha256,peerArchive.bundleSha256);
  const freshArchive=await (await ownerRequest('/api/archive')).text();
  assert.ok(!freshArchive.includes(personal),'private exports retain none of the erased personal data');
- const restore=await fetch(origin+'/api/restore',{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/x-ndjson','X-Confirm-Restore':'yes'},body:oldArchive});
+ const restore=await localFetch(origin+'/api/restore',{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/x-ndjson','X-Confirm-Restore':'yes'},body:oldArchive});
  const restoreRefusal=await json(restore,400);
  assert.equal(restoreRefusal.error,'erasure_epoch','an old private archive cannot resurrect erased data');
  assert.deepEqual(await nativeSnapshot(),beforeNative);
@@ -624,5 +632,5 @@ try {
  assert.deepEqual(await nativeSnapshot(),beforeNative);
  console.log('Business import public HTTP journey passed: owner opt-in, namespace allow-list, checked chunks, no-write review, signed approval, native reconciliation, Base door conformance through the owner and Business mounts, both undo doors, the tool archive and its restore check, project erasure of door custody, the signed cutover read with its refusals, and durable key revocation. Synthetic export only.');
 } finally {
- await worker.stop();
+ try {await worker.stop()} finally {await transport.close()}
 }
