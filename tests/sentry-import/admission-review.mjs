@@ -53,12 +53,14 @@ test('the owner must see the exact project scopes before admitting a person',asy
 
 test('a full native mailbox budget leaves a pending admission untouched',async()=>{
   await roster.apply(review);
-  const key=await hashToken(authBindings(app.origin).SESSION_SECRET,'rate','magic:email:'+secondEmail);
+  const key=await hashToken(authBindings(app.origin).SESSION_SECRET,'rate','magic:email:'+email);
   const db=app.DB;
   await db.prepare('INSERT INTO oa_limits(key,window,count) VALUES(?,?,5)').bind(key,Math.floor(Date.now()/900000)).run();
   try {
-    assert.equal((await app.call('/auth/magic-link',{email:secondEmail})).status,429);
-    const row=await db.prepare('SELECT operator_id FROM spool_members WHERE email=?').bind(secondEmail).first();
+    assert.equal((await app.call('/auth/magic-link',{email})).status,429);
+    const operators=await db.prepare('SELECT COUNT(*) n FROM oa_operators WHERE email=?').bind(email).first('n');
+    assert.equal(operators,0,'a refused request cannot create a native operator');
+    const row=await db.prepare('SELECT operator_id FROM spool_members WHERE email=?').bind(email).first();
     assert.equal(row.operator_id,null,'a refused request cannot prepare a native identity');
   } finally {await db.prepare('DELETE FROM oa_limits WHERE key=?').bind(key).run()}
 });

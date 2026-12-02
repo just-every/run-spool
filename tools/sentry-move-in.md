@@ -2,7 +2,7 @@
 
 Use an authorized offline capture of Sentry Web API responses and an installation owner's Spool session. The capture adapter, native import, roster admission and rule approval make no requests to Sentry. Historical events bypass live alert evaluation. For a populated installation, take a private backup before starting.
 
-**Landing review, 2 December 2026. Hold this candidate.** The native email-sign-in limit can refuse a request after Spool has already created and linked the admitted member’s operator record. The denied request must leave the pending directory admission untouched. The regression runs in `tests/sentry-import/admission-review.mjs` against the seed’s local mail sink.
+Spool checks the native sign-in rate limit before creating or linking an admitted member’s operator account. The local mail-sink regression in `tests/sentry-import/admission-review.mjs` checks that the member stays pending after HTTP 429 and can sign in once the mailbox budget is available.
 
 ## Owner's agent
 
