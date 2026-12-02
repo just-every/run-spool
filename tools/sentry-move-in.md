@@ -2,6 +2,8 @@
 
 Use an authorized offline capture of Sentry Web API responses and an installation owner's Spool session. The capture adapter, native import, roster admission and rule approval make no requests to Sentry. Historical events bypass live alert evaluation. For a populated installation, take a private backup before starting.
 
+**Landing review, 2 December 2026. Hold this candidate.** The native email-sign-in limit can refuse a request after Spool has already created and linked the admitted member’s operator record. The denied request must leave the pending directory admission untouched. The regression runs in `tests/sentry-import/admission-review.mjs` against the seed’s local mail sink.
+
 ## Owner's agent
 
 1. Capture each organization's project, release, team and member list, each team's member list, each project's issue list with `query=` for all states, and each retained event's detail. Keep complete pagination and use the same source organization throughout. For classic issue alerts collect the project's `rules/` endpoint. Spool also accepts the documented workflow and detector responses. Set the envelope's optional `viewerMemberId` to the **organization membership ID of the authenticated requester** who read those issues. Omit it if unknown. Sentry's `isSubscribed` describes only that requester. Each additional viewer requires their own authorized capture. Do not infer subscriptions from assignments or participants.
