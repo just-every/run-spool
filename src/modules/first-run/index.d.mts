@@ -3,8 +3,8 @@ export type FirstRunContent = Record<string, unknown>;
 export interface FirstRunOptions<Env> {
   /** src/first-run.json's "content"; nothing happens while it is absent. */
   content: FirstRunContent | undefined;
-  /** Writes the seed's first content as the installer: idempotent, and never over what the owner changed. */
-  apply: (env: Env, content: FirstRunContent) => Promise<void>;
+  /** Writes the seed's first content as the installer: idempotent, and never over what the owner changed. Return false to defer until a later request. */
+  apply: (env: Env, content: FirstRunContent) => Promise<void | boolean>;
   /** The D1 binding for the applied marker (default DB). */
   binding?: string;
 }

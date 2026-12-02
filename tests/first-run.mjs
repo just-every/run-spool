@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { withFirstRun } from '../src/modules/first-run/index.mjs';
 import { readFile, readdir } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { build } from 'esbuild';
@@ -34,7 +36,7 @@ const entry = `
    if(input.queue)await expandMailIntents(env,[intent],Date.now());
    return Response.json((await authorizedDestination(env,intent)).recipient);
   }
-  await applyFirstRun({...env,ALERT_DESTINATIONS:JSON.stringify(input.destinations??[])},input.company);
+  await applyFirstRun({...env,ALERT_DESTINATIONS:input.destinationSetting ?? JSON.stringify(input.destinations??[])},input.company);
   return new Response(null,{status:204});
  } };`;
 const script = (await build({stdin:{contents:entry,resolveDir:process.cwd()},bundle:true,write:false,
@@ -57,6 +59,42 @@ async function withDatabase(check) {
 }
 
 const company = {name:'Cedar Loom',website:'https://cedar.example.com/store',email:'contact@example.com'};
+await test('the same Worker can serve a second database with its own applied marker', () => withDatabase(async first => {
+ await withDatabase(async second => {
+  const worker = withFirstRun({fetch:() => new Response()}, {content:company,apply:async env => {
+   await env.DB.prepare("INSERT INTO projects VALUES('sample','Sample',1)").run();
+  }});
+  for (const db of [first, second]) {
+   await worker.fetch(new Request('http://localhost/'), {DB:db});
+   assert.equal(await db.prepare('SELECT name FROM projects').first('name'),'Sample');
+   assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM rer_first_run').first('n'),1);
+  }
+ });
+}));
+
+await test('cancelling a restore leaves the same company setup eligible for retry', () => withDatabase(async (db,call) => {
+ const apply = () => call({hook:true,company});
+ await db.prepare("INSERT INTO rer_portability_state(id,source_identity,import_job) VALUES(1,'source','restore')").run();
+ assert.equal((await apply()).status,204);
+ assert.equal(await db.prepare('SELECT 1 FROM projects').first(),null);
+ await db.prepare('UPDATE rer_portability_state SET import_job=NULL WHERE id=1').run();
+ assert.equal((await apply()).status,204);
+ assert.equal(await db.prepare('SELECT name FROM projects').first('name'),'cedar.example.com');
+}));
+
+await test('company setup preserves a completed restore of an empty project list', () => withDatabase(async (db,call) => {
+ // A successful restore retains its source epoch even when the archive had no tombstones.
+ await db.prepare("INSERT INTO rer_portability_epochs(source,epoch) VALUES('restored-installation',0)").run();
+ assert.equal((await call({hook:true,company})).status,204);
+ assert.equal(await db.prepare('SELECT 1 FROM projects').first(),null);
+ assert.equal(await db.prepare('SELECT 1 FROM alert_rules').first(),null);
+}));
+
+await test('an empty optional destinations setting still opens the first project', () => withDatabase(async (db,call) => {
+ assert.equal((await call({company,destinationSetting:' '})).status,204);
+ assert.equal(await db.prepare('SELECT enabled FROM alert_rules').first('enabled'),1);
+}));
+
 await withDatabase(async (db,call) => {
  const apply = () => call({company});
  await db.prepare("CREATE TRIGGER fail_rule BEFORE INSERT ON alert_rules BEGIN SELECT RAISE(ABORT,'interrupted'); END").run();
@@ -106,6 +144,25 @@ await withDatabase(async (db,call) => {
  assert.deepEqual((await db.prepare('SELECT state,attempts FROM alert_mail_jobs ORDER BY id').all()).results,
   [{state:'accepted',attempts:1},{state:'blocked',attempts:0}]);
  assert.equal(await db.prepare('SELECT COUNT(*) AS n FROM rer_mail_development_outbox').first('n'),0);
+ await test('the installer route requires one unambiguous active owner', async () => {
+  await db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('other','other@example.com','Other','owner','active',2)").run();
+  try {
+   assert.equal((await call({alert:'first-error'})).status,500);
+  } finally {
+   await db.prepare("DELETE FROM oa_operators WHERE id='other'").run();
+  }
+ });
+ await test('a claimed job checks the owner again at transport handoff', async () => {
+  await capture('owner-handoff');
+  assert.equal(await (await call({alert:'owner-handoff',queue:true})).json(),'verified@example.com');
+  // Model a verified email change after the claim transaction, before the private send invocation.
+  await db.prepare(`CREATE TRIGGER change_owner_after_claim AFTER INSERT ON spool_audit_events
+   WHEN NEW.action='notification.attempt' AND NEW.outcome='started' BEGIN
+    UPDATE oa_operators SET email='current@example.com' WHERE id='owner'; END`).run();
+  assert.equal((await call({dispatch:true})).status,204);
+  assert.deepEqual(await db.prepare(`SELECT j.state,j.code FROM alert_mail_jobs j JOIN alert_intents i ON i.id=j.id
+   WHERE i.alert_id='owner-handoff'`).first(),{state:'blocked',code:'recipient_authority_changed'});
+ });
  await db.prepare("UPDATE projects SET name='Edited by owner'").run();
  await db.prepare("UPDATE alert_rules SET enabled=0,name='My rule'").run();
  assert.equal((await call({company:{name:'Different company'}})).status,204);

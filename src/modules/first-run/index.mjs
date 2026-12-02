@@ -23,18 +23,24 @@ async function digest(text) {
 
 export function withFirstRun(worker, { content, apply, binding = 'DB' }) {
  if (!content || typeof content !== 'object') return worker;
- let applied = false, running;
- async function once(env) {
-  if (applied || env.RER_DEMO === '1') return;
-  const db = env[binding], hash = await digest(JSON.stringify(content));
+ const applied = new WeakSet();
+ const running = new WeakMap();
+ async function once(env, db) {
+  const hash = await digest(JSON.stringify(content));
   await db.prepare(table).run();
   if (!await db.prepare('SELECT 1 FROM rer_first_run WHERE hash = ?').bind(hash).first()) {
-   await apply(env, content);
+   // A restore in progress must still be served. Retry after it finishes.
+   if (await apply(env, content) === false) return;
    await db.prepare('INSERT OR IGNORE INTO rer_first_run(hash, applied_at) VALUES (?, ?)').bind(hash, new Date().toISOString()).run();
   }
-  applied = true;
+  applied.add(db);
  }
- const ready = env => running ??= once(env).finally(() => { running = undefined; });
+ function ready(env) {
+  const db = env[binding];
+  if (env.RER_DEMO === '1' || applied.has(db)) return;
+  if (!running.has(db)) running.set(db, once(env, db).finally(() => running.delete(db)));
+  return running.get(db);
+ }
  return {
   ...worker,
   async fetch(request, env, execution) { await ready(env); return worker.fetch(request, env, execution); },
