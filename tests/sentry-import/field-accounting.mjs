@@ -38,6 +38,12 @@ export async function fieldAccounting({origin,cookie,scratch,json,req}) {
   assert.equal(history('spool-sentry-org-v6').find(f=>f.path===path).disposition,'unmapped','original receipt keeps its mapping');
   assert.equal(history(mappingVersion).find(f=>f.path===path).disposition,'transformed');
  }
+ const {apiEvent}=await importSource(new URL('../../src/domain/sentry-import/event.ts',import.meta.url));
+ const event={eventID:'1'.repeat(32),dateCreated:'2026-12-01T12:00:00Z',entries:[],message:'A synthetic warning',
+  tags:[{key:'level',value:'warning'},{key:'sentry:user',value:'internal-person-42'}]};
+ assert.equal(apiEvent(event).event.sentry.tags.level,'warning','native defaults cannot overwrite captured severity');
+ assert.equal(apiEvent(event).event.sentry.tags['sentry:user'],undefined,'reserved identity tags stay out of native evidence');
+ assert.throws(()=>apiEvent({...event,level:'error'}),/Conflicting exported level/);
  const {memberIdentity,sourceAllowsInvitation}=await importSource(new URL('../../src/domain/members/import-model.ts',import.meta.url));
  const member={email:'person@example.org',name:'Person',pending:false,expired:false,orgRole:'member',dateCreated:'2026-12-01T12:00:00Z',
   user:{id:'42',isActive:true,isSuspended:false,isManaged:false,emails:[{email:'person@example.org',is_verified:true}]}};

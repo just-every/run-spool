@@ -1,8 +1,8 @@
 import { convertSentry } from '../sentry/convert.ts';
 import type { Envelope } from '../privacy.ts';
 // Sentry's user tags can contain raw personal identifiers even when user is omitted.
-export const importableTag=(tag:any)=>typeof tag?.key==='string'&&typeof tag.value==='string'
-  &&!(/^(?:user(?:$|[.:_])|ip_address$|ip$)/i.test(tag.key));
+export const importableTag=(tag:any)=>typeof tag?.key==='string'&&tag.key.length>0&&typeof tag.value==='string'
+  &&!(/^(?:sentry:)?(?:user(?:$|[.:_])|ip_address$|ip$)/i.test(tag.key));
 /** Sentry's owner API event detail is a different contract from SDK wire JSON.
  * An exception event keeps its last exception and the stack Sentry shows for
  * it: the processed (source-mapped) `stacktrace`, never the as-received
@@ -29,7 +29,12 @@ export function apiEvent(value: any): { event: Envelope; received: number; raw: 
     if(tagValues.has(key)&&tagValues.get(key)!==val)throw new Error('Conflicting values for one event tag');
     tagValues.set(key,val);
   }
-  const common={tags,event_id:value.eventID,platform:typeof value.platform==='string'&&value.platform?value.platform:undefined,release:typeof value.release==='object'?value.release?.version:value.release,dist:value.dist,environment:value.environment??environmentTags[0],breadcrumbs};
+  const release=typeof value.release==='object'?value.release?.version:value.release;
+  const level=typeof value.level==='string'?value.level:tagValues.get('level');
+  for(const [key,field] of [['release',release],['dist',value.dist],['level',level]] as const){
+    if(field!=null&&tagValues.has(key)&&tagValues.get(key)!==field)throw new Error('Conflicting exported '+key);
+  }
+  const common={tags,level,event_id:value.eventID,platform:typeof value.platform==='string'&&value.platform?value.platform:undefined,release,dist:value.dist,environment:value.environment??environmentTags[0],breadcrumbs};
   const event=convertSentry(exception
     ? {...common,exception:{values:[{type:exception.type,value:exception.value,...frames.length?{stacktrace:{frames}}:{}}]}}
     : {...common,message:messageOf(value)},undefined,undefined,undefined,true);
