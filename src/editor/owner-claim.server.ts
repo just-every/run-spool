@@ -1,7 +1,7 @@
 import { createOwnerClaimHandler, OwnerClaimError } from '../modules/owner-claim/index.mjs';
 import type { ManagedBindings } from './bindings';
 import { ownerClaimConfig } from './owner-claim-config.server';
-import branding from '../branding.json';
+import branding from '../branding.json' with { type: 'json' };
 
 /** Only deployment configuration supplies claim authority; POST supplies the signed claim. */
 export async function ownerClaimResponse(request: Request, env: ManagedBindings): Promise<Response> {

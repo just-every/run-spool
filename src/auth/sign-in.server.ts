@@ -4,7 +4,7 @@ import { devGate } from '../modules/operator-auth/dev-gate.mjs';
 import type { Bindings } from './bindings';
 import { fontHead } from '../base/font-head.ts';
 import { oidcNotice } from './oidc-presentation.server.ts';
-import branding from '../branding.json';
+import branding from '../branding.json' with { type: 'json' };
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 type SignInProvider = { label: string; startPath: string; authorizationOrigins?: string[] };
 // A linked Auth install, once the owner turned its sign-in on, is offered above the email form.
