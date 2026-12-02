@@ -3464,6 +3464,34 @@
       "sha256": "03616cf14a6d4e3a5c74031322ab55ae7590690f6e6f6b116e3bfcb55f81cbc2",
       "executable": false
     },
+    "docs/retained-verification/first-run/after-customer.png": {
+      "sha256": "8cae4fb11876965a2e4bf645e64b99f148ad3bab5626922a3b583d56aba5f61e",
+      "executable": false
+    },
+    "docs/retained-verification/first-run/after-owner.png": {
+      "sha256": "e81e0107a7d25cc40ff7dc2aa89592f92cedd07ec0fffd15bfdae25ab1bfc658",
+      "executable": false
+    },
+    "docs/retained-verification/first-run/after-rules.png": {
+      "sha256": "23c8c6fb71b19d10f4cd2114b7db598354eea1a2e93c1c779fa8c365e6e08e6f",
+      "executable": false
+    },
+    "docs/retained-verification/first-run/answers.json": {
+      "sha256": "cf931d3ca51765ce8b9f1cc784b1226be77ba6a128c1c91af2074af1055f3366",
+      "executable": false
+    },
+    "docs/retained-verification/first-run/before-customer.png": {
+      "sha256": "ca2e3672eb21fccdc9e22e6044ca3ab741c893aae4f15221fdac629b0ffc3040",
+      "executable": false
+    },
+    "docs/retained-verification/first-run/before-owner.png": {
+      "sha256": "0f54df2e92c90c37804cff65063d40367a586053df1d45f8d821c4f21bd677aa",
+      "executable": false
+    },
+    "docs/retained-verification/first-run/proof.json": {
+      "sha256": "7f384b80625c4b06f486d0d1ba670ad17d2d8494984e9c6007c42eab12386c32",
+      "executable": false
+    },
     "docs/retained-verification/sdk001/browser-1440-diagnostics-1440.png": {
       "sha256": "73b06b3338bbaa40ba48397085564323c3100572ab93936aefd4d3151b741a32",
       "executable": false

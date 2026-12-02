@@ -1,0 +1,57 @@
+{
+  "defaultCommit": "b63ba41f3b50baec6c34e986b25f71a71aaead72",
+  "implementationCommit": "167a55f6d783f1bbf8dc32558399d65bda788fab",
+  "localRer": "0.2.170-dev.g0c0a394a",
+  "setup": "rer setup --answers .rer/local/setup-answers.json --non-interactive",
+  "dev": "rer dev --host localhost --detach",
+  "pages": {
+    "publicBefore": "This Spool is waiting for its owner.",
+    "publicAfter": "The owner is set up. Sign in to continue.",
+    "ownerBefore": "Create your first project",
+    "ownerAfter": "copper-finch.example.com / Issues",
+    "destination": "Email · mira@example.com",
+    "rule": "Installation owner · Email · Enabled · new issue"
+  },
+  "signedOutProjectsHttpStatus": {
+    "before": 401,
+    "after": 401
+  },
+  "repeatSetup": {
+    "identicalFiles": [
+      "src/branding.json",
+      "src/first-run.json"
+    ],
+    "identicalRows": {
+      "projects": 1,
+      "alert_rules": 1,
+      "alert_rule_configs": 0,
+      "alert_destinations": 1,
+      "identity_policies": 1,
+      "spool_project_teams": 0,
+      "short_id_prefixes": 1,
+      "rer_first_run": 1,
+      "oa_operators": 1,
+      "audit": 1,
+      "spool_audit_events": 1,
+      "alert_destination_tests": 0,
+      "alert_mail_jobs": 0
+    },
+    "rowScope": {
+      "audit": "project_created",
+      "spool_audit_events": "first_run.applied"
+    },
+    "identicalCounts": {
+      "credentials": 0,
+      "alert_intents": 0
+    }
+  },
+  "archive": {
+    "project": "copper-finch.example.com",
+    "exportedRuleEnabled": false,
+    "excluded": [
+      "alert_destinations",
+      "rer_first_run"
+    ]
+  },
+  "localDelivery": "The D1 admission test queued one new-issue email for the active owner and recorded development suppression. Changing the owner address before dispatch blocked the stale message with zero attempts."
+}

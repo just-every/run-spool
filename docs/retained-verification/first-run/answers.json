@@ -1,0 +1,13 @@
+{
+  "OWNER_EMAIL": "mira@example.com",
+  "MAIL_PROVIDER": "development",
+  "company": {
+    "name": "Copper Finch Studio",
+    "website": "https://copper-finch.example.com",
+    "email": "hello@example.com",
+    "timeZone": "America/Denver", "locale": "en-US", "currency": "USD",
+    "people": [{"name":"Mira Vale"},{"name":"Ivo Reed"}],
+    "hours": {"mon":"09:00-17:00","sun":"closed"},
+    "offers": [{"name":"Site monitoring"},{"name":"Release review"}]
+  }
+}
