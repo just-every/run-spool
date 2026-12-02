@@ -68,7 +68,7 @@ memberRoutes.route('/imports',importedMembers);
 memberRoutes.get('/',async c=>{
  const db=c.env.DB;
  const [org,members,grants,teams,services,scopes,invites]=await Promise.all([
-  organization(db),s(db,"SELECT m.*,CASE WHEN m.state='active' AND (o.id IS NULL OR (o.id LIKE 'sentry-member-%' AND o.status='active' AND m.version=1)) AND EXISTS(SELECT 1 FROM spool_import_proposals p WHERE p.id=m.id AND p.kind='member') THEN 'admitted' ELSE COALESCE(o.status,'inert') END operatorStatus,CASE WHEN o.role='owner' THEN 'owner' ELSE m.role END role FROM spool_members m LEFT JOIN oa_operators o ON o.id=m.operator_id ORDER BY m.created,m.id").all(),
+  organization(db),s(db,"SELECT m.*,CASE WHEN m.state='active' AND EXISTS(SELECT 1 FROM spool_pending_roster_members a WHERE a.member=m.id) THEN 'admitted' ELSE COALESCE(o.status,'inert') END operatorStatus,CASE WHEN o.role='owner' THEN 'owner' ELSE m.role END role FROM spool_members m LEFT JOIN oa_operators o ON o.id=m.operator_id ORDER BY m.created,m.id").all(),
   s(db,'SELECT * FROM spool_project_grants').all(),s(db,'SELECT * FROM spool_project_teams').all(),s(db,'SELECT * FROM spool_service_accounts').all(),s(db,'SELECT * FROM spool_service_scopes').all(),s(db,'SELECT * FROM spool_member_invites').all(),
  ]);
  return c.json({organization:org,members:members.results,grants:grants.results,teams:teams.results,services:services.results,scopes:scopes.results,invites:await Promise.all(invites.results.map(async (row:any)=>({...row,state:row.state==='invited'&&members.results.some((m:any)=>m.id===row.member&&m.operatorStatus==='active')?'accepted':row.state,localLink:await localInvitationLink(c.env,c.get('teamSession'),row.id)})))});
@@ -110,13 +110,13 @@ memberRoutes.post('/transfer',async c=>{
  const session=c.get('teamSession');if(session.operator.role!=='owner')return c.json({error:'Project not found'},404);
  const b=await jsonBody(c.req.raw,2048);fields(b,['member','version']);const expected=version(b.version);
  await operatorAuth(c.env).requireStepUp(c.req.raw,'owner:transfer');
- const target=await s(c.env.DB,"SELECT m.*,o.version operator_version FROM spool_members m JOIN oa_operators o ON o.id=m.operator_id WHERE m.id=? AND m.version=? AND m.state='active' AND o.status='active' AND o.role='member'",b.member,expected).first<any>();
+ const target=await s(c.env.DB,"SELECT m.*,o.version operator_version FROM spool_members m JOIN oa_operators o ON o.id=m.operator_id WHERE m.id=? AND m.version=? AND m.state='active' AND o.status='active' AND o.role='member' AND NOT EXISTS(SELECT 1 FROM spool_pending_roster_members a WHERE a.member=m.id)",b.member,expected).first<any>();
  if(!target)throw new AuthError('Verified member required',409);
  // The final guard belongs to the newly promoted owner; the predecessor's
  // old session intentionally ceases to authorize this very transaction.
  const { auditedBatch }=await import('../audit/context');
  await auditedBatch(c.env.DB,[authorityGuard(c.env.DB,session),
-  check(c.env.DB,"EXISTS(SELECT 1 FROM spool_members m JOIN oa_operators o ON o.id=m.operator_id WHERE m.id=? AND m.version=? AND m.state='active' AND o.status='active' AND o.role='member' AND o.version=?)",target.id,expected,target.operator_version),
+  check(c.env.DB,"EXISTS(SELECT 1 FROM spool_members m JOIN oa_operators o ON o.id=m.operator_id WHERE m.id=? AND m.version=? AND m.state='active' AND o.status='active' AND o.role='member' AND o.version=? AND NOT EXISTS(SELECT 1 FROM spool_pending_roster_members a WHERE a.member=m.id))",target.id,expected,target.operator_version),
   // Carry only currently valid keys across this authority-preserving role swap.
   // Old sessions still lose their version fence; stale or revoked keys never revive.
   s(c.env.DB,`UPDATE credentials SET minted_version=minted_version+1 WHERE revoked IS NULL

@@ -17,13 +17,7 @@ export const projectErasure = defineErasure({
  entity: 'project',
  root: { table: 'projects' },
  edges: [
-  // Project erasure may collect an untouched admission that never signed in.
-  // Follow only that member's dependent rows. Other native memberships,
-  // invitations and their local custody remain with the organization.
-  ...['spool_team_digest_settings','spool_team_mail','spool_follow_up_alternates','spool_project_grants','spool_member_invites'].map(table=>({table,from:'spool_members',on:{member:'id'}})),
-  {table:'spool_team_snoozes',from:'spool_members',on:{creator:'id'}},
-  {table:'spool_local_invite_links',from:'spool_member_invites',on:{invite:'id'}},
-  {table:'spool_members',from:'spool_import_proposals',where:'id=? AND operator_id IS NULL AND version=1',params:['id']},
+  fromProject('spool_pending_roster_scopes'),
   {table:'spool_import_proposals',from:'projects',where:"project=? OR EXISTS(SELECT 1 FROM json_each(payload,'$.grants') g WHERE json_extract(g.value,'$.project')=?) OR EXISTS(SELECT 1 FROM json_each(payload,'$.projects') p WHERE p.value=?)",params:['id','id','id']},
   ...['spool_notification_preferences','issue_recurrence_boundaries','issue_suppressions','issue_comments','issue_subscriptions','recurrence_policies','issue_priorities','issue_activity'].map(fromProject),
   // Multi-project definitions retain their other widgets; a sole-project item
@@ -67,7 +61,9 @@ export const projectErasure = defineErasure({
   { table: 'alert_scheduler', from: 'alert_rules', where: 'last_spike_rule=?', params: ['id'], set: { last_spike_rule: '' }, reason: 'The spike scheduler cursor keeps no rule identifier.' },
  ],
  retain: [
+  {table:'spool_pending_roster_members',reason:'The native organization keeps its admitted members. Each erased project loses its pending scopes.'},
   {table:'spool_local_owner_passkeys',reason:'Local owner passkeys belong to the installation owner and are excluded from private archives.'},
+  {table:'spool_local_invite_links',reason:'Encrypted local invitation custody belongs to the organization, not a project. Native expiry and revocation remain authoritative; owner erasure deletes this custody and private archives exclude it.'},
   ...retainedAgentArtifacts,
   {table:'spool_audit_events',reason:'Safe chronology retains random actor and subject labels, action, time and outcome only; private attribution links are erased.'},
   { table: 'oa_operators', reason: 'The installation owner stays: project erasure preserves installation authority.' },
