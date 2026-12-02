@@ -1,3 +1,4 @@
+import { scrub } from '../privacy';
 import { isShortId, normalizeShortId } from './format';
 import { ensureShortIds } from './assign';
 import { sentryLabelSql, shownShortId } from '../sentry-import/issue-label';
@@ -16,8 +17,10 @@ export const shortIdColumnsSql = (issue = 'i') => `${primaryShortIdSql(issue)} s
 export function decodeShortIds<T extends Record<string, any>>(row: T) {
  let aliases: unknown = [];
  try { aliases = JSON.parse(row.short_id_aliases ?? '[]'); } catch { /* none */ }
- const { sentry_short_id: sentry, sentry_count: total, ...rest } = row;
+ const { sentry_short_id: sentry, sentry_count: total, sentry_user_count: users, sentry_assignee: assignee, ...rest } = row;
  return { ...rest, short_id: row.short_id ?? null, short_id_aliases: Array.isArray(aliases) ? aliases.filter(value => typeof value === 'string') : [], short_id_resolves_to: row.short_id_resolves_to ?? null,
+  ...typeof users==='string' && /^(0|[1-9][0-9]{0,14})$/.test(users) ? {sentry_user_count:Number(users)} : {},
+  ...typeof assignee==='string' ? {sentry_assignee:scrub(assignee)} : {},
   ...shownShortId(sentry) ? { sentry_short_id: sentry } : {},
   ...typeof total === 'string' && /^(0|[1-9][0-9]{0,14})$/.test(total) ? { sentry_count: Number(total) } : {} };
 }

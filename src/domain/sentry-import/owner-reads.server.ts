@@ -127,6 +127,9 @@ async function sentryAccounting(db:DoorRequest['options']['database'], snapshot:
  const linkedMonitors=new Set(proposals.flatMap(proposal=>proposal.data.monitorLocation?[proposal.data.monitorLocation]:[]));
  const accounting=(entry:typeof entries[number])=>{
   const fields=sentryFieldAccounting(entry.source.kind,(entry.source.payload as any).data,entry.rejection);
+  if(entry.source.kind==='issues'&&(entry.source.payload as any).viewerMemberId&&entry.effects.length){
+   return fields.map(field=>['/isSubscribed','/subscriptionDetails/disabled'].includes(field.path)?{...field,disposition:'transformed' as const,reason:'Viewer-specific preference. Effective only for a matching active source member and signed-in Spool operator; local choices take precedence.'}:field);
+  }
   if(!sentryRuleKinds.includes(entry.source.kind)||entry.rejection)return fields;
   const location=entry.source.location.pointer??'';
   const projected=proposals.find(proposal=>proposal.data.location===location || proposal.data.monitorLocation===location)?.data;

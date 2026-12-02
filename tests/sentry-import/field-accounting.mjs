@@ -20,11 +20,12 @@ function disposition(kind,path) {
  if(kind==='teams'&&['/id','/slug','/name'].includes(path))return 'mapped';
  if(kind==='teams'&&path==='/dateCreated'||kind==='projects'&&/^\/teams\/\d+\/(id|slug)$/.test(path))return 'transformed';
  if(kind==='keys'&&['/public','/secret','/dsn/secret','/dsn/cdn'].includes(path))return 'redacted';
- const exact={projects:['/id','/slug'],releases:['/version'],issues:['/id','/shortId','/count']};
- const converted={projects:['/name','/dateCreated'],releases:['/dateCreated'],issues:['/title','/status','/firstSeen','/lastSeen'],events:['/eventID','/groupID','/platform','/dist','/environment','/release/version','/dateCreated','/entries/0/type','/entries/0/data/values/1/type','/entries/0/data/values/1/value','/entries/1/type']};
+ const exact={projects:['/id','/slug','/platform'],releases:['/version'],issues:['/id','/shortId','/count']};
+ const converted={projects:['/name','/dateCreated'],releases:['/dateCreated'],issues:['/title','/status','/firstSeen','/lastSeen','/userCount','/assignedTo/name','/assignedTo/type'],events:['/eventID','/groupID','/platform','/dist','/environment','/release/version','/dateCreated','/entries/0/type','/entries/0/data/values/1/type','/entries/0/data/values/1/value','/entries/1/type']};
  if(exact[kind]?.includes(path))return 'mapped';
  if(converted[kind]?.includes(path))return 'transformed';
  if(kind==='releases'&&/^\/projects\/\d+\/slug$/.test(path))return 'mapped';
+ if(kind==='events'&&/^\/tags\/\d+\/(key|value)$/.test(path))return 'transformed';
  if(kind==='events'&&(/^\/entries\/0\/data\/values\/1\/stacktrace\/frames\/0\/(filename|lineNo|colNo|function)$/.test(path)||/^\/entries\/1\/data\/values\/0\/(type|category|message|data\/(method|status_code))$/.test(path)))return 'transformed';
  return 'unmapped';
 }

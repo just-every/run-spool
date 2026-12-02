@@ -1,3 +1,4 @@
+import { companyMoveFlow } from './sentry-import/company-move.mjs';
 import { alertRulesImport } from './sentry-import/alert-rules.mjs';
 import { schemaPages } from './sentry-import/schema-pages.mjs';
 import { fieldAccounting } from './sentry-import/field-accounting.mjs';
@@ -18,6 +19,7 @@ import { readableImport, unknownTimes, refusedImportReads } from './sentry-impor
 // Hosted auth sends invitations through the existing mail-provider edge;
 // development mode intentionally suppresses mail and cannot prove member reads.
 await schemaPages();
+await companyMoveFlow();
 const worker=await admissionRuntime({}, {port:15523,hostedMail:true}),{origin}=worker;
 let stopping;
 const stopWorker=()=>stopping??=worker.close();

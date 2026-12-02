@@ -23,7 +23,7 @@ export function sentryDoorClient({ endpoint, cookie, organization, transport }) 
 
 export async function sentryImportCli(args) {
   const [action, ...rest] = args, options = {};
-  const verbs = ['dry-run', 'apply', 'status', 'reconcile', 'undo', 'read', 'originals', 'resume'];
+  const verbs = ['dry-run', 'apply', 'status', 'reconcile', 'undo', 'read', 'originals', 'resume', 'approve-rules'];
   if (!verbs.includes(action)) throw new Error(`Expected ${verbs.join(', ')}`);
   const names = new Map([['--endpoint', 'endpoint'], ['--session-env', 'sessionEnv'], ['--file', 'file'], ['--organization', 'organization'], ['--fingerprint', 'fingerprint'], ['--plan', 'plan'], ['--job', 'job'], ['--output', 'output']]);
   for (let index = 0; index < rest.length; index++) {
@@ -42,6 +42,16 @@ export async function sentryImportCli(args) {
   if (['read', 'originals', 'resume'].includes(action) || (action === 'undo' && options.job)) return legacyJob(action, endpoint, cookie, options);
   if (!options.plan) throw new Error('plan is required');
   const client = sentryDoorClient({ endpoint: endpoint, cookie, organization: options.organization });
+  if (action === 'approve-rules') {
+    if (!/^[a-f0-9]{64}$/.test(options.fingerprint ?? '')) throw new Error('The reviewed fingerprint is required');
+    const status=await client.status(options.plan);
+    if(status.job?.state!=='completed')throw new Error('Complete the reviewed import first');
+    const response=await fetch(endpoint+'/api/imports/business/'+encodeURIComponent(options.plan)+'/alert-rules',{
+      method:'POST',redirect:'error',headers:{Origin:endpoint,Cookie:cookie,'Content-Type':'application/json'},
+      body:JSON.stringify({fingerprint:options.fingerprint})});
+    if(!response.ok)throw new Error('Rule approval refused (HTTP '+response.status+')');
+    return response.json();
+  }
   if (action === 'apply') {
     if (!/^[a-f0-9]{64}$/.test(options.fingerprint ?? '')) throw new Error('The reviewed fingerprint is required');
     return client.apply(options.plan, options.fingerprint);

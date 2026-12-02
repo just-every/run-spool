@@ -35,17 +35,19 @@ export function nextPage(link, current) {
   if (JSON.stringify(query(url)) !== JSON.stringify(query(here))) fail('query_changed');
   return next.results === 'true' ? url : null;
 }
-const family = kind => ['keys','ownership'].includes(kind) ? kind : ['teams','members'].includes(kind) ? 'roster' : ['workflows','detectors'].includes(kind) ? 'alerts' : kind;
-export const endpoints = (org,project) => ({
+const family = kind => ['keys','ownership'].includes(kind) ? kind : ['teams','members','team-members'].includes(kind) ? 'roster' : ['rules','workflows','detectors'].includes(kind) ? 'alerts' : kind;
+export const endpoints = (org,project,team) => ({
   projects:`/api/0/organizations/${org}/projects/`, releases:`/api/0/organizations/${org}/releases/`,
   teams:`/api/0/organizations/${org}/teams/`, members:`/api/0/organizations/${org}/members/`,
+  'team-members':`/api/0/teams/${org}/${team}/members/`, rules:`/api/0/projects/${org}/${project}/rules/`,
   workflows:`/api/0/organizations/${org}/workflows/`, detectors:`/api/0/organizations/${org}/detectors/`,
   keys:`/api/0/projects/${org}/${project}/keys/`, ownership:`/api/0/projects/${org}/${project}/ownership/`,
   issues:`/api/0/projects/${org}/${project}/issues/`, events:`/api/0/projects/${org}/${project}/events/`,
 });
-function checkEndpoint(kind,project,url,org) {
-  const expected=endpoints(encodeURIComponent(org),project===null?'':encodeURIComponent(project))[kind];
-  if (!expected || (['keys','ownership','issues','events'].includes(kind) ? !project : project!==null)) fail('unsupported_collection_scope');
+function checkEndpoint(kind,project,team,url,org) {
+  const expected=endpoints(encodeURIComponent(org),project===null?'':encodeURIComponent(project),encodeURIComponent(team))[kind];
+  if (kind==='team-members' ? typeof team!=='string'||!team.trim() : team!==undefined) fail('unsupported_team_scope');
+  if (!expected || (['keys','ownership','issues','events','rules'].includes(kind) ? !project : project!==null)) fail('unsupported_collection_scope');
   if (kind==='events') {
     if (!url.pathname.startsWith(expected) || !/^[a-f0-9]{32}\/$/.test(url.pathname.slice(expected.length))) fail('event_detail_required');
   } else if (url.pathname!==expected) fail('endpoint_mismatch');
@@ -59,7 +61,7 @@ export function exportCapture(capture) {
   if(capture?.schema!==schema || !Array.isArray(capture.collections) || !capture.collections.length || capture.collections.length>100)fail('schema');
   const organization=capture.organization;
   if(!organization||typeof organization.slug!=='string'||!organization.slug||organization.slug.length>200)fail('organization');
-  const output={format:'spool-sentry-org-export',version:1,organization,window:capture.window,collections:[],omissions:capture.omissions??[]};
+  const output={format:'spool-sentry-org-export',version:1,organization,...capture.viewerMemberId===undefined?{}:{viewerMemberId:capture.viewerMemberId},window:capture.window,collections:[],omissions:capture.omissions??[]};
   const inventory=[],redactions=[],cleanPages=new Map(),secrets=[];let totalBytes=0;
  // Gather removals across the entire capture before projecting any page: a
  // credential from a later response must not survive in an earlier one.
@@ -79,14 +81,19 @@ export function exportCapture(capture) {
  }
  const reflected=reflectedCredentialMatcher([...new Set(secrets)]);
   for(const collection of capture.collections) {
-    const {kind,project}=collection;
+    const {kind,project,team}=collection;
+    const scope=team===undefined?{kind,project}:{kind,project,team};
+    const previous=output.collections.findIndex(c=>c.kind===kind&&c.project===project&&c.team===team);
+    if(previous>=0&&kind!=='events')fail('duplicate_collection');
+    const offset=previous<0?0:output.collections[previous].pages[0].response.length;
     if(!Array.isArray(collection.responses)||!collection.responses.length||collection.responses.length>(kind==='events'?1000:100))fail('response_pages');
     let expected=null, origin=null; const seen=new Set(),pages=[];
     for(const [index,page] of collection.responses.entries()) {
       if(typeof page.body!=='string'||typeof page.url!=='string'||page.status!==200)fail('http_response');
-      const url=new URL(page.url);checkEndpoint(kind,project,url,organization.slug);
+      const url=new URL(page.url);checkEndpoint(kind,project,team,url,organization.slug);
       origin??=url.origin;if(url.origin!==origin)fail('origin_changed');
       if(seen.has(url.href))fail('repeated_page');seen.add(url.href);
+      if(kind==='events'&&url.pathname.split('/').at(-2)!==cleanPages.get(page).response?.eventID)fail('event_detail_id_mismatch');
       if(kind!=='events'&&(index===0 ? cursorOf(url)!==null : url.href!==expected?.href))fail('broken_page_chain');
       const {response,clean}=cleanPages.get(page);
       if(['ownership','events'].includes(kind) ? !response||Array.isArray(response)||typeof response!=='object' : !Array.isArray(response))fail('response_shape');
@@ -106,20 +113,18 @@ export function exportCapture(capture) {
         return v;
       };
       clean.value=screen(clean.value);assertNoCredentials(clean.value);
-      const base=`/collections/${output.collections.length}/pages/${kind==='events'?0:index}/response`;
-      for(const item of clean.removed)redactions.push({path:base+(kind==='ownership'?'/0':kind==='events'?`/${index}`:'')+item.path,disposition:'redacted',reason:'Credential removed before upload; original value is not retained.'});
+      const base=`/collections/${previous<0?output.collections.length:previous}/pages/${kind==='events'?0:index}/response`;
+      for(const item of clean.removed)redactions.push({path:base+(kind==='ownership'?'/0':kind==='events'?`/${offset+index}`:'')+item.path,disposition:'redacted',reason:'Credential removed before upload; original value is not retained.'});
       const rows=['ownership','events'].includes(kind)?[clean.value]:clean.value;
       const sanitizedBody=JSON.stringify(clean.value);
-      inventory.push({kind,family:family(kind),project,page:index,cursor:cursorOf(url),nextCursor:next?cursorOf(next):null,
+      inventory.push({...scope,family:family(kind),page:offset+index,cursor:cursorOf(url),nextCursor:next?cursorOf(next):null,
         records:rows.length,sourceBytes:Buffer.byteLength(page.body),sourceSha256:digest(page.body),
         sanitizedBytes:Buffer.byteLength(sanitizedBody),sanitizedSha256:digest(sanitizedBody)});
       pages.push({cursor:index===0?null:cursorOf(url),nextCursor:next?cursorOf(next):null,response:rows});expected=next;
     }
     // Event details are distinct singleton responses; gather them into the existing event collection.
-    const held=output.collections.find(c=>c.kind===kind&&c.project===project);
-    if(held&&kind!=='events')fail('duplicate_collection');
-    if(held)held.pages[0].response.push(...pages[0].response);
-    else output.collections.push({kind,project,pages:kind==='events'?[{cursor:null,nextCursor:null,response:pages.flatMap(p=>p.response)}]:pages});
+    if(previous>=0)output.collections[previous].pages[0].response.push(...pages.flatMap(p=>p.response));
+    else output.collections.push({...scope,pages:kind==='events'?[{cursor:null,nextCursor:null,response:pages.flatMap(p=>p.response)}]:pages});
   }
   // Evidence travels in the checked manifest; there are no raw response URLs or headers in custody.
   output.capture={schema,inventory,redactions};
@@ -140,7 +145,8 @@ const releaseVersion = event => typeof event?.release==='object'&&event.release!
  * An export that fits in one part is returned unchanged. */
 export function splitBundle(bundle, {partBytes = DEFAULT_PART_BYTES} = {}) {
   if(!Number.isSafeInteger(partBytes)||partBytes<1||partBytes>MAX_PART_BYTES)fail('part_bytes');
-  if(bytesOf(bundle)<=partBytes)return [bundle];
+  const records=part=>1+part.collections.reduce((n,c)=>n+c.pages.reduce((m,p)=>m+p.response.length,0),0);
+  if(bytesOf(bundle)<=partBytes&&records(bundle)<=MAX_PART_RECORDS)return [bundle];
   const {capture,collections,...head}=bundle;
   const shared=collections.filter(c=>['projects','releases'].includes(c.kind));
   const first=collections.filter(c=>!['projects','releases','issues','events'].includes(c.kind));
@@ -172,7 +178,6 @@ export function splitBundle(bundle, {partBytes = DEFAULT_PART_BYTES} = {}) {
     }
     return {...head,part:{index,total:0,bundleSha256,builds:declared},collections:[...shared,...index===1?first:[],...grouped]};
   };
-  const records=part=>1+part.collections.reduce((n,c)=>n+c.pages.reduce((m,p)=>m+p.response.length,0),0);
   const over=part=>bytesOf(part)>partBytes||records(part)>MAX_PART_RECORDS;
   const parts=[];let members=[];
   for(const unit of units){

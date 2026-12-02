@@ -1,10 +1,13 @@
 import { finishProjectAtClaim } from '../domain/first-project-claim.server';
+import { requirePost } from '../modules/operator-auth/http.mjs';
+import { prepareRosterSignIn } from '../domain/members/first-sign-in';
+import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { invitationPage } from './invitation.server';
 import { AuthError, createOperatorAuth, createAuthHandler, securityHeaders } from '../modules/operator-auth/index.mjs';
 import { readInput } from '../modules/operator-auth/input.mjs';
 import { CALLBACK, createDependencies } from '../modules/dependencies/index.mjs';
 import { createIdpOwnerClaimHandler } from '../modules/owner-claim/idp.mjs';
-import { operatorMail, ownerOnlySignIn, recipientsAllowed } from './mail.server.mjs';
+import { operatorMail, ownerOnlySignIn, recipientsAllowed, mailSuppressed } from './mail.server.mjs';
 import type { Bindings } from './bindings';
 import { successorConfirmation } from '../domain/erasure/owner-transfer.ts';
 import type { MailSender } from '../modules/operator-auth/index.mjs';
@@ -20,7 +23,7 @@ export function authConfig(env: Bindings) {
   branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };
 }
 export function operatorAuth(env: Bindings, teamInvites = false, mailSender: MailSender | undefined = operatorMail(env)) {
- const auth = createOperatorAuth({ db: env.DB, config: authConfig(env),
+ const native = createOperatorAuth({ db: env.DB, config: authConfig(env),
   rolePolicy: async ({ actor, action, role }) => {
    if (actor.role==='owner' && ['operators:list','sessions:list','sessions:revoke'].includes(action)) return true;
    if (!teamInvites || action!=='operators:invite' || role!=='member') return false;
@@ -29,6 +32,15 @@ export function operatorAuth(env: Bindings, teamInvites = false, mailSender: Mai
   mailSender, clientIp: budgetedClientIp(env),
   hooks: { beforeMagicLink: ownerOnlySignIn(env) },
  });
+ // Admission to the directory issues no credentials. Only a person using
+ // ordinary, same-origin email sign-in can start their native authentication.
+ const auth={...native,async requestMagicLink(request: Request,input:Parameters<typeof native.requestMagicLink>[1]){
+  if(!mailSuppressed(env)&&mailSender&&env.MAIL_FROM&&env.MAIL_PROVIDER!=='none'&&env.MAIL_RECIPIENTS!=='owner'){
+   requirePost(request,authConfig(env));
+   await prepareRosterSignIn(env.DB,normalizeEmail(input.email));
+  }
+  return native.requestMagicLink(request,input);
+ }};
  // MAIL_RECIPIENTS=owner mails sign-in links to OWNER_EMAIL alone, so the owner keeps that address: moving it would end
  // their email sign-in without a word on the public form.
  if (env.MAIL_RECIPIENTS !== 'owner' || !auth.changeEmail) return auth;
