@@ -6498,7 +6498,7 @@
       "executable": false
     },
     "src/domain/health.ts": {
-      "sha256": "0d2da804dfa1b85da2e6b4af819f217c2804ab679bd9fdeb0170198a357f2cb9",
+      "sha256": "639308daf3eb35fa706f4dbff4d7449ef401afa0fad5268d151d114ca3ce95bb",
       "executable": false
     },
     "src/domain/identities/archive.ts": {
