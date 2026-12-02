@@ -30,7 +30,7 @@ function disposition(kind,path) {
  if(kind==='events'&&(/^\/entries\/0\/data\/values\/1\/stacktrace\/frames\/0\/(filename|lineNo|colNo|function)$/.test(path)||/^\/entries\/1\/data\/values\/0\/(type|category|message|data\/(method|status_code))$/.test(path)))return 'transformed';
  return 'unmapped';
 }
-export async function fieldAccounting({origin,cookie,scratch,json,req}) {
+async function mappingCompatibility() {
  const {sentryFieldAccounting,mappingVersion}=await importSource(new URL('../../src/domain/sentry-import/source.ts',import.meta.url));
  const issue={id:'i1',userCount:'9',assignedTo:{type:'user',name:'Astrid Example'}};
  const history=version=>sentryFieldAccounting('issues',issue,undefined,version);
@@ -54,6 +54,9 @@ export async function fieldAccounting({origin,cookie,scratch,json,req}) {
  const suspended=memberIdentity({...member,pending:true,user:{...member.user,isSuspended:true}});
  assert.equal(suspended.sourceState,'suspended');
  assert.equal(sourceAllowsInvitation(suspended.sourceState),false);
+}
+export async function fieldAccounting({origin,cookie,scratch,json,req}) {
+ await mappingCompatibility();
  const receipt=[];
  for(const profile of ['baseline','scaled']) {
   const capture=sentryOrganization(profile),{bundle,receipt:acquisition}=exportCapture(capture);

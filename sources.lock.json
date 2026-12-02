@@ -12354,7 +12354,7 @@
       "executable": false
     },
     "tests/sentry-import/field-accounting.mjs": {
-      "sha256": "d134f2f00587e05fbf83e0baeef9269861648dc1b5cfbb438dc91ee9e2ed4b4c",
+      "sha256": "53eb55d2f727641ffa7c0650a36315b599c04ea0bc7b4f20bc82abd444ce5e5a",
       "executable": false
     },
     "tests/sentry-import/parts-catchup.mjs": {
