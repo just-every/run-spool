@@ -4253,6 +4253,10 @@
       "sha256": "aeef8d1015893020bcfe224d803206ce9ca4a653857fd0f21ad4c2482e61fab9",
       "executable": false
     },
+    "migrations/core/0122_pending_roster_admissions.sql": {
+      "sha256": "e215cb3b7c762cd9eecb269e48c7cd4910f4cdbc597e8a3a26c0e50be2bb6c73",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "2b201e837e3caa66d4181b8955360372cd215f8288c108a81c383146a5806467",
       "executable": false
@@ -5810,7 +5814,7 @@
       "executable": false
     },
     "src/domain/alerts/archive-work-compat.ts": {
-      "sha256": "ded5f0b4064114da110f039856c62de1362c2d851635d5172b900c2133050241",
+      "sha256": "45e0c0d6e391825b0d05db5905708f147dfe52d2aa8990edcef71ba64f98a807",
       "executable": false
     },
     "src/domain/alerts/archive.ts": {
@@ -12339,6 +12343,10 @@
     },
     "tests/sentry-import.mjs": {
       "sha256": "f5f5f67ea203b3877c82e091b3aab9f9d06b6119df20f82f470740b9ff1218c7",
+      "executable": false
+    },
+    "tests/sentry-import/admission-review.mjs": {
+      "sha256": "1c318d92bae906c105df0a60c727de42809d88624f01b8fae14609a360ef499f",
       "executable": false
     },
     "tests/sentry-import/alert-rules.mjs": {
