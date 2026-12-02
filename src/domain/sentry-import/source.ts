@@ -1,11 +1,11 @@
-import { sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
+import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { sentryRuleKinds } from './alert-rules';
+import { importableTag } from './event';
 import { sentryIssueLabel } from './issue-label';
 import type { Json, ParsedRecord } from '../../modules/import-kit/src/types.ts';
 export const importFormat = 'spool-sentry-org-export';
-// v6: an issue's source record carries Sentry's short ID and total; a catch-up
-// rewrites every issue an earlier version imported, in place.
-export const mappingVersion = 'spool-sentry-org-v6';
+// Re-plan earlier mappings when a catch-up brings richer evidence or roster state.
+export const mappingVersion = 'spool-sentry-org-v7';
 export function sourceText(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\u0000-\u001f]/.test(value)) throw new Error(`Invalid ${field}`);
   return value;
@@ -36,11 +36,12 @@ function fields(value: any, allowed: string[]) {
 }
 export function parseSentryOrganization(value: Json): ParsedRecord[] {
     const bundle = value as any;
-    fields(bundle,['format','version','organization','window','collections','omissions','capture','part']);
+    fields(bundle,['format','version','organization','window','collections','omissions','capture','part','viewerMemberId']);
     if (bundle.format !== importFormat || bundle.version !== 1) throw new Error('Unsupported organization bundle format');
-    fields(bundle.organization,['id','slug','region']); fields(bundle.window,['start','end']);
+    fields(bundle.organization,['id','slug','region','name']); if(bundle.organization.name!==undefined)sourceText(bundle.organization.name,'organization name'); fields(bundle.window,['start','end']);
     const organization = sourceText(bundle.organization.slug,'organization'); sourceText(bundle.organization.id,'organization id');
     if (!['us','de','self-hosted'].includes(bundle.organization.region)) throw new Error('Invalid region');
+    const viewerMemberId=bundle.viewerMemberId===undefined?undefined:sourceText(bundle.viewerMemberId,'capture viewer membership');
     const start=Date.parse(bundle.window.start),end=Date.parse(bundle.window.end);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start>end) throw new Error('Invalid export window');
     if (!Array.isArray(bundle.collections) || !bundle.collections.length || bundle.collections.length>100 || !Array.isArray(bundle.omissions) || bundle.omissions.some((s:any)=>typeof s!=='string' || s.length>500)) throw new Error('Invalid collections or omissions');
@@ -49,7 +50,7 @@ export function parseSentryOrganization(value: Json): ParsedRecord[] {
     if(bundle.part!==undefined)validatePart(bundle.part);
     // Every record names the mapping that reads it, so a mapping change re-plans
     // each record once, in whichever part of a catch-up it arrives.
-    const records: ParsedRecord[]=[{kind:'manifest',sourceId:organization,payload:{organization:bundle.organization,window:bundle.window,omissions:bundle.omissions,...bundle.capture?{capture:bundle.capture}:{},...bundle.part?{part:bundle.part}:{},mapping:mappingVersion},pointer:''}];
+    const records: ParsedRecord[]=[{kind:'manifest',sourceId:organization,payload:{organization:bundle.organization,...viewerMemberId?{viewerMemberId}:{},window:bundle.window,omissions:bundle.omissions,...bundle.capture?{capture:bundle.capture}:{},...bundle.part?{part:bundle.part}:{},mapping:mappingVersion},pointer:''}];
     const collectionKeys=new Set<string>();
     for (const [collectionIndex,collection] of bundle.collections.entries()) {
       fields(collection,['kind','project','team','pages']);
@@ -69,10 +70,11 @@ export function parseSentryOrganization(value: Json): ParsedRecord[] {
         expected=page.nextCursor;
         for (const [rowIndex,row] of page.response.entries()) {
           if(!row || typeof row!=='object'||Array.isArray(row))throw new Error('Invalid API record');
+          if(team&&row.teamSlug!==undefined&&row.teamSlug!==team)throw new Error('Team membership scope mismatch');
           const pointer = `/collections/${collectionIndex}/pages/${pageIndex}/response/${rowIndex}`;
           const ruleIdentity = typeof row.id === 'string' && row.id.trim() ? row.id : Number.isSafeInteger(row.id) ? String(row.id) : pointer;
           const id=sourceText(sentryRuleKinds.includes(kind) ? ruleIdentity : kind==='ownership'?project:kind==='events' ? row.eventID : kind==='releases' ? row.version : row.id,'source id');
-          records.push({kind,sourceId:JSON.stringify(team?[organization,project,team,id]:[organization,project,id]),payload:{organization,project,...team?{team}:{},data:row,mapping:mappingVersion},pointer});
+          records.push({kind,sourceId:JSON.stringify(team?[organization,project,team,id]:[organization,project,id]),payload:{organization,project,...team?{team}:{},...kind==='issues'&&viewerMemberId?{viewerMemberId}:{},...kind==='members'&&bundle.organization.name?{organizationName:bundle.organization.name}:{},data:row,mapping:mappingVersion},pointer});
         }
       }
     }
@@ -80,8 +82,39 @@ export function parseSentryOrganization(value: Json): ParsedRecord[] {
     // A part's release carries its distributions across the whole export, so it
     // maps the same in every part, and changes when they do.
     if(bundle.part)for(const record of records)if(record.kind==='releases'){const version=(record.payload as any).data.version;(record.payload as any).builds=bundle.part.builds.filter((row:any)=>row[1]===version)}
-    const exportedProjects=records.filter(r=>r.kind==='projects').map(r=>(r.payload as any).data.slug);
-    for(const record of records)if(['members','teams','team-members'].includes(record.kind))(record.payload as any).projects=exportedProjects;
+    const projects=records.filter(r=>r.kind==='projects').map(r=>(r.payload as any).data);
+    const exportedProjects=projects.map(project=>project.slug);
+    // A member's API row can stay identical while a team removes or promotes
+    // them. Include the relationships used to propose access in catch-up hashes.
+    const teams=records.filter(r=>r.kind==='teams').map(r=>(r.payload as any).data);
+    const related=new Map<string,Set<string>>();
+    const remember=(kind:string,id:string,value:any)=>{
+      const key=JSON.stringify([kind,id]);
+      if(!related.has(key))related.set(key,new Set());
+      related.get(key)!.add(canonicalJson(value));
+    };
+    const teamScopes=new Map<string,{id:string;hash:string}>();
+    for(const team of teams){
+      const scopes=projects.filter(project=>
+        Array.isArray(project.teams)&&project.teams.some((t:any)=>t?.id===team.id||t?.slug===team.slug)
+        ||Array.isArray(team.projects)&&team.projects.some((p:any)=>p?.slug===project.slug)
+      ).map(project=>project.slug).sort();
+      const scope=sha256(canonicalJson([team.id,scopes]));
+      teamScopes.set(team.slug,{id:team.id,hash:scope});
+      remember('teams',team.id,scope);
+    }
+    for(const record of records.filter(r=>r.kind==='team-members')){
+      const {team,data}=record.payload as any;
+      const sourceTeam=teamScopes.get(team);
+      remember('members',data.id,[team,sourceTeam?.hash??null,data.teamRole??null]);
+      if(sourceTeam)remember('teams',sourceTeam.id,data.id);
+    }
+    for(const record of records)if(['members','teams','team-members'].includes(record.kind)){
+      const payload=record.payload as any;
+      payload.projects=exportedProjects;
+      const relations=related.get(JSON.stringify([record.kind,payload.data.id]));
+      if(relations)payload.relationsHash=sha256(canonicalJson([...relations].sort()));
+    }
     const rank:Record<string,number>={manifest:0,projects:1,releases:2,issues:3,events:4};
     return records.sort((a,b)=>(rank[a.kind]??5)-(rank[b.kind]??5));
 }
@@ -94,13 +127,19 @@ export function sourceLeaves(value:any, path='', depth=0):{path:string;bytes:num
  if(value&&typeof value==='object'&&Object.keys(value).length)return Object.entries(value).flatMap(([key,child])=>sourceLeaves(child,`${path}/${escaped(key)}`,depth+1));
  return [{path,bytes:new TextEncoder().encode(JSON.stringify(value)).length,...value==='[removed]'?{redacted:true}:{}}];
 }
+// A source address can qualify a viewer preference only when the API
+// positively reports an active, unsuspended user on a current membership.
+export function canMatchViewerAddress(data:any) {
+ return data.pending===false&&data.expired===false&&data.user?.isActive===true
+  &&data.user.isSuspended===false&&Array.isArray(data.user.emails);
+}
 /** The existing API mapper's actual projection; unsupported fields never inherit a parent's mapped status. */
 export function sentryFieldAccounting(kind:string,data:any,rejection?:string):FieldDisposition[] {
  if(rejection)return sourceLeaves(data).map(({path,bytes,redacted})=>({path,bytes,disposition:redacted?'redacted':'rejected',reason:redacted?'Credential removed before upload; only an exporter marker remains.':'Record rejected; no native effects.'}));
  const retained=new Set<string>(),changed=new Set<string>();
  const keep=(...paths:string[])=>paths.forEach(path=>retained.add('/'+path));
  const transform=(...paths:string[])=>paths.forEach(path=>changed.add('/'+path));
- if(kind==='projects'){keep('id','slug');transform('name','dateCreated')}
+ if(kind==='projects'){keep('id','slug');if(typeof data.platform==='string'&&/^[a-z0-9.-]{1,60}$/.test(data.platform))keep('platform');transform('name','dateCreated')}
  if(kind==='releases'){
   keep('version');transform('dateCreated');
   if(Array.isArray(data.projects))data.projects.forEach((_:any,i:number)=>keep(`projects/${i}/slug`));
@@ -110,11 +149,17 @@ export function sentryFieldAccounting(kind:string,data:any,rejection?:string):Fi
   const label=sentryIssueLabel(data);
   if(label.shortId)(label.shortId===data.shortId?keep:transform)('shortId');
   if(label.count)(label.count===data.count?keep:transform)('count');
+  if(label.userCount)transform('userCount');
+  if(label.assignedTo)transform('assignedTo/type','assignedTo/name');
   const field=['lastRelease','release','firstRelease'].find(key=>data[key]!=null);
   if(field)transform(typeof data[field]==='object'?field+'/version':field);
  }
  if(kind==='projects'&&Array.isArray(data.teams))data.teams.forEach((_:any,i:number)=>transform(`teams/${i}/id`,`teams/${i}/slug`));
- if(kind==='members'){keep('id','user/id');transform('email','name','orgRole','pending','expired','dateCreated')}
+ if(kind==='members'){
+  keep('id','user/id');transform('email','name','orgRole','pending','expired','dateCreated','user/isActive','user/isSuspended','user/isManaged',
+   'flags/sso:linked','flags/sso:invalid','flags/idp:provisioned','flags/member-limit:restricted');
+  if(canMatchViewerAddress(data))data.user.emails.forEach((_:unknown,i:number)=>transform(`user/emails/${i}/email`,`user/emails/${i}/is_verified`));
+ }
  if(kind==='teams'){
   keep('id','slug','name');transform('dateCreated');
   if(Array.isArray(data.projects))data.projects.forEach((_:any,i:number)=>transform(`projects/${i}/slug`));
@@ -133,7 +178,7 @@ export function sentryFieldAccounting(kind:string,data:any,rejection?:string):Fi
   if(typeof data.platform==='string'&&data.platform)transform('platform');
   transform(typeof data.release==='object'?'release/version':'release');
   transform(data.dateCreated!==undefined?'dateCreated':'dateReceived');
-  if(!data.environment&&Array.isArray(data.tags))data.tags.forEach((tag:any,i:number)=>{if(tag?.key==='environment')transform(`tags/${i}/key`,`tags/${i}/value`)});
+  if(Array.isArray(data.tags))data.tags.forEach((tag:any,i:number)=>{if(importableTag(tag))transform(`tags/${i}/key`,`tags/${i}/value`)});
   const entries=data.entries;
   if(Array.isArray(entries)){
    const e=entries.findIndex((e:any)=>e?.type==='exception'),b=entries.findIndex((e:any)=>e?.type==='breadcrumbs');
@@ -159,7 +204,7 @@ export function sentryFieldAccounting(kind:string,data:any,rejection?:string):Fi
   const disposition=redacted?'redacted':retained.has(path)?'mapped':changed.has(path)?'transformed':'unmapped';
   let reason=redacted?'Credential removed before upload; only an exporter marker remains.':rejection?'Record rejected; no native effects.':disposition==='mapped'?'Retained as native identity or source provenance.':disposition==='transformed'?'Converted, scrubbed or bounded by the native historical projection.':'Not represented in native history; private source only.';
   if(disposition==='unmapped'&&!['projects','releases','issues','events','members','teams','team-members','ownership'].includes(kind))reason='Unsupported source collection; no native target or authority is created.';
-  if(['members','teams','team-members','ownership'].includes(kind)&&['mapped','transformed'].includes(disposition))reason='Retained or converted for pending, disabled review only; no invitation, trust, access or live ownership is created.';
+  if(['members','teams','team-members','ownership'].includes(kind)&&['mapped','transformed'].includes(disposition))reason='Retained for roster or ownership review. Native membership needs separate owner admission. Source login credentials and ownership rules never activate.';
   if(disposition==='unmapped'&&kind==='events'&&path.includes('/vars/'))reason='Frame locals are not forwarded by the historical API adapter.';
   return {path,bytes,disposition,reason};
  });
@@ -171,9 +216,9 @@ function validateCapture(bundle:any) {
  if(capture.schema!=='sentry-web-api-0-capture-v1'||!Array.isArray(capture.inventory)||capture.inventory.length>2000||!Array.isArray(capture.redactions)||capture.redactions.length>10000)throw new Error('Invalid capture inventory');
  const seen=new Set<string>();
  for(const row of capture.inventory){
-  fields(row,['kind','family','project','page','cursor','nextCursor','records','sourceBytes','sourceSha256','sanitizedBytes','sanitizedSha256']);
-  const collection=bundle.collections.find((c:any)=>c.kind===row.kind&&c.project===row.project);
-  const key=JSON.stringify([row.kind,row.project,row.page]);
+  fields(row,['kind','family','project','team','page','cursor','nextCursor','records','sourceBytes','sourceSha256','sanitizedBytes','sanitizedSha256']);
+  const collection=bundle.collections.find((c:any)=>c.kind===row.kind&&c.project===row.project&&c.team===row.team);
+  const key=JSON.stringify([row.kind,row.project,row.team??null,row.page]);
   if(!collection||seen.has(key)||!Number.isSafeInteger(row.page)||row.page<0)throw new Error('Invalid capture inventory');seen.add(key);
   const page=collection.pages[row.kind==='events'?0:row.page];
   const data=row.kind==='events'?page?.response[row.page]:row.kind==='ownership'?page?.response[0]:page?.response;
@@ -184,7 +229,7 @@ function validateCapture(bundle:any) {
  }
  for(const collection of bundle.collections){
   const pages=collection.kind==='events'?collection.pages[0].response.length:collection.pages.length;
-  for(let page=0;page<pages;page++)if(!seen.has(JSON.stringify([collection.kind,collection.project,page])))throw new Error('Incomplete capture inventory');
+  for(let page=0;page<pages;page++)if(!seen.has(JSON.stringify([collection.kind,collection.project,collection.team??null,page])))throw new Error('Incomplete capture inventory');
  }
  for(const row of capture.redactions){
   fields(row,['path','disposition','reason']);

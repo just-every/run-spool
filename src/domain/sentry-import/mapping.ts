@@ -101,6 +101,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   if (vendor === 'sentry') {
     // An issue keeps the events earlier imports gave it that this capture no
     // longer lists: its count and watermark cover them, as native archives require.
+    const heldPreferences=new Map(held.preferences.map(row=>[row.id,JSON.parse(row.preferences)]));
     const capturedEvents = new Set<string>();
     for (const record of bundle.records) if (acceptedEvents.has(record.sourceId)) {
       capturedEvents.add(JSON.stringify([projectId(organization, (record.payload as any).project), acceptedEvents.get(record.sourceId)!.event.eventId]));
@@ -120,6 +121,14 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const kept = keptEvents.get(issueId(organization, payload.project, payload.data.id)) ?? [];
         payload.releaseSeq = Math.max(observed.get(key) ?? 0, sequences?.get(named?.version ?? named) ?? 0, ...kept);
         payload.eventCount = (counts.get(key) ?? 0) + kept.length;
+        const preferences={...heldPreferences.get(issueId(organization,payload.project,payload.data.id))};
+        if(payload.viewerMemberId&&typeof payload.data.isSubscribed==='boolean'){
+          const viewer=proposalId(organization,'member',payload.viewerMemberId);
+          if(payload.data.subscriptionDetails?.disabled===true)preferences[viewer]='unsubscribed';
+          else if(payload.data.isSubscribed)preferences[viewer]='subscribed';
+          else delete preferences[viewer];
+        }
+        if(Object.keys(preferences).length)payload.preferences=preferences;
       } else if (record.kind === 'events') {
         const event = acceptedEvents.get(record.sourceId);
         payload.releaseSeq = event ? sequences?.get(event.event.release) ?? 0 : null;
@@ -183,8 +192,9 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
       if(parentError)throw new Error(parentError);
       if(record.kind==='projects'){
         const slug=sourceText(data.slug,'project slug'),id=projectId(org,slug);
-        const result=effects('project',id,{id,name:scrub(sourceText(data.name,'project name')),created:time(data.dateCreated)},{organization:org,project:slug,id:data.id});
-        result.unmapped=omitted(data,['id','slug','name','dateCreated']);return result;
+        const platform=vendor==='sentry'&&typeof data.platform==='string'&&/^[a-z0-9.-]{1,60}$/.test(data.platform)?{platform:data.platform}:{};
+        const result=effects('project',id,{id,name:scrub(sourceText(data.name,'project name')),created:time(data.dateCreated)},{organization:org,project:slug,id:data.id,...platform});
+        result.unmapped=omitted(data,['id','slug','name','dateCreated',...Object.keys(platform)]);return result;
       }
       if(record.kind==='releases'){
         if(!Array.isArray(data.projects)||!data.projects.length)throw new Error('Release project membership required');
@@ -217,8 +227,8 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
               if(member.projectRole)for(const project of teamProjects(team))scopes.set(project,scopes.get(project)==='maintainer'||member.projectRole==='maintainer'||role==='admin'?'maintainer':'member');}
           }
           slug=[...scopes.keys()].sort()[0]??available[0];created=member.sourceCreated;
-          payload={...member,sourceId:data.id,sourceRole:data.orgRole,teamIds,grants:[...scopes].sort().map(([slug,role])=>({project:projectId(org,slug),role})),
-            dropped:['user (including verified email, SSO, password and 2FA trust)','flags','inviteStatus','inviterName'],
+          payload={...member,...p.organizationName?{organizationName:p.organizationName}:{},sourceId:data.id,sourceRole:data.orgRole,teamIds,grants:[...scopes].sort().map(([slug,role])=>({project:projectId(org,slug),role})),
+            dropped:['Source sign-in, SSO, password and 2FA trust','Flags other than membership restrictions','inviteStatus','inviterName'],
             sourceUserId:typeof data.user?.id==='string'?data.user.id:null};
         }else if(record.kind==='teams'){
           kind='team';sourceText(data.id,'team id');sourceText(data.slug,'team slug');sourceText(data.name,'team name');created=timestamp(data.dateCreated);
@@ -235,7 +245,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const sourceId=sourceText(kind==='ownership'?slug:data.id,'source id'),id=proposalId(org,kind,sourceId);
         const result=effects('import-proposal',id,{id,project:projectId(org,slug),kind,payload:canonicalJson(payload),state:'pending',version:1,created},{organization:org,project:slug,id:sourceId});
         result.unmapped=omitted(data,record.kind==='members'?['id','email','name','orgRole','pending','expired','dateCreated','user']:record.kind==='teams'?['id','slug','name','dateCreated','projects']:['raw','schema','dateCreated','lastUpdated']);
-        if(record.kind==='members')result.unmapped.push({field:'user',reason:'User identity is retained only for ownership matching. Verification, SSO, 2FA, sessions and credentials confer no trust.'});
+        if(record.kind==='members')result.unmapped.push({field:'user',reason:'Account flags qualify roster admission and the viewer address can bind that user’s preferences. Source sign-in, SSO, 2FA, sessions and credentials confer no trust.'});
         if(record.kind==='ownership')result.unmapped.push({field:'schema',reason:'Exact rules are disabled proposals. Unsupported matchers and unresolved owners require native review; source-order preview is not a repository revision.'});
         return result;
       }
@@ -249,8 +259,10 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const ceiling=vendor==='sentry'?p.releaseSeq:Math.max(0,...sequences.values());
         const title=issueTitle(scrub(data.title));
         const label=vendor==='sentry'?sentryIssueLabel(data):{};
-        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:p.eventCount??counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...label});
-        result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen',...vendor==='sentry'?['lastRelease','release','firstRelease']:[],...Object.keys(label)]);
+        const viewer=p.preferences?{preferences:p.preferences}:{};
+        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:p.eventCount??counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...label,...viewer});
+        result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen',...vendor==='sentry'?['lastRelease','release','firstRelease']:[],...Object.keys(label),...p.viewerMemberId&&typeof data.isSubscribed==='boolean'?['isSubscribed']:[]]);
+        if(label.assignedTo)result.unmapped.push({field:'assignedTo',reason:'The source assignee label is shown. The source ID and email confer no native assignment or routing.'});
         if(title.full!==undefined)result.unmapped.push({field:'title',reason:'Title shortened to Spool\'s 200 characters; the full title stays in this import\'s source record.'});
         return result;
       }
@@ -259,7 +271,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const {event,received,raw,releaseDropped}=decoded,issue=issueId(org,p.project,data.groupID),payload=JSON.stringify(event);
         const diagnostic=JSON.stringify(event.frames.map(generated=>({generated,status:raw?'imported_raw_stack':'imported_symbolicated_stack',source:vendor+'-api-export'})));
         const result=effects('event',JSON.stringify([project,event.eventId]),{id:event.eventId,project,issue,release:event.release,release_seq:event.release?orderByProject.get(p.project)!.sequences.get(event.release)!:0,build:event.build,environment:event.environment,payload,digest:sha256(canonicalJson(event)),diagnostic,received,occurrence:occurrence(record.sourceId),historical:1},{organization:org,project:p.project,id:data.eventID});
-        result.unmapped=[...omitted(data,['eventID','groupID','release','dist','environment','dateCreated','dateReceived','entries']),{field:'entries',reason:'Only exception locations and breadcrumb labels are scrubbed into evidence. User, request, contexts, extra data and original source text stay out of native events.'},...(!raw&&event.frames.length?[{field:'rawStacktrace',reason:'Sentry\'s symbolicated locations are kept, as Sentry shows them; its raw generated positions stay in this import\'s source record, and a fresh source-map verification is unavailable.'}]:[]),...(!event.frames.length?[{field:'stacktrace',reason:'Sentry holds no located stack for this event; it is kept as its message.'}]:[]),...(releaseDropped?[{field:'release',reason:'The release this event names is not imported from this export (absent or refused); the event is kept without a release.'}]:[])];return result;
+        result.unmapped=[...omitted(data,['eventID','groupID','release','dist','environment','tags','dateCreated','dateReceived','entries']),...(data.tags!==undefined?[{field:'tags',reason:'String tag pairs pass through native evidence scrubbing. User identity tags, invalid pairs and additional tag properties stay in the private source.'}]:[]),{field:'entries',reason:'Only exception locations and breadcrumb labels are scrubbed into evidence. User, request, contexts, extra data and original source text stay out of native events.'},...(!raw&&event.frames.length?[{field:'rawStacktrace',reason:'Sentry\'s symbolicated locations are kept, as Sentry shows them; its raw generated positions stay in this import\'s source record, and a fresh source-map verification is unavailable.'}]:[]),...(!event.frames.length?[{field:'stacktrace',reason:'Sentry holds no located stack for this event; it is kept as its message.'}]:[]),...(releaseDropped?[{field:'release',reason:'The release this event names is not imported from this export (absent or refused); the event is kept without a release.'}]:[])];return result;
       }
       return {effects:[],unmapped:[{reason:'Unsupported collection retained in the private source journal, without native effects.'}]};
     }catch(error){return {effects:[],rejection:(error as Error).message}}

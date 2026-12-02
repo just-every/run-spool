@@ -1,0 +1,694 @@
+{
+  "schema": "sentry-web-api-0-capture-v1",
+  "synthetic": true,
+  "organization": {
+    "id": "307",
+    "slug": "lantern-atlas",
+    "name": "Lantern Atlas",
+    "region": "us"
+  },
+  "viewerMemberId": "5000",
+  "window": {
+    "start": "2026-10-01T00:00:00Z",
+    "end": "2026-11-30T23:59:59Z"
+  },
+  "omissions": [
+    "Attachment bytes and source-only permalinks were unavailable in this capture. Client credentials were removed at source."
+  ],
+  "collections": [
+    {
+      "kind": "projects",
+      "project": null,
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/organizations/lantern-atlas/projects/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/organizations/lantern-atlas/projects/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"4100\",\"slug\":\"reader\",\"name\":\"Lector de mapas\",\"platform\":\"javascript\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teams\":[{\"id\":\"600\",\"slug\":\"atlas\"}]},{\"id\":\"4101\",\"slug\":\"ledger\",\"name\":\"Carnet de marée\",\"platform\":\"python\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teams\":[{\"id\":\"601\",\"slug\":\"tides\"}]},{\"id\":\"4102\",\"slug\":\"routes\",\"name\":\"経路検索\",\"platform\":\"go\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teams\":[{\"id\":\"602\",\"slug\":\"routes\"}]},{\"id\":\"4103\",\"slug\":\"kiln\",\"name\":\"Kiln dispatch\",\"platform\":\"node\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teams\":[{\"id\":\"603\",\"slug\":\"kiln\"}]}]"
+        }
+      ]
+    },
+    {
+      "kind": "teams",
+      "project": null,
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/organizations/lantern-atlas/teams/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/organizations/lantern-atlas/teams/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"600\",\"slug\":\"atlas\",\"name\":\"Atlas Studio\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"projects\":[{\"slug\":\"reader\"}]},{\"id\":\"601\",\"slug\":\"tides\",\"name\":\"Marées\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"projects\":[{\"slug\":\"ledger\"}]},{\"id\":\"602\",\"slug\":\"routes\",\"name\":\"経路班\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"projects\":[{\"slug\":\"routes\"}]},{\"id\":\"603\",\"slug\":\"kiln\",\"name\":\"Kiln Crew\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"projects\":[{\"slug\":\"kiln\"}]}]"
+        }
+      ]
+    },
+    {
+      "kind": "members",
+      "project": null,
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/organizations/lantern-atlas/members/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/organizations/lantern-atlas/members/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"true\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"5000\",\"email\":\"steward@lantern.example.org\",\"name\":\"Ari Fen\",\"user\":{\"id\":\"7200\",\"name\":\"Ari Fen\",\"email\":\"steward@lantern.example.org\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"steward@lantern.example.org\",\"is_verified\":true}]},\"orgRole\":\"owner\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5001\",\"email\":\"cartographer.1@example.com\",\"name\":\"Sylvie Fen\",\"user\":{\"id\":\"7201\",\"name\":\"Sylvie Fen\",\"email\":\"cartographer.1@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.1@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5002\",\"email\":\"cartographer.2@example.com\",\"name\":\"Isao Fen\",\"user\":{\"id\":\"7202\",\"name\":\"Isao Fen\",\"email\":\"cartographer.2@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.2@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5003\",\"email\":\"cartographer.3@example.com\",\"name\":\"Oona Fen\",\"user\":{\"id\":\"7203\",\"name\":\"Oona Fen\",\"email\":\"cartographer.3@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.3@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5004\",\"email\":\"cartographer.4@example.com\",\"name\":\"Éloïse Fen\",\"user\":{\"id\":\"7204\",\"name\":\"Éloïse Fen\",\"email\":\"cartographer.4@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.4@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5005\",\"email\":\"cartographer.5@example.com\",\"name\":\"Tavi Fen\",\"user\":{\"id\":\"7205\",\"name\":\"Tavi Fen\",\"email\":\"cartographer.5@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.5@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5006\",\"email\":\"cartographer.6@example.com\",\"name\":\"Nami Fen\",\"user\":{\"id\":\"7206\",\"name\":\"Nami Fen\",\"email\":\"cartographer.6@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.6@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5007\",\"email\":\"cartographer.7@example.com\",\"name\":\"Remy Fen\",\"user\":{\"id\":\"7207\",\"name\":\"Remy Fen\",\"email\":\"cartographer.7@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.7@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5008\",\"email\":\"cartographer.8@example.com\",\"name\":\"Ari Orme\",\"user\":{\"id\":\"7208\",\"name\":\"Ari Orme\",\"email\":\"cartographer.8@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.8@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5009\",\"email\":\"cartographer.9@example.com\",\"name\":\"Sylvie Orme\",\"user\":{\"id\":\"7209\",\"name\":\"Sylvie Orme\",\"email\":\"cartographer.9@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.9@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5010\",\"email\":\"cartographer.10@example.com\",\"name\":\"Isao Orme\",\"user\":{\"id\":\"7210\",\"name\":\"Isao Orme\",\"email\":\"cartographer.10@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.10@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5011\",\"email\":\"cartographer.11@example.com\",\"name\":\"Oona Orme\",\"user\":{\"id\":\"7211\",\"name\":\"Oona Orme\",\"email\":\"cartographer.11@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.11@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5012\",\"email\":\"cartographer.12@example.com\",\"name\":\"Éloïse Orme\",\"user\":{\"id\":\"7212\",\"name\":\"Éloïse Orme\",\"email\":\"cartographer.12@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.12@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5013\",\"email\":\"cartographer.13@example.com\",\"name\":\"Tavi Orme\",\"user\":{\"id\":\"7213\",\"name\":\"Tavi Orme\",\"email\":\"cartographer.13@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.13@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5014\",\"email\":\"cartographer.14@example.com\",\"name\":\"Nami Orme\",\"user\":{\"id\":\"7214\",\"name\":\"Nami Orme\",\"email\":\"cartographer.14@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.14@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5015\",\"email\":\"cartographer.15@example.com\",\"name\":\"Remy Orme\",\"user\":{\"id\":\"7215\",\"name\":\"Remy Orme\",\"email\":\"cartographer.15@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.15@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5016\",\"email\":\"cartographer.16@example.com\",\"name\":\"Ari Cairn\",\"user\":{\"id\":\"7216\",\"name\":\"Ari Cairn\",\"email\":\"cartographer.16@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.16@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5017\",\"email\":\"cartographer.17@example.com\",\"name\":\"Sylvie Cairn\",\"user\":{\"id\":\"7217\",\"name\":\"Sylvie Cairn\",\"email\":\"cartographer.17@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.17@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5018\",\"email\":\"cartographer.18@example.com\",\"name\":\"Isao Cairn\",\"user\":{\"id\":\"7218\",\"name\":\"Isao Cairn\",\"email\":\"cartographer.18@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.18@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5019\",\"email\":\"cartographer.19@example.com\",\"name\":\"Oona Cairn\",\"user\":{\"id\":\"7219\",\"name\":\"Oona Cairn\",\"email\":\"cartographer.19@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.19@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5020\",\"email\":\"cartographer.20@example.com\",\"name\":\"Éloïse Cairn\",\"user\":{\"id\":\"7220\",\"name\":\"Éloïse Cairn\",\"email\":\"cartographer.20@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.20@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5021\",\"email\":\"cartographer.21@example.com\",\"name\":\"Tavi Cairn\",\"user\":{\"id\":\"7221\",\"name\":\"Tavi Cairn\",\"email\":\"cartographer.21@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.21@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5022\",\"email\":\"cartographer.22@example.com\",\"name\":\"Nami Cairn\",\"user\":{\"id\":\"7222\",\"name\":\"Nami Cairn\",\"email\":\"cartographer.22@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.22@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5023\",\"email\":\"cartographer.23@example.com\",\"name\":\"Remy Cairn\",\"user\":{\"id\":\"7223\",\"name\":\"Remy Cairn\",\"email\":\"cartographer.23@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.23@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5024\",\"email\":\"cartographer.24@example.com\",\"name\":\"Ari Yune\",\"user\":{\"id\":\"7224\",\"name\":\"Ari Yune\",\"email\":\"cartographer.24@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.24@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5025\",\"email\":\"cartographer.25@example.com\",\"name\":\"Sylvie Yune\",\"user\":{\"id\":\"7225\",\"name\":\"Sylvie Yune\",\"email\":\"cartographer.25@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.25@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5026\",\"email\":\"cartographer.26@example.com\",\"name\":\"Isao Yune\",\"user\":{\"id\":\"7226\",\"name\":\"Isao Yune\",\"email\":\"cartographer.26@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.26@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5027\",\"email\":\"cartographer.27@example.com\",\"name\":\"Oona Yune\",\"user\":{\"id\":\"7227\",\"name\":\"Oona Yune\",\"email\":\"cartographer.27@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.27@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5028\",\"email\":\"cartographer.28@example.com\",\"name\":\"Éloïse Yune\",\"user\":{\"id\":\"7228\",\"name\":\"Éloïse Yune\",\"email\":\"cartographer.28@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.28@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5029\",\"email\":\"cartographer.29@example.com\",\"name\":\"Tavi Yune\",\"user\":{\"id\":\"7229\",\"name\":\"Tavi Yune\",\"email\":\"cartographer.29@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.29@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"}]"
+        },
+        {
+          "url": "https://errors.example.org/api/0/organizations/lantern-atlas/members/?per_page=50&cursor=page-1",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/organizations/lantern-atlas/members/?per_page=50&cursor=page-2>; rel=\"next\"; results=\"false\"; cursor=\"page-2\"",
+          "body": "[{\"id\":\"5029\",\"email\":\"cartographer.29@example.com\",\"name\":\"Tavi Yune\",\"user\":{\"id\":\"7229\",\"name\":\"Tavi Yune\",\"email\":\"cartographer.29@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.29@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5030\",\"email\":\"cartographer.30@example.com\",\"name\":\"Nami Yune\",\"user\":{\"id\":\"7230\",\"name\":\"Nami Yune\",\"email\":\"cartographer.30@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.30@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5031\",\"email\":\"cartographer.31@example.com\",\"name\":\"Remy Yune\",\"user\":{\"id\":\"7231\",\"name\":\"Remy Yune\",\"email\":\"cartographer.31@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.31@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5032\",\"email\":\"cartographer.32@example.com\",\"name\":\"Ari Volta\",\"user\":{\"id\":\"7232\",\"name\":\"Ari Volta\",\"email\":\"cartographer.32@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.32@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5033\",\"email\":\"cartographer.33@example.com\",\"name\":\"Sylvie Volta\",\"user\":{\"id\":\"7233\",\"name\":\"Sylvie Volta\",\"email\":\"cartographer.33@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.33@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5034\",\"email\":\"cartographer.34@example.com\",\"name\":\"Isao Volta\",\"user\":{\"id\":\"7234\",\"name\":\"Isao Volta\",\"email\":\"cartographer.34@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.34@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5035\",\"email\":\"cartographer.35@example.com\",\"name\":\"Oona Volta\",\"user\":{\"id\":\"7235\",\"name\":\"Oona Volta\",\"email\":\"cartographer.35@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.35@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5036\",\"email\":\"cartographer.36@example.com\",\"name\":\"Éloïse Volta\",\"user\":{\"id\":\"7236\",\"name\":\"Éloïse Volta\",\"email\":\"cartographer.36@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.36@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5037\",\"email\":\"cartographer.37@example.com\",\"name\":\"Tavi Volta\",\"user\":{\"id\":\"7237\",\"name\":\"Tavi Volta\",\"email\":\"cartographer.37@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.37@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5038\",\"email\":\"cartographer.38@example.com\",\"name\":\"Nami Volta\",\"user\":{\"id\":\"7238\",\"name\":\"Nami Volta\",\"email\":\"cartographer.38@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.38@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5039\",\"email\":\"cartographer.39@example.com\",\"name\":\"Remy Volta\",\"user\":{\"id\":\"7239\",\"name\":\"Remy Volta\",\"email\":\"cartographer.39@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.39@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5040\",\"email\":\"cartographer.40@example.com\",\"name\":\"Ari Larch\",\"user\":{\"id\":\"7240\",\"name\":\"Ari Larch\",\"email\":\"cartographer.40@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.40@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5041\",\"email\":\"cartographer.41@example.com\",\"name\":\"Sylvie Larch\",\"user\":{\"id\":\"7241\",\"name\":\"Sylvie Larch\",\"email\":\"cartographer.41@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.41@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5042\",\"email\":\"cartographer.42@example.com\",\"name\":\"Isao Larch\",\"user\":{\"id\":\"7242\",\"name\":\"Isao Larch\",\"email\":\"cartographer.42@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.42@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5043\",\"email\":\"cartographer.43@example.com\",\"name\":\"Oona Larch\",\"user\":{\"id\":\"7243\",\"name\":\"Oona Larch\",\"email\":\"cartographer.43@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.43@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5044\",\"email\":\"cartographer.44@example.com\",\"name\":\"Éloïse Larch\",\"user\":{\"id\":\"7244\",\"name\":\"Éloïse Larch\",\"email\":\"cartographer.44@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":true,\"emails\":[{\"email\":\"cartographer.44@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5045\",\"email\":\"cartographer.45@example.com\",\"name\":\"Tavi Larch\",\"user\":{\"id\":\"7245\",\"name\":\"Tavi Larch\",\"email\":\"cartographer.45@example.com\",\"isManaged\":false,\"isActive\":false,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.45@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5046\",\"email\":\"cartographer.46@example.com\",\"name\":\"Nami Larch\",\"user\":null,\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"},{\"id\":\"5047\",\"email\":\"cartographer.47@example.com\",\"name\":\"Remy Larch\",\"user\":null,\"orgRole\":\"member\",\"pending\":true,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "team-members",
+      "project": null,
+      "team": "atlas",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/teams/lantern-atlas/atlas/members/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/teams/lantern-atlas/atlas/members/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"5000\",\"email\":\"steward@lantern.example.org\",\"name\":\"Ari Fen\",\"user\":{\"id\":\"7200\",\"name\":\"Ari Fen\",\"email\":\"steward@lantern.example.org\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"steward@lantern.example.org\",\"is_verified\":true}]},\"orgRole\":\"owner\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"admin\",\"teamSlug\":\"atlas\"},{\"id\":\"5004\",\"email\":\"cartographer.4@example.com\",\"name\":\"Éloïse Fen\",\"user\":{\"id\":\"7204\",\"name\":\"Éloïse Fen\",\"email\":\"cartographer.4@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.4@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5008\",\"email\":\"cartographer.8@example.com\",\"name\":\"Ari Orme\",\"user\":{\"id\":\"7208\",\"name\":\"Ari Orme\",\"email\":\"cartographer.8@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.8@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5012\",\"email\":\"cartographer.12@example.com\",\"name\":\"Éloïse Orme\",\"user\":{\"id\":\"7212\",\"name\":\"Éloïse Orme\",\"email\":\"cartographer.12@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.12@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5016\",\"email\":\"cartographer.16@example.com\",\"name\":\"Ari Cairn\",\"user\":{\"id\":\"7216\",\"name\":\"Ari Cairn\",\"email\":\"cartographer.16@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.16@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5020\",\"email\":\"cartographer.20@example.com\",\"name\":\"Éloïse Cairn\",\"user\":{\"id\":\"7220\",\"name\":\"Éloïse Cairn\",\"email\":\"cartographer.20@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.20@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5024\",\"email\":\"cartographer.24@example.com\",\"name\":\"Ari Yune\",\"user\":{\"id\":\"7224\",\"name\":\"Ari Yune\",\"email\":\"cartographer.24@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.24@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5028\",\"email\":\"cartographer.28@example.com\",\"name\":\"Éloïse Yune\",\"user\":{\"id\":\"7228\",\"name\":\"Éloïse Yune\",\"email\":\"cartographer.28@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.28@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5032\",\"email\":\"cartographer.32@example.com\",\"name\":\"Ari Volta\",\"user\":{\"id\":\"7232\",\"name\":\"Ari Volta\",\"email\":\"cartographer.32@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.32@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5036\",\"email\":\"cartographer.36@example.com\",\"name\":\"Éloïse Volta\",\"user\":{\"id\":\"7236\",\"name\":\"Éloïse Volta\",\"email\":\"cartographer.36@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.36@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5040\",\"email\":\"cartographer.40@example.com\",\"name\":\"Ari Larch\",\"user\":{\"id\":\"7240\",\"name\":\"Ari Larch\",\"email\":\"cartographer.40@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.40@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"},{\"id\":\"5044\",\"email\":\"cartographer.44@example.com\",\"name\":\"Éloïse Larch\",\"user\":{\"id\":\"7244\",\"name\":\"Éloïse Larch\",\"email\":\"cartographer.44@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":true,\"emails\":[{\"email\":\"cartographer.44@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"atlas\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "team-members",
+      "project": null,
+      "team": "tides",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/teams/lantern-atlas/tides/members/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/teams/lantern-atlas/tides/members/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"5001\",\"email\":\"cartographer.1@example.com\",\"name\":\"Sylvie Fen\",\"user\":{\"id\":\"7201\",\"name\":\"Sylvie Fen\",\"email\":\"cartographer.1@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.1@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"admin\",\"teamSlug\":\"tides\"},{\"id\":\"5005\",\"email\":\"cartographer.5@example.com\",\"name\":\"Tavi Fen\",\"user\":{\"id\":\"7205\",\"name\":\"Tavi Fen\",\"email\":\"cartographer.5@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.5@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5009\",\"email\":\"cartographer.9@example.com\",\"name\":\"Sylvie Orme\",\"user\":{\"id\":\"7209\",\"name\":\"Sylvie Orme\",\"email\":\"cartographer.9@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.9@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5013\",\"email\":\"cartographer.13@example.com\",\"name\":\"Tavi Orme\",\"user\":{\"id\":\"7213\",\"name\":\"Tavi Orme\",\"email\":\"cartographer.13@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.13@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5017\",\"email\":\"cartographer.17@example.com\",\"name\":\"Sylvie Cairn\",\"user\":{\"id\":\"7217\",\"name\":\"Sylvie Cairn\",\"email\":\"cartographer.17@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.17@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5021\",\"email\":\"cartographer.21@example.com\",\"name\":\"Tavi Cairn\",\"user\":{\"id\":\"7221\",\"name\":\"Tavi Cairn\",\"email\":\"cartographer.21@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.21@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5025\",\"email\":\"cartographer.25@example.com\",\"name\":\"Sylvie Yune\",\"user\":{\"id\":\"7225\",\"name\":\"Sylvie Yune\",\"email\":\"cartographer.25@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.25@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5029\",\"email\":\"cartographer.29@example.com\",\"name\":\"Tavi Yune\",\"user\":{\"id\":\"7229\",\"name\":\"Tavi Yune\",\"email\":\"cartographer.29@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.29@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5033\",\"email\":\"cartographer.33@example.com\",\"name\":\"Sylvie Volta\",\"user\":{\"id\":\"7233\",\"name\":\"Sylvie Volta\",\"email\":\"cartographer.33@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.33@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5037\",\"email\":\"cartographer.37@example.com\",\"name\":\"Tavi Volta\",\"user\":{\"id\":\"7237\",\"name\":\"Tavi Volta\",\"email\":\"cartographer.37@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.37@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5041\",\"email\":\"cartographer.41@example.com\",\"name\":\"Sylvie Larch\",\"user\":{\"id\":\"7241\",\"name\":\"Sylvie Larch\",\"email\":\"cartographer.41@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.41@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"},{\"id\":\"5045\",\"email\":\"cartographer.45@example.com\",\"name\":\"Tavi Larch\",\"user\":{\"id\":\"7245\",\"name\":\"Tavi Larch\",\"email\":\"cartographer.45@example.com\",\"isManaged\":false,\"isActive\":false,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.45@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"tides\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "team-members",
+      "project": null,
+      "team": "routes",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/teams/lantern-atlas/routes/members/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/teams/lantern-atlas/routes/members/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"5002\",\"email\":\"cartographer.2@example.com\",\"name\":\"Isao Fen\",\"user\":{\"id\":\"7202\",\"name\":\"Isao Fen\",\"email\":\"cartographer.2@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.2@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"admin\",\"teamSlug\":\"routes\"},{\"id\":\"5006\",\"email\":\"cartographer.6@example.com\",\"name\":\"Nami Fen\",\"user\":{\"id\":\"7206\",\"name\":\"Nami Fen\",\"email\":\"cartographer.6@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.6@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"},{\"id\":\"5010\",\"email\":\"cartographer.10@example.com\",\"name\":\"Isao Orme\",\"user\":{\"id\":\"7210\",\"name\":\"Isao Orme\",\"email\":\"cartographer.10@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.10@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"},{\"id\":\"5014\",\"email\":\"cartographer.14@example.com\",\"name\":\"Nami Orme\",\"user\":{\"id\":\"7214\",\"name\":\"Nami Orme\",\"email\":\"cartographer.14@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.14@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"},{\"id\":\"5018\",\"email\":\"cartographer.18@example.com\",\"name\":\"Isao Cairn\",\"user\":{\"id\":\"7218\",\"name\":\"Isao Cairn\",\"email\":\"cartographer.18@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.18@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"},{\"id\":\"5022\",\"email\":\"cartographer.22@example.com\",\"name\":\"Nami Cairn\",\"user\":{\"id\":\"7222\",\"name\":\"Nami Cairn\",\"email\":\"cartographer.22@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.22@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"},{\"id\":\"5026\",\"email\":\"cartographer.26@example.com\",\"name\":\"Isao Yune\",\"user\":{\"id\":\"7226\",\"name\":\"Isao Yune\",\"email\":\"cartographer.26@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.26@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"},{\"id\":\"5030\",\"email\":\"cartographer.30@example.com\",\"name\":\"Nami Yune\",\"user\":{\"id\":\"7230\",\"name\":\"Nami Yune\",\"email\":\"cartographer.30@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.30@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"},{\"id\":\"5034\",\"email\":\"cartographer.34@example.com\",\"name\":\"Isao Volta\",\"user\":{\"id\":\"7234\",\"name\":\"Isao Volta\",\"email\":\"cartographer.34@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.34@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"},{\"id\":\"5038\",\"email\":\"cartographer.38@example.com\",\"name\":\"Nami Volta\",\"user\":{\"id\":\"7238\",\"name\":\"Nami Volta\",\"email\":\"cartographer.38@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.38@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"},{\"id\":\"5042\",\"email\":\"cartographer.42@example.com\",\"name\":\"Isao Larch\",\"user\":{\"id\":\"7242\",\"name\":\"Isao Larch\",\"email\":\"cartographer.42@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.42@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"routes\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "team-members",
+      "project": null,
+      "team": "kiln",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/teams/lantern-atlas/kiln/members/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/teams/lantern-atlas/kiln/members/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"5003\",\"email\":\"cartographer.3@example.com\",\"name\":\"Oona Fen\",\"user\":{\"id\":\"7203\",\"name\":\"Oona Fen\",\"email\":\"cartographer.3@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.3@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"admin\",\"teamSlug\":\"kiln\"},{\"id\":\"5007\",\"email\":\"cartographer.7@example.com\",\"name\":\"Remy Fen\",\"user\":{\"id\":\"7207\",\"name\":\"Remy Fen\",\"email\":\"cartographer.7@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.7@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"},{\"id\":\"5011\",\"email\":\"cartographer.11@example.com\",\"name\":\"Oona Orme\",\"user\":{\"id\":\"7211\",\"name\":\"Oona Orme\",\"email\":\"cartographer.11@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.11@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"},{\"id\":\"5015\",\"email\":\"cartographer.15@example.com\",\"name\":\"Remy Orme\",\"user\":{\"id\":\"7215\",\"name\":\"Remy Orme\",\"email\":\"cartographer.15@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.15@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"},{\"id\":\"5019\",\"email\":\"cartographer.19@example.com\",\"name\":\"Oona Cairn\",\"user\":{\"id\":\"7219\",\"name\":\"Oona Cairn\",\"email\":\"cartographer.19@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.19@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"},{\"id\":\"5023\",\"email\":\"cartographer.23@example.com\",\"name\":\"Remy Cairn\",\"user\":{\"id\":\"7223\",\"name\":\"Remy Cairn\",\"email\":\"cartographer.23@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.23@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"},{\"id\":\"5027\",\"email\":\"cartographer.27@example.com\",\"name\":\"Oona Yune\",\"user\":{\"id\":\"7227\",\"name\":\"Oona Yune\",\"email\":\"cartographer.27@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.27@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"},{\"id\":\"5031\",\"email\":\"cartographer.31@example.com\",\"name\":\"Remy Yune\",\"user\":{\"id\":\"7231\",\"name\":\"Remy Yune\",\"email\":\"cartographer.31@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.31@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"},{\"id\":\"5035\",\"email\":\"cartographer.35@example.com\",\"name\":\"Oona Volta\",\"user\":{\"id\":\"7235\",\"name\":\"Oona Volta\",\"email\":\"cartographer.35@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.35@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"},{\"id\":\"5039\",\"email\":\"cartographer.39@example.com\",\"name\":\"Remy Volta\",\"user\":{\"id\":\"7239\",\"name\":\"Remy Volta\",\"email\":\"cartographer.39@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.39@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"},{\"id\":\"5043\",\"email\":\"cartographer.43@example.com\",\"name\":\"Oona Larch\",\"user\":{\"id\":\"7243\",\"name\":\"Oona Larch\",\"email\":\"cartographer.43@example.com\",\"isManaged\":false,\"isActive\":true,\"isSuspended\":false,\"emails\":[{\"email\":\"cartographer.43@example.com\",\"is_verified\":true}]},\"orgRole\":\"member\",\"pending\":false,\"expired\":false,\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"teamRole\":\"member\",\"teamSlug\":\"kiln\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "releases",
+      "project": null,
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/organizations/lantern-atlas/releases/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/organizations/lantern-atlas/releases/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"version\":\"reader@2.0.0\",\"dateCreated\":\"2026-10-04T11:15:23Z\",\"projects\":[{\"slug\":\"reader\"}],\"commitCount\":0},{\"version\":\"reader@2.1.0\",\"dateCreated\":\"2026-10-05T11:15:23Z\",\"projects\":[{\"slug\":\"reader\"}],\"commitCount\":0},{\"version\":\"ledger@2.0.0\",\"dateCreated\":\"2026-10-04T11:15:23Z\",\"projects\":[{\"slug\":\"ledger\"}],\"commitCount\":0},{\"version\":\"ledger@2.1.0\",\"dateCreated\":\"2026-10-05T11:15:23Z\",\"projects\":[{\"slug\":\"ledger\"}],\"commitCount\":0},{\"version\":\"routes@2.0.0\",\"dateCreated\":\"2026-10-04T11:15:23Z\",\"projects\":[{\"slug\":\"routes\"}],\"commitCount\":0},{\"version\":\"routes@2.1.0\",\"dateCreated\":\"2026-10-05T11:15:23Z\",\"projects\":[{\"slug\":\"routes\"}],\"commitCount\":0},{\"version\":\"kiln@2.0.0\",\"dateCreated\":\"2026-10-04T11:15:23Z\",\"projects\":[{\"slug\":\"kiln\"}],\"commitCount\":0},{\"version\":\"kiln@2.1.0\",\"dateCreated\":\"2026-10-05T11:15:23Z\",\"projects\":[{\"slug\":\"kiln\"}],\"commitCount\":0}]"
+        }
+      ]
+    },
+    {
+      "kind": "keys",
+      "project": "reader",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/keys/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/reader/keys/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"redacted-client-0\",\"name\":\"Default\",\"label\":\"Browser intake\",\"projectId\":4100,\"isActive\":true,\"public\":\"[removed]\",\"dsn\":{\"public\":\"https://removed@ingest.example.org/4100\"},\"dateCreated\":\"2026-10-03T16:45:23+05:30\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "rules",
+      "project": "reader",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/rules/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/reader/rules/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"9100\",\"name\":\"First error · reader\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"environment\":\"production\",\"conditions\":[{\"id\":\"sentry.rules.conditions.first_seen_event.FirstSeenEventCondition\"}],\"filters\":[],\"actions\":[{\"id\":\"sentry.mail.actions.NotifyEmailAction\",\"targetType\":\"Team\",\"targetIdentifier\":\"600\"}],\"actionMatch\":\"all\",\"filterMatch\":\"all\",\"frequency\":10}]"
+        }
+      ]
+    },
+    {
+      "kind": "issues",
+      "project": "reader",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/issues/?per_page=50&query=",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/reader/issues/?per_page=50&query=&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"8200\",\"shortId\":\"READER-1\",\"title\":\"Tile index out of range (0)\",\"firstSeen\":\"2026-11-01T12:10:00+05:30\",\"lastSeen\":\"2026-11-01T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"600\",\"name\":\"Atlas Studio\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8200/\"},{\"id\":\"8201\",\"shortId\":\"READER-2\",\"title\":\"Tile index out of range (1)\",\"firstSeen\":\"2026-11-02T12:10:00+05:30\",\"lastSeen\":\"2026-11-02T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7201\",\"name\":\"Sylvie Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8201/\"},{\"id\":\"8202\",\"shortId\":\"READER-3\",\"title\":\"Tile index out of range (2)\",\"firstSeen\":\"2026-11-03T12:10:00+05:30\",\"lastSeen\":\"2026-11-03T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8202/\"},{\"id\":\"8203\",\"shortId\":\"READER-4\",\"title\":\"Tile index out of range (3)\",\"firstSeen\":\"2026-11-04T12:10:00+05:30\",\"lastSeen\":\"2026-11-04T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"600\",\"name\":\"Atlas Studio\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8203/\"},{\"id\":\"8204\",\"shortId\":\"READER-5\",\"title\":\"Tile index out of range (4)\",\"firstSeen\":\"2026-11-05T12:10:00+05:30\",\"lastSeen\":\"2026-11-05T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7204\",\"name\":\"Éloïse Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8204/\"},{\"id\":\"8205\",\"shortId\":\"READER-6\",\"title\":\"Tile index out of range (5)\",\"firstSeen\":\"2026-11-06T12:10:00+05:30\",\"lastSeen\":\"2026-11-06T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8205/\"},{\"id\":\"8206\",\"shortId\":\"READER-7\",\"title\":\"Tile index out of range (6)\",\"firstSeen\":\"2026-11-07T12:10:00+05:30\",\"lastSeen\":\"2026-11-07T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"600\",\"name\":\"Atlas Studio\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8206/\"},{\"id\":\"8207\",\"shortId\":\"READER-8\",\"title\":\"Tile index out of range (7) — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique\",\"firstSeen\":\"2026-11-08T12:10:00+05:30\",\"lastSeen\":\"2026-11-08T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7207\",\"name\":\"Remy Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8207/\"},{\"id\":\"8208\",\"shortId\":\"READER-9\",\"title\":\"Tile index out of range (8)\",\"firstSeen\":\"2026-11-09T12:10:00+05:30\",\"lastSeen\":\"2026-11-09T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8208/\"},{\"id\":\"8209\",\"shortId\":\"READER-10\",\"title\":\"Tile index out of range (9)\",\"firstSeen\":\"2026-11-10T12:10:00+05:30\",\"lastSeen\":\"2026-11-10T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"600\",\"name\":\"Atlas Studio\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8209/\"},{\"id\":\"8200\",\"shortId\":\"READER-1\",\"title\":\"Tile index out of range (0)\",\"firstSeen\":\"2026-11-01T12:10:00+05:30\",\"lastSeen\":\"2026-11-01T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"600\",\"name\":\"Atlas Studio\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8200/\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "events",
+      "project": "reader",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d80/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d80\",\"groupID\":\"8200\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-01T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"0\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (0)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":31,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d81/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d81\",\"groupID\":\"8200\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-01T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"0\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (0)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":31,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d82/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d82\",\"groupID\":\"8201\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-02T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"1\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (1)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":32,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d83/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d83\",\"groupID\":\"8201\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-02T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"1\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (1)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":32,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d84/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d84\",\"groupID\":\"8202\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-03T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"2\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (2)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":33,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d85/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d85\",\"groupID\":\"8202\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-03T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"2\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (2)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":33,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d86/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d86\",\"groupID\":\"8203\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-04T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"3\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (3)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":34,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d87/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d87\",\"groupID\":\"8203\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-04T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"3\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (3)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":34,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d88/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d88\",\"groupID\":\"8204\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-05T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"4\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (4)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":35,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d89/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d89\",\"groupID\":\"8204\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-05T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"4\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (4)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":35,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d8a/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d8a\",\"groupID\":\"8205\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-06T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"5\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (5)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":36,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d8b/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d8b\",\"groupID\":\"8205\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-06T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"5\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (5)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":36,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d8c/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d8c\",\"groupID\":\"8206\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-07T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"6\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (6)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":37,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d8d/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d8d\",\"groupID\":\"8206\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-07T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"6\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (6)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":37,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d8e/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d8e\",\"groupID\":\"8207\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-08T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"7\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (7) — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":38,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d8f/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d8f\",\"groupID\":\"8207\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-08T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"7\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (7) — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique — détails de la couche cartographique\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":38,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d90/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d90\",\"groupID\":\"8208\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-09T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"8\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (8)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":39,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d91/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d91\",\"groupID\":\"8208\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-09T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"8\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (8)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":39,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d92/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d92\",\"groupID\":\"8209\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-10T12:10:00+05:30\",\"release\":{\"version\":\"reader@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"9\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (9)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":40,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/reader/events/000000000000000000000000000d6d93/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d93\",\"groupID\":\"8209\",\"platform\":\"javascript\",\"dateCreated\":\"2026-11-10T06:42:00Z\",\"release\":{\"version\":\"reader@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"9\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Tile index out of range (9)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/reader.js\",\"lineNo\":40,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        }
+      ]
+    },
+    {
+      "kind": "keys",
+      "project": "ledger",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/keys/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/ledger/keys/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"redacted-client-1\",\"name\":\"Default\",\"label\":\"Browser intake\",\"projectId\":4101,\"isActive\":true,\"public\":\"[removed]\",\"dsn\":{\"public\":\"https://removed@ingest.example.org/4101\"},\"dateCreated\":\"2026-10-03T16:45:23+05:30\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "rules",
+      "project": "ledger",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/rules/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/ledger/rules/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"9101\",\"name\":\"First error · ledger\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"environment\":\"production\",\"conditions\":[{\"id\":\"sentry.rules.conditions.first_seen_event.FirstSeenEventCondition\"}],\"filters\":[],\"actions\":[{\"id\":\"sentry.mail.actions.NotifyEmailAction\",\"targetType\":\"Team\",\"targetIdentifier\":\"601\"}],\"actionMatch\":\"all\",\"filterMatch\":\"all\",\"frequency\":10}]"
+        }
+      ]
+    },
+    {
+      "kind": "issues",
+      "project": "ledger",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/issues/?per_page=50&query=",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/ledger/issues/?per_page=50&query=&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"8210\",\"shortId\":\"LEDGER-1\",\"title\":\"Échec de lecture (0)\",\"firstSeen\":\"2026-11-01T12:10:00+05:30\",\"lastSeen\":\"2026-11-01T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"601\",\"name\":\"Marées\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8210/\"},{\"id\":\"8211\",\"shortId\":\"LEDGER-2\",\"title\":\"Échec de lecture (1)\",\"firstSeen\":\"2026-11-02T12:10:00+05:30\",\"lastSeen\":\"2026-11-02T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7201\",\"name\":\"Sylvie Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8211/\"},{\"id\":\"8212\",\"shortId\":\"LEDGER-3\",\"title\":\"Échec de lecture (2)\",\"firstSeen\":\"2026-11-03T12:10:00+05:30\",\"lastSeen\":\"2026-11-03T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8212/\"},{\"id\":\"8213\",\"shortId\":\"LEDGER-4\",\"title\":\"Échec de lecture (3)\",\"firstSeen\":\"2026-11-04T12:10:00+05:30\",\"lastSeen\":\"2026-11-04T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"601\",\"name\":\"Marées\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8213/\"},{\"id\":\"8214\",\"shortId\":\"LEDGER-5\",\"title\":\"Échec de lecture (4)\",\"firstSeen\":\"2026-11-05T12:10:00+05:30\",\"lastSeen\":\"2026-11-05T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7204\",\"name\":\"Éloïse Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8214/\"},{\"id\":\"8215\",\"shortId\":\"LEDGER-6\",\"title\":\"Échec de lecture (5)\",\"firstSeen\":\"2026-11-06T12:10:00+05:30\",\"lastSeen\":\"2026-11-06T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8215/\"},{\"id\":\"8216\",\"shortId\":\"LEDGER-7\",\"title\":\"Échec de lecture (6)\",\"firstSeen\":\"2026-11-07T12:10:00+05:30\",\"lastSeen\":\"2026-11-07T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"601\",\"name\":\"Marées\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8216/\"},{\"id\":\"8217\",\"shortId\":\"LEDGER-8\",\"title\":\"Échec de lecture (7)\",\"firstSeen\":\"2026-11-08T12:10:00+05:30\",\"lastSeen\":\"2026-11-08T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7207\",\"name\":\"Remy Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8217/\"},{\"id\":\"8218\",\"shortId\":\"LEDGER-9\",\"title\":\"Échec de lecture (8)\",\"firstSeen\":\"2026-11-09T12:10:00+05:30\",\"lastSeen\":\"2026-11-09T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8218/\"},{\"id\":\"8219\",\"shortId\":\"LEDGER-10\",\"title\":\"Échec de lecture (9)\",\"firstSeen\":\"2026-11-10T12:10:00+05:30\",\"lastSeen\":\"2026-11-10T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"601\",\"name\":\"Marées\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8219/\"},{\"id\":\"8210\",\"shortId\":\"LEDGER-1\",\"title\":\"Échec de lecture (0)\",\"firstSeen\":\"2026-11-01T12:10:00+05:30\",\"lastSeen\":\"2026-11-01T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"601\",\"name\":\"Marées\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8210/\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "events",
+      "project": "ledger",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d94/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d94\",\"groupID\":\"8210\",\"platform\":\"python\",\"dateCreated\":\"2026-11-01T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"0\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (0)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":31,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d95/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d95\",\"groupID\":\"8210\",\"platform\":\"python\",\"dateCreated\":\"2026-11-01T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"0\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (0)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":31,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d96/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d96\",\"groupID\":\"8211\",\"platform\":\"python\",\"dateCreated\":\"2026-11-02T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"1\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (1)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":32,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d97/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d97\",\"groupID\":\"8211\",\"platform\":\"python\",\"dateCreated\":\"2026-11-02T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"1\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (1)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":32,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d98/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d98\",\"groupID\":\"8212\",\"platform\":\"python\",\"dateCreated\":\"2026-11-03T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"2\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (2)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":33,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d99/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d99\",\"groupID\":\"8212\",\"platform\":\"python\",\"dateCreated\":\"2026-11-03T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"2\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (2)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":33,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d9a/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d9a\",\"groupID\":\"8213\",\"platform\":\"python\",\"dateCreated\":\"2026-11-04T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"3\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (3)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":34,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d9b/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d9b\",\"groupID\":\"8213\",\"platform\":\"python\",\"dateCreated\":\"2026-11-04T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"3\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (3)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":34,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d9c/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d9c\",\"groupID\":\"8214\",\"platform\":\"python\",\"dateCreated\":\"2026-11-05T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"4\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (4)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":35,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d9d/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d9d\",\"groupID\":\"8214\",\"platform\":\"python\",\"dateCreated\":\"2026-11-05T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"4\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (4)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":35,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d9e/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d9e\",\"groupID\":\"8215\",\"platform\":\"python\",\"dateCreated\":\"2026-11-06T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"5\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (5)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":36,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6d9f/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6d9f\",\"groupID\":\"8215\",\"platform\":\"python\",\"dateCreated\":\"2026-11-06T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"5\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (5)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":36,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6da0/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da0\",\"groupID\":\"8216\",\"platform\":\"python\",\"dateCreated\":\"2026-11-07T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"6\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (6)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":37,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6da1/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da1\",\"groupID\":\"8216\",\"platform\":\"python\",\"dateCreated\":\"2026-11-07T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"6\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (6)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":37,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6da2/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da2\",\"groupID\":\"8217\",\"platform\":\"python\",\"dateCreated\":\"2026-11-08T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"7\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (7)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":38,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6da3/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da3\",\"groupID\":\"8217\",\"platform\":\"python\",\"dateCreated\":\"2026-11-08T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"7\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (7)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":38,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6da4/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da4\",\"groupID\":\"8218\",\"platform\":\"python\",\"dateCreated\":\"2026-11-09T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"8\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (8)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":39,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6da5/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da5\",\"groupID\":\"8218\",\"platform\":\"python\",\"dateCreated\":\"2026-11-09T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"8\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (8)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":39,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6da6/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da6\",\"groupID\":\"8219\",\"platform\":\"python\",\"dateCreated\":\"2026-11-10T12:10:00+05:30\",\"release\":{\"version\":\"ledger@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"9\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (9)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":40,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/ledger/events/000000000000000000000000000d6da7/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da7\",\"groupID\":\"8219\",\"platform\":\"python\",\"dateCreated\":\"2026-11-10T06:42:00Z\",\"release\":{\"version\":\"ledger@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"9\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Échec de lecture (9)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/ledger.js\",\"lineNo\":40,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        }
+      ]
+    },
+    {
+      "kind": "keys",
+      "project": "routes",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/keys/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/routes/keys/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"redacted-client-2\",\"name\":\"Default\",\"label\":\"Browser intake\",\"projectId\":4102,\"isActive\":true,\"public\":\"[removed]\",\"dsn\":{\"public\":\"https://removed@ingest.example.org/4102\"},\"dateCreated\":\"2026-10-03T16:45:23+05:30\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "rules",
+      "project": "routes",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/rules/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/routes/rules/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"9102\",\"name\":\"First error · routes\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"environment\":\"production\",\"conditions\":[{\"id\":\"sentry.rules.conditions.first_seen_event.FirstSeenEventCondition\"}],\"filters\":[],\"actions\":[{\"id\":\"sentry.mail.actions.NotifyEmailAction\",\"targetType\":\"Team\",\"targetIdentifier\":\"602\"}],\"actionMatch\":\"all\",\"filterMatch\":\"all\",\"frequency\":10}]"
+        }
+      ]
+    },
+    {
+      "kind": "issues",
+      "project": "routes",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/issues/?per_page=50&query=",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/routes/issues/?per_page=50&query=&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"8220\",\"shortId\":\"ROUTES-1\",\"title\":\"地図の読込に失敗 (0)\",\"firstSeen\":\"2026-11-01T12:10:00+05:30\",\"lastSeen\":\"2026-11-01T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"602\",\"name\":\"経路班\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8220/\"},{\"id\":\"8221\",\"shortId\":\"ROUTES-2\",\"title\":\"地図の読込に失敗 (1)\",\"firstSeen\":\"2026-11-02T12:10:00+05:30\",\"lastSeen\":\"2026-11-02T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7201\",\"name\":\"Sylvie Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8221/\"},{\"id\":\"8222\",\"shortId\":\"ROUTES-3\",\"title\":\"地図の読込に失敗 (2)\",\"firstSeen\":\"2026-11-03T12:10:00+05:30\",\"lastSeen\":\"2026-11-03T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8222/\"},{\"id\":\"8223\",\"shortId\":\"ROUTES-4\",\"title\":\"地図の読込に失敗 (3)\",\"firstSeen\":\"2026-11-04T12:10:00+05:30\",\"lastSeen\":\"2026-11-04T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"602\",\"name\":\"経路班\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8223/\"},{\"id\":\"8224\",\"shortId\":\"ROUTES-5\",\"title\":\"地図の読込に失敗 (4)\",\"firstSeen\":\"2026-11-05T12:10:00+05:30\",\"lastSeen\":\"2026-11-05T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7204\",\"name\":\"Éloïse Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8224/\"},{\"id\":\"8225\",\"shortId\":\"ROUTES-6\",\"title\":\"地図の読込に失敗 (5)\",\"firstSeen\":\"2026-11-06T12:10:00+05:30\",\"lastSeen\":\"2026-11-06T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8225/\"},{\"id\":\"8226\",\"shortId\":\"ROUTES-7\",\"title\":\"地図の読込に失敗 (6)\",\"firstSeen\":\"2026-11-07T12:10:00+05:30\",\"lastSeen\":\"2026-11-07T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"602\",\"name\":\"経路班\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8226/\"},{\"id\":\"8227\",\"shortId\":\"ROUTES-8\",\"title\":\"地図の読込に失敗 (7)\",\"firstSeen\":\"2026-11-08T12:10:00+05:30\",\"lastSeen\":\"2026-11-08T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7207\",\"name\":\"Remy Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8227/\"},{\"id\":\"8228\",\"shortId\":\"ROUTES-9\",\"title\":\"地図の読込に失敗 (8)\",\"firstSeen\":\"2026-11-09T12:10:00+05:30\",\"lastSeen\":\"2026-11-09T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8228/\"},{\"id\":\"8229\",\"shortId\":\"ROUTES-10\",\"title\":\"地図の読込に失敗 (9)\",\"firstSeen\":\"2026-11-10T12:10:00+05:30\",\"lastSeen\":\"2026-11-10T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"602\",\"name\":\"経路班\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8229/\"},{\"id\":\"8220\",\"shortId\":\"ROUTES-1\",\"title\":\"地図の読込に失敗 (0)\",\"firstSeen\":\"2026-11-01T12:10:00+05:30\",\"lastSeen\":\"2026-11-01T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"602\",\"name\":\"経路班\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8220/\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "events",
+      "project": "routes",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6da8/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da8\",\"groupID\":\"8220\",\"platform\":\"go\",\"dateCreated\":\"2026-11-01T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"0\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (0)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":31,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6da9/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6da9\",\"groupID\":\"8220\",\"platform\":\"go\",\"dateCreated\":\"2026-11-01T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"0\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (0)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":31,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6daa/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6daa\",\"groupID\":\"8221\",\"platform\":\"go\",\"dateCreated\":\"2026-11-02T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"1\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (1)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":32,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6dab/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dab\",\"groupID\":\"8221\",\"platform\":\"go\",\"dateCreated\":\"2026-11-02T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"1\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (1)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":32,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6dac/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dac\",\"groupID\":\"8222\",\"platform\":\"go\",\"dateCreated\":\"2026-11-03T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"2\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (2)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":33,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6dad/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dad\",\"groupID\":\"8222\",\"platform\":\"go\",\"dateCreated\":\"2026-11-03T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"2\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (2)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":33,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6dae/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dae\",\"groupID\":\"8223\",\"platform\":\"go\",\"dateCreated\":\"2026-11-04T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"3\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (3)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":34,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6daf/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6daf\",\"groupID\":\"8223\",\"platform\":\"go\",\"dateCreated\":\"2026-11-04T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"3\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (3)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":34,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db0/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db0\",\"groupID\":\"8224\",\"platform\":\"go\",\"dateCreated\":\"2026-11-05T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"4\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (4)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":35,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db1/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db1\",\"groupID\":\"8224\",\"platform\":\"go\",\"dateCreated\":\"2026-11-05T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"4\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (4)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":35,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db2/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db2\",\"groupID\":\"8225\",\"platform\":\"go\",\"dateCreated\":\"2026-11-06T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"5\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (5)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":36,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db3/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db3\",\"groupID\":\"8225\",\"platform\":\"go\",\"dateCreated\":\"2026-11-06T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"5\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (5)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":36,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db4/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db4\",\"groupID\":\"8226\",\"platform\":\"go\",\"dateCreated\":\"2026-11-07T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"6\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (6)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":37,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db5/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db5\",\"groupID\":\"8226\",\"platform\":\"go\",\"dateCreated\":\"2026-11-07T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"6\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (6)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":37,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db6/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db6\",\"groupID\":\"8227\",\"platform\":\"go\",\"dateCreated\":\"2026-11-08T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"7\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (7)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":38,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db7/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db7\",\"groupID\":\"8227\",\"platform\":\"go\",\"dateCreated\":\"2026-11-08T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"7\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (7)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":38,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db8/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db8\",\"groupID\":\"8228\",\"platform\":\"go\",\"dateCreated\":\"2026-11-09T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"8\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (8)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":39,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6db9/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6db9\",\"groupID\":\"8228\",\"platform\":\"go\",\"dateCreated\":\"2026-11-09T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"8\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (8)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":39,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6dba/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dba\",\"groupID\":\"8229\",\"platform\":\"go\",\"dateCreated\":\"2026-11-10T12:10:00+05:30\",\"release\":{\"version\":\"routes@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"9\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (9)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":40,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/routes/events/000000000000000000000000000d6dbb/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dbb\",\"groupID\":\"8229\",\"platform\":\"go\",\"dateCreated\":\"2026-11-10T06:42:00Z\",\"release\":{\"version\":\"routes@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"9\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"地図の読込に失敗 (9)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/routes.js\",\"lineNo\":40,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        }
+      ]
+    },
+    {
+      "kind": "keys",
+      "project": "kiln",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/keys/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/kiln/keys/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"redacted-client-3\",\"name\":\"Default\",\"label\":\"Browser intake\",\"projectId\":4103,\"isActive\":false,\"public\":\"[removed]\",\"dsn\":{\"public\":\"https://removed@ingest.example.org/4103\"},\"dateCreated\":\"2026-10-03T16:45:23+05:30\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "rules",
+      "project": "kiln",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/rules/?per_page=50",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/kiln/rules/?per_page=50&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"9103\",\"name\":\"First error · kiln\",\"dateCreated\":\"2026-10-03T16:45:23+05:30\",\"environment\":\"production\",\"conditions\":[{\"id\":\"sentry.rules.conditions.first_seen_event.FirstSeenEventCondition\"}],\"filters\":[],\"actions\":[{\"id\":\"sentry.mail.actions.NotifyEmailAction\",\"targetType\":\"Team\",\"targetIdentifier\":\"603\"}],\"actionMatch\":\"all\",\"filterMatch\":\"all\",\"frequency\":10}]"
+        }
+      ]
+    },
+    {
+      "kind": "issues",
+      "project": "kiln",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/issues/?per_page=50&query=",
+          "status": 200,
+          "link": "<https://errors.example.org/api/0/projects/lantern-atlas/kiln/issues/?per_page=50&query=&cursor=page-1>; rel=\"next\"; results=\"false\"; cursor=\"page-1\"",
+          "body": "[{\"id\":\"8230\",\"shortId\":\"KILN-1\",\"title\":\"Manifest checksum mismatch (0)\",\"firstSeen\":\"2026-11-01T12:10:00+05:30\",\"lastSeen\":\"2026-11-01T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"603\",\"name\":\"Kiln Crew\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8230/\"},{\"id\":\"8231\",\"shortId\":\"KILN-2\",\"title\":\"Manifest checksum mismatch (1)\",\"firstSeen\":\"2026-11-02T12:10:00+05:30\",\"lastSeen\":\"2026-11-02T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7201\",\"name\":\"Sylvie Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8231/\"},{\"id\":\"8232\",\"shortId\":\"KILN-3\",\"title\":\"Manifest checksum mismatch (2)\",\"firstSeen\":\"2026-11-03T12:10:00+05:30\",\"lastSeen\":\"2026-11-03T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8232/\"},{\"id\":\"8233\",\"shortId\":\"KILN-4\",\"title\":\"Manifest checksum mismatch (3)\",\"firstSeen\":\"2026-11-04T12:10:00+05:30\",\"lastSeen\":\"2026-11-04T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"603\",\"name\":\"Kiln Crew\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8233/\"},{\"id\":\"8234\",\"shortId\":\"KILN-5\",\"title\":\"Manifest checksum mismatch (4)\",\"firstSeen\":\"2026-11-05T12:10:00+05:30\",\"lastSeen\":\"2026-11-05T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7204\",\"name\":\"Éloïse Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8234/\"},{\"id\":\"8235\",\"shortId\":\"KILN-6\",\"title\":\"Manifest checksum mismatch (5)\",\"firstSeen\":\"2026-11-06T12:10:00+05:30\",\"lastSeen\":\"2026-11-06T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8235/\"},{\"id\":\"8236\",\"shortId\":\"KILN-7\",\"title\":\"Manifest checksum mismatch (6)\",\"firstSeen\":\"2026-11-07T12:10:00+05:30\",\"lastSeen\":\"2026-11-07T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"603\",\"name\":\"Kiln Crew\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8236/\"},{\"id\":\"8237\",\"shortId\":\"KILN-8\",\"title\":\"Manifest checksum mismatch (7)\",\"firstSeen\":\"2026-11-08T12:10:00+05:30\",\"lastSeen\":\"2026-11-08T06:42:00Z\",\"status\":\"resolved\",\"assignedTo\":{\"type\":\"user\",\"id\":\"7207\",\"name\":\"Remy Fen\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":{\"disabled\":true,\"reason\":\"unknown\"},\"permalink\":\"https://errors.example.org/issues/8237/\"},{\"id\":\"8238\",\"shortId\":\"KILN-9\",\"title\":\"Manifest checksum mismatch (8)\",\"firstSeen\":\"2026-11-09T12:10:00+05:30\",\"lastSeen\":\"2026-11-09T06:42:00Z\",\"status\":\"ignored\",\"assignedTo\":null,\"count\":\"2\",\"userCount\":2,\"isSubscribed\":false,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8238/\"},{\"id\":\"8239\",\"shortId\":\"KILN-10\",\"title\":\"Manifest checksum mismatch (9)\",\"firstSeen\":\"2026-11-10T12:10:00+05:30\",\"lastSeen\":\"2026-11-10T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"603\",\"name\":\"Kiln Crew\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8239/\"},{\"id\":\"8230\",\"shortId\":\"KILN-1\",\"title\":\"Manifest checksum mismatch (0)\",\"firstSeen\":\"2026-11-01T12:10:00+05:30\",\"lastSeen\":\"2026-11-01T06:42:00Z\",\"status\":\"unresolved\",\"assignedTo\":{\"type\":\"team\",\"id\":\"603\",\"name\":\"Kiln Crew\"},\"count\":\"2\",\"userCount\":2,\"isSubscribed\":true,\"subscriptionDetails\":null,\"permalink\":\"https://errors.example.org/issues/8230/\"}]"
+        }
+      ]
+    },
+    {
+      "kind": "events",
+      "project": "kiln",
+      "responses": [
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dbc/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dbc\",\"groupID\":\"8230\",\"platform\":\"node\",\"dateCreated\":\"2026-11-01T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"0\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (0)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":31,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dbd/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dbd\",\"groupID\":\"8230\",\"platform\":\"node\",\"dateCreated\":\"2026-11-01T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"0\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (0)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":31,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dbe/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dbe\",\"groupID\":\"8231\",\"platform\":\"node\",\"dateCreated\":\"2026-11-02T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"1\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (1)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":32,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dbf/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dbf\",\"groupID\":\"8231\",\"platform\":\"node\",\"dateCreated\":\"2026-11-02T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"1\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (1)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":32,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc0/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc0\",\"groupID\":\"8232\",\"platform\":\"node\",\"dateCreated\":\"2026-11-03T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"2\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (2)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":33,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc1/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc1\",\"groupID\":\"8232\",\"platform\":\"node\",\"dateCreated\":\"2026-11-03T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"2\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (2)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":33,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc2/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc2\",\"groupID\":\"8233\",\"platform\":\"node\",\"dateCreated\":\"2026-11-04T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"3\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (3)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":34,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc3/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc3\",\"groupID\":\"8233\",\"platform\":\"node\",\"dateCreated\":\"2026-11-04T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"3\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (3)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":34,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc4/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc4\",\"groupID\":\"8234\",\"platform\":\"node\",\"dateCreated\":\"2026-11-05T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"4\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (4)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":35,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc5/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc5\",\"groupID\":\"8234\",\"platform\":\"node\",\"dateCreated\":\"2026-11-05T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"4\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (4)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":35,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc6/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc6\",\"groupID\":\"8235\",\"platform\":\"node\",\"dateCreated\":\"2026-11-06T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"5\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (5)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":36,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc7/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc7\",\"groupID\":\"8235\",\"platform\":\"node\",\"dateCreated\":\"2026-11-06T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"5\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (5)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":36,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc8/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc8\",\"groupID\":\"8236\",\"platform\":\"node\",\"dateCreated\":\"2026-11-07T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"6\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (6)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":37,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dc9/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dc9\",\"groupID\":\"8236\",\"platform\":\"node\",\"dateCreated\":\"2026-11-07T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"6\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (6)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":37,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dca/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dca\",\"groupID\":\"8237\",\"platform\":\"node\",\"dateCreated\":\"2026-11-08T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"7\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (7)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":38,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dcb/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dcb\",\"groupID\":\"8237\",\"platform\":\"node\",\"dateCreated\":\"2026-11-08T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"7\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (7)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":38,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dcc/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dcc\",\"groupID\":\"8238\",\"platform\":\"node\",\"dateCreated\":\"2026-11-09T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"8\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (8)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":39,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dcd/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dcd\",\"groupID\":\"8238\",\"platform\":\"node\",\"dateCreated\":\"2026-11-09T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"8\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (8)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":39,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dce/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dce\",\"groupID\":\"8239\",\"platform\":\"node\",\"dateCreated\":\"2026-11-10T12:10:00+05:30\",\"release\":{\"version\":\"kiln@2.0.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"9\"}],\"user\":{\"id\":\"330\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (9)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":40,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        },
+        {
+          "url": "https://errors.example.org/api/0/projects/lantern-atlas/kiln/events/000000000000000000000000000d6dcf/",
+          "status": 200,
+          "body": "{\"eventID\":\"000000000000000000000000000d6dcf\",\"groupID\":\"8239\",\"platform\":\"node\",\"dateCreated\":\"2026-11-10T06:42:00Z\",\"release\":{\"version\":\"kiln@2.1.0\"},\"environment\":\"production\",\"tags\":[{\"key\":\"region\",\"value\":\"Île Est\"},{\"key\":\"layer\",\"value\":\"9\"}],\"user\":{\"id\":\"331\"},\"entries\":[{\"type\":\"exception\",\"data\":{\"values\":[{\"type\":\"AtlasError\",\"value\":\"Manifest checksum mismatch (9)\",\"stacktrace\":{\"frames\":[{\"filename\":\"src/kiln.js\",\"lineNo\":40,\"colNo\":4,\"function\":\"drawTile\"}]}}]}}]}"
+        }
+      ]
+    }
+  ]
+}

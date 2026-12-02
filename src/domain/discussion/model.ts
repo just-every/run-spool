@@ -38,10 +38,29 @@ export function subscribe(db:D1Database,project:string,issue:string,operator:str
  ON CONFLICT(project,issue,operator_id,reason) DO UPDATE SET state=excluded.state,updated=MAX(issue_subscriptions.updated+1,excluded.updated)`,project,issue,operator,reason,state,time);
 }
 export async function subscription(db:D1Database,project:string,issue:string,operator:string):Promise<Subscription> {
- const rows=(await s(db,'SELECT reason,state,updated FROM issue_subscriptions WHERE project=? AND issue=? AND operator_id=?',project,issue,operator).all<{reason:string;updated:number;state:'subscribed'|'unsubscribed'}>()).results;
- const manualRow=rows.find(row=>row.reason==='manual'),manual=manualRow?.state;
+ // Resolve a captured viewer against this authenticated operator only. A
+ // portable archive has no live import lineage and cannot activate preferences.
+ const rows=(await s(db,`SELECT reason,state,updated FROM issue_subscriptions WHERE project=? AND issue=? AND operator_id=?
+ UNION ALL SELECT 'sentry',pref.value,0
+ FROM sentry_import_targets m
+ JOIN issues i ON i.id=m.id AND i.project=?
+ JOIN json_each(m.source,'$.preferences') pref
+ JOIN spool_import_proposals p ON p.id=pref.key AND p.kind='member'
+ JOIN oa_operators o ON o.email=json_extract(p.payload,'$.email') AND o.id=? AND o.status='active'
+ WHERE m.kind='issue' AND m.id=? AND json_extract(p.payload,'$.sourceState')='active'
+ AND json_extract(p.payload,'$.viewerEligible')=1
+ AND NOT EXISTS(SELECT 1 FROM sentry_import_targets other JOIN spool_import_proposals duplicate ON duplicate.id=other.id
+   WHERE other.kind='import-proposal' AND duplicate.kind='member' AND other.id<>p.id
+   AND json_extract(other.source,'$.organization')=json_extract(m.source,'$.organization')
+   AND json_extract(duplicate.payload,'$.email')=o.email)
+ AND EXISTS(SELECT 1 FROM ik_provenance v JOIN ik_jobs j ON j.id=v.job_id WHERE v.destination='spool-owner'
+  AND v.target_kind='issue' AND v.target_id=m.id AND v.reversed=0 AND j.state='completed')
+ AND EXISTS(SELECT 1 FROM ik_provenance v JOIN ik_jobs j ON j.id=v.job_id WHERE v.destination='spool-owner'
+  AND v.target_kind='import-proposal' AND v.target_id=p.id AND v.reversed=0 AND j.state='completed')`,
+ project,issue,operator,project,operator,issue).all<{reason:string;updated:number;state:'subscribed'|'unsubscribed'}>()).results;
+ const manualRow=rows.find(row=>row.reason==='manual'),manual=manualRow?.state??rows.find(row=>row.reason==='sentry')?.state;
  const explicit=manual==='subscribed'||manual==='unsubscribed'?manual:null;
- const reasons=rows.filter(row=>row.state==='subscribed').map(row=>row.reason);
+ const reasons=rows.filter(row=>row.state==='subscribed'&&!(manualRow&&row.reason==='sentry')).map(row=>row.reason);
  return {subscribed:explicit==='unsubscribed'?false:reasons.length>0,explicit,reasons,version:manualRow?.updated??0};
 }
 

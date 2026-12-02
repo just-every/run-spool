@@ -1,6 +1,6 @@
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity';
 import { normalizeEmail } from '../../modules/operator-auth/policy.mjs';
-import { sourceText } from '../sentry-import/source';
+import { canMatchViewerAddress, sourceText } from '../sentry-import/source';
 
 export const proposalColumns=['id','project','kind','payload','state','version','created'];
 export const proposalId=(organization:string,kind:string,id:string)=>sha256(canonicalJson(['sentry',organization,kind,id]));
@@ -18,7 +18,18 @@ export function rosterRole(role:unknown):{role:string;projectRole:string|null;no
 export function memberIdentity(data:any){
  const email=normalizeEmail(data.email),name=sourceText(data.name,'member name');
  if(typeof data.pending!=='boolean'||typeof data.expired!=='boolean')throw new Error('Source pending and expired flags required');
- return {email,name,sourceState:data.expired?'expired':data.pending?'pending':'active',sourceCreated:timestamp(data.dateCreated),...rosterRole(data.orgRole)};
+ const user=data.user;
+ const sourceState=data.expired?'expired':data.pending?'pending':user?.isSuspended===true?'suspended'
+  :user?.isActive===false?'inactive':!user?'unavailable':user.isActive===true?'active':'unknown';
+ // The capture can name the requester. Bind that person's preference only
+ // when the active source user confirms this exact roster address.
+ const viewerEligible=canMatchViewerAddress(data)
+  &&user.emails.some((entry:any)=>entry?.is_verified===true&&typeof entry.email==='string'&&entry.email.trim().toLowerCase()===email);
+ const directoryEligible=sourceState==='active'&&user.isSuspended===false&&typeof user.id==='string'&&!!user.id
+  &&user.isManaged===false&&data.flags?.['sso:linked']!==true&&data.flags?.['sso:invalid']!==true
+  &&data.flags?.['idp:provisioned']!==true&&data.flags?.['member-limit:restricted']!==true
+  &&['member','manager','billing'].includes(data.orgRole);
+ return {email,name,sourceState,viewerEligible,directoryEligible,sourceCreated:timestamp(data.dateCreated),...rosterRole(data.orgRole)};
 }
 // Preview only: bounded glob matching, with source order as a deterministic
 // proposal precedence. Unsupported schema/matchers remain explicitly unresolved.

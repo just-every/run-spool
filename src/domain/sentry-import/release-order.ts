@@ -21,9 +21,10 @@ export interface HeldEvent {
 export interface Held {
   releases: HeldRelease[];
   events: HeldEvent[];
+  preferences: {id:string; preferences:string}[];
 }
 
-export const nothingHeld: Held = { releases: [], events: [] };
+export const nothingHeld: Held = { releases: [], events: [], preferences: [] };
 
 const owned = `WITH owned AS (
     SELECT p.target_kind, p.target_id FROM ik_provenance p
@@ -33,7 +34,7 @@ const owned = `WITH owned AS (
   )`;
 
 export async function heldRecords(db: D1Database, installation: string, namespace: string): Promise<Held> {
-  const [releases, events] = await db.batch([
+  const [releases, events, preferences] = await db.batch([
     db.prepare(`${owned}
   SELECT r.project, r.name, r.seq, r.build, EXISTS(
     SELECT 1 FROM owned WHERE target_kind='release' AND target_id=json_array(r.project,r.name)
@@ -42,8 +43,12 @@ export async function heldRecords(db: D1Database, installation: string, namespac
     db.prepare(`${owned}
   SELECT e.project, e.issue, e.id, e.release_seq AS seq FROM events e
   WHERE e.issue IN (SELECT target_id FROM owned WHERE target_kind='issue')`).bind(installation, namespace),
+    db.prepare(`${owned}
+  SELECT id,json_extract(source,'$.preferences') preferences FROM sentry_import_targets
+  WHERE kind='issue' AND id IN (SELECT target_id FROM owned WHERE target_kind='issue')
+   AND json_type(source,'$.preferences')='object'`).bind(installation,namespace),
   ]);
-  return { releases: releases.results as unknown as HeldRelease[], events: events.results as unknown as HeldEvent[] };
+  return { preferences:preferences.results as unknown as Held['preferences'], releases: releases.results as unknown as HeldRelease[], events: events.results as unknown as HeldEvent[] };
 }
 
 export class ProjectReleaseOrder {

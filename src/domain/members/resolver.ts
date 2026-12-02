@@ -57,13 +57,15 @@ export async function resolveMembership<T extends Pick<Session, 'operator'>>(req
 
 /** Current project list is a permissioned read, not a client-side filter. */
 export async function memberProjects(db: D1Database, session: Pick<TeamSession,'operator'|'membership'>) {
- if (session.operator.role==='owner') return (await s(db,'SELECT *,\'owner\' role FROM projects ORDER BY created').all()).results;
+ const columns=`p.*,(SELECT json_extract(m.source,'$.platform') FROM sentry_import_targets m WHERE m.kind='project' AND m.id=p.id) sentry_platform`;
+ const projectRows=(rows:Record<string,unknown>[])=>rows.map(({sentry_platform,...row})=>sentry_platform?{...row,sentry_platform}:row);
+ if (session.operator.role==='owner') return projectRows((await s(db,`SELECT ${columns},'owner' role FROM projects p ORDER BY created`).all()).results);
  const member=session.membership!;
  if (member.role==='billing') return [];
- if (member.role==='admin') return (await s(db,"SELECT p.*,'admin' role FROM projects p JOIN spool_project_teams t ON t.project=p.id WHERE t.organization=? ORDER BY p.created",member.organization).all()).results;
- return (await s(db,`SELECT p.*,CASE WHEN ?='read-only' THEN 'read-only' ELSE g.role END role FROM projects p
+ if (member.role==='admin') return projectRows((await s(db,`SELECT ${columns},'admin' role FROM projects p JOIN spool_project_teams t ON t.project=p.id WHERE t.organization=? ORDER BY p.created`,member.organization).all()).results);
+ return projectRows((await s(db,`SELECT ${columns},CASE WHEN ?='read-only' THEN 'read-only' ELSE g.role END role FROM projects p
   JOIN spool_project_grants g ON g.project=p.id JOIN spool_project_teams t ON t.project=p.id
-  WHERE g.member=? AND t.organization=? ORDER BY p.created`,member.role,member.id,member.organization).all()).results;
+  WHERE g.member=? AND t.organization=? ORDER BY p.created`,member.role,member.id,member.organization).all()).results);
 }
 
 // Reporting reads use the same current membership resolver as every project

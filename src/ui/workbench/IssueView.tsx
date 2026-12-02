@@ -76,6 +76,7 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
     <section className="issue">
       <div className="issue-summary"><div className="issue-body"><div className="issue-status"><ShortId issue={group}/><span className={`state-chip ${group.state}`}>{issueStatusLabel(group.state, alert)}</span>{readOnly&&<Priority {...{project,request,run,busy,refresh,readOnly}} issue={group}/>}{alert?.kind!=='new_issue' && alert && <span className={`attention-badge ${alert.kind}`}>{attentionLabel(alert)}</span>}</div><p className="metadata">{event ? `Occurrence shown · ${releaseLabel(event.event.release)} · ${event.event.environment}` : 'Occurrence evidence deleted by retention'}</p></div><p className="issue-count">{group.sentry_count === undefined ? <><strong>{group.count}</strong> <span>events</span></> : <><strong>{group.sentry_count.toLocaleString('en-US')}</strong> <span>in Sentry · {group.count.toLocaleString('en-US')} copied</span></>}</p>
       </div>
+      {(group.sentry_user_count!==undefined||group.sentry_assignee) && <p className="metadata">{[group.sentry_user_count!==undefined?`Affected users in Sentry: ${group.sentry_user_count}`:null,group.sentry_assignee?`Assigned in Sentry: ${group.sentry_assignee}`:null].filter(Boolean).join(' · ')}</p>}
       {readOnly&&<AssignmentPicker {...{project,request,run,busy,refresh,readOnly}} issue={group} onSaved={()=>{}}/>}
       {!readOnly && <div className="issue-main-actions">
         <div className="issue-triage-controls"><label className="form-field">Status<select aria-label="Status" value={group.state} disabled={busy} onChange={e => {
@@ -124,7 +125,7 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
     {rail}
     <EventExplorer key={`${project}:${group.id}`} project={project} issue={group.id} refresh={packet} onSelect={setSelectedEvent}/>
     <div className="issue-collaboration"><Suppression {...{project,request,run,busy,readOnly}} issue={group} onChange={refresh}/>
-    <Discussion focusRequest={commentRequest} project={project} issue={group.id} refresh={packet} {...{ request, run, busy }} onChanged={revision=>{if(Number.isSafeInteger(revision))setLocalRevision({issue:group.id,revision:revision!});refresh();}}/></div>
+    <Discussion showImportedSubscription={group.algorithm==='sentry-import-v1'} focusRequest={commentRequest} project={project} issue={group.id} refresh={packet} {...{ request, run, busy }} onChanged={revision=>{if(Number.isSafeInteger(revision))setLocalRevision({issue:group.id,revision:revision!});refresh();}}/></div>
     <CommitTimeline project={project} issue={group.id} shortId={group.short_id} imported={['sentry-import-v1','rollbar-import-v1'].includes(group.algorithm)} refresh={packet} request={request}/>
     <IssueImpact key={`${project}:${group.id}`} project={project} issue={group.id} refresh={packet}/>
     <AffectedUsers project={project} issue={group.id} {...{request}} refresh={packet}/>

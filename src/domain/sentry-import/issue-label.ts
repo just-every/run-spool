@@ -1,7 +1,7 @@
 import { isShortId, normalizeShortId } from '../short-ids/format';
 import { scrub } from '../privacy';
 
-export type SentryIssueLabel = { shortId?: string; count?: string };
+export type SentryIssueLabel = { shortId?: string; count?: string; userCount?: string; assignedTo?: string };
 /** Sentry's own name for an issue (CHARGEDESK-WEB-DC) and its event total in
  * Sentry when it was captured, shown beside Spool's own short ID. They travel in the imported issue's source
  * record, never in the native issue: its count is the events Spool holds, which
@@ -14,6 +14,11 @@ export function sentryIssueLabel(data: any): SentryIssueLabel {
   if (id !== undefined && shownShortId(id)) label.shortId = id;
   const count = typeof data?.count === 'string' ? data.count : Number.isSafeInteger(data?.count) ? String(data.count) : undefined;
   if (count !== undefined && totalPattern.test(count)) label.count = count;
+  if (Number.isSafeInteger(data.userCount) && data.userCount >= 0 && totalPattern.test(String(data.userCount))) label.userCount = String(data.userCount);
+  const actor=data.assignedTo;
+  if (actor && ['user','team'].includes(actor.type) && typeof actor.name==='string' && actor.name.trim() && actor.name.length<=160 && !/[\u0000-\u001f\u007f]/.test(actor.name)) {
+    label.assignedTo=actor.type+' · '+scrub(actor.name);
+  }
   return label;
 }
 const totalPattern = /^(0|[1-9][0-9]{0,14})$/;
@@ -21,9 +26,13 @@ const totalPattern = /^(0|[1-9][0-9]{0,14})$/;
 export const shownShortId = (id: unknown): id is string => isShortId(id) && scrub(id) === id;
 /** The shape a stored label must have. An archive checks only this, so a later scrubber
  * pattern hides a stored short ID on read instead of refusing the whole archive. */
-export const storedLabel = (label: Record<string, unknown>) => Object.keys(label).every(key => ['shortId', 'count'].includes(key))
+export const storedLabel = (label: Record<string, unknown>) => Object.keys(label).every(key => ['shortId', 'count', 'userCount', 'assignedTo'].includes(key))
   && (label.shortId === undefined || isShortId(label.shortId) && normalizeShortId(label.shortId) === label.shortId)
-  && (label.count === undefined || typeof label.count === 'string' && totalPattern.test(label.count));
+  && (label.count === undefined || typeof label.count === 'string' && totalPattern.test(label.count))
+  && (label.userCount === undefined || typeof label.userCount === 'string' && totalPattern.test(label.userCount))
+  && (label.assignedTo === undefined || typeof label.assignedTo === 'string' && /^(user|team) · [^\x00-\x1f\x7f]{1,190}$/.test(label.assignedTo));
 /** The label as an issue read shows it: the Sentry short ID and total, from the issue's own source record. */
 export const sentryLabelSql = (issue: string) => `(SELECT json_extract(m.source,'$.shortId') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_short_id,
- (SELECT json_extract(m.source,'$.count') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_count`;
+ (SELECT json_extract(m.source,'$.count') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_count,
+ (SELECT json_extract(m.source,'$.userCount') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_user_count,
+ (SELECT json_extract(m.source,'$.assignedTo') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_assignee`;

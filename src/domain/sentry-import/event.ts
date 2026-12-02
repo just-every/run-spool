@@ -1,5 +1,8 @@
 import { convertSentry } from '../sentry/convert.ts';
 import type { Envelope } from '../privacy.ts';
+// Sentry's user tags can contain raw personal identifiers even when user is omitted.
+export const importableTag=(tag:any)=>typeof tag?.key==='string'&&typeof tag.value==='string'
+  &&!(/^(?:user(?:$|[.:_])|ip_address$|ip$)/i.test(tag.key));
 /** Sentry's owner API event detail is a different contract from SDK wire JSON.
  * An exception event keeps its last exception and the stack Sentry shows for
  * it: the processed (source-mapped) `stacktrace`, never the as-received
@@ -19,7 +22,14 @@ export function apiEvent(value: any): { event: Envelope; received: number; raw: 
   const breadcrumbs=value.entries.find((entry:any)=>entry?.type==='breadcrumbs')?.data?.values;
   const environmentTags=Array.isArray(value.tags)?value.tags.filter((tag:any)=>tag?.key==='environment').map((tag:any)=>tag.value):[];
   if(new Set(environmentTags).size>1 || value.environment && environmentTags.some((environment:any)=>environment!==value.environment))throw new Error('Conflicting exported environment');
-  const common={event_id:value.eventID,platform:typeof value.platform==='string'&&value.platform?value.platform:undefined,release:typeof value.release==='object'?value.release?.version:value.release,dist:value.dist,environment:value.environment??environmentTags[0],breadcrumbs};
+  const tags=Array.isArray(value.tags)?value.tags.flatMap((tag:any)=>
+    importableTag(tag)?[[tag.key,tag.value]]:[]):[];
+  const tagValues=new Map<string,string>();
+  for(const [key,val] of tags){
+    if(tagValues.has(key)&&tagValues.get(key)!==val)throw new Error('Conflicting values for one event tag');
+    tagValues.set(key,val);
+  }
+  const common={tags,event_id:value.eventID,platform:typeof value.platform==='string'&&value.platform?value.platform:undefined,release:typeof value.release==='object'?value.release?.version:value.release,dist:value.dist,environment:value.environment??environmentTags[0],breadcrumbs};
   const event=convertSentry(exception
     ? {...common,exception:{values:[{type:exception.type,value:exception.value,...frames.length?{stacktrace:{frames}}:{}}]}}
     : {...common,message:messageOf(value)},undefined,undefined,undefined,true);

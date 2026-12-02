@@ -4,7 +4,7 @@ import { date, stateLabel, type Request, type Run } from './shared';
 import type { ActivityRow, DiscussionData } from '../../domain/discussion/model';
 
 type Data=DiscussionData&{recurrence:{sameRelease:number;olderRelease:number};activity:ActivityRow[];next:string|null};
-export function Discussion({project,issue,refresh,request,run,busy: writing,onChanged,focusRequest=0}:{focusRequest?:number;project:string;issue:string;refresh:unknown;request:Request;run:Run;busy:boolean;onChanged?:(revision?:number)=>void}) {
+export function Discussion({project,issue,refresh,request,run,busy: writing,onChanged,showImportedSubscription=false,focusRequest=0}:{showImportedSubscription?:boolean;focusRequest?:number;project:string;issue:string;refresh:unknown;request:Request;run:Run;busy:boolean;onChanged?:(revision?:number)=>void}) {
  const base=`/api/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}`;
  const [data,setData]=useState<Data|null>(null),[error,setError]=useState(''),[body,setBody]=useState(''),[editing,setEditing]=useState<{id:string;version:number}|null>(null),[editBody,setEditBody]=useState(''),[paging,setPaging]=useState(false);
  const busy=writing||paging;
@@ -37,6 +37,7 @@ export function Discussion({project,issue,refresh,request,run,busy: writing,onCh
   <h2>Discussion</h2>
   {error&&<p role="alert">{error}</p>}
   {!data?!error&&<p role="status">Loading discussion…</p>:<>
+   {showImportedSubscription&&<p>{data.subscription.subscribed?'Subscribed to this issue':data.subscription.explicit==='unsubscribed'?'Unsubscribed from this issue':'No issue subscription'}</p>}
    {data.canWrite&&<form onSubmit={event=>{event.preventDefault();void mutate('/comments','POST',{body})}}>
     <label className="form-field">Comment<textarea ref={commentInput} aria-label="Comment" required value={body} maxLength={4000} rows={4} style={{width:'100%',boxSizing:'border-box'}} disabled={busy||data.comments.length>=data.limit} onChange={event=>setBody(event.target.value)}/></label>
     <p className="muted">Mention a project member with @name or the part of their email before @. Up to 4,000 characters per comment.</p>

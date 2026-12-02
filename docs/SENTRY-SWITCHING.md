@@ -273,6 +273,8 @@ owner-claim key ring (Base's `verifyRerGrant`). Without that trust it answers
 installation, owner or audience, a wrong key, or a key revoked under **Revoke
 key** 403; a malformed body 400; any method but POST 405.
 
+The owner’s agent can admit reviewed active Sentry members to the native directory without invitations. Admission sends no mail and issues no credentials. Each newly admitted member uses ordinary native sign-in on their next visit. The file import remains inert for sign-in authority. A capture labelled with its requester can carry that person’s issue subscriptions. See the [agent move-in procedure](../tools/sentry-move-in.md).
+
 ## Generate a documented-schema import fixture
 
 No Sentry account is needed for this synthetic experiment. From the checkout:
