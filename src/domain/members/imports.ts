@@ -7,7 +7,7 @@ import { jsonBody } from '../owner-router';
 import { fields, version, check } from './input';
 import { invite } from './mutations';
 import { s } from './model';
-import { ownershipPreview } from './import-model';
+import { ownershipPreview, sourceAllowsInvitation } from './import-model';
 import { bindImportedTeams } from './import-teams';
 
 // Mounted behind memberRoutes' session, same-origin and administrator checks.
@@ -21,7 +21,10 @@ importedMembers.get('/',async c=>{
  const rows=(await s(c.env.DB,`SELECT p.*,EXISTS(SELECT 1 FROM spool_members m WHERE m.id=p.id) admitted,
  json_extract(t.source,'$.organization') sourceOrganization,t.revision sourceRevision FROM spool_import_proposals p
  LEFT JOIN sentry_import_targets t ON t.kind='import-proposal' AND t.id=p.id ORDER BY p.created,p.id`).all()).results;
- return c.json({proposals:rows.map((row:any)=>({...row,payload:JSON.parse(row.payload)}))});
+ return c.json({proposals:rows.map((row:any)=>{
+  const payload=JSON.parse(row.payload);
+  return {...row,payload,...row.kind==='member'?{canInvite:!row.admitted&&row.state==='pending'&&sourceAllowsInvitation(payload.sourceState)}:{}};
+ })});
 });
 importedMembers.post('/:id/admit',async c=>{
  if(c.get('teamSession').kind==='agent')return c.json({error:'Owner session required'},403);
@@ -42,14 +45,15 @@ importedMembers.post('/:id/preview',async c=>{
 });
 importedMembers.post('/:id/invite',async c=>{
  const input=await jsonBody(c.req.raw,2048);fields(input,['version']);const expected=version(input.version),db=c.env.DB,session=c.get('teamSession');
- const organization=await s(db,'SELECT id FROM spool_organizations LIMIT 1').first<any>();
- if(!organization)return c.json({error:'Create an organization before authorizing invitations'},409);
  const row=await s(db,"SELECT * FROM spool_import_proposals WHERE id=? AND kind='member' AND state='pending' AND version=?",c.req.param('id'),expected).first<any>();
  if(!row)return c.json({error:'Roster proposal changed'},409);
  const payload=JSON.parse(row.payload);
  // Legacy captures may omit activity flags. The owner can still issue a separate
  // invitation for them. Automatic directory admission requires positive evidence.
- if(['suspended','inactive','unavailable'].includes(payload.sourceState))return c.json({error:'Source member is inactive or unavailable'},409);
+ if(!sourceAllowsInvitation(payload.sourceState))return c.json({error:'Source member is inactive or unavailable'},409);
+ if(await s(db,'SELECT 1 FROM spool_members WHERE id=?',row.id).first())return c.json({error:'Roster member was already admitted'},409);
+ const organization=await s(db,'SELECT id FROM spool_organizations LIMIT 1').first<any>();
+ if(!organization)return c.json({error:'Create an organization before authorizing invitations'},409);
  const teams=await bindImportedTeams(db,row.id,payload.grants,organization.id);
  // This is a separate explicit human authorization, never called by import.
  // Reservation changes the target before mail can be attempted, fencing undo

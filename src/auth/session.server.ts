@@ -1,5 +1,5 @@
 import { requirePost } from '../modules/operator-auth/http.mjs';
-import { prepareRosterSignIn } from '../domain/members/first-sign-in';
+import { completeRosterSignIn, prepareRosterSignIn } from '../domain/members/first-sign-in';
 import { normalizeEmail } from '../modules/operator-auth/policy.mjs';
 import { invitationPage } from './invitation.server';
 import { AuthError, createOperatorAuth, createAuthHandler, securityHeaders } from '../modules/operator-auth/index.mjs';
@@ -26,7 +26,7 @@ export function operatorAuth(env: Bindings, teamInvites = false, mailSender: Mai
    return actor.role==='owner' || !!await env.DB.prepare("SELECT 1 FROM spool_members WHERE operator_id=? AND role='admin' AND state='active'").bind(actor.id).first();
   },
   mailSender, clientIp: budgetedClientIp(env),
-  hooks: { beforeMagicLink: ownerOnlySignIn(env) },
+  hooks: { beforeMagicLink: ownerOnlySignIn(env), afterConfirm: ({operator}) => completeRosterSignIn(env.DB,operator.id) },
  });
  // Admission to the directory issues no credentials. Only a person using
  // ordinary, same-origin email sign-in can start their native authentication.
