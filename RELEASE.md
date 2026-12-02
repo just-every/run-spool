@@ -1,6 +1,6 @@
-# Spool 0.7.47
+# Spool 0.7.48
 
-Spool 0.7.47 uses the installation's configured name across public page titles, the workbench, the feedback widget, and outgoing mail and delivery notifications.
+Spool 0.7.48 uses the installation's configured name across public page titles, the workbench, the feedback widget, and outgoing mail and delivery notifications.
 
 ### What changed
 
@@ -10,7 +10,7 @@ Spool 0.7.47 uses the installation's configured name across public page titles, 
 
 ### Updating
 
-If you are updating from 0.7.46, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.47`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.178.
+If you are updating from 0.7.46 or 0.7.47, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.48`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.178.
 
 ### Rollback
 

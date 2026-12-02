@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Use the installation name from `src/branding.json` in app and public page copy, passkey prompts, outgoing mail, and delivery notifications.
+## 0.7.48 — 2026-12-02
+
+Spool 0.7.48 ships 0.7.47's changes as the supported release. 0.7.47 remains a prerelease after a release check stopped while downloading a test dependency.
 
 ## 0.7.47 — 2026-12-02
 
