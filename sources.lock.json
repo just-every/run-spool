@@ -11672,6 +11672,10 @@
       "sha256": "69275904ac634e4367711180e8cc69e726bad70a6eb9c91be7dcb0c765b5258e",
       "executable": false
     },
+    "tests/first-run-readiness.mjs": {
+      "sha256": "e0506983b8771427f16e1cc4c4248840ed757a070c74dd5be211f79cbef1b30a",
+      "executable": false
+    },
     "tests/first-run.mjs": {
       "sha256": "0a741178c14c6a034ac779c0eaf2920f362a6b8b5997c726fb70fe31cf81f4c4",
       "executable": false
