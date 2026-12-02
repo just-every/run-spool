@@ -2906,7 +2906,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "18160abf2910427cd6023b05d37a4ab9946030e6ba15a50fb82f00942bcc1822",
+      "sha256": "03d6d33573a79004da019e47d1af9240a6486026ea0fc7e962344d01cd6a39d4",
       "executable": false
     },
     "docs/agents.md": {
@@ -3026,7 +3026,7 @@
       "executable": false
     },
     "docs/install.md": {
-      "sha256": "ce6dd1c8e30da42104cf9588e6464f641a2f3c52834c3890d34d39d8f2a9e10c",
+      "sha256": "b15853e47fdaff225c42b304358a0fd04325c0f2e97fcc7eed197758657341ac",
       "executable": false
     },
     "docs/INTEGRATION-EGRESS.md": {
@@ -5554,7 +5554,7 @@
       "executable": false
     },
     "src/auth/session.server.ts": {
-      "sha256": "dca407beed06256745cbb834efd4d21eb2d5ea435bf2c48c11a910cc9b8bf692",
+      "sha256": "021f2c8c483d7f434ebd2aa771a4bb9ac61743f3ce08be403e0355f4a6ab06b5",
       "executable": false
     },
     "src/auth/sign-in-budget.server.ts": {
@@ -5798,7 +5798,7 @@
       "executable": false
     },
     "src/domain/agent-door/tools.ts": {
-      "sha256": "8ee33bb857e2bf49ab1e07acf2856917ffbe8ac12592d337eef36a5ff82262cc",
+      "sha256": "828fdd90574080b8b1b49182f09793915b85eabff2fc9f7749f21b2495f97ada",
       "executable": false
     },
     "src/domain/agent-projection.ts": {
@@ -6430,7 +6430,7 @@
       "executable": false
     },
     "src/domain/first-project.server.ts": {
-      "sha256": "fbf34d3d40270dae38d42bc6a9b83c4c3211a7c1beb2a117f5dd3195bbd8d0a2",
+      "sha256": "92a4773ca22704cd13bdf32da2190b2ddaa1298f2b922ca8413075b41b53c5cf",
       "executable": false
     },
     "src/domain/fixes/connection.ts": {
@@ -11242,11 +11242,11 @@
       "executable": false
     },
     "tests/agent-door/first-project-idp.mjs": {
-      "sha256": "4b78385012d3cb5656dc62f962dad2c542f0274d42991cd70664e814d59e5ce9",
+      "sha256": "30af54e162bfd3992c9e9ada67a653e1967e503969404d5f824647d38d70d13f",
       "executable": false
     },
     "tests/agent-door/first-project.mjs": {
-      "sha256": "d677927729dc9ae6b5575ce0dd1d7819bec5f3591b8ca3f532f6e996c2a5539d",
+      "sha256": "997d12deaddeb8faf44bf7a87b8d9052c9f0b5827fae4828a10b794e37657179",
       "executable": false
     },
     "tests/agent-door/github-binding.mjs": {

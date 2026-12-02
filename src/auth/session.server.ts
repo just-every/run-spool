@@ -2,7 +2,7 @@ import { finishProjectAtClaim } from '../domain/first-project-claim.server';
 import { invitationPage } from './invitation.server';
 import { AuthError, createOperatorAuth, createAuthHandler, securityHeaders } from '../modules/operator-auth/index.mjs';
 import { readInput } from '../modules/operator-auth/input.mjs';
-import { createDependencies } from '../modules/dependencies/index.mjs';
+import { CALLBACK, createDependencies } from '../modules/dependencies/index.mjs';
 import { createIdpOwnerClaimHandler } from '../modules/owner-claim/idp.mjs';
 import { operatorMail, ownerOnlySignIn, recipientsAllowed } from './mail.server.mjs';
 import type { Bindings } from './bindings';
@@ -72,7 +72,12 @@ export async function authResponse(request: Request, env: Bindings) {
   const claim = new Request(config.origin + '/auth/owner-claim', { method: 'POST', headers: { Host: new URL(config.origin).host, Origin: config.origin, 'Content-Type': 'application/json' }, body: JSON.stringify({ token }) });
   return finishProjectAtClaim(claim,env,() => createIdpOwnerClaimHandler({ db: env.DB, authConfig: config, clientIp, expectedPin: undefined })(claim));
  };
- const linked = await createDependencies({ db: env.DB, INSTALLATION_KEY: config.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: config.INSTALLATION_KEY_PREVIOUS, origin: config.origin, name: branding.name, provider: env.IDENTITY_PROVIDER || undefined, local: config.local, auth, claimOwner }).handle(request);
+ const dependencies = createDependencies({ db: env.DB, INSTALLATION_KEY: config.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: config.INSTALLATION_KEY_PREVIOUS, origin: config.origin, name: branding.name, provider: env.IDENTITY_PROVIDER || undefined, local: config.local, auth, claimOwner });
+ // The callback consumes the provider's link code before it can verify the owner grant.
+ const firstLink = request.method === 'POST' && new URL(request.url).pathname === CALLBACK && !await auth.accounts.owner();
+ const linked = firstLink
+  ? await finishProjectAtClaim(request,env,() => dependencies.handle(request))
+  : await dependencies.handle(request);
  return invitationPage(request,env,auth,linked ?? await createAuthHandler(auth)(request));
 }
 export function ownerWrite(request: Request, env: Bindings) {

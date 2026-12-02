@@ -55,13 +55,44 @@ async function standaloneSetup(bindings) {
  } finally {await app.close();}
 }
 
+async function unusableSetupAnswer(field, value) {
+ const {args}=application();
+ const app=await admissionRuntime({
+  WORKSPACE_NAME:args.workspace,FIRST_PROJECT_ID:args.projectId,FIRST_PROJECT_NAME:args.name,
+  FIRST_PROJECT_INGEST_SHA256:args.ingestKeySha256,[field]:value,
+ });
+ try {
+  const response=await app.call('/auth/bootstrap',{token:testSetupToken,displayName:'Cedar Lane Owner'});
+  assert.equal(response.status,400,`${field} must be usable by native capture`);
+  assert.equal(await app.DB.prepare('SELECT 1 FROM oa_bootstrap').first(),null);
+ } finally {await app.close();}
+}
+
+async function unsafeApprovalWebsite() {
+ const {args}=application(),app=await agentRuntime();
+ try {
+  const policy={...autonomousPolicy(),rules:[{id:'company',class:'*',do:'approval',approver:['sponsor'],wait:'P1D'}]};
+  await app.adopt(policy);
+  const result=await app.call('spool.projects.connect',{
+   ...args,website:args.website+'/private?fixture=do-not-store',idempotency_key:randomUUID(),
+  });
+  assert.equal(result._meta?.['com.runeditrun/error']?.code,'invalid_arguments');
+  assert.equal(await app.DB.prepare('SELECT 1 FROM agent_door_approvals').first(),null);
+ } finally {await app.close();}
+}
+
 export async function firstProject() {
  const {key,args}=application();
  const bindings={WORKSPACE_NAME:args.workspace,FIRST_PROJECT_ID:args.projectId,FIRST_PROJECT_NAME:args.name,
   FIRST_PROJECT_INGEST_SHA256:args.ingestKeySha256,FIRST_PROJECT_WEBSITE:args.website,FIRST_PROJECT_RELEASE:args.release,FIRST_PROJECT_BUILD:args.build};
  await standaloneSetup(bindings);
  await providerProject(bindings);
+ await providerProject({...bindings,FIRST_PROJECT_RELEASE:'invalid/release'},{invalidAnswers:true});
  await resumeProject(bindings);
+ await unusableSetupAnswer('FIRST_PROJECT_RELEASE','Sentry release name');
+ await unusableSetupAnswer('FIRST_PROJECT_BUILD','[sentry:no-dist]');
+ await unusableSetupAnswer('FIRST_PROJECT_ID','..');
+ await unsafeApprovalWebsite();
  const invalid=await admissionRuntime({...bindings,FIRST_PROJECT_RELEASE:'invalid/release'});
  try {
   const refused=await invalid.call('/auth/bootstrap',{token:testSetupToken,displayName:'Cedar Lane Owner'});
@@ -77,7 +108,7 @@ export async function firstProject() {
   assert.equal((await claimed.json('/api/projects/checkout/keys')).length,1);
  } finally {await claimed.close();}
 
- const app=await agentRuntime();
+ const app=await agentRuntime({WORKSPACE_NAME:args.workspace});
  try {
   const sessionCount=async()=>(await app.DB.prepare('SELECT COUNT(*) n FROM oa_sessions').first()).n;
   const sessions=await sessionCount(),tool='spool.projects.connect',options={...args,ownerName:'Cedar Lane Owner',idempotency_key:randomUUID()};

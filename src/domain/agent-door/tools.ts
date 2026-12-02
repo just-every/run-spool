@@ -11,6 +11,7 @@ import { findDestination, destinationChoices } from '../alerts/destinations.serv
 import { type AlertEnvironment } from '../alerts/types';
 import { internalRecipient } from './people';
 import { missingVariantStack } from '../proposals/input';
+import { projectAnswers } from '../first-project.server';
 
 type Args=Record<string,any>;
 export const standard=():ClassAndFacts[]=>[{class:'standard',facts:{measure:1}}];
@@ -65,6 +66,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     if(!readOnly)await authorizeNative(env,route,method,a,c);
     if(route==='connect'){
      if(!c.consent || c.person.role!=='owner'||localCredentialId(c.clientId))throw new ToolRefusal('not_found');
+     try { projectAnswers(a); } catch { throw new ToolRefusal('invalid_arguments'); }
      return [{class:'access',facts:{measure:1,direction:'widens'}},{class:'security',facts:{measure:1,setting:'first project ingest credential'}}];
     }
     if(route==='proposals'&&!readOnly){
@@ -157,8 +159,9 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='proposals')summary.items=[`Save an inert ${a.kind} proposal`,scrub(String(a.rationale)),'Grouping, capture and alerts remain unchanged on submission'];
    else if(route.startsWith('grouping-'))summary.items=[`${route==='grouping-undo'?'Undo':route==='grouping-apply'?'Apply':'Preview'} the saved native grouping correction`,...Array.isArray(a.events)?[`${a.events.length} selected retained occurrence(s)`]:[]];
    else if(route==='connect'){
-    summary.target={id:String(a.projectId),name:String(a.name)};
-    summary.items=[`Connect application to ${a.workspace}`,...a.ownerName?[`Owner display name: ${a.ownerName}`]:[],`Register ${a.release??'1.0.0'} build ${a.build??'local'}`,`Install one ingest-only key for ${a.projectId}`,...a.website?[`Allow website ${a.website}`]:[]];
+    const {project,label,workspace,ownerName,release,build,origin}=projectAnswers(a);
+    summary.target={id:project,name:label};
+    summary.items=[`Connect application to ${workspace}`,...ownerName?[`Owner display name: ${ownerName}`]:[],`Register ${release} build ${build}`,`Install one ingest-only key for ${project}`,...origin?[`Allow website ${origin}`]:[]];
    }
    else if(route==='projects')summary.items=[`Create private project “${scrub(String(a.name))}”`];
    else if(route==='fixes')summary.items=[`Prepare a data-PR request for ${a.repository}`,`Reproducer ${a.reproducer}; confirmed run ${a.run}`,'No provider write until native repository consent and company policy allow it'];

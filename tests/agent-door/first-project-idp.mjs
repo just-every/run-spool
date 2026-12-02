@@ -5,7 +5,7 @@ import {hashToken} from '../../src/modules/operator-auth/crypto.mjs';
 import {admissionRuntime} from '../admission-runtime.mjs';
 import {authBindings,testOwner,testSetupToken} from '../auth.mjs';
 
-export async function providerProject(bindings) {
+export async function providerProject(bindings,{invalidAnswers=false}={}) {
  const issuer='https://auth.company.invalid',client='spool',kid=randomUUID(),sub=randomUUID();
  const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
  const publicKey={...await webcrypto.subtle.exportKey('jwk',pair.publicKey),kid,alg:'ES256',use:'sig'};
@@ -35,6 +35,13 @@ export async function providerProject(bindings) {
  try {
   assert.equal((await app.call('/auth/dependencies/setup',{issuer,token:testSetupToken})).status,200);
   const linked=await app.call('/.well-known/rer-link/callback',{issuer,code:randomUUID()});
+  if(invalidAnswers){
+   assert.equal(linked.status,400);
+   assert.ok(await app.DB.prepare('SELECT 1 FROM rer_dependency_pending').first(),'invalid project answers must preserve pending provider approval');
+   assert.equal(await app.DB.prepare('SELECT 1 FROM rer_dependency_link').first(),null,'invalid project answers must not install a provider link');
+   assert.equal(await app.DB.prepare('SELECT 1 FROM oa_bootstrap').first(),null);
+   return;
+  }
   const result=await linked.json();assert.equal(linked.status,200,result.error);assert.equal(result.linked,true);
   assert.equal((await (await app.call('/setup/state')).json()).state,'claimed');
   const owner=await app.DB.prepare("SELECT email,display_name FROM oa_operators WHERE role='owner'").first();

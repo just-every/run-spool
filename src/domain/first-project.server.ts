@@ -8,29 +8,27 @@ import { mintedByCurrentPerson } from './credential-fence';
 import { newOrganization } from './members/create-organization';
 import { check, fields, name } from './members/input';
 import { s } from './members/model';
-import { websiteOrigin } from './origins';
+import { browserOrigin } from './origins';
 import { ownerBatch } from './owner-authority';
 import { identity } from './privacy';
 import { registrationStatements } from './sentry-cli/release';
-import { storedBuild } from './releases/build';
 import { releaseIdentity } from './releases/identity';
 import { initialPolicy, initialPolicyStatement } from './first-project-policy.server';
 import { newProject } from './project-create';
 
 type Owner = { id: string; version: number; email: string; displayName: string };
-export interface ProjectAnswers {
- workspace: string; projectId: string; name: string; ingestKeySha256: string; website?: string; ownerName?: string; release?: string; build?: string;
-}
 
 // Only the public digest crosses the installer/agent door. The application
 // keeps the original 32-byte random key. Spool never needs to return it.
-export function projectAnswers(input: ProjectAnswers) {
+export function projectAnswers(input: Record<string,unknown>) {
  fields(input,['workspace','projectId','name','ingestKeySha256','website','release','build','ownerName']);
  if (typeof input.ingestKeySha256 !== 'string' || !/^[0-9a-f]{64}$/.test(input.ingestKeySha256)) throw new AuthError('invalid_ingest_key_sha256',400);
+ const project = identity(input.projectId,'project');
+ if (project === '.' || project === '..') throw new AuthError('invalid_project_id',400);
  return {
-  workspace: name(input.workspace), project: identity(input.projectId,'project'), label: name(input.name),
-  origin: input.website ? websiteOrigin(input.website) : null, digest: input.ingestKeySha256,
-  release: releaseIdentity(input.release ?? '1.0.0'), build: storedBuild(input.build ?? 'local'),
+  workspace: name(input.workspace), project, label: name(input.name),
+  origin: input.website ? browserOrigin(input.website) : null, digest: input.ingestKeySha256,
+  release: releaseIdentity(identity(input.release ?? '1.0.0','release')), build: identity(input.build ?? 'local','build'),
   ownerName: input.ownerName === undefined ? undefined : displayName(input.ownerName),
  };
 }
@@ -81,8 +79,10 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
 }
 
 export function configuredProject(env: Bindings) {
- if (!(env.WORKSPACE_NAME || env.FIRST_PROJECT_ID || env.FIRST_PROJECT_NAME || env.FIRST_PROJECT_INGEST_SHA256 ||
-  env.FIRST_PROJECT_WEBSITE || env.FIRST_PROJECT_RELEASE || env.FIRST_PROJECT_BUILD || env.SPOOL_AGENT_POLICY)) return null;
+ const projectInput = env.FIRST_PROJECT_ID || env.FIRST_PROJECT_NAME || env.FIRST_PROJECT_INGEST_SHA256 ||
+  env.FIRST_PROJECT_WEBSITE || env.FIRST_PROJECT_RELEASE || env.FIRST_PROJECT_BUILD || env.SPOOL_AGENT_POLICY;
+ // Business can supply the company name before its agent connects an application.
+ if (!projectInput && (!env.WORKSPACE_NAME || env.RER_OWNER_CLAIM_ISSUER || env.RER_BUSINESS_TRUST)) return null;
  return {answers:projectAnswers({
   workspace:env.WORKSPACE_NAME!, projectId:env.FIRST_PROJECT_ID!, name:env.FIRST_PROJECT_NAME!,
   ingestKeySha256:env.FIRST_PROJECT_INGEST_SHA256!, website:env.FIRST_PROJECT_WEBSITE, ownerName:env.OWNER_NAME || undefined,
