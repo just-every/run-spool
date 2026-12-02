@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { holdable, statement as s,type AlertEnvironment } from './types';
 import { localDate } from './calendar';
 import { alertServiceBatch } from './service-batch';
@@ -8,7 +9,7 @@ export async function expireSnoozes(env:AlertEnvironment,time:number){
   await alertServiceBatch(env,row.project,[
    s(env.DB,`INSERT INTO alert_scheduled_mail(id,project,kind,scope,period,body,created,updated)
     SELECT ?,project,'resumption','personal',id,?,?,? FROM alert_snoozes WHERE id=? AND resumed_at IS NULL AND historical=0
-    ON CONFLICT(project,kind,scope,period) DO NOTHING`,'resume-'+row.id,`Spool snooze expired. ${row.scope}: ${row.target}. Held alerts: ${count?.n??0}. Capture continued. Inspect Alerts → Digests and snoozes and Needs attention; held deliveries remain listed until explicitly released.`,time,time,row.id),
+    ON CONFLICT(project,kind,scope,period) DO NOTHING`,'resume-'+row.id,`${branding.name} snooze expired. ${row.scope}: ${row.target}. Held alerts: ${count?.n??0}. Capture continued. Inspect Alerts → Digests and snoozes and Needs attention; held deliveries remain listed until explicitly released.`,time,time,row.id),
    s(env.DB,'UPDATE alert_snoozes SET resumed_at=? WHERE id=? AND resumed_at IS NULL AND historical=0',time,row.id),
   ]);
  }
@@ -22,7 +23,7 @@ export async function expireSnoozes(env:AlertEnvironment,time:number){
     SELECT ?,z.organization,z.team,z.creator,'resumption',z.id,?,?,?,
      (SELECT json_group_array(project) FROM spool_project_teams t WHERE t.organization=z.organization AND t.team=z.team),m.version
     FROM spool_team_snoozes z JOIN spool_members m ON m.id=z.creator WHERE z.id=? AND z.resumed_at IS NULL AND z.historical=0
-    ON CONFLICT(organization,team,member,kind,period) DO NOTHING`,'team-resume-'+row.id,`Spool team snooze expired. ${row.scope}: ${row.target}. Held alerts: ${count?.n??0}. Capture continued. Inspect team controls and Needs attention; held deliveries remain listed until explicitly released.`,time,time,row.id),
+    ON CONFLICT(organization,team,member,kind,period) DO NOTHING`,'team-resume-'+row.id,`${branding.name} team snooze expired. ${row.scope}: ${row.target}. Held alerts: ${count?.n??0}. Capture continued. Inspect team controls and Needs attention; held deliveries remain listed until explicitly released.`,time,time,row.id),
    s(env.DB,'UPDATE spool_team_snoozes SET resumed_at=? WHERE id=? AND resumed_at IS NULL AND historical=0',time,row.id),
   ]);
  }

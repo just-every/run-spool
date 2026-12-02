@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import type { Bindings } from '../../auth/bindings';
 import { hash } from '../privacy';
 import { mintAdmission } from '../dev-credentials';
@@ -6,7 +7,7 @@ import { installReportDialog } from './client';
 import { reportDialogStyle } from './style';
 const headers = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Access-Control-Allow-Origin': '*' };
 const defaults = {
- title: 'Tell us what happened', subtitle: 'Help the application’s team understand this error.', labelComments: 'Description', labelSubmit: 'Send report', labelClose: 'Close report',
+ title: 'Tell us what happened', subtitle: `Help the team at ${branding.name} understand this error.`, labelComments: 'Description', labelSubmit: 'Send report', labelClose: 'Close report',
  errorFormEntry: 'Please enter a description.', errorGeneric: 'The report could not be sent. Please try again.', successMessage: 'Thank you. Your report was sent.',
 };
 export async function reportDialogResponse(request: Request, env: Bindings): Promise<Response | null> {
@@ -27,5 +28,6 @@ export async function reportDialogResponse(request: Request, env: Bindings): Pro
  endpoint.search = new URLSearchParams({ sentry_key: dsn.username, sentry_version: '7' }).toString();
  // Name/email and all other options never enter the script or feedback payload.
  const config = { eventId: eventId.toLowerCase(), endpoint: endpoint.href, wording, style: reportDialogStyle };
- return new Response(request.method === 'HEAD' ? null : `;(${installReportDialog.toString()})(${JSON.stringify(config)});`, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
+ const scriptConfig = JSON.stringify(config).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
+ return new Response(request.method === 'HEAD' ? null : `;(${installReportDialog.toString()})(${scriptConfig});`, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
 }

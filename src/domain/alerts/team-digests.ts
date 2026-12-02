@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { listedIssueSql } from '../issue-attention';
 import { activeTeamRecipient } from '../members/notifications';
 import { scrub } from '../privacy';
@@ -39,7 +40,7 @@ export async function queueTeamDigests(env:AlertEnvironment,time:number) {
    lines.push(`Capture receipts / usage (including loss): ${usage.results.map((item:any)=>`${item.reason} ${item.count}`).join(', ')||'none'}.`);
    lines.push(`Needs attention: ${attention.results.map((item:any)=>`${item.state} ${item.count}`).join(', ')||'none'}.`);
   }
-  const body=`Spool ${kind} team digest for ${row.team}\nTimezone: ${row.timezone}. Completed calendar period: ${period.key}.\nUTC coverage: ${new Date(period.start).toISOString()} to ${new Date(period.end).toISOString()}.\n${lines.join('\n')}\nFull backlog remains in Spool. Quiet hours and maintenance do not remove capture receipts or held alerts. No event payload is included.`;
+  const body=`${branding.name} ${kind} team digest for ${row.team}\nTimezone: ${row.timezone}. Completed calendar period: ${period.key}.\nUTC coverage: ${new Date(period.start).toISOString()} to ${new Date(period.end).toISOString()}.\n${lines.join('\n')}\nFull backlog remains in ${branding.name}. Quiet hours and maintenance do not remove capture receipts or held alerts. No event payload is included.`;
   // The per-member key permits different project grants within the same team.
   await alertServiceBatch(env,projects[0].project,[s(env.DB,`INSERT INTO spool_team_mail(id,organization,team,member,kind,period,body,created,updated,projects,member_version)
    SELECT ?,?,?,?,?,?,?,?,?,?,m.version FROM spool_members m WHERE m.id=? AND m.state='active' ON CONFLICT(organization,team,member,kind,period) DO NOTHING`,crypto.randomUUID(),row.organization,row.team,row.member,kind,period.key,body,time,time,JSON.stringify(projects.map(p=>p.project)),row.member)]);

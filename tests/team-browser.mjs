@@ -91,12 +91,12 @@ async function identitySettings(page,owner) {
   await name.fill(value);
   const saved=page.waitForResponse(r=>new URL(r.url()).pathname===organization&&r.request().method()==='PUT');
   await name.press('Tab');assert.equal((await saved).status(),200);
-  await expect(page).toHaveTitle(value+' · Spool');
-  await expect(page.locator('.sidebar .wordmark')).toContainText(value);
+  await expect(page).toHaveTitle(value);
+  await expect(page.locator('.sidebar .wordmark')).toHaveText(value);
   assert.equal((await owner.json(organization+'/me')).organization.name,value);
  }
  await rename('Brightwell Support');
- await page.reload();await expect(page).toHaveTitle('Brightwell Support · Spool');
+ await page.reload();await expect(page).toHaveTitle('Brightwell Support');
  await page.setViewportSize({width:390,height:900});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'installation name fits the phone header');
  await page.setViewportSize({width:1440,height:1000});await rename(before.organization.name);

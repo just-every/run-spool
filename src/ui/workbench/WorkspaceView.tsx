@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { NewKeyDialog } from './NewKeyDialog';
 import { useEffect, useState, type ReactNode } from 'react';
 import { hrefFor, useDestination } from './location';
@@ -24,7 +25,7 @@ const descriptions = { settings: 'Manage projects, access and stored evidence.',
 export function WorkspaceView({ workspace, data, renderAlerts }: { workspace: ReturnType<typeof useWorkspace>; data: ReturnType<typeof useProjectData>; renderAlerts: (project: string, onIssue: (id: string) => void) => ReactNode }) {
   const { projects, ownerName, access, revision, notice, readFailure, busy, run, refresh } = workspace;
   const route = useDestination(), project = route.project || projects[0]?.id || '', currentProject = projects.find(row => row.id === project);
-  const installationName = access?.organization?.name;
+  const installationName = access?.organization?.name || branding.name;
   const attention = useAttention(project, data.issues);
   const [freshKey, setFreshKey] = useState<{ project: string; value: string; dsn?: string; kind?: string; path: string } | null>(null);
   const [target, setTarget] = useDraft<(UploadTarget & { project: string }) | undefined>('upload-target', undefined);
@@ -40,7 +41,7 @@ export function WorkspaceView({ workspace, data, renderAlerts }: { workspace: Re
   useEffect(() => { if (leaving && route.project !== leaving) { workspace.removeProject(leaving); setLeaving(''); refresh(); } }, [leaving, route.project]);
   useEffect(() => { if ((route.pathname === '/' || route.redirect) && projects.length && !leaving) route.go(project, 'issues', undefined, true); }, [route.pathname, route.redirect, projects.length, project, leaving]);
   useEffect(() => { document.getElementById(erased ? 'erasure-receipt' : 'content')?.focus({ preventScroll: true }); }, [route.pathname, erased]);
-  useEffect(() => { document.title = installationName ? `${installationName} · Spool` : 'Spool'; }, [installationName]);
+  useEffect(() => { document.title = installationName; }, [installationName]);
   useEffect(() => { setFreshKey(value => value && value.project === project && value.path === route.pathname ? value : null); }, [project,route.pathname]);
   function created(row: any) { workspace.addProject({ id: row.id, name: row.name, role: 'owner' }); setFreshKey({ project: row.id, value: row.ingestKey, dsn: row.dsn, kind: 'ingest', path: hrefFor(row.id,'capture') }); route.go(row.id, 'capture'); refresh(); }
   const billing = access?.role === 'billing';

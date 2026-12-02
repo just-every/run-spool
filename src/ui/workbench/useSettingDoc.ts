@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { unavailableMessage } from './client';
 import { useLiveRead } from './useLiveRead';
 
 // One setting that saves as you go. The section reads it quietly while the tab is visible,
@@ -19,7 +20,7 @@ const settling = new Map<string, Promise<unknown>>();
 export function plainReason(error: unknown) {
   const { message = '', status } = (error ?? {}) as { message?: string; status?: number };
   if (status === 409) return /\s/.test(message) ? `${message.replace(/\.$/, '')}. Retry to keep your value.` : 'This changed somewhere else. Retry to keep your value.';
-  if (!message || /failed to fetch|networkerror|load failed|unexpected (token|end)|json/i.test(message)) return 'Spool is unavailable. Check your connection and try again.';
+  if (!message || /failed to fetch|networkerror|load failed|unexpected (token|end)|json/i.test(message)) return `${unavailableMessage} Check your connection and try again.`;
   return message;
 }
 const same = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);

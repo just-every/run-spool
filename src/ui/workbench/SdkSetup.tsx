@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { BrowserOrigins } from '../BrowserOrigins';
 import { useState } from 'react';
 import { sendTestSample, testResult, testResultLabel } from './testSample';
@@ -24,8 +25,8 @@ export function SdkSetup({ endpoint, project, ingestKey, release, build }: { end
     <h3>Browser capture without npm</h3>
     <p>No Node.js needed: download <a className="inline-link" href="/errors-capture.js" download="errors-capture.js">the browser capture file</a>, serve it with your app and initialise it in a module script:</p>
     <CodeBlock label="Browser helper init" code={initSnippet({ endpoint, project, ingestKey, release, build }).replace("import { init } from '@just-every/spool';", "import { installBrowserCapture } from './errors-capture.js';").replace('init({', 'installBrowserCapture({')} />
-    <h3>Or install the Spool SDK</h3>
-    <p>Requires <a className="inline-link" href="https://nodejs.org/en/download">Node.js and npm</a> on your PATH. Run this in your application’s repository. The Spool installer’s private runtime runs Spool; it does not add Node or npm to your application’s shell.</p>
+    <h3>Or install the {branding.name} SDK</h3>
+    <p>Requires <a className="inline-link" href="https://nodejs.org/en/download">Node.js and npm</a> on your PATH. Run this in your application’s repository. The {branding.name} installer’s private runtime runs {branding.name}; it does not add Node or npm to your application’s shell.</p>
     <CodeBlock label="Install command" code={installCommand} />
     <h3>Initialise it once in your app</h3>
     <CodeBlock label="SDK init" code={initSnippet({ endpoint, project, ingestKey, release, build })} />
@@ -49,7 +50,7 @@ export function SentryIntake({ dsn }: { dsn?: string }) {
     <p>Keep your Sentry browser or Node SDK and replace only its DSN. By default, events can arrive without a release, and an unseen release is created automatically. Settings shows the release ordering rule; choose registered sequence only there if your project requires registration first. An omitted dist is shown as <code>sentry-no-dist</code>.</p>
     <ul aria-label="Sentry capture support">
       <li><strong>Errors:</strong> exceptions and stack traces are retained.</li>
-      <li><strong>Sessions:</strong> individual updates and server aggregates provide observed session health in Releases. Missing-release sessions are counted as invalid; device/OS cohorts and Spool-SDK sessions remain unavailable.</li>
+      <li><strong>Sessions:</strong> individual updates and server aggregates provide observed session health in Releases. Missing-release sessions are counted as invalid; device/OS cohorts and {branding.name}-SDK sessions remain unavailable.</li>
       <li><strong>Transactions:</strong> bounded timing summaries are retained. Full traces and individual spans are unavailable.</li>
       <li><strong>Feedback and loss:</strong> text feedback and SDK-reported client-discard counts are retained; feedback contact and screenshots are excluded. Cron check-ins route to a connected Uptime heartbeat or are counted as unrouted.</li>
       <li><strong>Other telemetry:</strong> replays, profiles, attachments, logs and metrics are counted as unsupported and are not retained.</li>
@@ -74,7 +75,7 @@ export function SendTestError({ project, ingestKey, release, build, request, onR
   return <div className="send-test">
     <button className="primary-button" type="button" disabled={busy || !ingestKey} onClick={() => void send()}>{busy ? 'Sending…' : buttonLabel}</button>
     {!ingestKey&&<p>Paste your saved ingest key to enable the test. <a className="inline-link" href={hrefFor(project, 'capture')+'#test-capture'}>Open Capture</a>.</p>}
-    <p className="muted">Registers release <code>{release}</code> build <code>{build}</code> if it is new and sends Spool’s sample with this key, so you can expect a new test issue, another event on the same issue, or a regression if you resolved it.</p>
+    <p className="muted">Registers release <code>{release}</code> build <code>{build}</code> if it is new and sends {branding.name}’s sample with this key, so you can expect a new test issue, another event on the same issue, or a regression if you resolved it.</p>
     <p role="status">{failure ? `Not sent: ${failure}` : !outcome ? '' : outcome.outcome === 'accepted' || outcome.outcome === 'duplicate' ? testResultLabel(outcome) : `Not received: ${outcome.reason ? receiptLabel(outcome.reason) : outcome.outcome}.`}</p>
     {outcome?.issue && <a className="inline-link" href={hrefFor(project, 'issues', outcome.issue)}>Open the test issue</a>}
   </div>;

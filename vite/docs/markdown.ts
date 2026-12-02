@@ -1,3 +1,5 @@
+import branding from '../../src/branding.json' with { type: 'json' };
+
 // A small Markdown renderer for the docs pages, run at build time. It covers what the repository's Markdown uses:
 // ATX headings, paragraphs, nested lists, fenced code (also inside list items), block quotes, pipe tables, inline code,
 // emphasis, links, autolinks and fixed Details disclosures. Other raw HTML is escaped.
@@ -8,6 +10,9 @@ export type Rendered = { html: string; title: string; description: string; headi
 type Context = { link: (href: string) => string; slug: (text: string) => string; headings: Heading[]; firstParagraph: string | null };
 
 const escape = (value: string) => value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
+// Upstream versions and command syntax retain their source names.
+const installationProse = (text: string, encode = (value: string) => value) =>
+  text.replace(/(?<![./@-])\bSpool\b(?![/@_-]|\.[A-Za-z0-9]|\s+v?\d+\.\d+)/g, () => encode(branding.name));
 const plain = (value: string) => value.replace(/`([^`]*)`/g, '$1').replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_]{1,2}([^*_]+)[*_]{1,2}/g, '$1').trim();
 
 /** GitHub's heading anchors: lowercase, punctuation dropped, spaces to hyphens, repeats numbered. */
@@ -31,7 +36,8 @@ function inline(text: string, context: Context): string {
     html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     html = html.replace(/(^|[^\w*])\*([^*\s][^*]*)\*(?!\w)/g, '$1<em>$2</em>');
     html = html.replace(/(^|[^\w])_([^_\s][^_]*)_(?!\w)/g, '$1<em>$2</em>');
-    return html;
+    // The prose transform applies only to visible text after Markdown links and emphasis are parsed.
+    return html.split(/(<[^>]*>)/).map((part, i) => i % 2 ? part : installationProse(part, escape)).join('');
   }).join('');
 }
 
@@ -75,8 +81,8 @@ function blockList(lines: string[], context: Context): string[] {
     }
     const head = line.match(heading);
     if (head) {
-      const depth = head[1].length, text = head[2], id = context.slug(text);
-      context.headings.push({ depth, text: plain(text), id });
+      const depth = head[1].length, text = head[2], id = context.slug(text), label = plain(text);
+      context.headings.push({ depth, text: installationProse(label), id });
       // A numbered section ("1. Register the release") is a step: its number is drawn on the page's thread.
       const step = depth === 2 ? text.match(/^(\d+)\.\s+(\S.*)$/) : null;
       out.push(step
@@ -138,7 +144,7 @@ function blockList(lines: string[], context: Context): string[] {
     const paragraph: string[] = [];
     while (i < lines.length && lines[i].trim() && !(paragraph.length && startsBlock(lines[i], lines[i + 1]))) paragraph.push(lines[i++].trim());
     const text = paragraph.join(' ');
-    context.firstParagraph ??= plain(text);
+    context.firstParagraph ??= installationProse(plain(text));
     out.push(`<p>${inline(text, context)}</p>`);
   }
   return out;

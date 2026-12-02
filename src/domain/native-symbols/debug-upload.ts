@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { scrub } from '../scrub';
 import { listZip, ZipError } from '../sentry-cli/zip';
 import { DebugFileError, debugFileByteLimit, ndkAbis, parseElf, parseMachO, type DebugFile } from './debug-formats';
@@ -55,7 +56,7 @@ async function dsymFiles(zip: Uint8Array): Promise<Upload['files']> {
   let bytes: Uint8Array;
   try { bytes = await entry.read(); } catch (error) { throw new DebugFileError(`dSYM upload is not a usable ZIP archive: ${(error as Error).message}`); }
   for (const slice of parseMachO(bytes)) {
-   if (slice.bytes.length > debugFileByteLimit) throw new DebugFileError(`${name} (${slice.arch}) is ${slice.bytes.length} bytes; Spool stores at most ${debugFileByteLimit} bytes per debug file`, 413);
+   if (slice.bytes.length > debugFileByteLimit) throw new DebugFileError(`${name} (${slice.arch}) is ${slice.bytes.length} bytes; ${branding.name} stores at most ${debugFileByteLimit} bytes per debug file`, 413);
    files.push({ ...slice, name });
   }
  }

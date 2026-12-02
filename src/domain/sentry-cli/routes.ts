@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { Hono, type Context } from 'hono';
 import type { Bindings } from '../../auth/bindings';
 import { jsonBody } from '../owner-router';
@@ -61,12 +62,12 @@ routes.post('/organizations/:org/releases/:version/deploys/', guarded({ body: 65
 // No repository is connected (SRC-002), so the list is empty and sentry-cli reads commits from its own git
 // history and sends them with their messages and authors; raw `refs` naming a repository are refused.
 routes.get('/organizations/:org/repos/', guarded({}, async c => c.json([])));
-routes.get('/organizations/:org/releases/:version/previous-with-commits/', guarded({}, async c => cliError(c, 404, 'Spool does not track a previous release\'s last commit; the client sends its recent commits and Spool keeps each once.')));
+routes.get('/organizations/:org/releases/:version/previous-with-commits/', guarded({}, async c => cliError(c, 404, `${branding.name} does not track a previous release's last commit; the client sends its recent commits and ${branding.name} keeps each once.`)));
 
 // Anything else a client sends is named, never answered with an empty success.
 routes.all('/*', async c => {
  const probe = await cliAuthority(c);
  if ('response' in probe) return probe.response;
- return cliError(c, 501, `Spool does not serve ${c.req.method} ${new URL(c.req.url).pathname} for Sentry clients (SRC-003). Supported: chunk upload and options, artifact bundle assemble, release create/finalize/get, release commits (--local), deploys, and debug-file assemble (refused until SDK-002).`);
+ return cliError(c, 501, `${branding.name} does not serve ${c.req.method} ${new URL(c.req.url).pathname} for Sentry clients (SRC-003). Supported: chunk upload and options, artifact bundle assemble, release create/finalize/get, release commits (--local), deploys, and debug-file assemble (refused until SDK-002).`);
 });
 export default routes;

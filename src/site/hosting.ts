@@ -3,8 +3,7 @@ import hostedGuide from '../../docs/HOSTED.md?raw';
 import { renderMarkdown } from '../../vite/docs/markdown';
 import { hostingPageHtml } from '../base/hosting-page';
 import type { SiteContext } from '../base/run-site';
-import { identity } from '../identity';
-import { releaseClone, run, withReleaseInstall } from './run';
+import { releaseClone, run, siteIdentity, withReleaseInstall } from './run';
 
 const guideSource = `${run.repository}/blob/main/docs/HOSTED.md`;
 const firstInstall = /^1\. Set `SPOOL_TAG`[^\n]*\n\n   ```sh\n   test -n [^\n]+\n   cd run-spool &&$/m;
@@ -31,7 +30,7 @@ function cloudflareGuide() {
 }
 
 export function spoolHostingPage({ hosting, contract }: Pick<SiteContext, 'hosting' | 'contract'>) {
- return withReleaseInstall(hostingPageHtml(identity, run, hosting ?? null, contract))
+ return withReleaseInstall(hostingPageHtml(siteIdentity, run, hosting ?? null, contract))
   .replace('<body>', '<body class="site-hosting">')
   .replace(/<p class="alt"><span>Already have Node 22 or later\?<\/span>.*?<\/p>/, '<p class="alt"><a href="/run">Other ways to run locally</a></p>')
   .replace('To start it again later, run the same line from the same folder.', 'To start it again later, run <code>~/.local/bin/rer dev --host localhost</code> from the <code>run-spool</code> folder.')

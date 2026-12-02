@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import type { Context } from 'hono';
 import { authorizeDeploy, deployBatch } from '../sentry/deploy';
 import { ownerProjectRouter } from '../owner-router';
@@ -8,7 +9,7 @@ import { readDebugUpload, type Upload } from './debug-upload';
 
 export const nativeSymbolicationStatus = {
  status: 'unsupported',
- reason: 'Spool stores this file by its Mach-O UUID or ELF build id, but does not yet read Mach-O/DWARF or ELF symbols, so it resolves no native frame. No original frame is claimed from it.',
+ reason: `${branding.name} stores this file by its Mach-O UUID or ELF build id, but does not yet read Mach-O/DWARF or ELF symbols, so it resolves no native frame. No original frame is claimed from it.`,
 };
 type Auth = Extract<Awaited<ReturnType<typeof authorizeDeploy>>, { actor: string }>;
 const summary = (rows: { debugId: string; arch: string; name: string; digest: string; bytes: number }[]) => rows.map(({ debugId, arch, name, digest, bytes }) => ({ debugId, arch, name, digest, bytes }));

@@ -1,5 +1,7 @@
+import type { LoaderOptions } from './options';
+
 /** Serialized as a standalone classic script. Keep this function self-contained. */
-export function installLoader(config: any) {
+export function installLoader(config: { name: string; dsn: string; bundle: string; options: LoaderOptions }) {
  const page = window as any, tag = document.currentScript as HTMLScriptElement | null;
  if (page.Sentry?.getClient?.() || page.Sentry?.__spoolLoader) return;
  const queue: any[] = [], callbacks: (() => void)[] = [];
@@ -7,7 +9,7 @@ export function installLoader(config: any) {
  const stub: any = page.Sentry = { __spoolLoader: true };
  const captureError = (event: ErrorEvent) => { queue.push({ error: event.error ?? new Error(event.message), unhandled: true }); load(); };
  const captureRejection = (event: PromiseRejectionEvent) => { queue.push({ error: event.reason, unhandled: true }); load(); };
- const invoke = (callback: () => void) => { try { callback(); } catch (error) { console.error('Spool loader callback failed', error); } };
+ const invoke = (callback: () => void) => { try { callback(); } catch (error) { console.error(`${config.name} loader callback failed`, error); } };
  function load() {
   if (loading) return;
   loading = true;
@@ -23,7 +25,9 @@ export function installLoader(config: any) {
      const add = (integration: any) => { if (!chosen.some((item: any) => item.name === integration.name)) chosen.push(integration); };
      if (config.options.tracesSampleRate > 0) add(sdk.browserTracingIntegration());
      if (config.options.replaysSessionSampleRate > 0 || config.options.replaysOnErrorSampleRate > 0) add(sdk.replayIntegration());
-     if (config.options.feedback) add(sdk.feedbackIntegration({ enableScreenshot: false }));
+     if (config.options.feedback) add(sdk.feedbackIntegration({
+      enableScreenshot: false, formTitle: `Report a Bug to ${config.name}`, showBranding: false,
+     }));
      return chosen;
     };
     originalInit({ ...options, integrations });
@@ -44,7 +48,7 @@ export function installLoader(config: any) {
     else if (item.method !== 'init') sdk[item.method](...item.args);
    }
   };
-  script.onerror = () => console.error('Spool browser SDK could not load');
+  script.onerror = () => console.error(`${config.name} browser SDK could not load`);
   (document.head ?? document.documentElement).appendChild(script);
  }
  stub.onLoad = (callback: () => void) => { if (ready) invoke(callback); else callbacks.push(callback); };

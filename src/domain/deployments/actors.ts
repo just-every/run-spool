@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { hash } from '../privacy';
 export async function deploymentActor(db:D1Database,project:string,authority:string) {
  const key=await hash(authority);
@@ -8,7 +9,7 @@ export async function deploymentActor(db:D1Database,project:string,authority:str
 /** UI-only resolution. Permanent aliases and archive/API formats stay unchanged. */
 export async function deploymentActorReferences(db:D1Database,project:string) {
  const references:Record<string,{kind:string;name?:string}>={
-  'service-deployment-deadline':{kind:'service',name:'Spool deployment deadline'}
+  'service-deployment-deadline':{kind:'service',name:`${branding.name} deployment deadline`}
  };
  const [actors,people,keys]=await Promise.all([
   db.prepare('SELECT authority,label FROM deployment_actors WHERE project=?').bind(project).all<{authority:string;label:string}>(),

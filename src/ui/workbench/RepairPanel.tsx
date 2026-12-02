@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Details } from './Details';
 import { date, Field, type Request, type Run } from './shared';
@@ -30,7 +31,7 @@ export function RepairPanel({ project, issue, busy, request, run, refresh, initi
   return <section className="evidence repairs" aria-labelledby="repairs-title">
     <h2 id="repairs-title">Repairs</h2>
     {failed && <p role="alert">Repair history could not be loaded. <button className="text-button" onClick={() => void load()}>Retry</button></p>}
-    {repairs && !repairs.length && <p>A repair is a change someone proposed for this issue: a link to its branch or pull request and a short note. You record each step yourself: approved, merged, deployed in a registered release, and that the affected flow was exercised. Spool never opens the link, merges or deploys; it measures whether the failure came back from captured events.</p>}
+    {repairs && !repairs.length && <p>A repair is a change someone proposed for this issue: a link to its branch or pull request and a short note. You record each step yourself: approved, merged, deployed in a registered release, and that the affected flow was exercised. {branding.name} never opens the link, merges or deploys; it measures whether the failure came back from captured events.</p>}
     <form className="form-grid" onSubmit={record}>
       <Field label="Branch or pull request link (https)" type="url" required pattern="https://.*" maxLength={2048} value={link} onChange={event => setLink(event.target.value)} />
       <Field label="Note" maxLength={1000} value={note} onChange={event => setNote(event.target.value)} />
@@ -48,7 +49,7 @@ function RepairRecord({ project, repair, releases, busy, write, request }: { pro
   const label = `repair-${repair.id}`;
   return <article className="repair" aria-labelledby={label}>
     <h3 id={label}><a href={repair.link} target="_blank" rel="noopener noreferrer">{repair.link}</a></h3>
-    <p className="repair-meta">Recorded by {repair.recordedBy === 'owner' ? 'the owner' : repair.recordedBy} {date(repair.created)}. The link is shown as text you can open; Spool never fetches it.</p>
+    <p className="repair-meta">Recorded by {repair.recordedBy === 'owner' ? 'the owner' : repair.recordedBy} {date(repair.created)}. The link is shown as text you can open; {branding.name} never fetches it.</p>
     {repair.note && <p>{repair.note}</p>}
     {repair.historical && <p className="callout">Restored history is preserved here. It does not establish current repair proof in this installation; record a new repair for current verification.</p>}
     <div className={`callout verdict ${o.verdict}`}><strong>{repair.historical ? 'Historical verdict' : 'Verdict'}: {verdicts[o.verdict] ?? o.verdict}</strong>

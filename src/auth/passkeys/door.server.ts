@@ -65,7 +65,7 @@ export async function localPasskeyResponse(request: Request, env: Bindings) {
   if (action === '/register') {
    if (await enrolledPasskey(env, session.operator.id)) throw new AuthError('passkey_already_enrolled', 409);
    const issued = Date.now();
-   const options = await generateRegistrationOptions({ rpName: 'Spool', rpID, userID: new TextEncoder().encode(session.operator.id),
+   const options = await generateRegistrationOptions({ rpName: config.branding.productName, rpID, userID: new TextEncoder().encode(session.operator.id),
     userName: session.operator.email, attestationType: 'none', authenticatorSelection: { userVerification: 'required' },
     supportedAlgorithmIDs: [-7, -257] });
    headers.append('set-cookie', await challengeCookie(env, 'register', session.id, { challenge: options.challenge, issued }));

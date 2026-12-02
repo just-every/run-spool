@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { activeTeamRecipient } from '../members/notifications';
 import { sender } from './mail-sender';
 import { alertServiceBatch } from './service-batch';
@@ -33,7 +34,7 @@ export async function scheduledTeamMail(env:AlertEnvironment,time:number) {
   const current=await activeTeamRecipient(env.DB,row.organization,row.team,row.member);
   if(!current||!await scoped()){await alertServiceBatch(env,project,[s(env.DB,"UPDATE spool_team_mail SET state='blocked',code='member_unavailable',updated=? WHERE id=? AND state='running'",time,row.id)]);continue;}
   let state='uncertain',code='response_unknown';
-  try{const result=await mail.send({deliveryId:row.id,from:env.MAIL_FROM!,to:[current.email],subject:row.kind==='resumption'?'Spool team snooze expired — held alerts need attention':`Spool ${row.kind} team error digest`,text:row.body});state=result.status==='development'?'accepted':result.status==='rate_limited'?'queued':result.status;code='mail_'+result.status}catch{}
+  try{const result=await mail.send({deliveryId:row.id,from:env.MAIL_FROM!,to:[current.email],subject:row.kind==='resumption'?`${branding.name} team snooze expired — held alerts need attention`:`${branding.name} ${row.kind} team error digest`,text:row.body});state=result.status==='development'?'accepted':result.status==='rate_limited'?'queued':result.status;code='mail_'+result.status}catch{}
   await alertServiceBatch(env,project,[s(env.DB,"UPDATE spool_team_mail SET state=?,code=?,updated=? WHERE id=? AND state='running' AND updated=?",state,code,time,row.id,time)]);
  }
 }

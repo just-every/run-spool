@@ -1,7 +1,8 @@
+import branding from '../../branding.json';
 import { Band } from './Band';
 // Copies an Issues list row before and after a later release brings the error back (src/ui/workbench/IssueList.tsx).
 export function Regressions() {
-  return <Band id="regressions" drawingOrnaments={['pincushion']} title="Know when it comes back." body="Resolve an issue. If it returns in a later release, Spool opens it again and names that release.">
+  return <Band id="regressions" drawingOrnaments={['pincushion']} title="Know when it comes back." body={`Resolve an issue. If it returns in a later release, ${branding.name} opens it again and names that release.`}>
     <div className="release-flow">
       <div className="issue-card"><code>ReferenceError: track is not defined</code><p className="chip-row"><span className="state-chip">Resolved</span><code>r42</code></p></div>
       <span className="flow-arrow" aria-hidden="true" />

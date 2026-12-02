@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import type { Context } from 'hono';
 import { storedBuild, absentDist } from '../releases/build';
 import { deployBatch } from '../sentry/deploy';
@@ -27,7 +28,7 @@ function failure(results: FileResult[]): string {
 async function storeBundle(c: Context, who: CliAuthority, bundle: Bundle, release: string | null, dist: string | null): Promise<{ results: FileResult[]; release: string | null }> {
  const maps = bundle.files.filter(file => file.type === 'source_map');
  const results: FileResult[] = [];
- if (!release) return { release, results: maps.map(file => ({ file: file.url, status: 'refused', code: 'release_required', reason: 'Spool keeps source maps under a release; pass --release (or set SENTRY_RELEASE) so the upload names one' })) };
+ if (!release) return { release, results: maps.map(file => ({ file: file.url, status: 'refused', code: 'release_required', reason: `${branding.name} keeps source maps under a release; pass --release (or set SENTRY_RELEASE) so the upload names one` })) };
  const db = c.env.DB as D1Database, { project, auth } = who, time = Date.now();
  const build = dist === null ? absentDist : dist;
  await deployBatch(c, auth, [...registrationStatements(db, project, release, build, time), registerBuildStatement(db, project, release, build), auditCommit(db)]);
@@ -42,7 +43,7 @@ async function storeBundle(c: Context, who: CliAuthority, bundle: Bundle, releas
   let debugId = file.headers['debug-id'];
   if (!debugId) {
    const minified = byMap.get(normalizeArtifactName(file.url) ?? '');
-   if (!minified) { results.push({ file: file.url, status: 'refused', code: 'unmatched_map', reason: 'the map has no debug ID and no uploaded script names it in its sourcemap header, so Spool cannot say which file it maps' }); continue; }
+   if (!minified) { results.push({ file: file.url, status: 'refused', code: 'unmatched_map', reason: `the map has no debug ID and no uploaded script names it in its sourcemap header, so ${branding.name} cannot say which file it maps` }); continue; }
    debugId = await artifactNameKey(minified);
   }
   if (file.entry.size > mapByteLimit) { results.push({ file: file.url, status: 'refused', code: 'too_large', reason: `${file.entry.size} bytes; at most 1 MiB of map is stored` }); continue; }

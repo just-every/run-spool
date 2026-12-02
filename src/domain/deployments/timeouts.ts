@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { canonical,hash } from '../privacy';
 import type { AlertEnvironment } from '../alerts/types';
 import { findDestination } from '../alerts/destinations.server';
@@ -22,7 +23,7 @@ export async function deploymentTimeouts(env:AlertEnvironment,time:number) {
   ]);
   if(!claim[0].results.length)continue;
   let state='blocked';
-  try{const destination=await findDestination(env,row.project,row.destination,'mail'),mail=sender(env);state='uncertain';const result=await mail.send({deliveryId:'deployment-'+await hash(canonical([row.project,row.id])),from:env.MAIL_FROM!,to:[destination.recipient!],subject:'Spool deployment deadline overdue',text:`Deployment ${row.id} in ${row.environment} passed its caller-supplied deadline without a final callback. Release: ${row.release}. Deadline: ${new Date(row.deadline).toISOString()}. No deployment failure has been inferred. Inspect the deployment history and record the outcome.`});state=result.status==='development'?'suppressed_locally':result.status==='rate_limited'?'rejected':result.status;}catch{/* A send that started has unknown receipt; never send it twice. */}
+  try{const destination=await findDestination(env,row.project,row.destination,'mail'),mail=sender(env);state='uncertain';const result=await mail.send({deliveryId:'deployment-'+await hash(canonical([row.project,row.id])),from:env.MAIL_FROM!,to:[destination.recipient!],subject:`${branding.name} deployment deadline overdue`,text:`Deployment ${row.id} in ${row.environment} passed its caller-supplied deadline without a final callback. Release: ${row.release}. Deadline: ${new Date(row.deadline).toISOString()}. No deployment failure has been inferred. Inspect the deployment history and record the outcome.`});state=result.status==='development'?'suppressed_locally':result.status==='rate_limited'?'rejected':result.status;}catch{/* A send that started has unknown receipt; never send it twice. */}
   await env.DB.batch([
    s(env.DB,'UPDATE deployment_notices SET state=?,updated=? WHERE project=? AND deployment=?',state,time,row.project,row.id),
    s(env.DB,'UPDATE follow_up_deployment_attempts SET state=?,finished=?,code=? WHERE id=?',state,time,state==='uncertain'?'response_unknown':state,attempt),

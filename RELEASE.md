@@ -1,20 +1,20 @@
-# Spool 0.7.46
+# Spool 0.7.47
 
-Spool 0.7.46 makes a company's own agent's work show: the public root and the sign-in page name the installation, not "Spool", and `/health` says which release is live.
+Spool 0.7.47 uses the installation's configured name across public page titles, the workbench, the feedback widget, and outgoing mail and delivery notifications.
 
 ### What changed
 
-- **Public root and sign-in name the installation.** A Spool set up for a company showed "This Spool is waiting for its owner" at its public address, with no company name. The root's wordmark, title and line, and the sign-in page's title, wordmark and back link, now read the installation's name from `src/branding.json`, the file setup and a company's own agent edit; the root's button takes the installation's colour. Spool carries Base's current Lobby and sign-in copies (Base dd98c098).
-- **Health reports its build.** `/health` returns `buildVersion`, the release's package version, beside `status`.
-- **rer 0.2.176.** Spool pins rer 0.2.176 (it was 0.2.152), which no longer needs `/bin/ps`.
+- The name in `src/branding.json` appears in installation copy, passkey prompts, newly rendered alert and digest emails, and Slack and webhook notices.
+- The setup and workbench headers show the installation name and follow changes made in General settings.
+- Messages keep their configured sender addresses and routing. Already queued messages keep the text recorded when they were created.
 
 ### Updating
 
-If you are updating from 0.7.45, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.46`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.176. ChargeDesk needs no Sentry recapture or catch-up.
+If you are updating from 0.7.46, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.47`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.178.
 
 ### Rollback
 
-Redeploy 0.7.45. This release contains no database migration or Durable Object class or binding changes. Never roll back below 0.7.35.
+Redeploy 0.7.46. This release contains no database migration or Durable Object class or binding changes.
 
 ### Known limits
 

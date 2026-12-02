@@ -1,3 +1,5 @@
+import { identity as productIdentity } from '../../identity';
+import branding from '../../branding.json';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../workbench/client';
 import { ProjectForm } from '../workbench/ProjectForm';
@@ -12,7 +14,8 @@ import './setup.css';
 type CreatedProject = { id: string; name: string; ingestKey: string; dsn?: string; devMinted?: boolean };
 export function Setup() {
  const identity = useSetupIdentity(api);
- useEffect(() => { document.title = identity.value.installationName ? `${identity.value.installationName} · Spool` : 'Spool'; }, [identity.value.installationName]);
+ const installationName = identity.value.installationName || branding.name;
+ useEffect(() => { document.title = installationName; }, [installationName]);
  const [ready, setReady] = useState(false);
  const [restoring, setRestoring] = useState(false);
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
@@ -35,10 +38,10 @@ export function Setup() {
  // The first key is shown once, in memory only. Continue is an explicit owner
  // action; a reload uses durable project existence and never recreates a key.
  return <main className="setup-shell">
-  <header className="setup-brand"><Wordmark className={identity.value.installationName ? 'setup-installation-wordmark' : undefined} name={identity.value.installationName ? `${identity.value.installationName} · Spool` : undefined} /><span className="setup-tagline">JavaScript evidence workbench</span></header>
+  <header className="setup-brand"><Wordmark className={identity.value.installationName || branding.name !== productIdentity.product ? 'setup-installation-wordmark' : undefined} name={installationName} /><span className="setup-tagline">JavaScript evidence workbench</span></header>
   <section className="setup-panel" aria-labelledby="setup-title">
    <div className="setup-intro"><p className="setup-eyebrow">Your private installation</p>
-    <h1 id="setup-title" ref={heading} tabIndex={-1}>{created ? 'Your project is ready' : restoring ? 'Restore your Spool' : 'Create your first project'}</h1>
+    <h1 id="setup-title" ref={heading} tabIndex={-1}>{created ? 'Your project is ready' : restoring ? 'Restore a private archive' : 'Create your first project'}</h1>
     <p>{created ? 'Follow these three steps to connect your app.' : restoring ? 'Bring your projects, issues and private source evidence into this empty installation.' : 'Give your application a home for errors, releases and private source evidence.'}</p>
     <img className="setup-illustration" src="/theme/spool-drawing.svg" alt="" width="240" height="220" />
    </div>
@@ -55,7 +58,7 @@ export function Setup() {
        <OriginStep showDetails={false} project={created.id} request={api} />
        <div className="setup-release"><Field label="Release" value={release} required pattern="[a-zA-Z0-9._:@+\-]+" onChange={event => setRelease(event.target.value)} /><Field label="Build" value={build} required pattern="[a-zA-Z0-9._:\-]+" onChange={event => setBuild(event.target.value)} /></div>
        {endpoint && <SdkSetup endpoint={endpoint} project={created.id} ingestKey={created.ingestKey} release={release} build={build} />}
-       <details><summary>Details</summary>{created.devMinted && <p>This key works only with this local copy of Spool. After putting Spool online, sign in there and create a new key for your app.</p>}<SentryIntake dsn={created.dsn} /></details>
+       <details><summary>Details</summary>{created.devMinted && <p>This key works only with this local copy of {branding.name}. After putting it online, sign in there and create a new key for your app.</p>}<SentryIntake dsn={created.dsn} /></details>
       </li>
      </ol>
      {sendingTest ? <button className="primary-button setup-continue" type="button" disabled>Waiting for test result…</button> : <a className="primary-button setup-continue" href="/">Continue to workbench</a>}
@@ -66,7 +69,7 @@ export function Setup() {
      <h2>One project per application</h2><p>Choose a stable identifier such as <code className="mark">web-app</code> and a name you will recognize. You can create more projects later.</p>
      <ProjectForm request={api} run={run} busy={busy} disabled={!ready || !identity.ready} beforeCreate={identity.initialize} onCreated={setCreated}><SetupIdentity value={identity.value} onChange={identity.setValue} disabled={busy || !ready || !identity.ready} /></ProjectForm>
      <p className="setup-note">The next step shows your ingest key once, with the SDK setup for your application.</p>
-     <div className="setup-alternative"><p>Moving from another Spool? Restore before creating a project.</p><button className="text-button" disabled={busy || !ready} onClick={() => { setRestoring(true); setError(''); }}>Restore a private archive</button></div>
+     <div className="setup-alternative"><p>Moving from another installation? Restore before creating a project.</p><button className="text-button" disabled={busy || !ready} onClick={() => { setRestoring(true); setError(''); }}>Restore a private archive</button></div>
      <noscript><p>Project creation needs JavaScript. Enable it and reload this page to continue.</p></noscript>
     </>}
    </div>

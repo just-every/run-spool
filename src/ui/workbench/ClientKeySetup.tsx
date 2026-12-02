@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { NewKeyDialog } from './NewKeyDialog';
 import { Field } from './shared';
 import { useState } from 'react';
@@ -12,7 +13,7 @@ export function ClientKeySetup({ project, endpoint, release, build, request, run
   const [grant, setGrant] = useState<{ key: string; dsn?: string } | null>(initialKey ? { key: initialKey, dsn: initialDsn } : null);
   const [name,setName]=useState('');
   return <div className="client-key-setup">
-    {!grant ? <><p>Saved keys cannot be recovered: Spool stores their hashes. Create a new ingest key to copy it and test capture here. Existing keys keep working until you revoke them in Settings.</p><Field label="Key name" value={name} maxLength={100} placeholder="Production site" disabled={busy} onChange={event=>setName(event.target.value)}/><button className="primary-button" disabled={busy} onClick={() => void run(async () => {
+    {!grant ? <><p>Saved keys cannot be recovered: {branding.name} stores their hashes. Create a new ingest key to copy it and test capture here. Existing keys keep working until you revoke them in Settings.</p><Field label="Key name" value={name} maxLength={100} placeholder="Production site" disabled={busy} onChange={event=>setName(event.target.value)}/><button className="primary-button" disabled={busy} onClick={() => void run(async () => {
       const created = await request(`/api/projects/${encodeURIComponent(project)}/keys`, 'POST', { kind: 'ingest', name });
       setGrant(created); setName(''); onIssued?.(created.key);
     })}>Create ingest key</button><SdkSetup {...{ endpoint, project, release, build }} ingestKey="YOUR_INGEST_KEY" /><SentryIntake /></> : <NewKeyDialog onDismiss={()=>{setGrant(null);onIssued?.('');}}>

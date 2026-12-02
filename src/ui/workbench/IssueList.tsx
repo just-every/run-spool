@@ -1,3 +1,4 @@
+import { unavailableMessage } from './client';
 import { releaseLabel } from './releaseLabels';
 import { ReviewViews } from './ReviewViews';
 import { useState } from 'react';
@@ -22,7 +23,7 @@ export function IssueList({ project, rows, unseen, loading, failed, onRefresh, o
   const params=new URLSearchParams({q:search,status:state,release,sort,assignee,cursor:cursors.at(-1)!});
   const query=useIssueSearch(project,params.toString(),rows),result=query.result;
   loading=query.loading;failed=!!query.failed;
-  const refusal=query.failed&&!/^(Spool is unavailable|You are offline)/.test(query.failed)?query.failed:'';
+  const refusal=query.failed&&!query.failed.startsWith(unavailableMessage) && !query.failed.startsWith('You are offline')?query.failed:'';
   const visible:Issue[]=result?.rows??[],total=result?.total??0;
   const selection=useBulkSelection();
   const reset=()=>{setCursors(['']);selection.clear()};

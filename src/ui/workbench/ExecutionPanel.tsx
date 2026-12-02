@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { useEffect, useState, type FormEvent } from 'react';
 import { date, type Request, type Run } from './shared';
 import { ReproducerCard } from './ReproducerCard';
@@ -35,19 +36,19 @@ export function ExecutionPanel({ project, issue, event, busy, request, run, init
     <h2 id="execution-title">Reproduce and fix</h2>
     {failed && <p role="alert">Reproducers could not be loaded. <button className="text-button" onClick={() => void load()}>Retry</button></p>}
     {problem && <p role="alert" className="callout">{problem}</p>}
-    <p>A reproducer replays the newest occurrence's mapped function with an input you choose, in a separate sandbox process with no network, no secrets and no files. Spool, not the sandbox, decides whether the behaviour matches the captured event.</p>
-    {event && sample && <p>This is Spool’s sample error, so there is no mapped function of yours to reproduce. Reproduce a failure from your own app instead.</p>}
+    <p>A reproducer replays the newest occurrence's mapped function with an input you choose, in a separate sandbox process with no network, no secrets and no files. {branding.name} decides whether the behaviour matches the captured event.</p>
+    {event && sample && <p>This is {branding.name}’s sample error, so there is no mapped function of yours to reproduce. Reproduce a failure from your own app instead.</p>}
     {event && !sample && <form className="form-grid" onSubmit={record}>
       <Field label="Export to call (blank: the mapped function)" value={exported} maxLength={100} onChange={value => setExported(value)} />
       <label className="form-field">Input (JSON array of arguments)<textarea required value={input} maxLength={8192} rows={3} onChange={change => setInput(change.target.value)} /></label>
       <button className="primary-button" disabled={busy}>Record reproducer</button>
       <p className="execution-meta">Replays the occurrence received {date(event.received)}{event.event?.release ? ` in ${event.event.release}` : ''}.</p>
     </form>}
-    {ticket && <div className="callout run-ticket" role="status"><strong>Run queued. Run this once in your Spool checkout within 15 minutes; the token is shown only now.</strong><code>{ticket.command}</code><button className="text-button" onClick={() => void navigator.clipboard.writeText(ticket.command)}>Copy command</button></div>}
+    {ticket && <div className="callout run-ticket" role="status"><strong>Run queued. Run this once in your {branding.name} checkout within 15 minutes; the token is shown only now.</strong><code>{ticket.command}</code><button className="text-button" onClick={() => void navigator.clipboard.writeText(ticket.command)}>Copy command</button></div>}
     {reproducers?.map(reproducer => <ReproducerCard key={reproducer.id} {...{ project, reproducer, releases, busy, write, request }} onTicket={setTicket} />)}
     {fixes && <><h3 className="execution-subtitle">Fix branches</h3>
       <GitHubConnectionSetup connection={fixes.connection} check={fixes.canCheckConnection ? () => request(`${root(project)}/fixes/connection-check`, 'POST') : undefined} />
-      {!fixes.workflows.length && <p>Propose a fix branch from a run Spool confirmed as reproduced.</p>}
+      {!fixes.workflows.length && <p>Propose a fix branch from a run {branding.name} confirmed as reproduced.</p>}
       {fixes.workflows.map((workflow: any) => <FixWorkflowCard key={workflow.id} {...{ project, workflow, busy, write, request }} />)}</>}
   </section>;
 }

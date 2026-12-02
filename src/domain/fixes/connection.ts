@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 // The owner's GitHub App connection, from the GITHUB_CONNECTION secret:
 // {"appId":"…","installationId":"…","privateKey":"-----BEGIN … KEY-----…"}.
 // Without it a fix workflow stops at "approved, awaiting connection".
@@ -53,7 +54,7 @@ export async function checkConnection(connection: Connection): Promise<{ ok: tru
  if (connection.state !== 'configured' || connection.demo) return { ok: false, message: 'An installation operator must configure the GitHub connection first.' };
  let jwt: string;
  try { jwt = await appJwt(connection); }
- catch { return { ok: false, message: 'Spool could not use the private key. Ask the installation operator to check the GitHub App PEM.' }; }
+ catch { return { ok: false, message: `${branding.name} could not use the private key. Ask the installation operator to check the GitHub App PEM.` }; }
  try {
   const response = await fetch(`${connection.apiOrigin}/app/installations/${connection.installationId}`, {
    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${jwt}`, 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'spool-fix-workflow' },
@@ -70,6 +71,6 @@ export async function checkConnection(connection: Connection): Promise<{ ok: tru
   if (installation?.suspended_at) return { ok: false, message: 'GitHub has suspended this App installation. Ask the repository administrator to review it.' };
   return { ok: true };
  } catch {
-  return { ok: false, message: 'Spool could not check the installation with GitHub. Try again.' };
+  return { ok: false, message: `${branding.name} could not check the installation with GitHub. Try again.` };
  }
 }

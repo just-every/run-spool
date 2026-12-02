@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { hash, identity } from '../privacy';
 
 // The exact grant an owner approves for one fix branch. Spool refuses any call
@@ -38,8 +39,8 @@ export async function grantSpec(id: string, input: ReturnType<typeof proposalInp
  return {
   version: 1, provider: 'github', repository: input.repository, base: input.base, branch,
   file: { path: `.spool/reproducers/${reproducer.id}.json`, sha256: await hash(content), bytes: new TextEncoder().encode(content).length },
-  pullRequest: { title: `Fix ${reproducer.spec.event.type} reproduced by Spool`.slice(0, 200), draft: true,
-   body: `Spool reproduced this failure in its isolated sandbox (run ${run.id}): ${run.reason}\n\nThis branch adds \`.spool/reproducers/${reproducer.id}.json\`, the reproducer record. It is data, not code. Push the fix to this branch; Spool reads this pull request's state and checks and never merges it.` },
+  pullRequest: { title: `Fix ${reproducer.spec.event.type} reproduced by ${branding.name}`.slice(0, 200), draft: true,
+   body: `${branding.name} reproduced this failure in its isolated sandbox (run ${run.id}): ${run.reason}\n\nThis branch adds \`.spool/reproducers/${reproducer.id}.json\`, the reproducer record. It is data, not code. Push the fix to this branch; ${branding.name} reads this pull request's state and checks and never merges it.` },
   operations: [...FIX_OPERATIONS], permissions: FIX_PERMISSIONS, durationMinutes: input.durationMinutes, never: NEVER,
  };
 }

@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { restoredWork, RESTORED_WORK_REASON } from '../restored-work';
 import { agentGuard, type AgentAuthority } from '../agent-door/native-authority';
 import { hash, scrub } from '../privacy';
@@ -67,7 +68,7 @@ export async function workflowView(db: D1Database, env: any, row: any, now = Dat
 export async function advance(db: D1Database, env: any, row: any, actor?:AgentAuthority) {
  if(await restoredWork(db,row.project,'fix',row.id))throw new GrantRefused(RESTORED_WORK_REASON);
  const link = connection(env);
- if (link.state !== 'configured') throw new GrantRefused('Approved, awaiting connection: configure GITHUB_CONNECTION to let Spool act on this grant.');
+ if (link.state !== 'configured') throw new GrantRefused(`Approved, awaiting connection: configure GITHUB_CONNECTION to let ${branding.name} act on this grant.`);
  const grant = JSON.parse(row.grant_spec), repo = `/repos/${grant.repository}`, session = new ProviderSession(db, row, grant, link);
  await protectFixSession(db,row,session,actor?async()=>{await db.batch([agentGuard(db,actor),db.prepare('DELETE FROM spool_authority_guards')]);}:undefined);
  // A provider receipt may have committed immediately before interruption of
@@ -92,7 +93,7 @@ export async function advance(db: D1Database, env: any, row: any, actor?:AgentAu
    if (!await done('commit_file')) {
     const { reproducer, run } = await inputs(db, row), content = reproducerFile(reproducer, run);
     if (await hash(content) !== grant.file.sha256) await session.refuse('commit_file', 'The reproducer record differs from the approved file.');
-    await session.call('commit_file', 'PUT', `${repo}/contents/${grant.file.path.split('/').map(encodeURIComponent).join('/')}`, { message: `Add Spool reproducer ${row.reproducer}`, content: base64(content), branch: grant.branch });
+    await session.call('commit_file', 'PUT', `${repo}/contents/${grant.file.path.split('/').map(encodeURIComponent).join('/')}`, { message: `Add ${branding.name} reproducer ${row.reproducer}`, content: base64(content), branch: grant.branch });
    }
    const nativeApprover=await s(db,"SELECT name FROM spool_native_approvals WHERE kind='fix' AND id=? ORDER BY revision DESC LIMIT 1",row.id).first<{name:string}>();
    const body=grant.pullRequest.body+(nativeApprover?`\n\nNative repository grant authorized by ${nativeApprover.name}.`:'')+(actor?.context.approvers.length?`\nCompany approval: ${actor.context.approvers.map(p=>p.name).join(', ')}.`:'');

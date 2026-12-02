@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import type { DocsPage as Page, DocsSection } from '../../../vite/docs/site';
 import { SiteHeader } from '../landing/SiteHeader';
 import { Footer } from '../landing/Footer';
@@ -15,7 +16,7 @@ export function DocsPage({ repository, sections, page, pages, variant, styles }:
   const listed = pages.filter(candidate => !candidate.unlisted);
   const index = listed.indexOf(page), previous = listed[index - 1], next = index >= 0 ? listed[index + 1] : undefined;
   return <html lang="en">
-    <PublicHead title={page.slug ? `${page.title} · Spool docs` : 'Spool docs'} description={page.description} stylesheet="/theme/docs.css" styles={styles} />
+    <PublicHead title={page.slug ? `${page.title} · ${branding.name} docs` : `${branding.name} docs`} description={page.description} stylesheet="/theme/docs.css" styles={styles} />
     <body className="landing docs">
       <div className="landing-page"><SiteHeader repository={repository} current="docs" thread variant={variant} /></div>
       <div className="docs-layout">

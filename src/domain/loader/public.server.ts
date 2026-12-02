@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import type { Bindings } from '../../auth/bindings';
 import { hash } from '../privacy';
 import { mintAdmission } from '../dev-credentials';
@@ -22,6 +23,7 @@ export async function loaderResponse(request: Request, env: Bindings): Promise<R
  if (!row) return missing();
  const { settings } = await readLoader(env.DB, row.project, keyHash);
  if (!settings.enabled) return missing();
- const config = { dsn: await projectDsn(env.DB, env.AUTH_ORIGIN, row.project, key), bundle: new URL('/spool-sentry-sdk.js', env.AUTH_ORIGIN).href, options: settings };
- return new Response(request.method === 'HEAD' ? null : `;(${installLoader.toString()})(${JSON.stringify(config)});`, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
+ const config = { name: branding.name, dsn: await projectDsn(env.DB, env.AUTH_ORIGIN, row.project, key), bundle: new URL('/spool-sentry-sdk.js', env.AUTH_ORIGIN).href, options: settings };
+ const scriptConfig = JSON.stringify(config).replaceAll('<', '\\u003c').replaceAll('\u2028', '\\u2028').replaceAll('\u2029', '\\u2029');
+ return new Response(request.method === 'HEAD' ? null : `;(${installLoader.toString()})(${scriptConfig});`, { headers: { ...headers, 'Content-Type': 'text/javascript; charset=utf-8' } });
 }

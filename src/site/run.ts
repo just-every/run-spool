@@ -2,8 +2,9 @@ import { escape, PATHS, pipelines, runPageHtml, startLine, type RunData } from '
 import type { SeedContract } from '../base/seed-contract.mjs';
 import { identity } from '../identity';
 import { runPricing } from '../base/run-pricing';
+export const siteIdentity = { ...identity, product: identity.deployment };
 export const run: RunData = {
- name: 'Spool', repository: 'https://github.com/just-every/run-spool',
+ name: siteIdentity.product, repository: 'https://github.com/just-every/run-spool',
  clone: 'npx -y @runeditrun/rer dev just-every/run-spool',
  licence: 'MIT', docs: true, paths: { product: 'errors-workbench' }, pricing: runPricing,
 };
@@ -22,9 +23,9 @@ export function withReleaseInstall(html: string) {
 
 export function spoolRunPage(contract?: SeedContract) {
  const details = `<details class="other-ways"><summary>Other ways to run locally</summary><p class="alt"><span>Clone the latest stable release:</span></p><pre><code>${escape(releaseClone)}</code></pre><p class="alt"><span>Then, with rer already installed:</span></p><pre><code>cd run-spool &amp;&amp; ~/.local/bin/rer dev --host localhost</code></pre><p class="alt"><span>Or with Node 22 or later:</span></p><pre><code>cd run-spool &amp;&amp; npx -y @runeditrun/rer dev --host localhost</code></pre></details>`;
- return withReleaseInstall(runPageHtml(identity, { ...run, leadLine: 'Install the latest stable Spool release on your computer.' }, contract))
-  .replaceAll('>rer installs itself<', '>Clones Spool<')
-  .replaceAll('>Gets Spool<', '>Installs rer<')
+ return withReleaseInstall(runPageHtml(siteIdentity, { ...run, leadLine: `Install the latest stable ${run.name} release on your computer.` }, contract))
+  .replaceAll('>rer installs itself<', () => `>Clones ${escape(run.name)}<`)
+  .replaceAll(`>Gets ${escape(run.name)}<`, '>Installs rer<')
   .replaceAll(escape(PATHS.self.note), 'Allow several minutes for a first local start. <code>rer dev</code> reports progress about every 20 seconds while setting up the owner and starting the app.')
   .replace(/<details class="other-ways">.*?<\/details>/, () => details);
 }

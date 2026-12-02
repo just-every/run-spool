@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { useEffect, useState } from 'react';
 import './AgentHandoff.css';
 
@@ -60,11 +61,11 @@ export function AgentCommandFields({ project, issue, setup }: { project: string;
   return <div className="agent-command">
     <h3>Setup and packet command</h3>
     <p>Run these lines in Bash from any repository. Use the issue’s short ID shown at the top of its issue page{issue ? <>: <code>{issue}</code></> : <> (for example, <code>{project.toUpperCase()}-1</code>)</>}. Enter credentials only at the hidden prompts.</p>
-    {setup.loading ? <p role="status">Finding this installation’s Node and Spool paths…</p> : <>
-      {!setup.runtime && <><p>Enter absolute paths on the computer where your agent runs. If you installed with rer, look under <code>$HOME/.local/share/rer</code> for <code>node/bin/node</code> or <code>runtimes/node-v&lt;version&gt;-&lt;os&gt;-&lt;arch&gt;/bin/node</code>. If you set <code>XDG_DATA_HOME</code>, look under that directory’s <code>rer</code> folder. Opening local Spool with <code>rer dev</code> fills the exact executable and checkout paths automatically.</p>
+    {setup.loading ? <p role="status">Finding this installation’s Node and {branding.name} paths…</p> : <>
+      {!setup.runtime && <><p>Enter absolute paths on the computer where your agent runs. If you installed with rer, look under <code>$HOME/.local/share/rer</code> for <code>node/bin/node</code> or <code>runtimes/node-v&lt;version&gt;-&lt;os&gt;-&lt;arch&gt;/bin/node</code>. If you set <code>XDG_DATA_HOME</code>, look under that directory’s <code>rer</code> folder. Opening local {branding.name} with <code>rer dev</code> fills the exact executable and checkout paths automatically.</p>
         <label className="form-field">Node executable (absolute path)<input value={node} onChange={event => setNode(event.target.value)} /></label>
-        <label className="form-field">Spool checkout (absolute path)<input value={checkout} onChange={event => setCheckout(event.target.value)} /></label></>}
-      {paths && <><p>Node to use: <code>{paths.node}</code>. This is the Node executable{setup.runtime ? ' running Spool, including rer’s private runtime when used' : ' on your agent’s computer'}; Node does not need to be on PATH.</p>
+        <label className="form-field">{branding.name} checkout (absolute path)<input value={checkout} onChange={event => setCheckout(event.target.value)} /></label></>}
+      {paths && <><p>Node to use: <code>{paths.node}</code>. This is the Node executable{setup.runtime ? ` running ${branding.name}, including rer’s private runtime when used` : ' on your agent’s computer'}; Node does not need to be on PATH.</p>
         <pre data-agent-command>{lines}</pre>
         <button className="text-button" onClick={() => void copy()}>Copy setup lines</button></>}
     </>}

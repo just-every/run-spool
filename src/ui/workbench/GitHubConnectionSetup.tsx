@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { useState } from 'react';
 import { Details } from './Details';
 
@@ -19,7 +20,7 @@ export function GitHubConnectionSetup({ connection, check }: { connection: Conne
       const result = await check();
       setResult(result.ok ? 'GitHub confirmed access to the App installation.' : result.message);
     } catch {
-      setResult('Spool could not check the connection. Reload the page and try again.');
+      setResult(`${branding.name} could not check the connection. Reload the page and try again.`);
     } finally {
       setChecking(false);
     }

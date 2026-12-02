@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { releaseLabel, buildLabel } from './releaseLabels';
 import { hrefFor } from './location';
 import { plural } from './readable';
@@ -53,9 +54,9 @@ export function SourceMapSetup({ project, releases, request, run, busy, refresh 
       const grant = await request(`/api/projects/${encodeURIComponent(project)}/keys`, 'POST', { kind: 'deploy' });
       setDeployKey(grant.key); refresh();
     })}>Create source-map deploy key</button>}
-    <p className="muted">Copy the environment line into your build terminal before running the commands below. In CI, save the key as <code>SPOOL_DEPLOY_KEY</code>. Local dev keys work only with this local installation; create a fresh key on hosted Spool.</p>
+    <p className="muted">Copy the environment line into your build terminal before running the commands below. In CI, save the key as <code>SPOOL_DEPLOY_KEY</code>. Local dev keys work only with this local installation; create a fresh key on hosted {branding.name}.</p>
     <h3>3. Build, stamp and upload</h3>
-    <p>Requires <a className="inline-link" href="https://nodejs.org/en/download">Node.js and npm</a> on your PATH in your application’s repository. Spool’s installer keeps its runtime private; it does not provide npm on your shell’s PATH. For browser capture without npm, use <a className="inline-link" href={hrefFor(project, 'capture')}>the browser helper on Capture</a>. Follow the <a className="inline-link" href="/docs/framework-setup#prepare-nodejs-and-npm">Node.js prerequisite setup steps</a>, then return here. For maps built on another computer or CI, use the picker on Releases with the matching release, build and debug ID; the deployed bundle must be the same stamped build.</p>
+    <p>Requires <a className="inline-link" href="https://nodejs.org/en/download">Node.js and npm</a> on your PATH in your application’s repository. {branding.name}’s installer keeps its runtime private; it does not provide npm on your shell’s PATH. For browser capture without npm, use <a className="inline-link" href={hrefFor(project, 'capture')}>the browser helper on Capture</a>. Follow the <a className="inline-link" href="/docs/framework-setup#prepare-nodejs-and-npm">Node.js prerequisite setup steps</a>, then return here. For maps built on another computer or CI, use the picker on Releases with the matching release, build and debug ID; the deployed bundle must be the same stamped build.</p>
     <CodeBlock label="Source-map SDK install" code={installCommand} />
     {ready ? <>
       <CodeBlock label={instructions.label} code={instructions.config} />
@@ -68,7 +69,7 @@ export function SourceMapSetup({ project, releases, request, run, busy, refresh 
     </> : <p role="status">Enter a valid application release and build above to fill in the commands for this project and endpoint. Use letters, numbers, dots or hyphens; release names also allow @ and +.</p>}
     <p>Merge the configuration into your existing config. For CLI builds, replace <code>src/index.js</code> and <code>dist/*.js</code> with your entry point and every emitted bundle, including nested chunks. Each bundle needs its adjacent <code>.map</code>. Deploy the <strong>stamped output</strong> after upload; rebuilding afterwards removes its matching ID. Keep maps private when publishing assets.</p>
     <h3>4. Confirm a mapped frame</h3>
-    <p>After a successful upload, trigger a new error in your deployed application, open its issue in Spool, then look for <strong>Original source</strong> and a frame such as <code>src/checkout.js:7:12</code>. Spool’s own test exception checks capture only, not your app’s maps.</p>
+    <p>After a successful upload, trigger a new error in your deployed application, open its issue in {branding.name}, then look for <strong>Original source</strong> and a frame such as <code>src/checkout.js:7:12</code>. {branding.name}’s own test exception checks capture only, not your app’s maps.</p>
     <h3>If the frame is still unmapped</h3>
     <ul>
       <li>No event: allow the app’s exact scheme, host and port on Capture, and check its ingest key and registered release.</li>

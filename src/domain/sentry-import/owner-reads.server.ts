@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { sentryFieldAccounting, sourceLeaves } from './source.ts';
 import { rollbarComparison } from '../rollbar-import/comparison.ts';
 import type { DoorRequest, DoorSnapshot } from '../../modules/import-kit/src/door/types.ts';
@@ -163,7 +164,7 @@ async function sentryAccounting(db:DoorRequest['options']['database'], snapshot:
  const loaders=entries.filter(e=>e.source.kind==='keys').map(entry=>{
   const p=entry.source.payload as any,d=p.data;
   return {sourceId:entry.source.sourceId,project:p.project,sourceKeyId:d.id,settings:{isActive:d.isActive??null,rateLimit:d.rateLimit??null,browserSdkVersion:d.browserSdkVersion??null,dynamicSdkLoaderOptions:d.dynamicSdkLoaderOptions??null},replacementScriptTag:null,
-   reason:'No key was minted. Create a Spool ingest key and approve its loader settings before replacing the source script.'};
+   reason:`No key was minted. Create a ${branding.name} ingest key and approve its loader settings before replacing the source script.`};
  });
  const fieldGroups=new Map<string,typeof fields>();
  for(const field of fields){const key=canonicalJson([field.kind,field.sourceId]);const group=fieldGroups.get(key)??[];group.push(field);fieldGroups.set(key,group)}

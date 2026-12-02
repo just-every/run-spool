@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { memberIdentity, proposalId, timestamp } from '../members/import-model';
 import { sha256, canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts';
 import type { ImportMapping, MappingResult, SourceBundle, SourceRecord } from '../../modules/import-kit/src/types.ts';
@@ -11,7 +12,7 @@ import { sentryIssueLabel } from './issue-label';
 export const nativeProject=(organization:string,slug:string,vendor='sentry')=>`${vendor}-${sha256(JSON.stringify([organization,slug])).slice(0,32)}`;
 const time=(value:any)=>{const n=Date.parse(value);if(!Number.isSafeInteger(n)||n<0)throw new Error('Source timestamp required');return n};
 const effects=(targetKind:string,targetId:string,native:any,source:any):MappingResult=>({effects:[{targetKind,targetId,value:{native,source}}]});
-const omitted=(data:any,allowed:string[])=>Object.keys(data).filter(key=>!allowed.includes(key)).map(field=>({field,reason:'Not represented in Spool; exact source remains in the private import journal.'}));
+const omitted=(data:any,allowed:string[])=>Object.keys(data).filter(key=>!allowed.includes(key)).map(field=>({field,reason:`Not represented in ${branding.name}; exact source remains in the private import journal.`}));
 /** Pure mapping: no credentials, lifecycle execution, alerts or SDK admission. */
 export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld):ImportMapping {
   const projectId=(org:string,slug:string)=>nativeProject(org,slug,vendor);
@@ -251,7 +252,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const label=vendor==='sentry'?sentryIssueLabel(data):{};
         const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:p.eventCount??counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...label});
         result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen',...vendor==='sentry'?['lastRelease','release','firstRelease']:[],...Object.keys(label)]);
-        if(title.full!==undefined)result.unmapped.push({field:'title',reason:'Title shortened to Spool\'s 200 characters; the full title stays in this import\'s source record.'});
+        if(title.full!==undefined)result.unmapped.push({field:'title',reason:`Title shortened to ${branding.name}'s 200 characters; the full title stays in this import's source record.`});
         return result;
       }
       if(record.kind==='events'){

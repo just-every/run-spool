@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Use the installation name from `src/branding.json` in app and public page copy, passkey prompts, outgoing mail, and delivery notifications.
+
+## 0.7.47 — 2026-12-02
+
+Custom installations show their name from first setup through issue tracking and notifications. Outgoing messages retain their configured sender and recipients.
+
 ## 0.7.46 — 2026-12-02
 
 Spool 0.7.46 makes a company's own agent's work show: the public root and the sign-in page name the installation, not "Spool", and `/health` says which release is live.

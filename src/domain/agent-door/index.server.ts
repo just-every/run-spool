@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { nativeErasureFence } from './artifacts';
 import { createAgentDoor, type Trust, type Principal, type AgentDoorOptions } from '../../modules/agent-door/index.ts';
 import type { Bindings } from '../../auth/bindings';
@@ -22,9 +23,9 @@ export async function localAgent(request:Request,env:Bindings) {
  const grant=await bearerAgentGrant(request,env.DB);
  if(!grant?.mintedBy)return null;
  const clientId=`spool-key:${grant.id}`;
- return {project:grant.project,sponsor:{id:grant.mintedBy},agent:{id:clientId,name:'Spool project agent',specialist:'triage engineer'},scopes:[...localScopes],clientId};
+ return {project:grant.project,sponsor:{id:grant.mintedBy},agent:{id:clientId,name:`${branding.name} project agent`,specialist:'triage engineer'},scopes:[...localScopes],clientId};
 }
-export function spoolAgentDoor(env:Bindings,name='Spool',now?:()=>number) {
+export function spoolAgentDoor(env:Bindings,name=branding.name,now?:()=>number) {
  return createAgentDoor({seed:'spool',name,...now?{now}:{},specialist:'triage engineer',db:env.DB,origin:env.AUTH_ORIGIN,trust:trust(env),people:spoolPeople(env),
   erasure:{secret:env.SESSION_SECRET,fenced:(name,args)=>nativeErasureFence(env.DB,name,args)},
   capabilities:['tools','policy','pause','audit','idempotency'],
@@ -48,6 +49,6 @@ export function spoolAgentDoor(env:Bindings,name='Spool',now?:()=>number) {
 }
 export async function agentDoorResponse(request:Request,env:Bindings,route:'settings'|'door') {
  if(route==='settings')return businessSettings(env).handle(request);
- const name=await businessSettings(env).resolve('display_name','Spool');
- return spoolAgentDoor(env,typeof name==='string'?name:'Spool').handle(request);
+ const name=await businessSettings(env).resolve('display_name',branding.name);
+ return spoolAgentDoor(env,typeof name==='string'?name:branding.name).handle(request);
 }

@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { useState } from 'react';
 import './AgentHandoff.css';
 import { AgentCommandFields, AgentPolicyNotice, useAgentSetup } from './AgentPacketCommand';
@@ -32,7 +33,7 @@ export function AgentHandoff({ project, agentKey, onDismiss }: {
     <p>Save this key privately now. It is shown once and disappears when you reload or dismiss this panel. Paste it at the hidden Agent key prompt below.</p>
     <p><code className="key-value mark-bar" data-secret="agent-key">{agentKey}</code></p>
     <AgentCommandFields project={project} setup={setup} />
-    <p className="agent-handoff-guidance">The agent key reads this project’s evidence and can submit suggested grouping changes. Only the owner can reject, approve or apply a grouping change. Deployed Spool refuses dev-minted keys; create a fresh agent key there. Private archives exclude project grants.</p>
+    <p className="agent-handoff-guidance">The agent key reads this project’s evidence and can submit suggested grouping changes. Only the owner can reject, approve or apply a grouping change. Deployed {branding.name} refuses dev-minted keys; create a fresh agent key there. Private archives exclude project grants.</p>
     <h3>Paste-in prompt</h3>
     <pre>{pastePrompt}</pre>
     <div className="button-row">

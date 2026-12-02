@@ -21,7 +21,9 @@
 .brand-run{flex:1;display:flex;align-items:center;min-width:0}
 /* The docs header draws its thread as this rule (docs.css); the landing draws it as SVG (Thread.tsx). */
 .thread-run{flex:1}
-.wordmark-link{display:block;flex:none;text-decoration:none}
+.wordmark-link{display:block;min-width:0;text-decoration:none}
+.wordmark-link .wordmark,.landing-footer .wordmark{white-space:normal;overflow-wrap:anywhere}
+.wordmark-link .wordmark>span,.landing-footer .wordmark>span{min-width:0}
 .wordmark-link .wordmark{font-size:36px}
 .hero-band .wordmark-link .wordmark{font-size:var(--wm)}
 .wordmark-link .wordmark img{width:1.5em;height:1.5em}
@@ -225,6 +227,9 @@
  .step-seg{--seg:30px}
  .landing-header{gap:12px}
  .landing-nav{gap:14px;font-size:15px}
+ .custom-name-header .wordmark-link .wordmark{font-size:24px}
+ .custom-name-header .landing-nav{flex-shrink:0;white-space:nowrap}
+ .docs .custom-name-header .thread-run{display:none}
  .hero-copy{padding:26px 0 0}
  .hero-copy h1{font-size:44px}
  .hero-subhead{margin:14px 0 20px;font-size:17px}

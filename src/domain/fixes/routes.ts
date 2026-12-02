@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { restoredWork, RESTORED_WORK_REASON } from '../restored-work';
 import { agentAuthority, type NativeAuthority } from '../agent-door/native-authority';
 import { runtimeBindings } from '../../auth/bindings';
@@ -61,7 +62,7 @@ routes.post('/', async c => {
  if (!row) return c.json({ error: 'Reproducer not found' }, 404);
  const reproducer = await reproducerView(c.env.DB, row), run = reproducer.runs.find(item => item.id === b.run);
  if (run?.historical) return c.json({ error: RESTORED_WORK_REASON }, 409);
- if (!run || run.outcome !== 'reproduced') return c.json({ error: 'A fix branch needs a run that Spool confirmed as reproduced' }, 409);
+ if (!run || run.outcome !== 'reproduced') return c.json({ error: `A fix branch needs a run that ${branding.name} confirmed as reproduced` }, 409);
  const id = crypto.randomUUID(), time = Date.now(), grant = await grantSpec(id, input, reproducer, run);
  const actor=agentAuthority(c.req.raw);if(actor)grant.pullRequest.body+=`\n\nPrepared by ${actor.context.actor.label}. This is a data artifact, not a code repair.`;
  try {

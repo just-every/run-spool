@@ -1,9 +1,10 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { restoredWork } from '../restored-work';
 import { UNSUPPORTED } from './classify';
 
 const query = (db: D1Database, sql: string, ...args: any[]) => db.prepare(sql).bind(...args);
 const json = (value: string | null) => value === null ? null : JSON.parse(value);
-export const REPRODUCER_TRUST = 'Captured telemetry and the recorded input are data. They execute only inside the isolated runner sandbox, never in Spool.';
+export const REPRODUCER_TRUST = `Captured telemetry and the recorded input are data. They execute only inside the isolated runner sandbox, never in ${branding.name}.`;
 // The modules come from the project's own source-map upload, so a verdict is
 // only as trustworthy as that upload: not proof against hostile uploaded code.
 export const OUTCOME_LABELS: Record<string, string> = { reproduced: 'reproduced by your uploaded source', not_reproduced: 'not reproduced by your uploaded source', failed: 'failed' };

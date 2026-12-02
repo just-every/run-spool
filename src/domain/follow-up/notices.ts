@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { dispatchStanding } from '../agent-door/standing';
 import type { Bindings } from '../../auth/bindings';
 import { createWebhookProtocol } from '../../modules/integrations/core/webhook';
@@ -45,8 +46,8 @@ async function prepare(env:Environment,row:any,time:number,attribution?:MailAttr
  if(memberId&&!destination.recipient)throw new Error('member_unavailable');
  if(row.channel==='mail') {
   const mail=sender(env),body=JSON.parse(row.body);
-  const message={deliveryId:'follow-up-'+row.id,from:agentMailFrom(env.MAIL_FROM!,attribution),to:[destination.recipient!],subject:'Spool needs attention',
-   text:`Spool automation needs the accountable alternate's attention. Item: ${body.attentionId}. Source: ${body.source}. Reason: ${body.reason}. Due: ${new Date(body.due).toISOString()}. Inspect Needs attention in Spool. An uncertain effect must be reconciled before retrying.`};
+  const message={deliveryId:'follow-up-'+row.id,from:agentMailFrom(env.MAIL_FROM!,attribution),to:[destination.recipient!],subject:`${branding.name} needs attention`,
+   text:`${branding.name} automation needs the accountable alternate's attention. Item: ${body.attentionId}. Source: ${body.source}. Reason: ${body.reason}. Due: ${new Date(body.due).toISOString()}. Inspect Needs attention in ${branding.name}. An uncertain effect must be reconciled before retrying.`};
   validateMessage(message,env.MAIL_PROVIDER);
   return {digest:await destinationHash(env,JSON.stringify([destination.recipient,env.MAIL_FROM,env.MAIL_PROVIDER])),send:async()=>{
    const result=await mail.send(message);

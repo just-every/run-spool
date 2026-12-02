@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { useEffect, useState } from 'react';
 
 const endpoint = '/auth/local/passkey';
@@ -55,7 +56,7 @@ export function LocalPasskeySettings() {
   {enrolled && <p>A passkey is enrolled.</p>}
   {enrolled || supported
    ? <button type="button" className="text-button" disabled={busy} onClick={() => void update()}>{enrolled ? 'Remove passkey' : 'Add passkey'}</button>
-   : <p>Open Spool in a browser that supports passkeys to add one.</p>}
+   : <p>Open {branding.name} in a browser that supports passkeys to add one.</p>}
   {notice && <p role="status">{notice}</p>}
   {error && <p role="alert">{error}</p>}
  </section>;

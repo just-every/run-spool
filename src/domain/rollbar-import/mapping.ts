@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import type { ImportMapping, MappingResult, ParsedRecord, SourceRecord } from '../../modules/import-kit/src/types.ts';
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { identity, scrub } from '../privacy.ts';
@@ -50,7 +51,7 @@ export function rollbarMapping(records: ParsedRecord[], operationKey: string): I
  const releaseEffect=(release:string)=>{const meta=releases.get(release)!;return effects('release',JSON.stringify([id,release]),{project:id,name:release,seq:meta.seq,build:absentDist,created:meta.created},nativeSource(project,release)).effects;};
  return {version:mappingVersion,map(record:SourceRecord):MappingResult {
   const data=(record.payload as any).data;
-  const retained={reason:'Exact source retained privately; not activated in Spool. Source assignments, comments, tracker links, fingerprints and notification settings require explicit native review.'};
+  const retained={reason:`Exact source retained privately; not activated in ${branding.name}. Source assignments, comments, tracker links, fingerprints and notification settings require explicit native review.`};
   try {
    if(record.kind==='manifest') return {effects:[],unmapped:[{reason:'Export time and named unavailable data retained in the private import journal.'}]};
    if(record.kind==='projects') return effects('project',id,{id,name:scrub(sourceText(data.name,'Rollbar project name')),created:timestamp(data.date_created)},nativeSource(project,project));

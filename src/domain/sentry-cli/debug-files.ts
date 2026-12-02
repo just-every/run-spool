@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import type { Context } from 'hono';
 import type { CliAuthority } from './auth';
 import { cliError } from './errors';
@@ -14,7 +15,7 @@ export async function assembleDebugFiles(c: Context, _who: CliAuthority, body: a
   const name = typeof info.name === 'string' ? info.name.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 200) : checksum;
   out[checksum] = {
    state: 'error', missingChunks: [],
-   detail: `${name}: native debug files are not accepted yet. Symbolication and ProGuard/R8 deobfuscation (SDK-002) are not implemented, so Spool stores no dSYM, ELF/DWARF, Breakpad, ProGuard/R8 or Dart symbol file and uploaded nothing.`,
+   detail: `${name}: native debug files are not accepted yet. Symbolication and ProGuard/R8 deobfuscation (SDK-002) are not implemented, so ${branding.name} stores no dSYM, ELF/DWARF, Breakpad, ProGuard/R8 or Dart symbol file and uploaded nothing.`,
   };
  }
  return c.json(out);

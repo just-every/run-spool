@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { LocalCaptureNote } from './localEndpoint';
 import { useEffect, useState } from 'react';
 import { BrowserOrigins } from '../BrowserOrigins';
@@ -42,7 +43,7 @@ export function CaptureView({ project, projectName, releases, issues, outcomes, 
       const received=await sendTestSample({endpoint,project,ingestKey:key,release:sampleRelease.name,build:sampleRelease.build,environment:'spool-test',credentials:'same-origin',onPreview:event=>{setPreview(event);setLastCapture({project,key,event})}});
       setOutcome(await testResult(request,project,received));refresh();
     }); }}><Field label="Project ingest key" type="password" autoComplete="off" required value={key} onChange={e=>setKey(e.target.value)}/><button className="primary-button" disabled={busy}>Send the test error again</button></form>
-      <p>Sends Spool’s sample error with this key, registering release {release?.name??'1.0.0'} first, so you can expect a new test issue, another event on the same issue, or a regression if you resolved it.</p>
+      <p>Sends {branding.name}’s sample error with this key, registering release {release?.name??'1.0.0'} first, so you can expect a new test issue, another event on the same issue, or a regression if you resolved it.</p>
       {outcome&&<>
         <p role="status">{outcome.reason==='invalid_ingest_key'?<>That key isn’t valid for {projectName}. Paste the key you saved, or <a className="inline-link" href={hrefFor(project,'settings')+'#settings-projects'}>Create a new key</a>.</>:requiresRelease(outcome.reason)?<>Register a release first. <a className="inline-link" href={hrefFor(project,'releases')}>Go to release registration</a>.</>:outcome.outcome==='accepted'?testResultLabel(outcome):outcome.outcome==='duplicate'?'This test event was already received.':`Test error not confirmed: ${outcome.reason?receiptLabel(outcome.reason):'check your connection and key'}.`}</p>
         {outcome.issue&&<button className="text-button" onClick={()=>onIssue(outcome.issue)}>Open captured issue</button>}

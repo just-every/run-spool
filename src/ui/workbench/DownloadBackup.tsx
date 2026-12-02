@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { useEffect, useRef, useState } from 'react';
 import { exportArchive } from './exportArchive';
 import { download, type Run } from './shared';
@@ -48,7 +49,7 @@ export function DownloadBackup({ busy, run, label = 'Download private archive' }
       } catch {
         if (active.current !== request) return;
         if (request.signal.reason === timeout) {
-          setState({ phase: 'failed', message: 'Spool stopped responding during the archive download. Try again.' });
+          setState({ phase: 'failed', message: `${branding.name} stopped responding during the archive download. Try again.` });
         } else if (request.signal.aborted) {
           setState({ phase: 'canceled', message: 'Archive download canceled.' });
         } else {

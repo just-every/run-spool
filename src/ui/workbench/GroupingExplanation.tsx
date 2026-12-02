@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { plural } from './readable';
 import { useState } from 'react';
 import './live-copy.css';
@@ -16,7 +17,7 @@ function Variants({ rows, inside, evidence, labels }: { rows: any[]; inside?: bo
 
 export function GroupingExplanation({ explanation, evidence, labels, future = false }: { explanation: any; evidence?: ProposalEvidence | null; labels: ProposalLabels; future?: boolean }) {
   return <div className="grouping-explanation">
-    <p>Spool computed these effects from retained evidence. Decided proposals keep the review snapshot; subsequent repair observations remain in the issue packet.</p>
+    <p>{branding.name} computed these effects from retained evidence. Decided proposals keep the review snapshot; subsequent repair observations remain in the issue packet.</p>
     <h4>{future ? 'Future grouping comparison' : 'Exact affected events'} ({explanation.affected.length})</h4>
     {explanation.affected.length ? <ol>{explanation.affected.map((row: any) => <li key={`${row.event}:${row.occurrence}`}>
       <p>{labels.event(row.event, row.occurrence)} · {labels.issue(row.from)} → {labels.issue(row.to)}{future ? ' · future intake only' : ''}</p>

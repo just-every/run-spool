@@ -1,3 +1,4 @@
+import branding from '../../branding.json' with { type: 'json' };
 import type { Context } from 'hono';
 import { releaseOrderKeyStatement, releaseOrderSql } from '../releases/order';
 import { releaseIdentity, releaseVersionKey } from '../releases/identity';
@@ -85,7 +86,7 @@ export async function listReleases(c: Context, who: CliAuthority): Promise<Respo
 }
 export const deployView = (row: any) => ({ id: row.id, environment: row.environment, name: row.name ?? null, url: row.url ?? null, dateStarted: iso(row.started), dateFinished: iso(row.finished) });
 
-export const repositoryRefsRefusal = 'Repository refs (--auto, --commit) name a connected repository (SRC-002), and this installation has none, so Spool cannot read commits from one. Send the commits with their messages and authors instead: `set-commits --local`, or no flag, which falls back to the local git history.';
+export const repositoryRefsRefusal = `Repository refs (--auto, --commit) name a connected repository (SRC-002), and this installation has none, so ${branding.name} cannot read commits from one. Send the commits with their messages and authors instead: \`set-commits --local\`, or no flag, which falls back to the local git history.`;
 
 /** POST /releases/ (create) and PUT /releases/:version/ (finalize, URL, commits): one idempotent upsert. */
 export async function upsertRelease(c: Context, who: CliAuthority, body: any, created: boolean, version?: string): Promise<Response> {

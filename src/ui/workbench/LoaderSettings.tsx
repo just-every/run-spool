@@ -1,3 +1,4 @@
+import branding from '../../branding.json';
 import { useEffect, useState } from 'react';
 import { Field, type Request, type Run } from './shared';
 import type { LoaderOptions } from '../../domain/loader/options';
@@ -16,7 +17,7 @@ export function LoaderSettings({ project, keyHash, request, run, busy }: { proje
    <label><input type="checkbox" checked={snapshot.settings.enabled} onChange={event => change('enabled', event.target.checked)} /> Serve this key’s loader</label>
    {([['tracesSampleRate', 'Tracing sample rate'], ['replaysSessionSampleRate', 'Replay session sample rate'], ['replaysOnErrorSampleRate', 'Replay error sample rate']] as const).map(([name, label]) => <Field key={name} label={label} type="number" min="0" max="1" step="any" required value={snapshot.settings[name]} onChange={event => change(name, Number(event.target.value))} />)}
    <label><input type="checkbox" checked={snapshot.settings.feedback} onChange={event => change('feedback', event.target.checked)} /> Enable feedback widget</label>
-   <p className="muted">Rates range from 0 (off) to 1 (all). Optional features load the SDK immediately. Spool counts unsupported telemetry without storing it.</p>
+   <p className="muted">Rates range from 0 (off) to 1 (all). Optional features load the SDK immediately. {branding.name} counts unsupported telemetry without storing it.</p>
    <button className="primary-button" disabled={busy}>Save loader settings</button>{saved && <p role="status">Loader settings saved.</p>}
   </form>
   <Field label="Public capture key for script tag" value={publicKey} autoComplete="off" onChange={event => setPublicKey(event.target.value.trim())} />

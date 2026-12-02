@@ -1,5 +1,6 @@
+import branding from '../../branding.json' with { type: 'json' };
 import { buildId, machoUuid } from '../native-symbols/debug-formats';
-export const nativeStackReason='Spool stores uploaded dSYM and NDK files by Mach-O UUID or ELF build id but does not yet read Mach-O/DWARF or ELF symbols, and its event frames keep no instruction address or module. Spool does not symbolicate these frames: they stay in private Bugsnag source custody and no original frame is claimed.';
+export const nativeStackReason=`${branding.name} stores uploaded dSYM and NDK files by Mach-O UUID or ELF build id but does not yet read Mach-O/DWARF or ELF symbols, and its event frames keep no instruction address or module. ${branding.name} does not symbolicate these frames: they stay in private Bugsnag source custody and no original frame is claimed.`;
 const text=(value:any)=>typeof value==='string'?value:undefined;
 /** Native frames: an address or binary identity with no source line, so only a debug file could name them. */
 export function nativeFrames(data:any){
