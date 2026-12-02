@@ -10,6 +10,14 @@ import { docsSite } from './vite/docs-site'
 import { archiveOutputGuard } from '@runeditrun/rer/archive-output'
 import { legacyMigrationEvidence } from '@runeditrun/rer/portability-evidence'
 import { resolve } from 'node:path'
+import { execFileSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+
+const sourceRoot = new URL('.', import.meta.url)
+// A source archive may have no Git metadata, even inside another checkout.
+const buildCommit = existsSync(new URL('.git', sourceRoot))
+  ? execFileSync('git', ['rev-parse', '--verify', 'HEAD'], { cwd: sourceRoot, encoding: 'utf8' }).trim()
+  : null
 
 // Only `vite dev` loads the local-only entry and the checkout's dev key; a build keeps src/server.ts
 // and never sees either (rer build checks its output).
@@ -22,6 +30,7 @@ const allow = ['src', 'public', 'node_modules', 'deploy-site.json']
 const deny = ['**/.rer/**', '**/.seed/**', '**/exports/**', '**/*.rer']
 
 export default defineConfig(({ command, isPreview }) => ({
+  define: { __SPOOL_BUILD_COMMIT__: JSON.stringify(buildCommit) },
   // The Worker owns preflight: Vite's default CORS middleware otherwise returns 204
   // before project authorization or the native ingest origin policy can run.
   // Private settings change only through `rer setup` while dev is stopped. A change event for

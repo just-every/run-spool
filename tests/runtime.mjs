@@ -5,9 +5,11 @@ import assert from 'node:assert/strict';import {emitRuntimeDiagnostic,observeRun
 import {startTestWorker} from './worker.mjs';
 import {execFileSync} from 'node:child_process';
 import {readFile} from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import {launchBrowser} from './browser-launch.mjs';
 import {signIn,authBindings,testSetupToken,testDevKey} from './auth.mjs';
-const worker=await startTestWorker(15468),origin=worker.origin;
+const deploymentSource='0'.repeat(40);
+const worker=await startTestWorker(15468,{RER_DEPLOY_SOURCE:deploymentSource}),origin=worker.origin;
 let failure;
 // Visitors without an owner session get the shared Lobby at /, using the same native first-project state as /setup.
 async function assertLobby(response,claimed=false){assert.equal(response.status,200);const csp=response.headers.get('content-security-policy');assert.ok(csp.includes("default-src 'none'")&&!csp.includes('script-src'));const html=await response.text();const entry=/<a class="btn" href="([^"]+)"/.exec(html);assert.ok(entry);assert.equal(new URL(entry[1],origin).pathname,claimed?'/sign-in':'/setup');assert.ok(!html.includes('<script'));}
@@ -15,7 +17,17 @@ let restoreFetch=()=>{};
 try{restoreFetch=observeRuntimeFetch();}catch{}
 try {
  assert.deepEqual(await (await fetch(origin+'/setup/state')).json(),{state:'unclaimed'});
- const health=await (await fetch(origin+'/health')).json();assert.equal(health.status,'ok');assert.equal(health.ok,true);
+ const ready=await fetch(origin+'/health');
+ assert.equal(ready.status,200);
+ assert.equal(ready.headers.get('cache-control'),'no-store');
+ const health=await ready.json();
+ assert.equal(health.status,'ok');
+ assert.equal(health.ok,true);
+ assert.equal(health.buildVersion,JSON.parse(await readFile(new URL('../package.json',import.meta.url),'utf8')).version);
+ const sourceRoot=new URL('../',import.meta.url);
+ const commit=existsSync(new URL('.git',sourceRoot))?execFileSync('git',['rev-parse','--verify','HEAD'],{cwd:sourceRoot,encoding:'utf8'}).trim():null;
+ assert.equal(health.commit,commit,'signed-out health identifies the emitted Worker commit');
+ assert.equal(health.deployment.sourceSha,deploymentSource);
  await assertLobby(await fetch(origin+'/',{redirect:'manual'}));
  // The public docs are built from the repository Markdown and served to everyone; unknown pages are 404.
  {

@@ -4262,7 +4262,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "4a33ffee8cbb3ff043f51e30c532bf9804b4ed01940b5238ae78973c013de950",
+      "sha256": "e547b76c5244f4bdc6473b0c474702badda21a90959305f8658894ecc00059b3",
       "executable": false
     },
     "package.json": {
@@ -6494,7 +6494,7 @@
       "executable": false
     },
     "src/domain/health.ts": {
-      "sha256": "fc9b5cc2a39aa63b2be9dcd5c4df88d9540d890eb5eb3cdd9e9abd29ccf0480a",
+      "sha256": "804f7cc7a60f2e9e4ee5b685d6a95a8c6ff13214748bb6e954e5f7c0d2bdd8cc",
       "executable": false
     },
     "src/domain/identities/archive.ts": {
@@ -12042,7 +12042,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "19d6b4cf320b7a27e8644e767f23cc42e13de687e5fdc27127f736579f189023",
+      "sha256": "c8766e1860f3876deda587badced7042e42b04a2fe4cd30491616e478538783c",
       "executable": false
     },
     "tests/runtimes/browser.mjs": {
@@ -12458,7 +12458,7 @@
       "executable": false
     },
     "vite.config.ts": {
-      "sha256": "20fe7d879d250ca9d3d02e7c7cbec7380ed2894a1fb258890370084752113b60",
+      "sha256": "5c2beac66a2948cb643be50edda0197fe1e5b5990e86e47a3f0d36679ec87e18",
       "executable": false
     },
     "vite.site.config.ts": {

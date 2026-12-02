@@ -24,6 +24,8 @@ To recover deliberately, first stop every runtime and retain a complete private 
 
 After the recovered destination has the additive auth tables, run setup with the intended first owner email. It creates the first real owner; subsequent setup preserves it. The managed-secret helper adds missing auth settings while preserving existing secret values. Only after successful bootstrap/preservation and local owner entry does Spool retire the old OWNER_PASSWORD setting and `.local/owner-password.txt`. An interrupted attempt retains recoverable private state. Never copy a password session into operator-auth.
 
+The signed-out `/health` response includes `buildVersion` (Spool’s package version) and `commit` (the full Git commit captured when the Worker was built or the dev server started). A source archive without Git metadata reports `commit: null`.
+
 ## Data movement and retention
 
 Use `rer export --target local --output exports/spool.jsonl` with the app stopped. Base portability inventories all owned D1 tables, snapshots them consistently, and writes a new private archive. Authentication/owner tables, credential grants, legacy password sessions, development outbox, admission guards, portability bookkeeping and migration metadata are excluded. Private maps and browser-origin configuration are included. Configuration names, never values, are listed for recovery.
