@@ -4,6 +4,7 @@ import { join, dirname } from 'node:path';
 import { sentryOrganization } from '../../scripts/fixtures/sentry-organization.mjs';
 import { exportCapture } from '../../scripts/sentry-export.mjs';
 import { sentryDoorClient } from '../../scripts/sentry-import.mjs';
+import { importSource } from '../source-import.mjs';
 import { archiveProjection } from '../archive.mjs';
 
 // Independent traversal of the supplied API responses: never calls the product's enumerator or mapper.
@@ -30,6 +31,23 @@ function disposition(kind,path) {
  return 'unmapped';
 }
 export async function fieldAccounting({origin,cookie,scratch,json,req}) {
+ const {sentryFieldAccounting,mappingVersion}=await importSource(new URL('../../src/domain/sentry-import/source.ts',import.meta.url));
+ const issue={id:'i1',userCount:'9',assignedTo:{type:'user',name:'Astrid Example'}};
+ const history=version=>sentryFieldAccounting('issues',issue,undefined,version);
+ for(const path of ['/assignedTo/name','/userCount']){
+  assert.equal(history('spool-sentry-org-v6').find(f=>f.path===path).disposition,'unmapped','original receipt keeps its mapping');
+  assert.equal(history(mappingVersion).find(f=>f.path===path).disposition,'transformed');
+ }
+ const {memberIdentity,sourceAllowsInvitation}=await importSource(new URL('../../src/domain/members/import-model.ts',import.meta.url));
+ const member={email:'person@example.org',name:'Person',pending:false,expired:false,orgRole:'member',dateCreated:'2026-12-01T12:00:00Z',
+  user:{id:'42',isActive:true,isSuspended:false,isManaged:false,emails:[{email:'person@example.org',is_verified:true}]}};
+ assert.equal(memberIdentity(member).directoryEligible,true);
+ for(const emails of [[],[{email:'someone-else@example.org',is_verified:true}],[{email:member.email,is_verified:false}]]){
+  assert.equal(memberIdentity({...member,user:{...member.user,emails}}).directoryEligible,false);
+ }
+ const suspended=memberIdentity({...member,pending:true,user:{...member.user,isSuspended:true}});
+ assert.equal(suspended.sourceState,'suspended');
+ assert.equal(sourceAllowsInvitation(suspended.sourceState),false);
  const receipt=[];
  for(const profile of ['baseline','scaled']) {
   const capture=sentryOrganization(profile),{bundle,receipt:acquisition}=exportCapture(capture);

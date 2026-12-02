@@ -37,9 +37,9 @@ export function rosterClient(endpoint,cookie) {
    if(me.organization?.id!==review.destination)throw new Error('Destination organization changed');
    const results=[];
    for(const row of review.members) {
-    const result=row.decision==='admit'
+    const result=['admit','existing'].includes(row.decision)
      ?await request('/api/organization/imports/'+encodeURIComponent(row.id)+'/admit',{version:row.version,sourceRevision:row.sourceRevision})
-     :row.decision==='existing'?{status:'unchanged',reason:'existing_membership'}:{status:'held',reason:row.state==='active'?'identity_policy_requires_review':'source_'+row.state};
+     :{status:'held',reason:row.state==='active'?'identity_policy_requires_review':'source_'+row.state};
     results.push({sourceId:row.sourceId,...result});
    }
    return {results,counts:results.reduce((counts,row)=>{counts[row.status]=(counts[row.status]??0)+1;return counts},{})};

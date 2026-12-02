@@ -14,7 +14,8 @@ export function sentryIssueLabel(data: any): SentryIssueLabel {
   if (id !== undefined && shownShortId(id)) label.shortId = id;
   const count = typeof data?.count === 'string' ? data.count : Number.isSafeInteger(data?.count) ? String(data.count) : undefined;
   if (count !== undefined && totalPattern.test(count)) label.count = count;
-  if (Number.isSafeInteger(data.userCount) && data.userCount >= 0 && totalPattern.test(String(data.userCount))) label.userCount = String(data.userCount);
+  const users = typeof data.userCount === 'string' || Number.isSafeInteger(data.userCount) ? String(data.userCount) : '';
+  if (totalPattern.test(users)) label.userCount = users;
   const actor=data.assignedTo;
   if (actor && ['user','team'].includes(actor.type) && typeof actor.name==='string' && actor.name.trim() && actor.name.length<=160 && !/[\u0000-\u001f\u007f]/.test(actor.name)) {
     label.assignedTo=actor.type+' · '+scrub(actor.name);

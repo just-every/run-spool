@@ -134,12 +134,14 @@ export function canMatchViewerAddress(data:any) {
   &&data.user.isSuspended===false&&Array.isArray(data.user.emails);
 }
 /** The existing API mapper's actual projection; unsupported fields never inherit a parent's mapped status. */
-export function sentryFieldAccounting(kind:string,data:any,rejection?:string):FieldDisposition[] {
+export function sentryFieldAccounting(kind:string,data:any,rejection:string|undefined,mapping:string|undefined):FieldDisposition[] {
  if(rejection)return sourceLeaves(data).map(({path,bytes,redacted})=>({path,bytes,disposition:redacted?'redacted':'rejected',reason:redacted?'Credential removed before upload; only an exporter marker remains.':'Record rejected; no native effects.'}));
+ // Owner history reads immutable plans, including those written by older versions.
+ const richHistory=mapping===mappingVersion;
  const retained=new Set<string>(),changed=new Set<string>();
  const keep=(...paths:string[])=>paths.forEach(path=>retained.add('/'+path));
  const transform=(...paths:string[])=>paths.forEach(path=>changed.add('/'+path));
- if(kind==='projects'){keep('id','slug');if(typeof data.platform==='string'&&/^[a-z0-9.-]{1,60}$/.test(data.platform))keep('platform');transform('name','dateCreated')}
+ if(kind==='projects'){keep('id','slug');if(richHistory&&typeof data.platform==='string'&&/^[a-z0-9.-]{1,60}$/.test(data.platform))keep('platform');transform('name','dateCreated')}
  if(kind==='releases'){
   keep('version');transform('dateCreated');
   if(Array.isArray(data.projects))data.projects.forEach((_:any,i:number)=>keep(`projects/${i}/slug`));
@@ -149,16 +151,17 @@ export function sentryFieldAccounting(kind:string,data:any,rejection?:string):Fi
   const label=sentryIssueLabel(data);
   if(label.shortId)(label.shortId===data.shortId?keep:transform)('shortId');
   if(label.count)(label.count===data.count?keep:transform)('count');
-  if(label.userCount)transform('userCount');
-  if(label.assignedTo)transform('assignedTo/type','assignedTo/name');
+  if(richHistory&&label.userCount)transform('userCount');
+  if(richHistory&&label.assignedTo)transform('assignedTo/type','assignedTo/name');
   const field=['lastRelease','release','firstRelease'].find(key=>data[key]!=null);
   if(field)transform(typeof data[field]==='object'?field+'/version':field);
  }
  if(kind==='projects'&&Array.isArray(data.teams))data.teams.forEach((_:any,i:number)=>transform(`teams/${i}/id`,`teams/${i}/slug`));
  if(kind==='members'){
-  keep('id','user/id');transform('email','name','orgRole','pending','expired','dateCreated','user/isActive','user/isSuspended','user/isManaged',
+  keep('id','user/id');transform('email','name','orgRole','pending','expired','dateCreated');
+  if(richHistory)transform('user/isActive','user/isSuspended','user/isManaged',
    'flags/sso:linked','flags/sso:invalid','flags/idp:provisioned','flags/member-limit:restricted');
-  if(canMatchViewerAddress(data))data.user.emails.forEach((_:unknown,i:number)=>transform(`user/emails/${i}/email`,`user/emails/${i}/is_verified`));
+  if(richHistory&&canMatchViewerAddress(data))data.user.emails.forEach((_:unknown,i:number)=>transform(`user/emails/${i}/email`,`user/emails/${i}/is_verified`));
  }
  if(kind==='teams'){
   keep('id','slug','name');transform('dateCreated');
@@ -178,7 +181,7 @@ export function sentryFieldAccounting(kind:string,data:any,rejection?:string):Fi
   if(typeof data.platform==='string'&&data.platform)transform('platform');
   transform(typeof data.release==='object'?'release/version':'release');
   transform(data.dateCreated!==undefined?'dateCreated':'dateReceived');
-  if(Array.isArray(data.tags))data.tags.forEach((tag:any,i:number)=>{if(importableTag(tag))transform(`tags/${i}/key`,`tags/${i}/value`)});
+  if(Array.isArray(data.tags))data.tags.forEach((tag:any,i:number)=>{if(richHistory?importableTag(tag):!data.environment&&tag?.key==='environment')transform(`tags/${i}/key`,`tags/${i}/value`)});
   const entries=data.entries;
   if(Array.isArray(entries)){
    const e=entries.findIndex((e:any)=>e?.type==='exception'),b=entries.findIndex((e:any)=>e?.type==='breadcrumbs');

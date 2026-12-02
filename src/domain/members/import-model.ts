@@ -19,17 +19,21 @@ export function memberIdentity(data:any){
  const email=normalizeEmail(data.email),name=sourceText(data.name,'member name');
  if(typeof data.pending!=='boolean'||typeof data.expired!=='boolean')throw new Error('Source pending and expired flags required');
  const user=data.user;
- const sourceState=data.expired?'expired':data.pending?'pending':user?.isSuspended===true?'suspended'
-  :user?.isActive===false?'inactive':!user?'unavailable':user.isActive===true?'active':'unknown';
+ const sourceState=user?.isSuspended===true?'suspended':user?.isActive===false?'inactive'
+  :data.expired?'expired':data.pending?'pending':!user?'unavailable':user.isActive===true?'active':'unknown';
  // The capture can name the requester. Bind that person's preference only
  // when the active source user confirms this exact roster address.
  const viewerEligible=canMatchViewerAddress(data)
   &&user.emails.some((entry:any)=>entry?.is_verified===true&&typeof entry.email==='string'&&entry.email.trim().toLowerCase()===email);
- const directoryEligible=sourceState==='active'&&user.isSuspended===false&&typeof user.id==='string'&&!!user.id
+ const directoryEligible=viewerEligible&&typeof user.id==='string'&&!!user.id
   &&user.isManaged===false&&data.flags?.['sso:linked']!==true&&data.flags?.['sso:invalid']!==true
   &&data.flags?.['idp:provisioned']!==true&&data.flags?.['member-limit:restricted']!==true
   &&['member','manager','billing'].includes(data.orgRole);
  return {email,name,sourceState,viewerEligible,directoryEligible,sourceCreated:timestamp(data.dateCreated),...rosterRole(data.orgRole)};
+}
+// Older captures without activity evidence still permit a separate, explicit invitation.
+export function sourceAllowsInvitation(state:unknown) {
+ return ['active','pending','expired','unknown'].includes(String(state));
 }
 // Preview only: bounded glob matching, with source order as a deterministic
 // proposal precedence. Unsupported schema/matchers remain explicitly unresolved.

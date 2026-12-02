@@ -13,7 +13,9 @@ export async function admitRosterMember(db:D1Database, session:OwnerSession, id:
  const source=await s(db,`SELECT p.*,t.revision sourceRevision,m.id admitted,m.state memberState FROM spool_import_proposals p
    JOIN sentry_import_targets t ON t.kind='import-proposal' AND t.id=p.id LEFT JOIN spool_members m ON m.id=p.id WHERE p.kind='member' AND p.id=? AND ${liveMember}`,id).first<any>();
  if(!source)return {status:'held',reason:'live_source_required'};
- if(source.admitted)return {status:'unchanged',reason:'existing_membership',state:source.memberState};
+ if(source.admitted)return source.memberState==='active'
+  ? {status:'unchanged',reason:'existing_membership',state:'active'}
+  : {status:'held',reason:'native_membership_'+source.memberState};
  const member=JSON.parse(source.payload);
  if(source.state!=='pending'||source.version!==version||source.sourceRevision!==revision)return {status:'held',reason:'review_changed'};
  if(member.sourceState!=='active')return {status:'held',reason:'source_'+member.sourceState};

@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { archiveProjection } from '../archive.mjs';
+import { isDeepStrictEqual } from 'node:util';
 import { performance } from 'node:perf_hooks';
 import { exportCapture } from '../../scripts/sentry-export.mjs';
 import { sentryDoorClient, sentryImportCli } from '../../scripts/sentry-import.mjs';
 import { admissionRuntime } from '../admission-runtime.mjs';
-import { prepareRosterSignIn } from '../../src/domain/members/first-sign-in.ts';
+import { completeRosterSignIn, prepareRosterSignIn } from '../../src/domain/members/first-sign-in.ts';
 import { companyPages } from './company-pages.mjs';
 import { launchBrowser } from '../browser-launch.mjs';
 import { rosterClient } from '../../scripts/sentry-roster.mjs';
@@ -24,12 +26,19 @@ export async function companyMove({origin, cookie}) {
     assert.equal(response.status, 200, path);
     return response.json();
   }
+  async function snapshot() {
+    const response=await fetch(origin+'/api/archive',{headers:{Cookie:cookie}});
+    assert.equal(response.status,200);
+    return (await archiveProjection(response)).data;
+  }
   const start = performance.now();
+  const before=await snapshot();
   const plan = await client.plan(bytes);
   assert.equal(plan.counts.rejected, 0);
   assert.equal(plan.counts.duplicates, 5);
   assert.equal((await get('/api/projects')).length, 0);
-  await client.apply(plan.planId, plan.fingerprint);
+  assert.ok(isDeepStrictEqual(await snapshot(),before),'review leaves the native archive unchanged');
+  const applied=await client.apply(plan.planId, plan.fingerprint);
   const report = await client.reconcile(plan.planId);
   assert.equal(report.ok, true);
   assert.deepEqual(report.counts.byKind, {project:4, release:8, issue:40, event:80, 'import-proposal':56});
@@ -46,7 +55,17 @@ export async function companyMove({origin, cookie}) {
     assert.deepEqual([member.name,member.email,member.sourceRole,member.sourceState,member.sourceCreated],
       [source.name,source.email,source.orgRole,state,Date.parse(source.dateCreated)]);
   }
+  const blocked=directory.find(row=>row.kind==='member'&&row.payload.sourceState==='suspended');
+  assert.equal(blocked.canInvite,false);
+  const refusal=await fetch(origin+'/api/organization/imports/'+blocked.id+'/invite',{
+    method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify({version:blocked.version})});
+  assert.equal(refusal.status,409);
+  assert.match((await refusal.json()).error,/inactive or unavailable/);
   const native = await get('/api/projects');
+  for(const path of ['/api/organization/imports','/api/projects/'+native[0].id+'/issues']){
+    const response=await fetch(origin+path,{redirect:'manual'});
+    assert.ok([401,403,404].includes(response.status),'signed-out reads are refused');
+  }
   let sampleProject, sampleIssue;
   for (const project of rows(bundle,'projects')) {
     const actual = native.find(p=>p.name===project.name);
@@ -76,10 +95,12 @@ export async function companyMove({origin, cookie}) {
       assert.equal(packet.issue.sentry_user_count,found.sentry_user_count);
       const expected=rows(bundle,'events',project.slug).filter(e=>e.groupID===issue.id);
       assert.equal(packet.events.length,expected.length);
-      for(const {event} of packet.events){
+      for(const {event,received} of packet.events){
         const source=expected.find(e=>e.eventID===event.eventId);
         const frame=source.entries[0].data.values[0].stacktrace.frames[0];
         assert.deepEqual(event.frames[0],{file:frame.filename,line:frame.lineNo,column:frame.colNo-1,function:frame.function});
+        assert.equal(received,Date.parse(source.dateCreated));
+        assert.equal(event.build,source.dist??'[sentry:no-dist]');
         assert.equal(event.release,source.release.version);
         assert.equal(event.environment,source.environment);
         assert.equal(event.sentry.platform,source.platform);
@@ -91,6 +112,12 @@ export async function companyMove({origin, cookie}) {
       if(!sampleIssue){sampleIssue=found.id;sampleProject=actual.id;}
     }
   }
+  const after=await snapshot();
+  const same=await client.plan(bytes);
+  assert.equal(same.planId,plan.planId);
+  assert.equal(same.fingerprint,plan.fingerprint);
+  assert.equal((await client.apply(same.planId,same.fingerprint)).job.id,applied.job.id);
+  assert.ok(isDeepStrictEqual(await snapshot(),after),'exact replay preserves the entire native archive');
   const repeat=await client.plan(bytes,{catchup:true});
   assert.equal(repeat.summary.created,0);assert.equal(repeat.summary.updated,0);
   await client.apply(repeat.planId,repeat.fingerprint);
@@ -160,18 +187,23 @@ export async function companyMoveFlow() {
     // back. Check native scope and role before the rollback; issue no credential.
     const email='cartographer.1@example.com';
     const member=await db.prepare('SELECT id FROM spool_members WHERE email=?').bind(email).first('id');
-    let reached=false;
-    const simulation={prepare:db.prepare.bind(db),async batch(statements){
-      const guard=db.prepare(`INSERT INTO spool_authority_guards(ok) SELECT CASE WHEN
-        EXISTS(SELECT 1 FROM spool_members m JOIN oa_operators o ON o.id=m.operator_id WHERE m.id=? AND o.email=m.email AND o.status='active' AND o.role='member')
-        AND (SELECT count(*) FROM spool_project_grants WHERE member=?)=1
-        AND EXISTS(SELECT 1 FROM spool_project_grants g JOIN sentry_import_targets t ON t.kind='project' AND t.id=g.project WHERE g.member=? AND g.role='maintainer' AND json_extract(t.source,'$.project')='ledger')
-        THEN 1 ELSE 0 END`).bind(member,member,member);
-      await assert.rejects(db.batch([...statements,guard,db.prepare('INSERT INTO spool_organizations(id,name,created) VALUES(NULL,NULL,NULL)')]),/NOT NULL constraint failed: spool_organizations/);
-      reached=true;
-    }};
-    await prepareRosterSignIn(simulation,email);
-    assert.ok(reached);
+    const statements=[];
+    const simulation={prepare:db.prepare.bind(db),batch:async batch=>statements.push(...batch)};
+    const operator=await prepareRosterSignIn(simulation,email);
+    assert.ok(operator);
+    statements.push(db.prepare(`INSERT INTO spool_authority_guards(ok) SELECT
+      EXISTS(SELECT 1 FROM spool_members m JOIN oa_operators o ON o.id=m.operator_id WHERE m.id=? AND o.email=m.email AND o.role='member')
+      AND NOT EXISTS(SELECT 1 FROM spool_project_grants WHERE member=?)`).bind(member,member));
+    await completeRosterSignIn(simulation,operator);
+    await completeRosterSignIn(simulation,operator);
+    statements.push(db.prepare(`INSERT INTO spool_authority_guards(ok) SELECT
+      (SELECT version FROM spool_members WHERE id=?)=2
+      AND (SELECT count(*) FROM spool_project_grants WHERE member=?)=1
+      AND EXISTS(SELECT 1 FROM spool_project_grants g JOIN sentry_import_targets t ON t.kind='project' AND t.id=g.project
+       WHERE g.member=? AND g.role='maintainer' AND json_extract(t.source,'$.project')='ledger')`).bind(member,member,member));
+    // Reaching the final, deliberate failure proves every preceding guard passed.
+    await assert.rejects(db.batch([...statements,db.prepare('INSERT INTO spool_organizations(id,name,created) VALUES(NULL,NULL,NULL)')]),
+      /NOT NULL constraint failed: spool_organizations/);
     for(const i of [44,45,46,47])await prepareRosterSignIn({prepare:db.prepare.bind(db),batch:()=>assert.fail('held source identity admitted')},`cartographer.${i}@example.com`);
     assert.deepEqual(await custody(),before,'no account, grant or outbound operation committed by the sign-in simulation');
     console.log('Lantern Atlas: 44 active native memberships, 4 held source people, 4 teams, 4 projects, 8 releases, 4 rule proposals, 40 issues and 80 events; 20 field comparisons and repeat import passed.');
