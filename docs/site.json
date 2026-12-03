@@ -75,6 +75,11 @@
           "label": "Integration egress service"
         },
         {
+          "slug": "sentry-move-in",
+          "source": "docs/SENTRY-MOVE-IN.md",
+          "label": "Move in from Sentry"
+        },
+        {
           "slug": "business-import-trust",
           "source": "docs/BUSINESS-IMPORT-TRUST.md",
           "label": "Business import trust"

@@ -1,0 +1,176 @@
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { agentRuntime } from '../agent-door/runtime.mjs';
+import { sentryImportCli } from '../../scripts/sentry-import.mjs';
+import { exportCapture } from '../../scripts/sentry-export.mjs';
+import { signJws } from '../../src/modules/agent-door/conformance/crypto.mjs';
+import { checkScreens } from './move-in-screens.mjs';
+
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const basic = { namespace:'sentry-csv:cedar-events', name:'errors.csv', bytes:Buffer.from(
+ 'id,issue,project,timestamp,title,environment,level\r\n'+
+ '1aaabbbbccccddddeeeeffff00001111,CHECKOUT-2,checkout,2026-11-29T22:00:00Z,"Checkout, ""failed""",production,error\r\n'+
+ '2aaabbbbccccddddeeeeffff00001111,CHECKOUT-2,checkout,2026-11-29T23:00:00Z,Checkout retry,production,warning\r\n',
+) };
+
+async function snapshot(app) {
+ const result={};
+ for(const table of ['projects','issues','events','releases','spool_members','spool_member_invites','spool_project_teams',
+  'spool_project_grants','spool_pending_roster_members','spool_pending_roster_scopes','oa_operators','oa_sessions','spool_import_proposals','short_id_prefixes']) {
+  result[table]=(await app.DB.prepare('SELECT * FROM '+table+' ORDER BY rowid').all()).results;
+ }
+ return result;
+}
+async function post(app, action, fixture, body, {legacy=false, scope='spool:import', claims={}}={}) {
+ const token=legacy ? await legacyGrant(app,action,fixture.namespace,body) : await app.token({scope,...claims});
+ const response=await app.request('/api/rer/import/'+action,'POST',body,
+  {Cookie:'',Authorization:'Bearer '+token,'X-Import-Source':fixture.namespace});
+ const json=await response.json();
+ return {status:response.status,json};
+}
+async function legacyGrant(app,action,namespace,body) {
+ const { privateKey,kid,issuer,installationId }=app.context.signer, now=Math.floor(Date.now()/1000);
+ return signJws(privateKey,kid,'rer-import-grant+jwt',{v:1,iss:issuer,aud:app.canonicalOrigin,installationId,
+  email:app.context.person.email,jti:randomUUID(),iat:now,exp:now+300,action,namespace,maxBytes:2097152,maxChunks:32,maxRecords:1000,
+  ...action==='apply'?{fingerprint:body.reviewedFingerprint,approvalRecordId:'delegated-baseline',
+   approvedAt:'2026-11-29T23:00:00.000Z'}:{}});
+}
+async function json(app,action,fixture,body,options) {
+ const result=await post(app,action,fixture,body,options);
+ assert.equal(result.status,200,`${action} ${result.status} ${JSON.stringify(result.json).slice(0,400)}`);
+ return result.json;
+}
+async function upload(app,fixture,options) {
+ const { name,bytes }=fixture, totalChunks=Math.ceil(bytes.length/65536);
+ let uploadId;
+ for(let index=0;index<totalChunks;index++) {
+  const chunk=bytes.subarray(index*65536,(index+1)*65536);
+  const result=await json(app,'uploads',fixture,{uploadId,name,totalBytes:bytes.length,totalChunks,bundleSha256:digest(bytes),
+   index,chunkSha256:digest(chunk),base64:chunk.toString('base64')},options);
+  uploadId=result.uploadId;
+ }
+ return uploadId;
+}
+async function finish(app,action,fixture,body,state,options) {
+ for(let i=0;i<40;i++){
+  const next=await json(app,action,fixture,body,options);
+  if(next.job?.state===state)return next.job;
+  assert.ok(['queued','applying','undoing'].includes(next.job?.state),JSON.stringify(next));
+ }
+ assert.fail(`${action} did not complete`);
+}
+
+export async function delegatedMove({before=false, browser=false}={}) {
+ const capture=JSON.parse(await readFile(new URL('../fixtures/sentry/lantern-api-capture.json',import.meta.url),'utf8'));
+ const {bundle}=exportCapture(capture);
+ const fixture={namespace:'sentry-org:'+bundle.organization.slug,name:'sentry-organization.json',bytes:Buffer.from(JSON.stringify(bundle))};
+ const app=await agentRuntime({
+  WORKSPACE_NAME:'Lantern Atlas',FIRST_PROJECT_ID:'local-portal',FIRST_PROJECT_NAME:'Lantern Portal',
+  FIRST_PROJECT_INGEST_SHA256:digest(randomUUID()),RER_IMPORT_DOOR:'on',
+  MAIL_RELAY_URL:'https://relay.example.test/api/managed-mail/send',MAIL_RECIPIENTS:'owner',
+ }, undefined, {mailProvider:'rer'});
+ try {
+  await app.adopt();
+  const original=await snapshot(app);
+  if(before){
+   const delegated=await post(app,'uploads',fixture,{uploadId:randomUUID()});
+   assert.ok([401,403,404].includes(delegated.status));
+   const csv=await post(app,'uploads',basic,{name:basic.name,totalBytes:basic.bytes.length,totalChunks:1,
+    bundleSha256:digest(basic.bytes),index:0,chunkSha256:digest(basic.bytes),base64:basic.bytes.toString('base64')},{legacy:true});
+   assert.ok([400,403,404,409,422].includes(csv.status));
+   const orgFile=await upload(app,fixture,{legacy:true});
+   const preview=await json(app,'plan',fixture,{uploadId:orgFile},{legacy:true});
+   await finish(app,'apply',fixture,{planId:preview.planId,reviewedFingerprint:preview.fingerprint},'completed',{legacy:true});
+   const state=await snapshot(app);
+   assert.equal(state.spool_members.length, original.spool_members.length);
+   assert.equal(state.spool_import_proposals.filter(row=>row.kind==='member').length,48);
+   assert.equal(app.relay.length,0);
+   console.log(JSON.stringify({phase:'before',delegateStage:delegated.status,directCsvStage:csv.status,nativeMembersAdded:0,sourceMembers:48,mail:app.relay.length}));
+   return;
+  }
+
+  const csvTime=await directCsv(app,original);
+  const started=performance.now();
+  assert.equal((await post(app,'uploads',fixture,{uploadId:randomUUID()},{scope:'spool:evidence'})).status,403);
+  assert.equal((await post(app,'uploads',fixture,{uploadId:randomUUID()},{claims:{business:'another-company'}})).status,401);
+  const uploadId=await upload(app,fixture);
+  const preview=await json(app,'plan',fixture,{uploadId});
+  assert.equal(preview.counts.rejected,0);
+  assert.deepEqual(preview.roster,{active:44,held:4,existing:0});
+  console.log('Delegated Sentry preview retained the expected source people');
+  assert.deepEqual(await snapshot(app),original);
+  const previewed=performance.now();
+  const body={planId:preview.planId,reviewedFingerprint:preview.fingerprint};
+  const wrong=(preview.fingerprint[0]==='0'?'1':'0')+preview.fingerprint.slice(1);
+  assert.equal((await post(app,'apply',fixture,{...body,reviewedFingerprint:wrong})).status,403);
+  const completed=await finish(app,'apply',fixture,body,'completed');
+  const applied=performance.now();
+  console.log('Delegated Sentry apply completed');
+  const reconciled=await json(app,'reconcile',fixture,{planId:body.planId});
+  assert.equal(reconciled.ok,true);
+  const state=await snapshot(app);
+  assert.equal(state.spool_members.length-original.spool_members.length,44);
+  assert.deepEqual(state.spool_member_invites,original.spool_member_invites);
+  assert.deepEqual(state.oa_operators,original.oa_operators);
+  assert.deepEqual(state.oa_sessions,original.oa_sessions);
+  assert.deepEqual(state.spool_project_grants,original.spool_project_grants);
+  const people=state.spool_import_proposals.filter(row=>row.kind==='member').map(row=>JSON.parse(row.payload));
+  assert.deepEqual(people.filter(row=>row.directory.state==='held').map(row=>row.sourceState).sort(),['inactive','pending','suspended','unavailable']);
+  const sample=people.find(row=>row.grants.length>1);
+  const native=state.spool_members.find(row=>row.email===sample.email);
+  assert.ok(native);
+  assert.deepEqual(state.spool_pending_roster_scopes.filter(row=>row.member===native.id).map(row=>[row.project,row.role]).sort(),
+   sample.grants.map(row=>[row.project,row.role]).sort());
+  const agentFacts=(await app.DB.prepare("SELECT row FROM agent_door_audit WHERE json_extract(row,'$.tool')='spool.import.apply'").all()).results.map(row=>JSON.parse(row.row));
+  assert.ok(agentFacts.some(row=>row.outcome==='done'&&row.agent.id===app.context.agentId));
+  const replay=await json(app,'apply',fixture,body,{claims:{consent:randomUUID()}});
+  assert.equal(replay.job.id,completed.id);
+  assert.deepEqual(await snapshot(app),state);
+  if(browser)await checkScreens(app,state);
+  await finish(app,'undo',fixture,{planId:body.planId},'undone');
+  assert.deepEqual(await snapshot(app),original);
+  const moved=performance.now();
+
+  await app.adopt(undefined,{revoked:{agents:[],consents:[app.context.consent]}});
+  assert.equal((await post(app,'status',fixture,{planId:body.planId})).status,401);
+  console.log(JSON.stringify({phase:'after',preview:Math.round(previewed-started),apply:Math.round(applied-previewed),
+   rosterReplayUndo:Math.round(moved-started),directCsvRoundTrip:csvTime,roster:preview.roster,mail:app.relay.length}));
+ }finally{await app.stop();}
+}
+
+async function directCsv(app,original) {
+ const started=performance.now();
+ const directory=await mkdtemp(join(tmpdir(),'spool-sentry-csv-'));
+ const file=join(directory,basic.name),tokenEnv='SPOOL_TEST_BUSINESS_IMPORT';
+ const options=['--endpoint',app.origin,'--agent-token-env',tokenEnv,'--format','csv','--organization','cedar-events'];
+ process.env[tokenEnv]=await app.token({scope:'spool:import'});
+ try {
+  await writeFile(file,basic.bytes,{mode:0o600});
+  const csvPlan=await sentryImportCli(['dry-run',...options,'--file',file]);
+  assert.equal(csvPlan.bundleSha256,digest(basic.bytes));
+  assert.equal(csvPlan.counts.rejected,0);
+  const args=[...options,'--plan',csvPlan.planId];
+  await sentryImportCli(['apply',...args,'--fingerprint',csvPlan.fingerprint]);
+  assert.equal((await sentryImportCli(['reconcile',...args])).ok,true);
+  const csvState=await snapshot(app);
+  assert.equal(csvState.issues.length-original.issues.length,1);
+  assert.equal(csvState.events.length-original.events.length,2);
+  await sentryImportCli(['undo',...args]);
+  assert.deepEqual(await snapshot(app),original);
+  assert.equal(app.relay.length,0);
+  const elapsed=Math.round(performance.now()-started);
+  console.log(`Direct Sentry CSV via the agent CLI reconciled and was undone in ${elapsed} ms`);
+  return elapsed;
+ }finally{
+  delete process.env[tokenEnv];
+  await rm(directory,{recursive:true,force:true});
+ }
+}
+
+if (process.argv[1] && pathToFileURL(process.argv[1]).href===import.meta.url) {
+ await delegatedMove({before:process.argv.includes('--before'),browser:process.argv.includes('--browser')});
+}

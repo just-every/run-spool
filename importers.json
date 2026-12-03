@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 2,
+  "format": "docs/SENTRY-MOVE-IN.md",
+  "importers": [
+    {
+      "incumbent": "Sentry",
+      "product": "Spool",
+      "moveIn": "/docs/sentry-move-in",
+      "accepts": ["file"],
+      "export": "In Sentry Explore → Errors, download the CSV with id, issue, project, timestamp and title. Follow the Spool move-in guide for an organization API capture that includes people, teams and detailed history."
+    }
+  ]
+}

@@ -15,7 +15,7 @@ export function rosterRole(role:unknown):{role:string;projectRole:string|null;no
   default:throw new Error('Unsupported source organization role: '+sourceText(role,'organization role')+'; no native authority proposed');
  }
 }
-export function memberIdentity(data:any){
+export function memberIdentity(data:any, delegated=false){
  const email=normalizeEmail(data.email),name=sourceText(data.name,'member name');
  if(typeof data.pending!=='boolean'||typeof data.expired!=='boolean')throw new Error('Source pending and expired flags required');
  const user=data.user;
@@ -29,8 +29,11 @@ export function memberIdentity(data:any){
   &&user.isManaged===false&&data.flags?.['sso:linked']!==true&&data.flags?.['sso:invalid']!==true
   &&data.flags?.['idp:provisioned']!==true&&data.flags?.['member-limit:restricted']!==true
   &&data.flags?.['idp:role-restricted']!==true&&data.flags?.['partnership:restricted']!==true
-  &&['member','manager','billing'].includes(data.orgRole);
- return {email,name,sourceState,viewerEligible,directoryEligible,directoryPolicy:2,sourceCreated:timestamp(data.dateCreated),...rosterRole(data.orgRole)};
+  &&(delegated?['member','manager','billing','admin','owner']:['member','manager','billing']).includes(data.orgRole);
+ const authority = delegated&&['admin','owner'].includes(data.orgRole)
+  ? {role:'member',projectRole:'maintainer',notice:'Sentry '+data.orgRole+' access maps to maintainer on the imported projects within its source scope.'}
+  : rosterRole(data.orgRole);
+ return {email,name,sourceState,viewerEligible,directoryEligible,directoryPolicy:2,sourceCreated:timestamp(data.dateCreated),...authority};
 }
 // Older proposals did not check all source restrictions. Re-plan them before admission.
 export const canAdmitDirectoryMember = (payload:any) => payload.directoryPolicy===2 && payload.directoryEligible===true;

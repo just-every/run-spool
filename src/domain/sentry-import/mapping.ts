@@ -9,12 +9,14 @@ import { apiEvent } from './event.ts';
 import { mapAlert, sentryRuleKinds } from './alert-rules';
 import { issueTitle, mappingVersion, sourceText } from './source.ts';
 import { sentryIssueLabel } from './issue-label';
+import { sourceRoster, type RosterDestination } from './roster-plan';
 export const nativeProject=(organization:string,slug:string,vendor='sentry')=>`${vendor}-${sha256(JSON.stringify([organization,slug])).slice(0,32)}`;
 const time=(value:any)=>{const n=Date.parse(value);if(!Number.isSafeInteger(n)||n<0)throw new Error('Source timestamp required');return n};
 const effects=(targetKind:string,targetId:string,native:any,source:any):MappingResult=>({effects:[{targetKind,targetId,value:{native,source}}]});
 const omitted=(data:any,allowed:string[])=>Object.keys(data).filter(key=>!allowed.includes(key)).map(field=>({field,reason:`Not represented in ${branding.name}; exact source remains in the private import journal.`}));
 /** Pure mapping: no credentials, lifecycle execution, alerts or SDK admission. */
-export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld):ImportMapping {
+export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld, directory?:RosterDestination):ImportMapping {
+  const roster=sourceRoster(bundle,directory);
   const projectId=(org:string,slug:string)=>nativeProject(org,slug,vendor);
   const issueId=(org:string,slug:string,id:string)=>sha256(JSON.stringify([vendor,org,slug,id]));
   const provenance=(source:any)=>vendor==='sentry'?source:{...source,vendor};
@@ -194,7 +196,8 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
       if(record.kind==='projects'){
         const slug=sourceText(data.slug,'project slug'),id=projectId(org,slug);
         const platform=vendor==='sentry'&&typeof data.platform==='string'&&/^[a-z0-9.-]{1,60}$/.test(data.platform)?{platform:data.platform}:{};
-        const result=effects('project',id,{id,name:scrub(sourceText(data.name,'project name')),created:time(data.dateCreated)},{organization:org,project:slug,id:data.id,...platform});
+        const directoryTeam=roster.projectTeam(data);
+        const result=effects('project',id,{id,name:scrub(sourceText(data.name,'project name')),created:time(data.dateCreated)},{organization:org,project:slug,id:data.id,...platform,...directoryTeam?{directoryTeam}:{}});
         result.unmapped=omitted(data,['id','slug','name','dateCreated',...Object.keys(platform)]);return result;
       }
       if(record.kind==='releases'){
@@ -210,23 +213,19 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
       if(vendor==='sentry'&&['members','teams','team-members','ownership'].includes(record.kind)){
         const available=[...projects.keys()].filter(slug=>!projectErrors.has(slug));
         if(!available.length)throw new Error('Roster requires an accepted project for erasure custody');
-        const sourceTeams=bundle.records.filter(r=>r.kind==='teams').map(r=>(r.payload as any).data);
-        const teamProjects=(team:any)=>available.filter(slug=>{
-          const row=projects.get(slug);
-          return Array.isArray(row.teams)&&row.teams.some((t:any)=>t.id===team.id||t.slug===team.slug)
-            || Array.isArray(team.projects)&&team.projects.some((p:any)=>p.slug===slug);
-        });
-        if(record.kind==='team-members')return {effects:[],unmapped:[{reason:'Team membership is represented by the pending roster scopes; no access is granted.'}]};
+        const teamProjects=(team:any)=>available.filter(slug=>roster.covers(team,projects.get(slug)));
+        if(record.kind==='team-members')return {effects:[],unmapped:[{reason:"Team membership supplies the source roster’s project scopes."}]};
         let kind:string,payload:any,slug:string,created:number;
         if(record.kind==='members'){
-          kind='member';const member=memberIdentity(data),scopes=new Map<string,string>(),teamIds:string[]=[];
-          for(const team of sourceTeams){
-            const linked=bundle.records.filter(r=>r.kind==='team-members'&&(r.payload as any).team===team.slug&&(r.payload as any).data.id===data.id);
+          kind='member';const member=memberIdentity(data,!!directory),scopes=new Map<string,string>(),teamIds:string[]=[];
+          for(const team of roster.teams){
+            const linked=roster.links.filter(r=>r.team===team.slug&&r.data.id===data.id);
             if(!linked.length)continue;
             teamIds.push(sourceText(team.id,'team id'));
-            for(const r of linked){const role=(r.payload as any).data.teamRole;if(!['member','contributor','admin'].includes(role))throw new Error('Unsupported source team role; no scope is broadened');
+            for(const r of linked){const role=r.data.teamRole;if(!['member','contributor','admin'].includes(role))throw new Error('Unsupported source team role; no scope is broadened');
               if(member.projectRole)for(const project of teamProjects(team))scopes.set(project,scopes.get(project)==='maintainer'||member.projectRole==='maintainer'||role==='admin'?'maintainer':'member');}
           }
+          if(directory&&data.orgRole==='owner')for(const project of available)scopes.set(project,'maintainer');
           slug=[...scopes.keys()].sort()[0]??available[0];created=member.sourceCreated;
           payload={...member,...p.organizationName?{organizationName:p.organizationName}:{},sourceId:data.id,sourceRole:data.orgRole,teamIds,grants:[...scopes].sort().map(([slug,role])=>({project:projectId(org,slug),role})),
             dropped:['Source sign-in, SSO, password and 2FA trust','Flags other than membership restrictions','inviteStatus','inviterName'],
@@ -244,6 +243,10 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
             dropped:['isActive (disabled)','autoAssignment (not activated)','codeownersAutoSync (no provider consent or fetch)']};
         }
         const sourceId=sourceText(kind==='ownership'?slug:data.id,'source id'),id=proposalId(org,kind,sourceId);
+        if(kind==='member'){
+          const admission=roster.admission(id,payload,payload.grants.length);
+          if(admission)payload.directory=admission;
+        }
         const result=effects('import-proposal',id,{id,project:projectId(org,slug),kind,payload:canonicalJson(payload),state:'pending',version:1,created},{organization:org,project:slug,id:sourceId});
         result.unmapped=omitted(data,record.kind==='members'?['id','email','name','orgRole','pending','expired','dateCreated','user']:record.kind==='teams'?['id','slug','name','dateCreated','projects']:['raw','schema','dateCreated','lastUpdated']);
         if(record.kind==='members')result.unmapped.push({field:'user',reason:'Account flags qualify roster admission and the viewer address can bind that user’s preferences. Source sign-in, SSO, 2FA, sessions and credentials confer no trust.'});

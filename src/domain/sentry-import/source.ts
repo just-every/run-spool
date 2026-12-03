@@ -34,13 +34,13 @@ function validatePart(part: any) {
 function fields(value: any, allowed: string[]) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).some(key=>!allowed.includes(key))) throw new Error('Unsupported bundle shape');
 }
-export function parseSentryOrganization(value: Json): ParsedRecord[] {
+export function parseSentryOrganization(value: Json, exploreCsv = false): ParsedRecord[] {
     const bundle = value as any;
     fields(bundle,['format','version','organization','window','collections','omissions','capture','part','viewerMemberId']);
     if (bundle.format !== importFormat || bundle.version !== 1) throw new Error('Unsupported organization bundle format');
     fields(bundle.organization,['id','slug','region','name']); if(bundle.organization.name!==undefined)sourceText(bundle.organization.name,'organization name'); fields(bundle.window,['start','end']);
     const organization = sourceText(bundle.organization.slug,'organization'); sourceText(bundle.organization.id,'organization id');
-    if (!['us','de','self-hosted'].includes(bundle.organization.region)) throw new Error('Invalid region');
+    if (!['us','de','self-hosted'].includes(bundle.organization.region) && !(exploreCsv && bundle.organization.region === 'unknown')) throw new Error('Invalid region');
     const viewerMemberId=bundle.viewerMemberId===undefined?undefined:sourceText(bundle.viewerMemberId,'capture viewer membership');
     const start=Date.parse(bundle.window.start),end=Date.parse(bundle.window.end);
     if (!Number.isFinite(start) || !Number.isFinite(end) || start>end) throw new Error('Invalid export window');

@@ -4,14 +4,19 @@ const CHUNK = 65_536;
 export const MAX_BUNDLE_BYTES = 2 * 1024 * 1024;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
-/** Keep owner cookies at the exact app origin; never follow redirects. */
-export function importConnection(options) {
+/** Keep import credentials at the exact app origin. */
+export function importEndpoint(value) {
   let endpoint;
-  try { endpoint = new URL(options.endpoint); } catch { throw new Error('Endpoint must be an HTTP(S) origin without credentials'); }
+  try { endpoint = new URL(value); } catch { throw new Error('Endpoint must be an HTTP(S) origin without credentials'); }
   if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== '/' || !['http:', 'https:'].includes(endpoint.protocol)) throw new Error('Endpoint must be an HTTP(S) origin without credentials');
-  if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new Error('Owner session requires HTTPS outside loopback');
+  if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new Error('Spool import credentials require HTTPS outside loopback');
+  return endpoint.origin;
+}
+
+export function importConnection(options) {
+  const endpoint=importEndpoint(options.endpoint);
   if (!/^[A-Z_][A-Z0-9_]*$/i.test(options.sessionEnv ?? '') || !process.env[options.sessionEnv]) throw new Error('session-env must name a populated owner session environment variable');
-  return { endpoint: endpoint.origin, cookie: process.env[options.sessionEnv] };
+  return { endpoint, cookie: process.env[options.sessionEnv] };
 }
 
 /** Shared owner-session transport. Vendor adapters supply identity extraction;

@@ -18,12 +18,13 @@ importedMembers.use('*',async(c,next)=>{
  await next();
 });
 importedMembers.get('/',async c=>{
- const rows=(await s(c.env.DB,`SELECT p.*,EXISTS(SELECT 1 FROM spool_members m WHERE m.id=p.id) admitted,
+ const rows=(await s(c.env.DB,`SELECT p.*,(SELECT m.state FROM spool_members m WHERE m.id=p.id) memberState,
  json_extract(t.source,'$.organization') sourceOrganization,t.revision sourceRevision FROM spool_import_proposals p
  LEFT JOIN sentry_import_targets t ON t.kind='import-proposal' AND t.id=p.id ORDER BY p.created,p.id`).all()).results;
  return c.json({proposals:rows.map((row:any)=>{
   const payload=JSON.parse(row.payload);
-  return {...row,payload,...row.kind==='member'?{canAdmit:!row.admitted&&row.state==='pending'&&canAdmitDirectoryMember(payload),canInvite:!row.admitted&&row.state==='pending'&&sourceAllowsInvitation(payload.sourceState)}:{}};
+  const admitted = row.memberState === 'active';
+  return {...row,payload,admitted,...row.kind==='member'?{canAdmit:!row.memberState&&row.state==='pending'&&!payload.directory&&canAdmitDirectoryMember(payload),canInvite:!row.memberState&&row.state==='pending'&&!payload.directory&&sourceAllowsInvitation(payload.sourceState)}:{}};
  })});
 });
 importedMembers.post('/:id/admit',async c=>{

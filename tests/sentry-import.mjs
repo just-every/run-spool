@@ -161,3 +161,6 @@ await bugsnagMigrationFlow();
 await rosterOwnershipFlow();
 
 await alertRulesImport();
+
+const { delegatedMove } = await import('./sentry-import/delegated-move.mjs');
+await delegatedMove();

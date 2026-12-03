@@ -1,14 +1,14 @@
-# Spool 0.7.50
+# Spool 0.7.51
 
-The Lobby, sign-in and invitation pages show the organization name saved in Settings. The company name also stays visible after a session ends and wraps on smaller screens.
+The company’s Business agent can move Sentry history and the roster into Spool with its own installation credential. Spool reads Sentry’s Errors CSV directly. A detailed organization capture imports eligible active members with their source team scopes and shows held people in Members. Import sends no mail or invites.
 
 ### Updating
 
-Before updating from 0.7.49, download a private archive in Settings or stop local dev and run `rer export --output exports/spool.jsonl`. From a tagged checkout, fetch tags, check out `v0.7.50`, run `pnpm install` and restart with `rer dev --host localhost`. For hosted installations, follow docs/HOSTED.md from the original deploying checkout and retain the existing database, private settings, project keys and deployment receipt.
+Before updating from 0.7.50, save a private native archive. Fetch tags in the original checkout, check out `v0.7.51`, install dependencies and restart. On hosted installations, follow docs/HOSTED.md with the existing database, private settings and deployment receipt.
 
 ### Rollback
 
-To roll back, redeploy 0.7.49 from the original checkout and retain the database. This release adds no migrations.
+Use the pre-move archive if the move must be reversed outside Spool. Version 0.7.51 adds the pending roster and scope tables.
 
 ### Known limits
 

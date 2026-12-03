@@ -8,7 +8,8 @@ export const liveMember = `EXISTS(SELECT 1 FROM ik_provenance v JOIN ik_jobs j O
  * reactivate or acquire a different account. Native mail/SSO proof follows. */
 export async function prepareRosterSignIn(db:D1Database, email:string) {
  const eligible=`FROM spool_members m JOIN spool_pending_roster_members pending ON pending.member=m.id
-  WHERE m.email=? AND m.state='active' AND m.operator_id IS NULL
+  LEFT JOIN spool_import_proposals p ON p.id=m.id AND p.kind='member'
+  WHERE (json_extract(p.payload,'$.directory.state') IS NOT 'active' OR ${liveMember}) AND m.email=? AND m.state='active' AND m.operator_id IS NULL
     AND NOT EXISTS(SELECT 1 FROM oa_operators o WHERE o.email=m.email)`;
  const member=await s(db,`SELECT m.id ${eligible}`,email).first<{id:string}>();
  if(!member)return;

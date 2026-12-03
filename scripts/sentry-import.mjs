@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { importConnection, importDoorClient, MAX_BUNDLE_BYTES } from './import-door-client.mjs';
+import { importConnection, importDoorClient, importEndpoint, MAX_BUNDLE_BYTES } from './import-door-client.mjs';
 
 /** The namespace the import door keeps one Sentry organization's lineage under. */
 export const sentryNamespace = organization => `sentry-org:${organization}`;
@@ -17,31 +17,51 @@ function organizationOf(bytes) {
  * door at /api/operator/import/* with the owner's cookie and exact Origin.
  * `transport(action, body, namespace)` replaces that HTTP call for a caller
  * that already holds its own authenticated request (a test runtime). */
-export function sentryDoorClient({ endpoint, cookie, organization, transport }) {
-  return importDoorClient({ endpoint, cookie, organization, transport, namespaceOf: sentryNamespace, organizationOf, uploadName: 'sentry-organization.json' });
+export function sentryDoorClient({ endpoint, cookie, organization, transport, token, format='json' }) {
+  const csv=format==='csv';
+  if(csv&&!organization)throw new Error('The CSV requires its Sentry organization slug');
+  if(token&&!transport) {
+    const origin=importEndpoint(endpoint);
+    transport=(action,body,namespace)=>fetch(origin+'/api/rer/import/'+action,{method:'POST',redirect:'error',
+      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Import-Source':namespace},body:JSON.stringify(body)});
+  }
+  return importDoorClient({endpoint,cookie,organization,transport,namespaceOf:csv?slug=>'sentry-csv:'+slug:sentryNamespace,
+    organizationOf,uploadName:csv?'sentry-errors.csv':'sentry-organization.json'});
 }
 
 export async function sentryImportCli(args) {
   const [action, ...rest] = args, options = {};
   const verbs = ['dry-run', 'apply', 'status', 'reconcile', 'undo', 'read', 'originals', 'resume', 'approve-rules'];
   if (!verbs.includes(action)) throw new Error(`Expected ${verbs.join(', ')}`);
-  const names = new Map([['--endpoint', 'endpoint'], ['--session-env', 'sessionEnv'], ['--file', 'file'], ['--organization', 'organization'], ['--fingerprint', 'fingerprint'], ['--plan', 'plan'], ['--job', 'job'], ['--output', 'output']]);
+  const names = new Map([['--endpoint', 'endpoint'], ['--session-env', 'sessionEnv'], ['--agent-token-env', 'tokenEnv'], ['--format', 'format'], ['--file', 'file'], ['--organization', 'organization'], ['--fingerprint', 'fingerprint'], ['--plan', 'plan'], ['--job', 'job'], ['--output', 'output']]);
   for (let index = 0; index < rest.length; index++) {
     if (rest[index] === '--catchup' && !options.catchup) { options.catchup = true; continue; }
     const name = names.get(rest[index]);
     if (!name || options[name] || !rest[index + 1] || rest[index + 1].startsWith('--')) throw new Error('Invalid or duplicate option');
     options[name] = rest[++index];
   }
-  const { endpoint, cookie } = importConnection(options);
+  if (options.sessionEnv && options.tokenEnv) throw new Error('Choose a single import identity');
+  const format=options.format??(options.file?.toLowerCase().endsWith('.csv')?'csv':'json');
+  if (!['csv','json'].includes(format)) throw new Error('Expected CSV or JSON');
+  const nativeOnly=['read','originals','resume','approve-rules'].includes(action)||(action==='undo'&&options.job);
+  let connection;
+  if (options.tokenEnv) {
+    if (nativeOnly) throw new Error('This action uses the native owner connection');
+    if (!/^[A-Z_][A-Z0-9_]*$/i.test(options.tokenEnv) || !process.env[options.tokenEnv]) {
+      throw new Error('agent-token-env must name a populated Business credential environment variable');
+    }
+    connection={endpoint:importEndpoint(options.endpoint),token:process.env[options.tokenEnv]};
+  } else connection=importConnection(options);
+  const { endpoint, cookie }=connection;
+  const client=sentryDoorClient({...connection,organization:options.organization,format});
   if (action === 'dry-run') {
     if (!options.file) throw new Error('file is required');
     const bytes = await readFile(options.file); if (bytes.length > MAX_BUNDLE_BYTES) throw new Error('Export bundle exceeds 2 MiB');
-    return sentryDoorClient({ endpoint: endpoint, cookie }).plan(bytes, { catchup: options.catchup });
+    return client.plan(bytes, { catchup: options.catchup });
   }
   if (!options.organization) throw new Error('organization is required');
   if (['read', 'originals', 'resume'].includes(action) || (action === 'undo' && options.job)) return legacyJob(action, endpoint, cookie, options);
   if (!options.plan) throw new Error('plan is required');
-  const client = sentryDoorClient({ endpoint: endpoint, cookie, organization: options.organization });
   if (action === 'approve-rules') {
     if (!/^[a-f0-9]{64}$/.test(options.fingerprint ?? '')) throw new Error('The reviewed fingerprint is required');
     const status=await client.status(options.plan);

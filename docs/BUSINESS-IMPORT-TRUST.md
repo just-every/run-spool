@@ -2,7 +2,9 @@
 
 Business imports use this installation's existing owner-claim trust. They need the trusted issuer, installation ID, app origin and public signing-key ring supplied by the Business that provisions the installation. The Settings page can enable the door and revoke trusted keys; it cannot issue keys or establish that trust itself.
 
-Open **Settings → Data & archive → Business imports → Details** to check trusted keys and choose **Enable business imports**. If trust is missing, ask your provisioning administrator to configure it first.
+On a paired installation, the Business agent can use its scoped app credential and current company policy to run the [Sentry move-in](./SENTRY-MOVE-IN.md). Disabling Business imports or revoking a signing key blocks that credential at the import door.
+
+For older action-specific grants, open **Settings → Data & archive → Business imports → Details** to check trusted keys and choose **Enable business imports**. If trust is missing, ask your provisioning administrator to configure it first.
 
 <details>
 <summary>Details</summary>

@@ -1,3 +1,4 @@
+import { afterRosterWrite, beforeRosterWrite, removeRosterMember, rosterEdit } from './roster-targets';
 import { importedAlertPrefix } from '../alerts/import-state';
 import type { D1TargetAdapter, D1Database, D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 import type { TargetRow } from '../../modules/import-kit/src/types.ts';
@@ -19,6 +20,9 @@ const editedAlert = (proposal: string) => `EXISTS(SELECT 1 FROM alert_rules r WH
   OR EXISTS(SELECT 1 FROM alert_rules other WHERE other.destination=r.id||'-target' AND other.id<>r.id)
   OR EXISTS(SELECT 1 FROM alert_target_destinations d WHERE d.id=r.id||'-target' AND d.label<>r.name)))`;
 
+function nativeEdit(kind: string, native: string, source: string) {
+  return kind === 'import-proposal' ? `(${editedAlert(`${native}.id`)} OR ${rosterEdit(kind,native,source)})` : rosterEdit(kind,native,source);
+}
 function removeImportedAlert(id:string):D1Sql[] {
   const rule=importedAlertPrefix+id;
   const approved=`EXISTS(SELECT 1 FROM spool_import_proposals WHERE id=? AND kind='alert')`;
@@ -44,7 +48,8 @@ function address(destination:string,kind:string,id:string){
 }
 async function read(db:D1Database,destination:string,kind:string,id:string):Promise<TargetRow|undefined>{
   const a=address(destination,kind,id);
-  const native=await db.prepare(`SELECT n.*${kind==='import-proposal'?`, ${editedAlert('n.id')} AS import_native_edited`:''} FROM ${a.table} n WHERE ${a.where}`).bind(...a.values).first();
+  const source=`(SELECT source FROM sentry_import_targets WHERE kind='project' AND id=n.id)`;
+  const native=await db.prepare(`SELECT n.*,${nativeEdit(kind,'n',source)} AS import_native_edited FROM ${a.table} n WHERE ${a.where}`).bind(...a.values).first();
   const metadata=await db.prepare('SELECT revision,source FROM sentry_import_targets WHERE kind=? AND id=?').bind(kind,id).first();
   if(!native){if(metadata)throw new Error('Imported native row missing');return undefined}
   const {import_native_edited:edited,...columns}=native;
@@ -59,10 +64,10 @@ export const sentryTargets:D1TargetAdapter={
     const value=row.value as any,native=value.native;
     if(!native||Object.keys(native).some(key=>!a.columns.includes(key))||a.columns.some(key=>!(key in native)))throw new Error('Native row schema changed');
     const authority=kind==='project'&&value.source!==null?' AND NOT EXISTS(SELECT 1 FROM spool_project_grants WHERE project=? UNION ALL SELECT 1 FROM spool_service_scopes WHERE project=?)':'';
-    const alertGuard=kind==='import-proposal'?` AND (${editedAlert('n.id')})=${Number(row.revision.startsWith('native-edited:'))}`:'';
+    const editGuard=` AND coalesce((${nativeEdit(kind,'n',`(SELECT source FROM sentry_import_targets WHERE kind='project' AND id=n.id)`)}),0)=${Number(row.revision.startsWith('native-edited:'))}`;
     const terms=a.columns.map(key=>`${key} IS ?`).join(' AND ');
     const metadata=value.source===null?sql('NOT EXISTS(SELECT 1 FROM sentry_import_targets WHERE kind=? AND id=?)',kind,id):sql('EXISTS(SELECT 1 FROM sentry_import_targets WHERE kind=? AND id=? AND revision=? AND source=?)',kind,id,row.revision.replace(/^native-edited:/,''),canonicalJson(value.source));
-    return sql(`EXISTS(SELECT 1 FROM ${a.table} n WHERE ${terms}${alertGuard}) AND (${metadata.sql})${authority}`,...a.columns.map(key=>native[key]),...metadata.params!,...authority?[id,id]:[]);
+    return sql(`EXISTS(SELECT 1 FROM ${a.table} n WHERE ${terms}${editGuard}) AND (${metadata.sql})${authority}`,...a.columns.map(key=>native[key]),...metadata.params!,...authority?[id,id]:[]);
   },
   write(row){
     const a=address(row.destination,row.targetKind,row.targetId),value=row.value as any,native=value.native;
@@ -74,12 +79,12 @@ export const sentryTargets:D1TargetAdapter={
       ) THEN 1 ELSE 0 END`,importedAlertPrefix,row.targetId,native.payload),
       sql('DELETE FROM spool_authority_guards WHERE rowid=last_insert_rowid()'),
     ] : [];
-    return [...alertFence,sql(`INSERT INTO ${a.table}(${a.columns.join(',')}) VALUES(${a.columns.map(()=>'?').join(',')}) ON CONFLICT(${a.keys.join(',')}) DO UPDATE SET ${a.columns.filter(key=>!a.keys.includes(key)).map(key=>`${key}=excluded.${key}`).join(',')}`,...a.columns.map(key=>native[key])),
+    return [...alertFence,...beforeRosterWrite(row),sql(`INSERT INTO ${a.table}(${a.columns.join(',')}) VALUES(${a.columns.map(()=>'?').join(',')}) ON CONFLICT(${a.keys.join(',')}) DO UPDATE SET ${a.columns.filter(key=>!a.keys.includes(key)).map(key=>`${key}=excluded.${key}`).join(',')}`,...a.columns.map(key=>native[key])),...afterRosterWrite(row),
       value.source===null?sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',row.targetKind,row.targetId):sql('INSERT INTO sentry_import_targets(kind,id,revision,source) VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET revision=excluded.revision,source=excluded.source',row.targetKind,row.targetId,row.revision,canonicalJson(value.source))];
   },
   remove(destination,kind,id){
     const a=address(destination,kind,id);
-    return [...kind==='import-proposal'?removeImportedAlert(id):[],sql(`DELETE FROM ${a.table} WHERE ${a.where}`,...a.values),sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',kind,id),
+    return [...kind==='import-proposal'?[...removeImportedAlert(id),removeRosterMember(id)]:[],sql(`DELETE FROM ${a.table} WHERE ${a.where}`,...a.values),sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',kind,id),
       // Prefixes have no project FK. Remove only this deleted imported project's
       // prefix, so undo restores its auxiliary graph as well as its four targets.
       ...kind==='project'?[sql('DELETE FROM short_id_prefixes WHERE project=? AND NOT EXISTS(SELECT 1 FROM projects WHERE id=?)',id,id)]:[]];
@@ -91,7 +96,7 @@ export const sentryTargets:D1TargetAdapter={
     const rows:TargetRow[]=[];
     for(const [kind,definition] of Object.entries(definitions)){
       const join=definition.keys.map((key,index)=>`n.${key}=${definition.keys.length===1?'m.id':`json_extract(m.id,'$[${index}]')`}`).join(' AND ');
-      const {results}=await db.prepare(`SELECT n.*${kind==='import-proposal'?`, ${editedAlert('n.id')} AS import_native_edited`:''},m.id AS import_target_id,m.revision AS import_revision,m.source AS import_source FROM sentry_import_targets m JOIN ${definition.table} n ON ${join} WHERE m.kind=? ORDER BY m.id`).bind(kind).all<any>();
+      const {results}=await db.prepare(`SELECT n.*,${nativeEdit(kind,'n','m.source')} AS import_native_edited,m.id AS import_target_id,m.revision AS import_revision,m.source AS import_source FROM sentry_import_targets m JOIN ${definition.table} n ON ${join} WHERE m.kind=? ORDER BY m.id`).bind(kind).all<any>();
       for(const {import_target_id,import_revision,import_source,import_native_edited,...native} of results)rows.push({destination,targetKind:kind,targetId:import_target_id,revision:import_native_edited?'native-edited:'+import_revision:import_revision,value:{native,source:JSON.parse(import_source)}});
     }
     return rows;
@@ -116,8 +121,12 @@ export const sentryTargets:D1TargetAdapter={
         if(!value?.native||value.source===null||Object.keys(value.native).some(key=>!a.columns.includes(key))||a.columns.some(key=>!(key in value.native)))throw new Error('Native row schema changed');
         return [row.targetId,row.revision,canonicalJson(value.source),...exact.map(key=>value.native[key]),...compact.map(key=>typeof value.native[key]==='string'?encoder.encode(value.native[key]).length:null)];
       });
-      const revision=kind==='import-proposal'?`CASE WHEN ${editedAlert('n.id')} THEN 'native-edited:'||m.revision ELSE m.revision END`:'m.revision';
-      const match=[...exact.map((key,i)=>`n.${key} IS json_extract(e.value,'$[${i+3}]')`),...compact.map((key,i)=>`length(CAST(n.${key} AS BLOB)) IS json_extract(e.value,'$[${exact.length+i+3}]')`)].join(' AND ');
+      const revision=`CASE WHEN ${nativeEdit(kind,'n','m.source')} THEN 'native-edited:'||m.revision ELSE m.revision END`;
+      // A flat tuple keeps the compiled predicate within D1's expression depth
+      // when the kit combines all target kinds and the live authority fence.
+      const actual=[...exact.map(key=>`n.${key}`),...compact.map(key=>`length(CAST(n.${key} AS BLOB))`)];
+      const reviewed=actual.map((_,i)=>`json_extract(e.value,'$[${i+3}]')`);
+      const match=`json_array(${actual.join(',')})=json_array(${reviewed.join(',')})`;
       guards.push(sql(`(SELECT COUNT(*) FROM sentry_import_targets WHERE kind=?)=? AND NOT EXISTS(
         SELECT 1 FROM json_each(?) e WHERE NOT EXISTS(
           SELECT 1 FROM sentry_import_targets m JOIN ${d.table} n ON ${d.keys.map((key,i)=>`n.${key}=${d.keys.length===1?'m.id':`json_extract(m.id,'$[${i}]')`}`).join(' AND ')}
