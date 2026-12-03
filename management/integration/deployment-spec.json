@@ -714,6 +714,12 @@
       "name": "0124_roster_sign_in_links.sql",
       "sha256": "de5a7c7aad31a7081dc9d668ee5be667ab609bf99ce0c8a01bff183fbf4c31b0",
       "sql": "-- Store only the native link digest until the admitted member proves their email.\nCREATE TABLE spool_roster_sign_in_links (\n digest TEXT PRIMARY KEY NOT NULL,\n member TEXT NOT NULL REFERENCES spool_pending_roster_members(member) ON DELETE CASCADE,\n expires_at INTEGER NOT NULL,\n return_to TEXT NOT NULL\n);\nCREATE INDEX spool_roster_sign_in_member ON spool_roster_sign_in_links(member);\nCREATE INDEX spool_roster_sign_in_expiry ON spool_roster_sign_in_links(expires_at);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0125_owner_mailboxes.sql",
+      "sha256": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
+      "sql": "-- A verified mailbox belongs to this installation's original active owner.\n-- Existing installations record proof on the next verified sign-in.\nCREATE TABLE oa_owner_mailboxes (\n operator_id TEXT PRIMARY KEY REFERENCES oa_operators(id) ON DELETE CASCADE,\n operator_version INTEGER NOT NULL,\n email TEXT NOT NULL\n);\nCREATE TRIGGER oa_owner_mailbox_address_changed AFTER UPDATE OF email ON oa_operators\n WHEN NEW.email<>OLD.email\n BEGIN DELETE FROM oa_owner_mailboxes WHERE operator_id=NEW.id; END;\nCREATE VIEW oa_mail_proof_owner AS\n SELECT o.id,o.version,o.email FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id\n WHERE o.role='owner' AND o.status='active';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
