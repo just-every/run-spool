@@ -21,7 +21,7 @@ export interface ParsedRecord { kind: string; sourceId: string; payload: Json; p
  * drops each plain credential value, keeps the record, reports it per record as
  * a CREDENTIAL_REMOVED diagnostic and withholds the original bytes. */
 export type SourceCredentialPolicy = 'refuse' | 'remove';
-export interface FileSourceInput { paginationCursorPolicy?: PaginationCursorPolicy; credentials?: SourceCredentialPolicy; namespace: string; name: string; bytes: Uint8Array | AsyncIterable<Uint8Array>; format: 'json' | 'ndjson'; parse: (value: Json, index: number) => ParsedRecord | ParsedRecord[] }
+export interface FileSourceInput { paginationCursorPolicy?: PaginationCursorPolicy; credentials?: SourceCredentialPolicy; namespace: string; name: string; bytes: Uint8Array | AsyncIterable<Uint8Array>; format: 'json' | 'ndjson'; parse: (value: Json, index: number) => ParsedRecord | ParsedRecord[] | Promise<ParsedRecord | ParsedRecord[]> }
 /** Object keys are decoded strings; array indices are numbers. */
 export type JsonPathSegment = string | number;
 export interface ApiPageContext { readonly numericLexemes: Readonly<Record<string, string>> }

@@ -2,9 +2,9 @@ import { canonicalJson, sha256, attachmentHash } from '../provenance/identity.ts
 import type { ProvenanceRow, TargetRow } from '../types.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest, DoorTarget } from './types.ts';
 import { DoorError } from './protocol.ts';
-import { readD1PersistedImport } from '../d1/index.ts';
+import { readD1PersistedImport, readD1SelectedImport } from '../d1/index.ts';
 
-export const recordKey = (r: {kind:string;sourceId:string}) => canonicalJson([r.kind,r.sourceId]);
+export { recordKey } from './record-writes.ts';
 export interface ImportedTarget { provenance: ProvenanceRow; matches: boolean }
 /** Each distinct owning plan's job, in one read. */
 async function ownerPlans(request: DoorRequest, ids: string[]): Promise<Map<string, Pick<DoorPlanRow,'id'|'job_id'>>> {
@@ -18,7 +18,10 @@ async function ownerPlans(request: DoorRequest, ids: string[]): Promise<Map<stri
  * from the native rows the persisted read fenced under its atomic guard, so the
  * statements stay fixed however many records the import holds. */
 export async function importedTargets(request: DoorRequest, targets: DoorTarget[]): Promise<ImportedTarget[]> {
-  if (!targets.length) return [];
+  return (await readImportedTargets(request,targets)).found;
+}
+async function readImportedTargets(request: DoorRequest, targets: DoorTarget[]): Promise<{found: ImportedTarget[]; rows: TargetRow[]}> {
+  if (!targets.length) return {found:[],rows:[]};
   const owners = await ownerPlans(request, [...new Set(targets.map(t => t.ownerPlanId))]);
   for (const target of targets) {
     const owner = owners.get(target.ownerPlanId);
@@ -26,9 +29,13 @@ export async function importedTargets(request: DoorRequest, targets: DoorTarget[
     if (!owner.job_id) throw new DoorError('import_lineage_incomplete', 409);
   }
   const destination = request.options.destination;
-  const persisted = await readD1PersistedImport({destination,namespace:request.access.namespace,mappingVersion:request.options.mapping.version,
+  const context = {destination,namespace:request.access.namespace,mappingVersion:request.options.mapping.version,
     storage:{database:request.options.database,targets:request.options.targets},
-    authorization:{principalId:request.options.ownerPrincipalId,predicate:action=>action==='read'?request.authority:{sql:'0'}}});
+    authorization:{principalId:request.options.ownerPrincipalId,predicate:(action: string)=>action==='read'?request.authority:{sql:'0'}}};
+  const selected = request.options.indexedLineage && request.options.targets.listSelected
+    && (request.options.reversalPolicy==='strict' || !request.options.targets.preparePreservedUndo);
+  const persisted = selected
+    ? await readD1SelectedImport(context, {targets}) : await readD1PersistedImport(context);
   const live = new Map<string, ProvenanceRow>();
   for (const p of persisted.provenance) {
     const key = canonicalJson([p.jobId,p.sourceIdentity,p.targetKind,p.targetId]);
@@ -40,7 +47,7 @@ export async function importedTargets(request: DoorRequest, targets: DoorTarget[
     const key = canonicalJson([row.targetKind,row.targetId]);
     rows.set(key, rows.has(key) ? null : row);
   }
-  return targets.map(target => {
+  const found = targets.map(target => {
     const provenance = live.get(canonicalJson([owners.get(target.ownerPlanId)!.job_id,target.sourceIdentity,target.kind,target.id]));
     if (!provenance) throw new DoorError('import_attribution_missing', 409);
     const current = rows.get(canonicalJson([target.kind,target.id]));
@@ -48,9 +55,11 @@ export async function importedTargets(request: DoorRequest, targets: DoorTarget[
     try { matches = !!current && current.revision === provenance.appliedRevision && sha256(canonicalJson(current.value)) === provenance.valueHash && attachmentHash(current.attachment) === provenance.attachmentHash; } catch { /* Corrupt native attachment is a conflict, never replacement authority. */ }
     return {provenance,matches};
   });
+  return {found,rows:persisted.rows};
 }
 export async function inspectRecords(request: DoorRequest, records: DoorRecord[]) {
-  const result = [], found = await importedTargets(request, records.flatMap(record => record.targets));
+  const result = [], {found,rows} = await readImportedTargets(request,records.flatMap(record => record.targets));
+  request.options.observeReportRows?.(rows);
   let present = 0, explained = 0, targets = 0, next = 0;
   const counts: Record<string, number> = Object.create(null);
   for (const record of records) {

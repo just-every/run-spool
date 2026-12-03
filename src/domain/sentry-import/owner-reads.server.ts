@@ -2,10 +2,12 @@ import branding from '../../branding.json' with { type: 'json' };
 import { sentryFieldAccounting, sourceLeaves } from './source.ts';
 import { rollbarComparison } from '../rollbar-import/comparison.ts';
 import type { DoorRequest, DoorSnapshot } from '../../modules/import-kit/src/door/types.ts';
-import type { PersistedImport } from '../../modules/import-kit/src/types.ts';
+import type { PersistedImport, TargetRow } from '../../modules/import-kit/src/types.ts';
 import { DoorError } from '../../modules/import-kit/src/door/protocol.ts';
 import { authorized, erasedSince, loadSnapshot, planRow } from '../../modules/import-kit/src/door/store.ts';
-import { readD1PersistedImport } from '../../modules/import-kit/src/d1/index.ts';
+import { readD1PersistedImport, readD1SelectedImport } from '../../modules/import-kit/src/d1/index.ts';
+import { historicalRecords } from '../../modules/import-kit/src/door/record-reads.ts';
+import { recordKey } from '../../modules/import-kit/src/door/record-writes.ts';
 import { attachmentHash, canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { bugsnagReport } from '../bugsnag-import/report';
 import { recordLabel, snapshotOrganization } from './read-labels';
@@ -21,11 +23,16 @@ export async function finishOwnerRead(request: DoorRequest) {
  if (await erasedSince(request)) throw new DoorError('erased_during_request', 410);
  await authorized(request);
 }
-export function readOwnerInventory(request: DoorRequest) {
- return readD1PersistedImport({destination:request.options.destination, namespace:request.access.namespace,
+function inventoryContext(request:DoorRequest) {
+ return {destination:request.options.destination, namespace:request.access.namespace,
   mappingVersion:request.options.mapping.version,
   storage:{database:request.options.database, targets:request.options.targets},
-  authorization:{principalId:request.options.ownerPrincipalId, predicate:() => request.authority}});
+  authorization:{principalId:request.options.ownerPrincipalId, predicate:() => request.authority}};
+}
+
+export function readOwnerInventory(request: DoorRequest, jobId?:string) {
+ const context=inventoryContext(request);
+ return jobId ? readD1SelectedImport(context,{jobId}) : readD1PersistedImport(context);
 }
 
 type Blocker = {reasonCode:'native_edit_conflict'|'import_superseded'; kind:string; label:string|null; labelReasonCode:string|null};
@@ -73,7 +80,7 @@ export async function undoPreflight(request:DoorRequest,planId:string) {
   snapshot=null;
  }
  const projectCheck=await projectUndoCheck(db,job.id);
- const {blockers}=await undoAvailability(request,job,snapshot,await readOwnerInventory(request),projectCheck);
+ const {blockers}=await undoAvailability(request,job,snapshot,await readOwnerInventory(request,job.id),projectCheck);
  if (blockers.length) throw new DoorError(blockers[0].reasonCode,409);
  await finishOwnerRead(request);
  return {sql:`(${projectCheck.guard.sql}) AND NOT EXISTS(SELECT 1 FROM ik_jobs j JOIN ik_provenance v ON v.job_id=j.id
@@ -85,7 +92,7 @@ export async function undoPreflight(request:DoorRequest,planId:string) {
 
 /** Read the immutable reviewed snapshot with Base's custody checks; never
  * reconstruct erased labels or counts from a different copy of the export. */
-export async function readOwnerPlan(request:DoorRequest, planId:string, inventory?:PersistedImport) {
+export async function readOwnerPlan(request:DoorRequest, planId:string, inventory?:PersistedImport, reportRows?:TargetRow[]) {
  await authorized(request);
  const row = await planRow(request,planId), db = request.options.database;
  let snapshot:DoorSnapshot|null;
@@ -95,7 +102,18 @@ export async function readOwnerPlan(request:DoorRequest, planId:string, inventor
   snapshot = null;
  }
  const job = row.job_id ? await db.prepare('SELECT id,state,total,checkpoint FROM ik_jobs WHERE id=?').bind(row.job_id).first<{id:string;state:string;total:number;checkpoint:number}>() : null;
- const live = inventory ?? (job ? await readOwnerInventory(request) : {rows:[],provenance:[]});
+ let live = inventory ?? {rows:[],provenance:[]};
+ if (job && snapshot?.indexed && !reportRows) snapshot={...snapshot,records:await historicalRecords(request,snapshot)};
+ if (job && !inventory) {
+  if (snapshot && reportRows) {
+   const records=new Set(snapshot.plan.entries.map(e=>recordKey(e.source)));
+   const targets=snapshot.records.filter(r=>records.has(recordKey(r))).flatMap(r=>r.targets);
+   const owned=await readOwnerInventory(request,job.id);
+   const listed=await request.options.targets.listSelected!(db,request.options.destination,targets);
+   live={rows:[...new Map([...listed.rows,...owned.rows].map(row=>[canonicalJson([row.targetKind,row.targetId]),row])).values()],
+    provenance:owned.provenance};
+  } else live=snapshot ? await readOwnerInventory(request) : await readOwnerInventory(request,job.id);
+ }
  const representedProjects = new Set(snapshot?.records.flatMap(r => r.targets.filter(t => t.kind === 'project').map(t => t.id)) ?? []);
  const projectIds = snapshot ? live.rows.filter(r => r.targetKind === 'project' && representedProjects.has(r.targetId)).map(r => r.targetId).sort() : null;
  const organization = snapshot ? snapshotOrganization(snapshot) : null;
@@ -115,15 +133,28 @@ export async function readOwnerPlan(request:DoorRequest, planId:string, inventor
 
 /** Enrich only owner-facing responses. Business grants retain their existing
  * transport. No mapping, fingerprint, job or journal is changed here. */
-export async function ownerReadResponse(request:DoorRequest, response:Response, action:string) {
+export async function ownerReadResponse(request:DoorRequest,response:Response,action:string,reportRows?:TargetRow[],continuation=false) {
  if (!response.ok || !['plan','status','reconcile','apply','undo'].includes(action)) return response;
  const body = await response.json() as Record<string,any>;
+ if (action==='plan' && Array.isArray(body.gone)) return Response.json(body,{headers:response.headers});
+ const pageFacts=reportRows && {
+  projectIds:reportRows.filter(row=>row.targetKind==='project').map(row=>row.targetId).sort(),
+  nativeBytes:reportRows.reduce((total,row)=>total+Buffer.byteLength(canonicalJson(row.value)),0),
+ };
+ if (continuation && pageFacts) {
+  await finishOwnerRead(request);
+  return Response.json({...body,...pageFacts},{headers:response.headers});
+ }
  if (body.job) body.job = {...body.job,...unknownJobTimes()};
  if (['plan','status','reconcile'].includes(action) && typeof body.planId === 'string') {
-  const details = await readOwnerPlan(request,body.planId);
+  const details = await readOwnerPlan(request,body.planId,undefined,reportRows);
   // Preserve every original field, including reconcile's native by-kind counts.
   const {counts,rejected,...facts} = details;
   Object.assign(body,facts,{recordCounts:counts,recordCountsReasonCode:details.countsReasonCode});
+  if (pageFacts) {
+   body.projectIds=pageFacts.projectIds;
+   if (body.sentry) body.sentry.nativeBytes=pageFacts.nativeBytes;
+  }
   if (action === 'plan' && rejected) body.rejected = rejected;
  }
  body.reasonLabels = importReadReasons;
@@ -181,20 +212,30 @@ async function sentryAccounting(db:DoorRequest['options']['database'], snapshot:
    return field;
   });
  };
+ const accounted=new Map(entries.map(entry=>[entry.identity,accounting(entry)]));
  const fields=entries.filter(e=>e.source.kind!=='manifest').flatMap(entry=>{
-  return accounting(entry).map(field=>({kind:entry.source.kind,sourceId:entry.source.sourceId,location:entry.source.location.pointer??null,...field}));
+  return accounted.get(entry.identity)!.map(field=>({kind:entry.source.kind,sourceId:entry.source.sourceId,location:entry.source.location.pointer??null,...field}));
  });
  const arrays=entries.filter(e=>e.source.kind!=='manifest').flatMap(entry=>{
   const result:{kind:string;sourceId:string;path:string;elements:number;omitted:number[]}[]=[];
-  const local=new Map(accounting(entry).map(f=>[f.path,f.disposition]));
+  const local=new Map(accounted.get(entry.identity)!.map(f=>[f.path,f.disposition]));
   const walk=(value:any,path='')=>{
    if(Array.isArray(value))result.push({kind:entry.source.kind,sourceId:entry.source.sourceId,path,elements:value.length,
     omitted:value.flatMap((child:any,i:number)=>sourceLeaves(child,`${path}/${i}`).every(leaf=>['unmapped','rejected'].includes(local.get(leaf.path)??''))?[i]:[])});
    if(value&&typeof value==='object')for(const [key,child] of Object.entries(value))walk(child,`${path}/${key.replace(/~/g,'~0').replace(/\//g,'~1')}`);
   };walk((entry.source.payload as any).data);return result;
  });
+ const saved=new Map(snapshot.records.map(record=>[recordKey(record),record.targets]));
  const targetIds=new Set(snapshot.records.flatMap(record=>record.targets.map(target=>canonicalJson([target.kind,target.id]))));
  const native=live.rows.filter(row=>targetIds.has(canonicalJson([row.targetKind,row.targetId])));
+ const nativeByKey=new Map(native.map(row=>[canonicalJson([row.targetKind,row.targetId]),row]));
+ const kindOrder=['import-proposal','project','release','issue','event'];
+ const sourcesByKey=new Map<string,typeof records>();
+ for(const source of records){
+  const key=recordKey(source),group=sourcesByKey.get(key)??[];
+  group.push(source);
+  sourcesByKey.set(key,group);
+ }
  const loaders=entries.filter(e=>e.source.kind==='keys').map(entry=>{
   const p=entry.source.payload as any,d=p.data;
   return {sourceId:entry.source.sourceId,project:p.project,sourceKeyId:d.id,settings:{isActive:d.isActive??null,rateLimit:d.rateLimit??null,browserSdkVersion:d.browserSdkVersion??null,dynamicSdkLoaderOptions:d.dynamicSdkLoaderOptions??null},replacementScriptTag:null,
@@ -203,10 +244,13 @@ async function sentryAccounting(db:DoorRequest['options']['database'], snapshot:
  const fieldGroups=new Map<string,typeof fields>();
  for(const field of fields){const key=canonicalJson([field.kind,field.sourceId]);const group=fieldGroups.get(key)??[];group.push(field);fieldGroups.set(key,group)}
  const byteLedger=entries.filter(e=>e.source.kind!=='manifest').map(entry=>{
-  const source=records.filter(r=>r.kind===entry.source.kind&&r.sourceId===entry.source.sourceId);
+  const source=sourcesByKey.get(recordKey(entry.source))??[];
   const sourceBytes=source.reduce((n,r)=>n+new TextEncoder().encode(JSON.stringify((r.payload as any).data)).length,0);
-  const targets=snapshot.records.find(r=>r.kind===entry.source.kind&&r.sourceId===entry.source.sourceId)?.targets??[];
-  const present=native.filter(row=>targets.some(target=>target.kind===row.targetKind&&target.id===row.targetId));
+  const targets=saved.get(recordKey(entry.source))??[];
+  const present=targets.flatMap(target=>{
+   const row=nativeByKey.get(canonicalJson([target.kind,target.id]));
+   return row?[row]:[];
+  }).sort((a,b)=>kindOrder.indexOf(a.targetKind)-kindOrder.indexOf(b.targetKind)||(a.targetId<b.targetId?-1:a.targetId>b.targetId?1:0));
   const nativeBytes=present.reduce((n,row)=>n+new TextEncoder().encode(canonicalJson(row.value)).length,0);
   const own=fieldGroups.get(canonicalJson([entry.source.kind,entry.source.sourceId]))??[];
   return {kind:entry.source.kind,sourceId:entry.source.sourceId,sourceBytes,nativeBytes,difference:sourceBytes-nativeBytes,

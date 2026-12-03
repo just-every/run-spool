@@ -55,6 +55,36 @@ async function read(db:D1Database,destination:string,kind:string,id:string):Prom
   const {import_native_edited:edited,...columns}=native;
   return {destination,targetKind:kind,targetId:id,revision:edited?`native-edited:${metadata?.revision}`:metadata?.revision??`native:${sha256(canonicalJson(native))}`,value:{native:columns,source:metadata?JSON.parse(metadata.source):null}};
 }
+type Definition = typeof definitions[string];
+function nativeJoin(d:Definition) {
+  return d.keys.map((key,i)=>`n.${key}=${d.keys.length===1?'m.id':`json_extract(m.id,'$[${i}]')`}`).join(' AND ');
+}
+function nativeTarget(row:any,destination:string,kind:string):TargetRow {
+  const {import_target_id,import_revision,import_source,import_native_edited,...native}=row;
+  return {destination,targetKind:kind,targetId:import_target_id,
+    revision:import_native_edited?'native-edited:'+import_revision:import_revision,value:{native,source:JSON.parse(import_source)}};
+}
+// Fence all native columns and source custody. An event's native digest also
+// binds its payload, while the diagnostic is written only by the importer.
+function matchImportedRows(kind:string,d:Definition,rows:TargetRow[]):D1Sql {
+  const compact=kind==='event'?['payload','diagnostic']:[];
+  const exact=d.columns.filter(key=>!compact.includes(key));
+  const encoder=new TextEncoder();
+  const expected=rows.map(row=>{
+    const value=row.value as any;
+    const native=value?.native;
+    if(!native||value.source===null||Object.keys(native).some(key=>!d.columns.includes(key))||d.columns.some(key=>!(key in native)))throw new Error('Native row schema changed');
+    return [row.targetId,row.revision,canonicalJson(value.source),...exact.map(key=>native[key]),
+      ...compact.map(key=>typeof native[key]==='string'?encoder.encode(native[key]).length:null)];
+  });
+  const revision=`CASE WHEN ${nativeEdit(kind,'n','m.source')} THEN 'native-edited:'||m.revision ELSE m.revision END`;
+  const actual=[...exact.map(key=>`n.${key}`),...compact.map(key=>`length(CAST(n.${key} AS BLOB))`)];
+  const reviewed=actual.map((_,i)=>`json_extract(e.value,'$[${i+3}]')`);
+  return sql(`NOT EXISTS(SELECT 1 FROM json_each(?) e WHERE NOT EXISTS(
+    SELECT 1 FROM sentry_import_targets m JOIN ${d.table} n ON ${nativeJoin(d)}
+    WHERE m.kind=? AND m.id=json_extract(e.value,'$[0]') AND ${revision}=json_extract(e.value,'$[1]')
+    AND m.source=json_extract(e.value,'$[2]') AND json_array(${actual.join(',')})=json_array(${reviewed.join(',')})))`,JSON.stringify(expected),kind);
+}
 export const sentryTargets:D1TargetAdapter={
   read,
   matches(row,destination,kind,id){
@@ -93,43 +123,38 @@ export const sentryTargets:D1TargetAdapter={
     if(destination!=='spool-owner')throw new Error('Invalid import destination');
     const rows:TargetRow[]=[];
     for(const [kind,definition] of Object.entries(definitions)){
-      const join=definition.keys.map((key,index)=>`n.${key}=${definition.keys.length===1?'m.id':`json_extract(m.id,'$[${index}]')`}`).join(' AND ');
-      const {results}=await db.prepare(`SELECT n.*,${nativeEdit(kind,'n','m.source')} AS import_native_edited,m.id AS import_target_id,m.revision AS import_revision,m.source AS import_source FROM sentry_import_targets m JOIN ${definition.table} n ON ${join} WHERE m.kind=? ORDER BY m.id`).bind(kind).all<any>();
-      for(const {import_target_id,import_revision,import_source,import_native_edited,...native} of results)rows.push({destination,targetKind:kind,targetId:import_target_id,revision:import_native_edited?'native-edited:'+import_revision:import_revision,value:{native,source:JSON.parse(import_source)}});
+      const {results}=await db.prepare(`SELECT n.*,${nativeEdit(kind,'n','m.source')} AS import_native_edited,m.id AS import_target_id,m.revision AS import_revision,m.source AS import_source FROM sentry_import_targets m JOIN ${definition.table} n ON ${nativeJoin(definition)} WHERE m.kind=? ORDER BY m.id`).bind(kind).all<any>();
+      for(const row of results)rows.push(nativeTarget(row,destination,kind));
     }
     return rows;
   },
-  // Compact, exact comparisons use every listed native column and custody value,
-  // except an event's payload and diagnostic, which would carry every imported
-  // event into one read: the payload is compared through the event's native
-  // digest (sha256 of the canonical event, which every native writer of a
-  // payload sets in the same statement) and its byte length, the diagnostic
-  // (written only by the importer) through its byte length. Single-row
-  // `matches` stays exact. No revision-only shortcut or digest of
-  // caller-supplied metadata can hide an edit.
+  async listSelected(db,destination,keys){
+    if(destination!=='spool-owner')throw new Error('Invalid import destination');
+    const rows:TargetRow[]=[], guards:D1Sql[]=[];
+    for(const [kind,d] of Object.entries(definitions)){
+      const ids=[...new Set(keys.filter(key=>key.kind===kind).map(key=>key.id))];
+      for(let i=0;i<ids.length;i+=32){
+        const encoded=JSON.stringify(ids.slice(i,i+32));
+        const {results}=await db.prepare(`SELECT n.*,${nativeEdit(kind,'n','m.source')} AS import_native_edited,
+          m.id AS import_target_id,m.revision AS import_revision,m.source AS import_source
+          FROM json_each(?) k CROSS JOIN sentry_import_targets m JOIN ${d.table} n ON ${nativeJoin(d)}
+          WHERE m.kind=? AND m.id=k.value`).bind(encoded,kind).all<any>();
+        const found=results.map(row=>nativeTarget(row,destination,kind));
+        rows.push(...found);
+        guards.push(sql(`(SELECT count(*) FROM json_each(?) k CROSS JOIN sentry_import_targets m
+          JOIN ${d.table} n ON ${nativeJoin(d)} WHERE m.kind=? AND m.id=k.value)=?`,encoded,kind,found.length));
+        if(found.length)guards.push(matchImportedRows(kind,d,found));
+      }
+    }
+    return {rows,guards};
+  },
   matchesMany(rows,destination){
     if(destination!=='spool-owner')throw new Error('Invalid import destination');
     const guards:D1Sql[]=[];
-    const encoder=new TextEncoder();
     for(const [kind,d] of Object.entries(definitions)){
-      const compact=kind==='event'?['payload','diagnostic']:[];
-      const exact=d.columns.filter(key=>!compact.includes(key));
-      const expected=rows.filter(row=>row.targetKind===kind).map(row=>{
-        const a=address(destination,kind,row.targetId),value=row.value as any;
-        if(!value?.native||value.source===null||Object.keys(value.native).some(key=>!a.columns.includes(key))||a.columns.some(key=>!(key in value.native)))throw new Error('Native row schema changed');
-        return [row.targetId,row.revision,canonicalJson(value.source),...exact.map(key=>value.native[key]),...compact.map(key=>typeof value.native[key]==='string'?encoder.encode(value.native[key]).length:null)];
-      });
-      const revision=`CASE WHEN ${nativeEdit(kind,'n','m.source')} THEN 'native-edited:'||m.revision ELSE m.revision END`;
-      // A flat tuple keeps the compiled predicate within D1's expression depth
-      // when the kit combines all target kinds and the live authority fence.
-      const actual=[...exact.map(key=>`n.${key}`),...compact.map(key=>`length(CAST(n.${key} AS BLOB))`)];
-      const reviewed=actual.map((_,i)=>`json_extract(e.value,'$[${i+3}]')`);
-      const match=`json_array(${actual.join(',')})=json_array(${reviewed.join(',')})`;
-      guards.push(sql(`(SELECT COUNT(*) FROM sentry_import_targets WHERE kind=?)=? AND NOT EXISTS(
-        SELECT 1 FROM json_each(?) e WHERE NOT EXISTS(
-          SELECT 1 FROM sentry_import_targets m JOIN ${d.table} n ON ${d.keys.map((key,i)=>`n.${key}=${d.keys.length===1?'m.id':`json_extract(m.id,'$[${i}]')`}`).join(' AND ')}
-          WHERE m.kind=? AND m.id=json_extract(e.value,'$[0]') AND ${revision}=json_extract(e.value,'$[1]')
-          AND m.source=json_extract(e.value,'$[2]') AND ${match}))`,kind,expected.length,JSON.stringify(expected),kind));
+      const expected=rows.filter(row=>row.targetKind===kind);
+      guards.push(sql('(SELECT count(*) FROM sentry_import_targets WHERE kind=?)=?',kind,expected.length));
+      guards.push(matchImportedRows(kind,d,expected));
     }
     guards.push(this.matchesCount!(rows.length,destination));
     return guards;

@@ -128,6 +128,14 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
   assert.equal([...held.values()].filter(order => order.has(retired)).length, 1);
   let lastFile;
   for (const part of parts) lastFile = await apply(part);
+  const door=sentryDoorClient({endpoint:origin,cookie,organization});
+  const last=plans.at(-1), report=await door.reconcile(last.planId);
+  assert.equal(report.ok,true,'the current head reconciles across its retained parts');
+  const retainedEventIds=new Set([...rows(seed,'events'),...rows(next,'events')].map(event=>event.eventID));
+  assert.equal(report.counts.byKind.event,retainedEventIds.size);
+  assert.equal(report.counts.sourceRecords,report.sourceIds.length);
+  assert.equal(new Set(report.sourceIds.map(({kind,sourceId})=>JSON.stringify([kind,sourceId]))).size,report.sourceIds.length);
+  assert.equal(last.summary.gone,last.differences.gone.length,'the plan includes every omitted source key');
 
   const projectSlugs = new Map(rows(next, 'projects').map(p => [p.name, p.slug]));
   const addedTo = rows(next, 'releases').find(r => r.version === added).projects.map(p => p.slug);

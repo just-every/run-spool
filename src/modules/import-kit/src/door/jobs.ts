@@ -4,6 +4,7 @@ import { rollbackD1Import, undoD1Import } from '../d1/reverse.ts';
 import { loadPlans } from '../d1/plans.ts';
 import type { DoorPlanRow, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext, reserveApply } from './authority.ts';
+import { reportPage } from './record-reads.ts';
 import { inspectRecords } from './inventory.ts';
 import { DoorError } from './protocol.ts';
 import { assertion, authorized, fenced, lineage, loadSnapshot, planRow, snapshotHeld, sql, transact } from './store.ts';
@@ -94,13 +95,27 @@ export async function status(request: DoorRequest, input: Record<string,unknown>
     caption:approval?approvalCaption(approval,row.fingerprint,failureCode):null};
 }
 export async function reconcile(request: DoorRequest, input: Record<string,unknown>) {
-  const row = await associated(request,await planRow(request,text(input.planId,'plan_id'))), snapshot = await loadSnapshot(request,row);
-  if (!row.job_id || (await readD1ImportJob(row.job_id,kitContext(request,snapshot))).state!=='completed') throw new DoorError('import_not_completed',409);
+  const row = await associated(request,await planRow(request,text(input.planId,'plan_id')));
+  const paged=request.options.indexedLineage;
+  let snapshot:DoorSnapshot|undefined;
+  if (input.cursor === undefined) {
+    snapshot=await loadSnapshot(request,row);
+    if (!row.job_id || (await readD1ImportJob(row.job_id,kitContext(request,snapshot))).state!=='completed') throw new DoorError('import_not_completed',409);
+  } else {
+    const job=await request.options.database.prepare('SELECT state FROM ik_jobs WHERE id=?').bind(row.job_id).first();
+    if (job?.state!=='completed') throw new DoorError('import_not_completed',409);
+    if (!(await request.options.database.prepare('SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=? LIMIT 1').bind(row.id).first())) {
+      throw new DoorError('snapshot_withdrawn',410,{planId:row.id});
+    }
+  }
   const current = await lineage(request);
   if (current.head_id!==row.id) throw new DoorError('import_superseded',409);
-  const report = await inspectRecords(request,snapshot.records);
+  const {records,next}=paged?await reportPage(request,row,input.cursor):{records:snapshot!.records,next:undefined};
+  const recordTotal=paged && snapshot ? snapshot.indexed?.records ?? snapshot.records.length : undefined;
+  if (recordTotal!==undefined && !next && recordTotal!==records.length) throw new DoorError('import_lineage_incomplete',409);
+  const report = await inspectRecords(request,records);
   await authorized(request);
-  return {planId:row.id,fingerprint:row.fingerprint,bundleSha256:snapshot.bundleSha256,...report};
+  return {planId:row.id,fingerprint:row.fingerprint,bundleSha256:row.bundle_sha256,...report,...next?{cursor:next,...recordTotal!==undefined?{recordTotal}:{}}:{}};
 }
 /** RER's cleanup for a plan created only while checking an executor's report.
  * It can discard private plan custody, never a reviewed or published import. */

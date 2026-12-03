@@ -59,7 +59,7 @@ const stages = {
  importedRules: `EXISTS(SELECT 1 FROM alert_metric_states m JOIN alert_rules r ON r.id=m.rule_id AND r.revision=m.revision
   JOIN alert_rule_configs c ON c.rule_id=r.id AND c.revision=r.revision
   WHERE r.enabled=0 AND r.revision=1 AND m.reason IN (?7,?8) AND r.created<=?1 AND (m.updated<=?1-3600000
-   OR EXISTS(SELECT 1 FROM events e WHERE e.project=r.project AND e.received>=m.updated-120000)
+   OR EXISTS(SELECT 1 FROM events e WHERE e.project=r.project AND e.historical=0 AND e.received>=m.updated-120000)
    OR EXISTS(SELECT 1 FROM sentry_transactions t WHERE t.project=r.project AND t.received>=m.updated-120000)
    OR EXISTS(SELECT 1 FROM health_sessions h WHERE h.project=r.project AND h.started>=m.updated-120000)
    OR EXISTS(SELECT 1 FROM health_aggregates g WHERE g.project=r.project AND g.started>=m.updated-120000)))`,

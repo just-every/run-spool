@@ -10,15 +10,16 @@ import { mapAlert, sentryRuleKinds } from './alert-rules';
 import { issueTitle, mappingVersion, sourceText } from './source.ts';
 import { sentryIssueLabel } from './issue-label';
 import { sourceRoster, type RosterDestination } from './roster-plan';
-export const nativeProject=(organization:string,slug:string,vendor='sentry')=>`${vendor}-${sha256(JSON.stringify([organization,slug])).slice(0,32)}`;
+import { nativeIssue,nativeProject } from './native-identity';
+export { nativeProject } from './native-identity';
 const time=(value:any)=>{const n=Date.parse(value);if(!Number.isSafeInteger(n)||n<0)throw new Error('Source timestamp required');return n};
 const effects=(targetKind:string,targetId:string,native:any,source:any):MappingResult=>({effects:[{targetKind,targetId,value:{native,source}}]});
 const omitted=(data:any,allowed:string[])=>Object.keys(data).filter(key=>!allowed.includes(key)).map(field=>({field,reason:`Not represented in ${branding.name}; exact source remains in the private import journal.`}));
 /** Pure mapping: no credentials, lifecycle execution, alerts or SDK admission. */
-export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld, directory?:RosterDestination, occupiedProjects:ReadonlySet<string>=new Set()):ImportMapping {
+export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld, directory?:RosterDestination):ImportMapping {
   const roster=sourceRoster(bundle,directory);
   const projectId=(org:string,slug:string)=>nativeProject(org,slug,vendor);
-  const issueId=(org:string,slug:string,id:string)=>sha256(JSON.stringify([vendor,org,slug,id]));
+  const issueId=(org:string,slug:string,id:string)=>nativeIssue(org,slug,id,vendor);
   const provenance=(source:any)=>vendor==='sentry'?source:{...source,vendor};
   sourceText(operationKey,'import operation key');
   const occurrence=(id:string)=>{const hex=sha256(JSON.stringify([operationKey,id]));return `${hex.slice(0,8)}-${hex.slice(8,12)}-4${hex.slice(13,16)}-8${hex.slice(17,20)}-${hex.slice(20,32)}`};
@@ -28,7 +29,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   const eventErrors=new Map<string,string>(),counts=new Map<string,number>(),distSets=new Map<string,Set<string>>();
   for(const record of bundle.records){const p=record.payload as any;if(record.kind==='projects'){const slug=sourceText(p.data.slug,'project slug');if(projects.has(slug)&&canonicalJson(projects.get(slug))!==canonicalJson(p.data))throw new Error('Conflicting project slug');projects.set(slug,p.data)}if(record.kind==='issues')issues.set(JSON.stringify([p.project,p.data.id]),p.data)}
   for(const [slug,data] of projects){try{
-   if(occupiedProjects.has(projectId(organization,slug)))throw new Error('Project is already present under another import source');
+   if(held.occupiedProjects.has(projectId(organization,slug)))throw new Error('Project is already present under another import source');
    sourceText(data.name,'project name');time(data.dateCreated);
   }catch(error){projectErrors.set(slug,(error as Error).message)}}
   for(const [key,data] of issues){try{const [slug]=JSON.parse(key);if(!projects.has(slug)||projectErrors.has(slug))throw new Error('Issue project is missing or rejected');sourceText(data.id,'issue id');issueTitle(data.title);if(!['unresolved','resolved','ignored'].includes(data.status))throw new Error('Unsupported source issue state');if(time(data.firstSeen)>time(data.lastSeen))throw new Error('Issue timestamps are reversed')}catch(error){issueErrors.set(key,(error as Error).message)}}
@@ -51,7 +52,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   const orderByProject = new Map<string, ProjectReleaseOrder>();
   const namesByProject = new Map<string, Map<string, number>>();
   for (const slug of projects.keys()) {
-    orderByProject.set(slug, new ProjectReleaseOrder(held.releases, projectId(organization, slug)));
+    orderByProject.set(slug, new ProjectReleaseOrder(held, projectId(organization, slug)));
     namesByProject.set(slug, new Map());
   }
   // Native release identity has one build. Ambiguous exported distributions are rejected explicitly.
@@ -112,11 +113,11 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
     for (const record of bundle.records) if (acceptedEvents.has(record.sourceId)) {
       capturedEvents.add(JSON.stringify([projectId(organization, (record.payload as any).project), acceptedEvents.get(record.sourceId)!.event.eventId]));
     }
-    const keptEvents = new Map<string, number[]>();
+    const keptEvents = new Map(held.eventStats.map(row=>[row.issue,{count:row.count,seq:row.seq}]));
     for (const event of held.events) {
       if (capturedEvents.has(JSON.stringify([event.project, event.id]))) continue;
-      if (!keptEvents.has(event.issue)) keptEvents.set(event.issue, []);
-      keptEvents.get(event.issue)!.push(event.seq);
+      const kept=keptEvents.get(event.issue)??{count:0,seq:0};
+      keptEvents.set(event.issue,{count:kept.count+1,seq:Math.max(kept.seq,event.seq)});
     }
     for (const record of bundle.records) {
       const payload = record.payload as any;
@@ -124,9 +125,9 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
       if (record.kind === 'issues') {
         const key = JSON.stringify([payload.project, payload.data.id]);
         const named = payload.data.lastRelease ?? payload.data.release ?? payload.data.firstRelease;
-        const kept = keptEvents.get(issueId(organization, payload.project, payload.data.id)) ?? [];
-        payload.releaseSeq = Math.max(observed.get(key) ?? 0, sequences?.get(named?.version ?? named) ?? 0, ...kept);
-        payload.eventCount = (counts.get(key) ?? 0) + kept.length;
+        const kept = keptEvents.get(issueId(organization, payload.project, payload.data.id)) ?? {count:0,seq:0};
+        payload.releaseSeq = Math.max(observed.get(key) ?? 0, sequences?.get(named?.version ?? named) ?? 0, kept.seq);
+        payload.eventCount = (counts.get(key) ?? 0) + kept.count;
         const preferences={...heldPreferences.get(issueId(organization,payload.project,payload.data.id))};
         if(payload.viewerMemberId&&typeof payload.data.isSubscribed==='boolean'){
           const viewer=proposalId(organization,'member',payload.viewerMemberId);
