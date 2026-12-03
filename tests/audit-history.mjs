@@ -90,6 +90,34 @@ try {
  });
  assert.deepEqual(rows.filter(r=>r.action==='archive.export').map(r=>r.outcome),['started','succeeded'],
   'the progress response does not record success before the archive completes');
+ {
+  // No export outlives its download: a HEAD starts none, an archive request sweeps one past its age, and the
+  // owner's door drops one now. Each drop removes only that job's recorded copies, parts and segments.
+  const db=await app.db(),snap=id=>'rer_portability_snap_'+id.replaceAll('-','')+'_0',now=Date.now();
+  const seed=(id,age)=>db.batch([db.prepare(`CREATE TABLE "${snap(id)}"(x)`),db.prepare(`CREATE TABLE "${snap(id)}_meta"(x)`),
+   db.prepare("INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES(?,'export','direct','complete',?)").bind(id,JSON.stringify({manifest:{exportedAt:new Date(now-age).toISOString(),objects:[]},copies:{t:snap(id)}})),
+   db.prepare("INSERT INTO rer_portability_parts(job,idx,sha256) VALUES(?,0,'x')").bind(id),db.prepare("INSERT INTO rer_portability_segments(job,part,segment,data) VALUES(?,0,0,'x')").bind(id)]);
+  const left=async id=>[(await db.prepare('SELECT COUNT(*) n FROM sqlite_master WHERE name IN (?1,?1||\'_meta\')').bind(snap(id)).first()).n,
+   (await db.prepare('SELECT (SELECT COUNT(*) FROM rer_portability_parts WHERE job=?1)+(SELECT COUNT(*) FROM rer_portability_segments WHERE job=?1) n').bind(id).first()).n,
+   (await db.prepare('SELECT phase FROM rer_portability_jobs WHERE id=?').bind(id).first()).phase];
+  const [stale,fresh,door]=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()];
+  await seed(stale,31*60000);await seed(fresh,0);await seed(door,0);
+  const jobs=async()=>(await db.prepare('SELECT COUNT(*) n FROM rer_portability_jobs').first()).n,count=await jobs();
+  rows=await since(async()=>{const head=await req('/api/archive','HEAD');assert.equal(head.status,200);assert.equal(head.headers.get('content-type'),'application/x-ndjson')});
+  assert.equal(await jobs(),count,'a HEAD starts no export');
+  assert.deepEqual(rows.filter(r=>r.action==='archive.export'),[],'a HEAD records no download');
+  for(let i=0;i<50&&(await left(stale))[2]!=='aborted';i++)await new Promise(r=>setTimeout(r,100));
+  assert.deepEqual(await left(stale),[0,0,'aborted'],'the archive request swept the export past its age');
+  assert.deepEqual(await left(fresh),[2,2,'complete'],'a recent export is left to its download');
+  const path='/api/archive/exports/'+door;
+  assert.equal((await req(path,'DELETE',undefined,{Cookie:''})).status,401);
+  assert.equal((await req(path,'DELETE',undefined,{Origin:'https://foreign.example'})).status,403);
+  assert.deepEqual(await (await req(path,'DELETE')).json(),{id:door,phase:'aborted'});
+  assert.deepEqual(await left(door),[0,0,'aborted']);
+  assert.deepEqual(await left(fresh),[2,2,'complete'],'the door drops only the export it names');
+  assert.equal((await req('/api/archive/exports/'+crypto.randomUUID(),'DELETE')).status,404);
+  await req('/api/archive/exports/'+fresh,'DELETE');
+ }
 
  // Restore appends the archived chronology after the destination's own, then records the restore.
  target=await startTestWorker(15556);
