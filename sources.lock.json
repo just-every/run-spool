@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "2d2effa4928a35acb3bc027c8a9b1d4c8f3b7605e1b46d4716426607f8052341",
+      "sha256": "6e306ce424697fb90df3e4a0c1fbd56fdb778fa850834d3ba9dd8abdcdda496a",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4282,7 +4282,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "ee0f6c22c2f713b808fc8ab446d20d58d14840bba36db320f08370952462b378",
+      "sha256": "4f3efd489eda7f4559a28aac819fde005a7be4ec0e2dd08a21390791c3d00105",
       "executable": false
     },
     "package.json": {
@@ -4578,7 +4578,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "710ca8bcc8d7e98ebe0ceb7b621f7b76bb4e79c4fb46df77865ea6ccb80cd020",
+      "sha256": "0a67a58683c424d76fcef521941747d3b880976d194a00576d2dcd9dda104c07",
       "executable": false
     },
     "release-history/0.6.0.json": {
@@ -4614,11 +4614,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "bebba4f7fcb42da7d25aeba1e7bf0d4f8be851a1e00286ef55e6d400bd558b19",
+      "sha256": "f2111825d6a988af5eacfd05338a7f99a915318221f751f9331e4fde352c9ba0",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "46832b3e6412a323fbd300ecd300f609b0608660d71b2ba55b51e851de0ea4b6",
+      "sha256": "57c60b48cb77c743ee36502ddd0a3a489d6027641c1121124dca089cec831962",
       "executable": false
     },
     "rer-project.json": {
@@ -6058,11 +6058,11 @@
       "executable": false
     },
     "src/domain/archive-stream.ts": {
-      "sha256": "6f8fa52ee936157dae935371e620987faa0889ee4db447a35d53a4ce7c49c8e8",
+      "sha256": "9877c06f23ff568599659d096bb1936d0bb557e974441f309fbfa6b031147f41",
       "executable": false
     },
     "src/domain/archive-sweep.ts": {
-      "sha256": "657237387e81e96e8ac69130dee82ecf5f550c9c4819a78e64662a37c9f5a311",
+      "sha256": "0226162a31e40e0171f4aecd9afdc7d5fd0a60064273608fe4a7a269e4ee8d5a",
       "executable": false
     },
     "src/domain/archive.ts": {
@@ -10550,7 +10550,7 @@
       "executable": false
     },
     "src/server-scheduled.ts": {
-      "sha256": "61e00c400c463dc4f9ac27bb8c255c8fc3e410e0287837ac6d3e30e039c70565",
+      "sha256": "d7ad91b3b584ad07012aa5035aa9d66f925919ab2c87a5f40f52e7047d9120b6",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -11586,7 +11586,7 @@
       "executable": false
     },
     "tests/audit-history.mjs": {
-      "sha256": "a8b873e310c4a423d7ffc73c3c33a19efddcca3c4274cb4baf40fcb2ac64f339",
+      "sha256": "5868788d96fb037a030ef282742e447fedec17c038d4f989d295d59d387e4fb3",
       "executable": false
     },
     "tests/audit-state.mjs": {

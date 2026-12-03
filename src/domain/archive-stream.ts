@@ -1,5 +1,6 @@
 import { PortabilityError, type Portability } from '../modules/portability/index.mjs';
 import { archiveProgressByte } from './archive-progress';
+import { exportTouchInterval, touchExport } from './archive-sweep';
 
 export type ArchiveRequestLifetime = {
  signal: AbortSignal;
@@ -7,6 +8,7 @@ export type ArchiveRequestLifetime = {
 };
 
 type ArchiveService = {
+ db: D1Database;
  exports: Portability['exports'] & {
   advance: (id: string, options: Parameters<Portability['exports']['advance']>[1], presentation: { includeOrderedHash: boolean }) => ReturnType<Portability['exports']['advance']>;
  };
@@ -49,11 +51,17 @@ export async function archiveStream(service: ArchiveService, lifetime?: ArchiveR
  try {
   const source = await prepare;
   signal?.throwIfAborted();
+  // A download still streaming marks its export as read, so the idle sweep (archive-sweep.ts) never drops it.
+  let touched = Date.now();
   return new ReadableStream({
    async pull(controller) {
     try {
      const next = await source.read();
      signal?.throwIfAborted();
+     if (!next.done && Date.now() - touched >= exportTouchInterval) {
+      touched = Date.now();
+      await touchExport(service.db, id!, touched);
+     }
      if (next.done) {
       await cleanup();
       signal?.throwIfAborted();

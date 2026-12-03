@@ -4,7 +4,7 @@
 
 ## 0.7.53 — 2026-12-03
 
-- A private archive no longer leaves a copy of the installation's data in its database. `HEAD /api/archive` answers without starting an export, and any export older than 30 minutes, such as a download nobody read, is removed by the next archive request or the quarter-hour scheduled run. The owner can drop one export at once with `DELETE /api/archive/exports/<job id>`; it is recorded in the action history.
+- A private archive no longer leaves a copy of the installation's data in its database. `HEAD /api/archive` answers without starting an export, and any export idle for 30 minutes, such as a download nobody read, is removed by the next archive request or the quarter-hour scheduled run. The owner can drop one export at once with `DELETE /api/archive/exports/<job id>`; it is recorded in the action history.
 
 ## 0.7.52 — 2026-12-03
 
