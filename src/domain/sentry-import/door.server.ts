@@ -1,6 +1,8 @@
-import { createImportDoorHandler, DoorError, enableDoorAtFirstClaim } from '../../modules/import-kit/src/door/index.ts';
+import { DoorError, enableDoorAtFirstClaim } from '../../modules/import-kit/src/door/index.ts';
+import { admit, enabled } from '../../modules/import-kit/src/door/admission.ts';
+import { createDoorHandler } from '../../modules/import-kit/src/door/handler.ts';
 import { createImportOperatorHandler } from '../../modules/import-kit/src/door/operator.ts';
-import type { DoorRequest, ImportDoorRawSource, ImportDoorResolvedSource, ImportDoorSource } from '../../modules/import-kit/src/door/types.ts';
+import type { DoorRequest, ImportDoorOptions, ImportDoorRawSource, ImportDoorResolvedSource, ImportDoorSource } from '../../modules/import-kit/src/door/types.ts';
 import { doorFence, erasures } from '../../modules/import-kit/src/door/store.ts';
 import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 import type { ImportMapping, SourceBundle } from '../../modules/import-kit/src/types.ts';
@@ -43,7 +45,7 @@ export async function doorKey(env: ManagedBindings): Promise<string> {
 /** One Sentry organization bundle per request: the parser checks the bundle
  * belongs to its namespace and builds the whole-bundle mapping it needs. Every
  * read of the upload parses it again from the start. */
-function sentryImport(held: Held, organization?: string, roster?: RosterDestination): ImportDoorSource {
+function sentryImport(held: Held, organization: string|undefined, roster: RosterDestination|undefined, occupied:ReadonlySet<string>): ImportDoorSource {
  let mapping: ImportMapping | undefined;
  return {
   parse(value, index) {
@@ -51,7 +53,7 @@ function sentryImport(held: Held, organization?: string, roster?: RosterDestinat
    const records = parseSentryOrganization(value);
    if (organization !== undefined && (records[0].payload as any).organization.slug !== organization) throw new Error('Bundle organization differs from its import namespace');
    // The operation key Business imports have always used: one bundle, one set of occurrence ids.
-   mapping = organizationMapping({ records } as SourceBundle, 'business:' + sha256(canonicalJson(value)), 'sentry', undefined, held, roster);
+   mapping = organizationMapping({ records } as SourceBundle, 'business:' + sha256(canonicalJson(value)), 'sentry', undefined, held, roster, occupied);
    return records;
   },
   mapping: { version: mappingVersion, map(record) {
@@ -93,27 +95,27 @@ export async function importSource(db: D1Database, key: string, name: string, ac
  }
  const imported = async () => action === 'plan' || action === 'archive' || action === 'restore-check' ? heldRecords(db, key, name) : nothingHeld;
  const roster = ownerEmail && ['plan','archive','restore-check'].includes(action??'') ? await rosterDestination(db,ownerEmail) : undefined;
- if (name === 'sentry') return sentryImport(await imported(),undefined,roster);
- if (name.startsWith(csvPrefix)) {
-  let organization: string;
-  try { organization=sourceText(name.slice(csvPrefix.length),'organization'); } catch { return null; }
-  const occupied=new Set<string>();
-  if (action==='plan') {
+ const occupied = async () => {
+   if (action!=='plan') return new Set<string>();
    const rows=await db.prepare(`SELECT id FROM projects n WHERE id GLOB 'sentry-*' AND NOT EXISTS(
     SELECT 1 FROM ik_provenance v JOIN ik_door_plans p ON p.job_id=v.job_id
     WHERE p.installation_id=? AND p.namespace=? AND v.target_kind='project' AND v.target_id=n.id AND v.reversed=0)`)
     .bind(key,name).all<{id:string}>();
-   for (const row of rows.results) occupied.add(row.id);
-  }
-  return sentryCsv(await imported(),organization,occupied);
+   return new Set(rows.results.map(row=>row.id));
+ };
+ if (name === 'sentry') return sentryImport(await imported(),undefined,roster,await occupied());
+ if (name.startsWith(csvPrefix)) {
+  let organization: string;
+  try { organization=sourceText(name.slice(csvPrefix.length),'organization'); } catch { return null; }
+  return sentryCsv(await imported(),organization,await occupied());
  }
  if (name.startsWith(namespacePrefix)) {
   let organization: string;
   try { organization = sourceText(name.slice(namespacePrefix.length), 'organization'); } catch { return null; }
-  return sentryImport(await imported(),organization,roster);
+  return sentryImport(await imported(),organization,roster,await occupied());
  }
  const held = await db.prepare('SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=?').bind(key, name).first();
- return held ? sentryImport(await imported()) : null;
+ return held ? sentryImport(await imported(),undefined,undefined,await occupied()) : null;
 }
 
 async function activeOwner(db: D1Database) {
@@ -161,9 +163,8 @@ export async function openDoorAtBusinessApproval(env: ManagedBindings, key?: str
  catch (error) { if (!(error instanceof DoorError && error.code==='owner_required')) throw error; }
 }
 
-/** Business grants: off until the owner enables them in Settings (or the first
- * claim does, on a Business-provisioned install), and only with RER's trusted
- * key ring configured, whatever the claim mode (bootstrap or signed). */
+/** Older signed Business grants keep their action-specific authorization and
+ * share strict undo preflight with the paired agent and owner. */
 async function grantResponse(request: Request, env: ManagedBindings) {
  let claim;
  try { claim = ownerClaimConfig(env); } catch { return Response.json({ error: 'not_found' }, { status: 404 }); }
@@ -174,9 +175,16 @@ async function grantResponse(request: Request, env: ManagedBindings) {
  // Choose a bounded source quota only. Base still verifies the signature, owner, exact namespace and every action.
  let sentry=false;try{const payload=JSON.parse(Buffer.from(name?.split('.')[1]??'', 'base64url').toString());sentry=typeof payload.namespace==='string'&&sentryNamespace(payload.namespace)}catch{}
  const limits=sentry?sentryLimits:legacyLimits;
- return createImportDoorHandler({ database: env.DB, targets: sentryTargets, claim, installationId: key,
+ const options:ImportDoorOptions={ database: env.DB, targets: sentryTargets, claim, installationId: key,
   ownerPrincipalId: owner.id, destination: doorDestination, format: 'json', limits,
-  source: namespace => importSource(env.DB, key, namespace, new URL(request.url).pathname.slice(grantPrefix.length),owner.email) })(request);
+  source: namespace => importSource(env.DB, key, namespace, new URL(request.url).pathname.slice(grantPrefix.length),owner.email) };
+ return createDoorHandler(grantPrefix,env.DB,(incoming,action,database)=>admit({...options,database},incoming,action),
+  async(admitted,input)=>{
+   if (admitted.access.action!=='undo' || !sentryNamespace(admitted.access.namespace) || typeof input.planId!=='string') return admitted;
+   const fence=await undoPreflight(admitted,input.planId);
+   return fence?{...admitted,authority:{sql:`(${admitted.authority.sql}) AND (${fence.sql})`,
+    params:[...admitted.authority.params??[],...fence.params??[]]}}:admitted;
+  },database=>Object.keys(claim.publicKeys??{}).length>0?enabled({...options,database}):Promise.resolve(false))(request);
 }
 
 /** The owner's own imports: the current owner session, same-origin writes. */

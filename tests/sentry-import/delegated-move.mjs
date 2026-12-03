@@ -157,6 +157,7 @@ export async function delegatedMove({before=false, browser=false}={}) {
   assert.equal(app.relay.length,1,"only the person’s explicit sign-in request reached the recorder");
 
   await refusesEditedUndo(app);
+  await refusesProjectKeyUndo(app);
   await app.adopt(undefined,{revoked:{agents:[],consents:[app.context.consent]}});
   assert.equal((await post(app,'status',fixture,{planId:body.planId})).status,401);
   await app.json('/api/imports/business','POST',{enabled:false});
@@ -180,6 +181,25 @@ async function refusesEditedUndo(app) {
  assert.deepEqual(await post(app,'undo',fixture,body),{status:409,json:{error:'native_edit_conflict'}});
  assert.equal((await json(app,'status',fixture,body)).job.state,'completed');
  assert.deepEqual(await snapshot(app),before);
+}
+
+async function refusesProjectKeyUndo(app) {
+ const fixture={...basic,namespace:'sentry-csv:cedar-keyed'};
+ const plan=await json(app,'plan',fixture,{uploadId:await upload(app,fixture)});
+ const body={planId:plan.planId};
+ await finish(app,'apply',fixture,{...body,reviewedFingerprint:plan.fingerprint},'completed');
+ const project=await app.DB.prepare(`SELECT id FROM sentry_import_targets
+  WHERE kind='project' AND json_extract(source,'$.organization')='cedar-keyed'`).first('id');
+ const key=await app.request('/api/projects/'+project+'/keys','POST',{kind:'ingest',name:'Cutover'});
+ assert.equal(key.status,201);
+ await key.body?.cancel();
+ const before=await snapshot(app);
+ const keyCount=()=>app.DB.prepare('SELECT COUNT(*) AS n FROM credentials WHERE project=?').bind(project).first('n');
+ assert.equal(await keyCount(),1);
+ assert.deepEqual(await post(app,'undo',fixture,body),{status:409,json:{error:'native_edit_conflict'}});
+ assert.equal((await json(app,'status',fixture,body)).job.state,'completed');
+ assert.deepEqual(await snapshot(app),before);
+ assert.equal(await keyCount(),1);
 }
 
 async function requestMemberLink(app,email) {

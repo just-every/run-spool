@@ -6,6 +6,7 @@ import { readD1ImportJob, resumeD1Import, undoD1Import, readD1ImportOriginals, r
 import { sourceText } from './source.ts';
 import { ownerImportContext } from './context';
 import { ensureShortIds } from '../short-ids/assign';
+import { projectUndoCheck } from './project-undo';
 // Sentry organization imports run through the import door (door.server.ts).
 // These routes only keep jobs the owner-session importer created before it:
 // their journal, private originals, resume and guarded undo.
@@ -31,7 +32,17 @@ routes.post('/:organization/:job/:action',async c=>{
   const auth=await owner(c,true);if(auth.response)return auth.response;
   const scope=ownerImportContext(c.env,auth.session,`sentry-org:${sourceText(c.req.param('organization'),'organization')}`),action=c.req.param('action');
   if(!['resume','undo'].includes(action))return c.notFound();
-  const job=action==='resume'?await resumeD1Import(c.req.param('job'),scope):await undoD1Import(c.req.param('job'),scope);
+  const id=c.req.param('job');
+  if (action==='undo' && (await readD1ImportJob(id,scope)).state==='completed') {
+   const check=await projectUndoCheck(c.env.DB,id);
+   if ((await check.blocked()).length) return c.json({error:'native_edit_conflict'},409);
+   const authorization=scope.authorization!;
+   scope.authorization={...authorization,predicate:(phase,destination)=>{
+    const authority=authorization.predicate(phase,destination);
+    return {sql:`(${authority.sql}) AND (${check.guard.sql})`,params:[...authority.params??[],...check.guard.params??[]]};
+   }};
+  }
+  const job=action==='resume'?await resumeD1Import(id,scope):await undoD1Import(id,scope);
   // Imported issues take short IDs; issues an undo removed release theirs (TEAM-004).
   await ensureShortIds(c.env.DB);
   return c.json({job});

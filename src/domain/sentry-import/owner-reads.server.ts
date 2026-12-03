@@ -13,6 +13,7 @@ import { importedRuleId, importedRuleStates } from './alert-approval';
 import { localImportDestination, missingImportDestination } from '../alerts/import-state';
 import { destinationKey, sentryRuleKinds, type AlertProposal } from './alert-rules';
 import { importReadReasons, rejectionReasonCode, unknownJobTimes } from './read-reasons';
+import { projectUndoCheck } from './project-undo';
 
 /** Publication fence for these additive reads: the same current owner and
  * destination erasure epoch as the door, without a journal or native write. */
@@ -35,7 +36,8 @@ function blocker(reasonCode:Blocker['reasonCode'], kind:string, sourceIdentity:s
 
 /** Exact native comparisons match strict undo. This is a read of what blocks
  * undo now; undo itself still rechecks its own original guards on every step. */
-async function undoAvailability(request:DoorRequest, job:{id:string;state:string}|null, snapshot:DoorSnapshot|null, inventory:PersistedImport) {
+async function undoAvailability(request:DoorRequest, job:{id:string;state:string}|null, snapshot:DoorSnapshot|null, inventory:PersistedImport,
+ projectCheck?:Awaited<ReturnType<typeof projectUndoCheck>>) {
  const blockers:Blocker[] = [];
  if (!job || ['undone','rolled_back'].includes(job.state)) return {available:false,blockers};
  const historical = await request.options.database.prepare('SELECT target_kind,source_identity FROM ik_d1_history WHERE job_id=? ORDER BY ordinal,effect_ordinal').bind(job.id).all<{target_kind:string;source_identity:string}>();
@@ -44,9 +46,12 @@ async function undoAvailability(request:DoorRequest, job:{id:string;state:string
   blockers.push(blocker('import_superseded',entry?.source.kind ?? row.target_kind,row.source_identity,snapshot));
  }
  const native = new Map(inventory.rows.map(row => [canonicalJson([row.targetKind,row.targetId]),row]));
+ const projectEdits = new Set(job.state==='completed'
+  ? await (projectCheck ?? await projectUndoCheck(request.options.database,job.id)).blocked() : []);
  for (const p of inventory.provenance.filter(p => p.jobId === job.id && !p.reversed)) {
   const current = native.get(canonicalJson([p.targetKind,p.targetId]));
-  if (!current || current.revision !== p.appliedRevision || sha256(canonicalJson(current.value)) !== p.valueHash || attachmentHash(current.attachment) !== p.attachmentHash) {
+  if (!current || p.targetKind==='project'&&projectEdits.has(p.targetId) ||
+    current.revision !== p.appliedRevision || sha256(canonicalJson(current.value)) !== p.valueHash || attachmentHash(current.attachment) !== p.attachmentHash) {
    blockers.push(blocker('native_edit_conflict',p.sourceKind,p.sourceIdentity,snapshot));
   }
  }
@@ -67,14 +72,15 @@ export async function undoPreflight(request:DoorRequest,planId:string) {
   if (!(error instanceof DoorError&&error.code==='snapshot_withdrawn'))throw error;
   snapshot=null;
  }
- const {blockers}=await undoAvailability(request,job,snapshot,await readOwnerInventory(request));
+ const projectCheck=await projectUndoCheck(db,job.id);
+ const {blockers}=await undoAvailability(request,job,snapshot,await readOwnerInventory(request),projectCheck);
  if (blockers.length) throw new DoorError(blockers[0].reasonCode,409);
  await finishOwnerRead(request);
- return {sql:`NOT EXISTS(SELECT 1 FROM ik_jobs j JOIN ik_provenance v ON v.job_id=j.id
+ return {sql:`(${projectCheck.guard.sql}) AND NOT EXISTS(SELECT 1 FROM ik_jobs j JOIN ik_provenance v ON v.job_id=j.id
   JOIN spool_import_proposals p ON p.id=v.target_id AND p.kind='member'
   JOIN spool_members m ON m.id=p.id
   WHERE j.id=? AND j.state='completed' AND v.target_kind='import-proposal' AND v.reversed=0
-   AND json_extract(p.payload,'$.directory.state')='active' AND m.version<>1)`,params:[job.id]};
+   AND json_extract(p.payload,'$.directory.state')='active' AND m.version<>1)`,params:[...projectCheck.guard.params!,job.id]};
 }
 
 /** Read the immutable reviewed snapshot with Base's custody checks; never

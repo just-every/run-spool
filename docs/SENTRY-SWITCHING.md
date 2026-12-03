@@ -202,12 +202,7 @@ See [supported languages](SUPPORTED-LANGUAGES.md) for the exact native/Sentry Py
 
 ## Optional Business import door
 
-In Settings, open the **Business imports** row to enable the import door. It is
-**off by default**. It uses the installation's existing owner-claim issuer,
-installation ID, app origin and public key ring, whatever the claim mode
-(bootstrap or signed); no second trust configuration or owner identity is
-created. Without those bindings (`RER_OWNER_CLAIM_*`) the
-row says trust configuration is required. `rer deploy` does not declare them for
+A signed Business pairing and approved policy enable imports when the installation has no saved choice. Use **Settings → Data → Business imports** to change that choice. The door uses the installation's owner-claim issuer, installation ID, app origin and public keys. Without those bindings (`RER_OWNER_CLAIM_*`), Settings reports that trust configuration is required. `rer deploy` does not declare them for
 a self-hosted installation, so there Business grants stay unavailable; the
 owner's importer above uses the same door without them.
 
@@ -215,8 +210,7 @@ An installation RER provisions for a Business plan the owner approved also
 carries `RER_IMPORT_DOOR=on`. There the owner's first claim opens the door
 (Base's `enableDoorAtFirstClaim`), and every later claim answer, sign-in and
 owner import repeats the same call, which only creates the settings row while
-none exists. So a later claim, or a claim by someone else, changes nothing, and
-a door the owner turned off stays off until the owner turns it on again.
+none exists. A saved Off choice takes precedence over pairing and provisioning.
 `rer deploy` never sets the variable. Disabling the door immediately stops Business
 requests. **Revoke key** permanently revokes a signing key for this door, including
 otherwise valid unexpired grants; rotate to a new key ID to restore access.
