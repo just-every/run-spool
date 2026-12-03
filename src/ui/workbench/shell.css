@@ -43,7 +43,7 @@ html:has([data-rer-label="Demo"]) .brand .wordmark{font-size:30px}
 
 /* Session states before the workbench opens. */
 .login{max-width:880px;margin:0 auto;padding:56px var(--gutter) 80px}
-.login .wordmark{margin-bottom:56px}
+.login .wordmark{margin-bottom:56px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .login-panel{padding:40px 48px}
 .login-panel h1{margin-bottom:14px;font-size:clamp(30px,3vw,42px)}
 .login-panel p{margin-bottom:24px;font-size:17px}

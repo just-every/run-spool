@@ -1,7 +1,8 @@
 /* Sign-in document: one ruled card under the wordmark; works before any script. */
 .signin{max-width:1440px;margin:0 auto;padding:56px var(--gutter) 80px}
 .signin-header{margin-bottom:72px}
-.signin-panel{max-width:780px;margin:0 auto;padding:48px 50px 40px}
+.signin-header .wordmark{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+.signin-panel{max-width:780px;margin:0 auto;padding:48px 50px 40px;overflow-wrap:anywhere}
 .signin-panel h1{margin-bottom:18px;font-size:clamp(34px,3.3vw,46px)}
 .signin-intro{max-width:46ch;margin-bottom:28px;font-size:17px}
 .signin-panel [role=status],.signin-panel [role=alert]{margin:0 0 24px;padding:12px 16px;background:var(--paper-sunk);border:var(--inner-border);border-radius:var(--radius-input)}

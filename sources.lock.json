@@ -4546,7 +4546,7 @@
       "executable": false
     },
     "public/theme/sign-in.css": {
-      "sha256": "35f7d8755350a59cd13dfa8f35ab18f63b9f040a79c3fe772309f1d811586fd1",
+      "sha256": "8653238af5fb95caf55c116107ecb99aa770c63735e845728c2966e7e954077f",
       "executable": false
     },
     "public/theme/spool-drawing.svg": {
@@ -11142,7 +11142,7 @@
       "executable": false
     },
     "src/ui/workbench/shell.css": {
-      "sha256": "fb4fef779adf7f59142619872c6f2f9ce0f6a1a7af96030ef74b840963b7f74c",
+      "sha256": "fd6261c882e27f2abcb53612f19cade17b176c0e549ee7b8ce29c7c73f7c4146",
       "executable": false
     },
     "src/ui/workbench/ShortId.tsx": {
