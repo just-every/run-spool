@@ -76,7 +76,7 @@ export async function delegatedMove({before=false, browser=false}={}) {
  }, undefined, {mailProvider:'rer'});
  try {
   if (!before) assert.equal((await app.json('/api/imports/business')).enabled,false);
-  await app.adopt();
+  await app.adopt(undefined,{exp:Math.floor(Date.now()/1000)+1800});
   assert.equal((await app.json('/api/imports/business')).enabled,true);
   const original=await snapshot(app,before);
   if(before){

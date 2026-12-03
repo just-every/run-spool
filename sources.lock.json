@@ -12450,7 +12450,7 @@
       "executable": false
     },
     "tests/sentry-import/delegated-move.mjs": {
-      "sha256": "0ccd8ca0de575438e26b0e18648e338560c113ff7a164e38912c2469bdad0aa3",
+      "sha256": "138e0a261ff16ec175a7cfcf3be7a507190d8e896811f6c1f1eceb159e65c1e1",
       "executable": false
     },
     "tests/sentry-import/field-accounting.mjs": {
