@@ -47,6 +47,30 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
     }
     throw new Error(`Import ${action} did not finish within 100 bounded requests`);
   }
+  async function reconcile(planId) {
+    const result = await call('reconcile', { planId });
+    let {cursor,recordTotal} = result;
+    delete result.cursor;
+    delete result.recordTotal;
+    const projects = result.projectIds && new Set(result.projectIds);
+    const seen = new Set();
+    while (cursor) {
+      if (seen.has(cursor)) throw new Error('Import reconcile repeated a record page');
+      seen.add(cursor);
+      const page = await call('reconcile', { planId, cursor });
+      if (page.planId !== planId || page.fingerprint !== result.fingerprint) throw new Error('Import reconcile changed plans while paging');
+      result.ok &&= page.ok;
+      result.sourceIds.push(...page.sourceIds);
+      for (const field of ['sourceRecords','present','explained','nativeTargets']) result.counts[field] += page.counts[field];
+      for (const [kind,count] of Object.entries(page.counts.byKind)) result.counts.byKind[kind] = (result.counts.byKind[kind] ?? 0) + count;
+      for (const id of page.projectIds ?? []) projects?.add(id);
+      if (result.sentry) result.sentry.nativeBytes += page.nativeBytes ?? 0;
+      cursor = page.cursor;
+    }
+    if (recordTotal!==undefined && result.counts.sourceRecords!==recordTotal) throw new Error('Import reconcile has incomplete records');
+    if (projects) result.projectIds = [...projects].sort();
+    return result;
+  }
   return {
     call,
     async upload(bytes, name = uploadName) {
@@ -66,11 +90,24 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
     },
     async plan(bytes, { catchup } = {}) {
       const { uploadId } = await this.upload(bytes);
-      return { organization, namespace: namespaceOf(organization), uploadId, ...await call('plan', { uploadId, ...catchup ? { catchup: true } : {} }) };
+      const result = await call('plan', { uploadId, ...catchup ? { catchup: true } : {} });
+      let {goneCursor} = result;
+      delete result.goneCursor;
+      const seen = new Set();
+      while (goneCursor) {
+        if (seen.has(goneCursor)) throw new Error('Import plan repeated a record page');
+        seen.add(goneCursor);
+        const page = await call('plan', { planId:result.planId, goneCursor });
+        if (page.planId !== result.planId) throw new Error('Import preview changed plans while paging');
+        result.differences.gone.push(...page.gone);
+        goneCursor = page.goneCursor;
+      }
+      if (result.summary.gone !== result.differences.gone.length) throw new Error('Import preview has incomplete prior records');
+      return { organization, namespace:namespaceOf(organization),uploadId,...result };
     },
     apply: (planId, reviewedFingerprint) => until('apply', { planId, reviewedFingerprint }, 'completed'),
     status: planId => call('status', { planId }),
-    reconcile: planId => call('reconcile', { planId }),
+    reconcile,
     undo: planId => until('undo', { planId }, 'undone'),
     get organization() { return organization; },
   };

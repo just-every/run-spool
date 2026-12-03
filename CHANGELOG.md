@@ -1,3 +1,10 @@
+## 0.7.56 — 2026-12-03
+
+- Sentry catch-up plans look up the incoming records directly. Reconcile checks the complete lineage in pages, which the CLI collects into one report.
+- Historical imports stay outside the scheduled alert check for new traffic.
+
+Before updating from 0.7.55, save a private native archive and apply migrations/core/0127_import_lineage_records.sql. On hosted installations, use the existing installation settings and deployment receipt. Use rer 0.2.190. To roll back to 0.7.55 after an import on 0.7.56, undo the new plans on 0.7.56, newest first, before redeploying the previous version.
+
 ## 0.7.55 — 2026-12-03
 
 - Spool imports people from a Sentry organization without team roles. Sentry reports such team members with no team role; Spool now reads the team role Sentry gives each organization role (member becomes contributor; admin, manager and owner become team admin), never above what that role already gets. An organization key cannot read members' verified address lists, so the address on Sentry's own member record is used when it matches that member's account; a member with no address is refused with the Sentry endpoint and scope that would prove one.

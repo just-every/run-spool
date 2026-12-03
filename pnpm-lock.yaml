@@ -57,8 +57,8 @@ importers:
         specifier: 1.63.0
         version: 1.63.0
       '@runeditrun/rer':
-        specifier: 0.2.189
-        version: 0.2.189
+        specifier: 0.2.190
+        version: 0.2.190
       '@sentry/browser':
         specifier: 11.6.0
         version: 11.6.0
@@ -1228,8 +1228,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@runeditrun/rer@0.2.189':
-    resolution: {integrity: sha512-cnsMlQipi3hTZskToNc2eljmwQz2/sssOhm6l2jiMOJWNg2sBRfEEfDpdMAmvbbqCi/fmKHaWelv4k0aRDcArg==}
+  '@runeditrun/rer@0.2.190':
+    resolution: {integrity: sha512-mr5geFcLQClpdW5ZaOEIvGOQgKxC0FmREhjgtdi8p3o2lM3bO2cF7Oi3XKzygWUUARqPpPkWopTIinViHqkdlw==}
     engines: {node: '>=22'}
     hasBin: true
 
@@ -3548,7 +3548,7 @@ snapshots:
   '@rollup/rollup-win32-x64-msvc@4.64.12':
     optional: true
 
-  '@runeditrun/rer@0.2.189': {}
+  '@runeditrun/rer@0.2.190': {}
 
   '@ryotsu/picomatch@4.0.7-a': {}
 
