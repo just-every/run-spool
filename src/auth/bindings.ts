@@ -2,6 +2,9 @@ import { demoEnvironment } from '../demo/environment';
 export type Bindings = {
  ASSETS?: Fetcher;
  DB: D1Database; AUTH_ORIGIN: string; OWNER_EMAIL: string; SESSION_SECRET: string;
+ SPOOL_AGENT_POLICY?: string; OWNER_NAME?: string; WORKSPACE_NAME?: string; FIRST_PROJECT_ID?: string; FIRST_PROJECT_NAME?: string; FIRST_PROJECT_INGEST_SHA256?: string; FIRST_PROJECT_WEBSITE?: string;
+ FIRST_PROJECT_RELEASE?: string; FIRST_PROJECT_BUILD?: string;
+ INSTALLATION_KEY?: string; INSTALLATION_KEY_PREVIOUS?: string;
  SETUP_TOKEN?: string; AUTH_LOCAL?: string; RER_DEMO?: string;
  // The optional Auth install this app links to (rer-setup.json IDENTITY_PROVIDER); empty keeps email links only.
  IDENTITY_PROVIDER?: string; MAIL_PROVIDER?: string; MAIL_RECIPIENTS?: string; MAIL_FROM?: string;

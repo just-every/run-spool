@@ -57,7 +57,17 @@
     "specInputs": {
       "publicVariableNames": [
         "AUTH_ORIGIN",
+        "IDENTITY_PROVIDER",
         "OWNER_EMAIL",
+        "OWNER_NAME",
+        "SPOOL_AGENT_POLICY",
+        "WORKSPACE_NAME",
+        "FIRST_PROJECT_ID",
+        "FIRST_PROJECT_NAME",
+        "FIRST_PROJECT_INGEST_SHA256",
+        "FIRST_PROJECT_WEBSITE",
+        "FIRST_PROJECT_RELEASE",
+        "FIRST_PROJECT_BUILD",
         "MAIL_PROVIDER",
         "MAIL_RECIPIENTS",
         "MAIL_FROM",
@@ -79,7 +89,9 @@
       "optionalSecretNames": [
         "MAIL_API_KEY",
         "ALERT_DESTINATIONS",
-        "SENDGRID_EVENT_PUBLIC_KEY"
+        "SENDGRID_EVENT_PUBLIC_KEY",
+        "INSTALLATION_KEY",
+        "INSTALLATION_KEY_PREVIOUS"
       ],
       "providerEffects": [
         "outbound-mail",

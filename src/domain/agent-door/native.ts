@@ -13,6 +13,7 @@ const e=(value:unknown)=>encodeURIComponent(String(value));
 export function nativePath(route:string,a:Args) {
  const p=`/api/projects/${e(a.project)}`;
  switch(route){
+ case 'connect':return '/api/organization/projects';
  case 'projects': return '/api/projects';
  case 'issues':case 'outcomes':case 'releases':case 'deployments':return `${p}/${route}`;
  case 'issue':return `${p}/issues/${e(a.issue)}`;
@@ -82,7 +83,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  if(route==='privacy'&&method==='POST'){body.confirm=a.project;body.planHash=a.planHash;}
  if(route==='retention'&&method==='PUT')body.confirmation='SHORTEN RETENTION';
  const request=new Request(url,{method,headers:{'content-type':'application/json'},...method==='GET'?{}:{body:JSON.stringify(body)}});
- const operation={id:crypto.randomUUID(),tool,project:a.project??null,target:String(a.issue??a.id??a.name??a.project??'installation')};
+ const operation={id:crypto.randomUUID(),tool,project:(route==='connect'?a.projectId:a.project)??null,target:String(a.issue??a.id??a.name??a.project??'installation')};
  const door=classifyRequest(request);
  const actorKind=ctx.agent?'agent':ctx.person.role==='owner'?'owner':'member';
  const subjectKind=door?.kind??'project';

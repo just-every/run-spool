@@ -1,20 +1,19 @@
-# Spool 0.7.48
+# Spool 0.7.49
 
-Spool 0.7.48 uses the installation's configured name across public page titles, the workbench, the feedback widget, and outgoing mail and delivery notifications.
+An agent can set up a company's first Spool project, register a build and connect application error capture from private setup answers or a sponsored Business credential. The owner can open the project immediately after signing in.
 
-### What changed
-
-- The name in `src/branding.json` appears in installation copy, passkey prompts, newly rendered alert and digest emails, and Slack and webhook notices.
-- The setup and workbench headers show the installation name and follow changes made in General settings.
-- Messages keep their configured sender addresses and routing. Already queued messages keep the text recorded when they were created.
+- First projects without a configured alert destination route new issues to the active installation owner. Local development suppresses email delivery.
+- Repeating setup preserves the project and its credential and alert settings.
+- The dependency-key migration records which installations have sealed keys and preserves nonsecret key version history for archive recovery.
+- Spool pins rer 0.2.182.
 
 ### Updating
 
-If you are updating from 0.7.46 or 0.7.47, back up first. Download a private archive in Settings, or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.48`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow the update steps in docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt. Spool pins rer to 0.2.178.
+Before updating from 0.7.48, download a private archive in Settings or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.49`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt.
 
 ### Rollback
 
-Redeploy 0.7.46. This release contains no database migration or Durable Object class or binding changes.
+To roll back the application, redeploy 0.7.48 from the original checkout and retain the database. Migration `0122_dependency_keys_sealed.sql` adds two columns and keeps existing records.
 
 ### Known limits
 
@@ -26,7 +25,7 @@ Redeploy 0.7.46. This release contains no database migration or Durable Object c
 - Local development sends no email. Email verification for ownership transfer remains unavailable there; only an owner session opened through the local access link uses local confirmation.
 - Browser restore is limited to 16 MiB. Use the CLI for larger current JSONL archives. Legacy JSON uploads over 16 MiB are refused and can end in a connection reset after the restore engine has begun reading.
 - With a bounded sign-in budget, traffic from many addresses can use up one kind's 300 attempts for the rest of a 15-minute window; sign-in then answers "too many attempts" until the window ends.
-- Agent setup requires an owner to save all six policy answers, choose Yes or No for paid AI and create a project agent key. The agent CLI runs from a Spool checkout; it is not an npm-published package. Local agent calls also require the private dev gate described in the panel.
+- Manual setup without project answers leaves project creation and agent settings available to the owner. The agent CLI runs from a Spool checkout; it is not an npm-published package. Local agent calls also require the private dev gate described in the panel.
 - Erasing the owner is held while other stored agent text contains a different address that ends with the owner's address. The erasure match is case-sensitive.
 - Before the first project is created, opening a missing project URL as the owner redirects to setup instead of showing a not-found page.
 - Retained hosted archives still require separate Managed-to-native release qualification. If an archive is refused with `schema_mismatch`, restore into the release you exported from. Retrying a cut-off hosted restore can be refused until its five-minute lease expires; wait before retrying.
@@ -35,4 +34,4 @@ Redeploy 0.7.46. This release contains no database migration or Durable Object c
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-02 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-03 (UTC).

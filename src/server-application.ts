@@ -1,3 +1,4 @@
+import { finishProjectAtClaim } from './domain/first-project-claim.server';
 import { agentDoorRoute } from './domain/agent-door/paths';
 import { resolveMembership } from './domain/members/resolver';
 import { reportDialogResponse } from './domain/report-dialog/public.server';
@@ -42,7 +43,10 @@ export async function handle(request: Request, env: Bindings & AlertEnvironment,
   const grant = await agentProject(request, env.DB);
   if (grant && !agentReadPath(request, grant)) return Response.json({ error: 'Agent keys are read-only and limited to their project.' }, { status: 403 });
  }
- if (path === '/auth/owner-claim') return afterOwnerPath(env, await ownerClaimResponse(request, env));
+ if (path === '/auth/owner-claim' || path === '/auth/bootstrap' || path === '/auth/setup-complete') {
+  const nativeClaim = () => path === '/auth/owner-claim' ? ownerClaimResponse(request,env) : authenticationResponse(request,env);
+  return afterOwnerPath(env,await finishProjectAtClaim(request,env,nativeClaim));
+ }
  if (path === '/api/editor/config') return editorConfigResponse(request, env);
  // Run Edit Run's signed cutover read and the import door (owner session and
  // Business grants) run before ordinary routing.
@@ -54,7 +58,7 @@ export async function handle(request: Request, env: Bindings & AlertEnvironment,
   const ownerErasure=await (await import('./domain/erasure/owner-routes')).ownerErasureResponse(request,env);if(ownerErasure)return ownerErasure;
  }
  const auth = await authenticationResponse(request, env);
- if (auth) return path === '/auth/bootstrap' || auth.headers.has('set-cookie') ? afterOwnerPath(env, auth) : auth;
+ if (auth) return auth.headers.has('set-cookie') ? afterOwnerPath(env, auth) : auth;
  const response = await dispatch(request, async () => (await import('./domain/api')).default.fetch(request, env, execution), async () => {
   if (!await ownerSession(request,env,resolveMembership)) return new Response('Not found', { status: 404 });
   // Owners keep the router's styled not-found page, even before project setup.

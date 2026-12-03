@@ -1,3 +1,4 @@
+import { ownerMailbox, savedRecipient } from './owner-mailbox';
 import { targetChoicesStatement, targetDestination, type TargetDestination, type TargetDestinationRow } from './targets';
 import { localDevelopmentEnabled } from '../../auth/local.server.mjs';
 import { productionMailConfig } from '../../auth/mail-policy.mjs';
@@ -7,7 +8,7 @@ import { validateDestination } from '../../modules/integrations/core/destination
 import { hmac } from '../../modules/integrations/core/crypto';
 import type { AlertEnvironment, Intent } from './types';
 import { statement as s } from './types';
-export type Destination = TargetDestination | {id:string;project:string;label:string;channel:'mail'|'webhook';kind?:'slack';token?:string;channelId?:string;url?:string;key?:string;recipient?:string;editable?:boolean};
+export type Destination = TargetDestination | {id:string;project:string;label:string;channel:'mail'|'webhook';kind?:'slack';token?:string;channelId?:string;url?:string;key?:string;recipient?:string;editable?:boolean; followsOwner?:boolean};
 const label=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$/;
 export function keyBytes(value?:string) {
  if(!value || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))throw new Error('destination_configuration');
@@ -15,7 +16,7 @@ export function keyBytes(value?:string) {
 }
 export function destinations(env:AlertEnvironment):Destination[] {
  try {
-  const rows=JSON.parse(env.ALERT_DESTINATIONS??'[]');if(!Array.isArray(rows)||rows.length>200)throw 0;
+  const rows=JSON.parse(env.ALERT_DESTINATIONS?.trim() || '[]');if(!Array.isArray(rows)||rows.length>200)throw 0;
   const ids=new Set();for(const row of rows){if(!row||Object.keys(row).some(k=>!['id','project','label','channel','url','key','recipient'].includes(k))||typeof row.id!=='string'||!label.test(row.id)||identity(row.project,'project')!==row.project||typeof row.label!=='string'||row.label.length>100||scrub(row.label)!==row.label||/[\x00-\x1f]/.test(row.label)||ids.has(row.id))throw 0;ids.add(row.id);
    if(row.channel==='webhook'){validateDestination(row.url);keyBytes(row.key);if(row.recipient!==undefined)throw 0}
    else if(row.channel==='mail'){if(typeof row.recipient!=='string'||parseAddress(row.recipient).email!==row.recipient||row.url!==undefined||row.key!==undefined)throw 0}
@@ -31,15 +32,16 @@ function configuredDestination(env:AlertEnvironment,project:string,id:string,cha
 
 type MailDestinationLookup = {
  target_label:string|null; targetType:TargetDestination['targetType']; target:string|null; fallthrough:TargetDestination['fallthrough'];
- label:string; recipient:string|null;
+ label:string|null; recipient:string|null; follows_owner:number;
 };
 
 function mailDestination(env:AlertEnvironment,project:string,id:string,row:MailDestinationLookup):Destination {
  if(row.target_label!==null)return {id,project,label:row.target_label,channel:'mail',kind:'target',targetType:row.targetType,target:row.target,fallthrough:row.fallthrough,editable:true};
- if(row.recipient!==null)return {id,project,label:row.label,recipient:row.recipient,channel:'mail',editable:true};
+ if(row.recipient!==null)return {id,project,label:row.label!,recipient:row.recipient,channel:'mail',editable:true,followsOwner:!!row.follows_owner};
+ if(row.label!==null)throw new Error('owner_mailbox_unavailable');
  return configuredDestination(env,project,id,'mail');
 }
-const mailLookup=`SELECT t.label target_label,t.target_type targetType,t.target,t.fallthrough,d.label,d.recipient
+const mailLookup=`SELECT t.label target_label,t.target_type targetType,t.target,t.fallthrough,d.label,${savedRecipient} recipient,d.recipient IS '${ownerMailbox}' follows_owner
   FROM scope
   LEFT JOIN alert_target_destinations t ON t.project=scope.project AND t.id=scope.destination
   LEFT JOIN alert_destinations d ON d.project=scope.project AND d.id=scope.destination`;
@@ -101,7 +103,7 @@ export async function destinationChoices(env:AlertEnvironment,project:string) {
  }catch{}
  const db=env.DB;
  const [saved,slack,targets,testResults]=await db.batch([
-  s(db,'SELECT id,label,recipient FROM alert_destinations WHERE project=? ORDER BY created,id',project),
+  s(db,`SELECT id,label,${savedRecipient} recipient FROM alert_destinations d WHERE project=? ORDER BY created,id`,project),
   s(db,'SELECT id,label,channel_id channelId FROM slack_destinations WHERE project=? ORDER BY created,id',project),
   targetChoicesStatement(db,project),
   s(db,'SELECT * FROM alert_destination_tests WHERE project=?',project),

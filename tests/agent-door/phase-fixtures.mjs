@@ -10,10 +10,11 @@ export default async function({request,origin,cookie,phase}){
   return result.json();
  };
  const project='phase-'+randomUUID(),created=await json('/api/projects','POST',{id:project,name:'Checkout '+phase});
+ const projectSetup={projectName:created.name,ingestDigest:createHash('sha256').update(created.ingestKey).digest('hex')};
  const path='/api/projects/'+project;
  const key=await json(path+'/keys','POST',{kind:'agent'}),hash=createHash('sha256').update(key.key).digest('hex');
  const clients={local:{token:key.key,clientId:'spool-key:'+hash,agent:{id:'spool-key:'+hash,name:'Spool project agent',specialist:'triage engineer'}}};
- if(phase==='initial')return {values:{project},clients};
+ if(phase==='initial')return {values:{...projectSetup,project},clients};
  const invited=await json('/api/organization/invites','POST',{email:'phase-'+randomUUID()+'@synthetic.invalid',name:'Phase triage member',role:'member',grants:[{project,role:'member'}]});
  const roster=await json('/api/organization'),member=roster.members.find(row=>row.id===invited.id);
  const fixture=await shopFixture();
@@ -35,5 +36,5 @@ export default async function({request,origin,cookie,phase}){
  const owner=await json('/auth/session');
  const internal=await json(path+'/alerting/destinations','POST',{label:'Current native Business owner',recipient:owner.operator.email});
  await json(path+'/alerting/rules','POST',{name:'Checkout failures',enabled:false,channel:'mail',destination:live.id,kinds:['new_issue'],windowMs:60000,threshold:2});
- return {values:{project,member:member.id,memberVersion:member.version,reproducer:recipe.id,run:queued.run,internalDestination:internal.id},clients};
+ return {values:{...projectSetup,project,member:member.id,memberVersion:member.version,reproducer:recipe.id,run:queued.run,internalDestination:internal.id},clients};
 }

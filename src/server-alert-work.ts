@@ -43,7 +43,7 @@ export function demoAlertWork(env: Environment): ScheduledAlertWork {
 // Private loopback entrypoints give spike evaluation, each project's mail
 // expansion, a run's mail delivery and every few provider sends separate CPU
 // budgets. Each reports the D1 calls it made, so the minute run keeps its total
-// within its allowance; the sends touch no database.
+// within its allowance, including the final owner checks made by the senders.
 export class SpoolAlertWork extends WorkerEntrypoint<Environment> implements ScheduledAlertWork, ImmediateAlertWork {
  spikes(time: number, lastRule: string, allowance: number) {
   return spikes(runtimeBindings(this.env),time,lastRule,allowance);

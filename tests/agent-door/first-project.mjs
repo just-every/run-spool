@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {agentRuntime} from './runtime.mjs';
+import {admissionRuntime} from '../admission-runtime.mjs';
+import {providerProject,resumeProject} from './first-project-idp.mjs';
+import {authBindings,testOwner,testSetupToken} from '../auth.mjs';
+import {hashToken} from '../../src/modules/operator-auth/crypto.mjs';
+import {autonomousPolicy} from '../../src/modules/agent-door/conformance/crypto.mjs';
+
+function application() {
+ const key=randomBytes(32).toString('hex');
+ const args={workspace:'Cedar Lane',projectId:'checkout',name:'Cedar Checkout',website:'https://checkout.example',
+  release:'1.4.0',build:'web-4',ingestKeySha256:createHash('sha256').update(key).digest('hex')};
+ return {key,args};
+}
+async function customerCapture(app,key,args) {
+ const event={version:1,eventId:'checkout-1',release:args.release,build:args.build,environment:'test',type:'TypeError',message:'Checkout sample',frames:[{file:args.website+'/cart.js',line:4,column:1,function:'checkout'}]};
+ const ingest=(origin,credential)=>app.request('/api/ingest/'+args.projectId,'POST',event,{Origin:origin,Cookie:'',Authorization:'Bearer '+credential});
+ const refused=await ingest('https://other.example',key);assert.equal((await refused.json()).reason,'origin_not_allowed');
+ const accepted=await ingest(args.website,key);assert.equal(accepted.status,201);const {issue}=await accepted.json();
+ assert.ok((await app.json('/api/projects/'+args.projectId+'/issues')).some(row=>row.id===issue));
+ const denied=await app.request('/api/organization','GET',undefined,{Cookie:'',Authorization:'Bearer '+key});assert.equal(denied.status,401);
+}
+async function ownerLanding(app,args) {
+ const publicPage=await app.request('/','GET',undefined,{Cookie:''});assert.match(await publicPage.text(),/>Sign in</);
+ const state=await app.json('/setup/state');assert.equal(state.state,'claimed');
+ assert.equal((await app.request('/setup')).headers.get('location'),'/');
+ const profile=await app.json('/api/organization/me');assert.equal(profile.role,'owner');assert.equal(profile.organization.name,args.workspace);
+ assert.equal(profile.profile.name,args.ownerName ?? 'Dana Engineer');assert.equal(profile.projects.length,1);
+}
+
+async function standaloneSetup(bindings) {
+ const policy={...autonomousPolicy(),rules:[{id:'company',class:'*',do:'blocked'}]};
+ const app=await admissionRuntime({...bindings,SPOOL_AGENT_POLICY:JSON.stringify(policy)});
+ try {
+  const claim={token:testSetupToken,displayName:'Robin Vale'};
+  const bootstrap=await app.call('/auth/bootstrap',claim);
+  assert.equal(bootstrap.status,303);
+  const Cookie=bootstrap.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
+  const read=async path=>(await app.call(path,undefined,{Cookie})).json();
+  assert.deepEqual((await read('/agents/api/policy')).document,policy);
+  const updated=autonomousPolicy();
+  assert.equal((await app.call('/agents/api/policy',{document:updated},{Cookie},'PUT')).status,200);
+  const proof=await hashToken(authBindings(app.origin).SESSION_SECRET,'local-cli','sign-in');
+  const retry=()=>app.call('/auth/bootstrap',claim,{'x-rer-local-cli':proof});
+  assert.equal((await (await retry()).json()).error,'already_initialized');
+  assert.deepEqual((await read('/agents/api/policy')).document,updated);
+  const grants='/api/projects/'+bindings.FIRST_PROJECT_ID+'/keys';
+  const [key]=await read(grants);
+  assert.equal((await app.call(grants+'/'+key.hash,undefined,{Cookie},'DELETE')).status,200);
+  const refused=await retry();
+  assert.equal(refused.status,409);
+  assert.equal((await refused.json()).error,'project_conflict');
+  assert.ok((await read(grants)).every(row=>row.revoked!==null));
+ } finally {await app.close();}
+}
+
+async function unusableSetupAnswer(field, value) {
+ const {args}=application();
+ const app=await admissionRuntime({
+  WORKSPACE_NAME:args.workspace,FIRST_PROJECT_ID:args.projectId,FIRST_PROJECT_NAME:args.name,
+  FIRST_PROJECT_INGEST_SHA256:args.ingestKeySha256,[field]:value,
+ });
+ try {
+  const response=await app.call('/auth/bootstrap',{token:testSetupToken,displayName:'Cedar Lane Owner'});
+  assert.equal(response.status,400,`${field} must be usable by native capture`);
+  assert.equal(await app.DB.prepare('SELECT 1 FROM oa_bootstrap').first(),null);
+ } finally {await app.close();}
+}
+
+async function unsafeApprovalWebsite() {
+ const {args}=application(),app=await agentRuntime();
+ try {
+  const policy={...autonomousPolicy(),rules:[{id:'company',class:'*',do:'approval',approver:['sponsor'],wait:'P1D'}]};
+  await app.adopt(policy);
+  const result=await app.call('spool.projects.connect',{
+   ...args,website:args.website+'/private?fixture=do-not-store',idempotency_key:randomUUID(),
+  });
+  assert.equal(result._meta?.['com.runeditrun/error']?.code,'invalid_arguments');
+  assert.equal(await app.DB.prepare('SELECT 1 FROM agent_door_approvals').first(),null);
+ } finally {await app.close();}
+}
+
+export async function firstProject() {
+ const {key,args}=application();
+ const bindings={WORKSPACE_NAME:args.workspace,FIRST_PROJECT_ID:args.projectId,FIRST_PROJECT_NAME:args.name,
+  FIRST_PROJECT_INGEST_SHA256:args.ingestKeySha256,FIRST_PROJECT_WEBSITE:args.website,FIRST_PROJECT_RELEASE:args.release,FIRST_PROJECT_BUILD:args.build};
+ await standaloneSetup(bindings);
+ await providerProject(bindings);
+ await providerProject({...bindings,FIRST_PROJECT_RELEASE:'invalid/release'},{invalidAnswers:true});
+ await resumeProject(bindings);
+ await unusableSetupAnswer('FIRST_PROJECT_RELEASE','Sentry release name');
+ await unusableSetupAnswer('FIRST_PROJECT_BUILD','[sentry:no-dist]');
+ await unusableSetupAnswer('FIRST_PROJECT_ID','..');
+ await unsafeApprovalWebsite();
+ const invalid=await admissionRuntime({...bindings,FIRST_PROJECT_RELEASE:'invalid/release'});
+ try {
+  const refused=await invalid.call('/auth/bootstrap',{token:testSetupToken,displayName:'Cedar Lane Owner'});
+  assert.equal(refused.status,400);assert.equal(refused.headers.get('set-cookie'),null);
+  assert.equal(await invalid.DB.prepare('SELECT 1 FROM oa_bootstrap').first(),null,'invalid answers cannot spend the claim');
+ } finally {await invalid.close();}
+
+ const claimed=await agentRuntime(bindings);
+ try {
+  await ownerLanding(claimed,args);
+  const [route] = await claimed.json('/api/projects/checkout/alerting/rules');
+  assert.equal(route.enabled,1);
+  assert.deepEqual(JSON.parse(route.kinds),['new_issue']);
+  await customerCapture(claimed,key,args);
+  await claimed.schedule(Date.now());
+  const jobs = (await claimed.DB.prepare('SELECT message FROM alert_mail_jobs WHERE project=?').bind(args.projectId).all()).results;
+  assert.deepEqual(jobs.map(job=>JSON.parse(job.message).to),[[testOwner]]);
+  const replay=await claimed.request('/auth/bootstrap','POST',{token:testSetupToken,displayName:'Different owner'});assert.equal(replay.status,409);
+  assert.equal((await claimed.json('/api/projects/checkout/keys')).length,1);
+  assert.deepEqual((await claimed.json('/api/projects/checkout/alerting/rules')).map(rule=>rule.id),[route.id]);
+ } finally {await claimed.close();}
+
+ const app=await agentRuntime({WORKSPACE_NAME:args.workspace});
+ try {
+  const sessionCount=async()=>(await app.DB.prepare('SELECT COUNT(*) n FROM oa_sessions').first()).n;
+  const sessions=await sessionCount(),tool='spool.projects.connect',options={...args,ownerName:'Cedar Lane Owner',idempotency_key:randomUUID()};
+  assert.deepEqual(await app.json('/api/projects'),[]);
+  const direct=await app.request('/api/organization/projects','POST',args,{Cookie:''});assert.equal(direct.status,401);
+  const securityReview={...autonomousPolicy(),rules:[{id:'company',class:'*',do:'autonomous'},{id:'intake',class:'security',do:'approval',approver:['sponsor'],wait:'P1D'}]};
+  await app.adopt(securityReview);
+  const held=await app.call(tool,{...options,idempotency_key:randomUUID()});
+  assert.ok(held._meta?.['com.runeditrun/approval']?.id || held._meta?.['com.runeditrun/error']?.approval?.id);
+  assert.deepEqual(await app.json('/api/projects'),[]);
+  assert.equal((await app.json('/api/organization/me')).organization,null);
+  await app.adopt();
+  const refused=await app.mcp('tools/call',{name:tool,arguments:options},{scope:'spool:evidence'},undefined,403);
+  assert.equal(refused.error.data.code,'insufficient_scope');assert.deepEqual(await app.json('/api/projects'),[]);
+  const call=()=>app.call(tool,options);
+  const result=await call();assert.ok(!result.isError,result._meta?.['com.runeditrun/error']?.code);assert.equal(result.structuredContent.id,args.projectId);
+  assert.deepEqual((await call()).structuredContent,result.structuredContent);
+  assert.equal(await sessionCount(),sessions,'the agent never creates a person session');
+  await ownerLanding(app,options);
+  await customerCapture(app,key,args);
+  const collision=await app.call(tool,{...options,workspace:'Other company',idempotency_key:randomUUID()});
+  assert.equal(collision.isError,true);assert.equal((await app.json('/api/organization/me')).organization.name,args.workspace);
+  const second=await app.call(tool,{...options,projectId:'other-project',idempotency_key:randomUUID()});
+  assert.equal(second.isError,true);assert.equal((await app.json('/api/projects')).length,1);
+  const keys=await app.json('/api/projects/checkout/keys');assert.equal(keys.length,1);
+  await app.json('/api/projects/checkout/keys/'+keys[0].hash,'DELETE');
+  const retry=await app.call(tool,{...options,idempotency_key:randomUUID()});assert.equal(retry.isError,true);
+  assert.equal((await app.json('/api/projects/checkout/keys')).filter(row=>row.revoked===null).length,0);
+ } finally {await app.close();}
+ console.log('First project ready through signed owner and provider grants, local installer recovery, and the Business agent door. Real scoped capture, owner sign-in, replay, conflicting company and revocation checked.');
+}

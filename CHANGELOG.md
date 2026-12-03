@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.7.49 — 2026-12-03
+
+An agent can set up a company's first Spool project, register a build and connect application error capture from private setup answers or a sponsored Business credential. The owner can open the project immediately after signing in.
+
+- First projects without a configured alert destination route new issues to the active installation owner. Local development suppresses email delivery.
+- Repeating setup preserves the project and its credential and alert settings.
+- The dependency-key migration records which installations have sealed keys and preserves nonsecret key version history for archive recovery.
+- Spool pins rer 0.2.182.
+
 ## 0.7.48 — 2026-12-02
 
 Spool 0.7.48 ships 0.7.47's changes as the supported release. 0.7.47 remains a prerelease after a release check stopped while downloading a test dependency.

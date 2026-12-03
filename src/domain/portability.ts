@@ -47,7 +47,7 @@ import { erasureArchiveTables, erasureExcludedTables, validateErasureArchive } f
 import { fenceLegacyOccurrences } from './occurrences';
 import { scrubExportRow } from './stored-text';
 import { isPreviousSchema, readPreviousArchive, normalizePreviousArchive, retireArchiveSetupToken } from './archive-compat';
-import { linkArchiveTables, linkMigrations, emptyLinkTables } from './link-archive';
+import { linkArchiveTables, linkMigrations, emptyLinkTables, sealedKeysMigration, dependencyInstallTable, oldDependencyColumns, beforeSealedKeys } from './link-archive';
 import { shortIdTables } from './short-ids/archive';
 import { commitTables } from './commits/archive';
 import { sentryCliTables, sentryCliExcludedTables } from './sentry-cli/archive';
@@ -281,6 +281,9 @@ laterTables.unshift(
 );
 for(const later of laterTables)later.migrations.push(...alertWorkMigrations);
 laterTables.unshift(...alertWorkMigrations.map((_,index)=>({tables:[],migrations:alertWorkMigrations.slice(index)})));
+// 0122 changes only the linked installation's key metadata.
+for(const later of laterTables)later.migrations.push(sealedKeysMigration);
+laterTables.unshift({tables:[],migrations:[sealedKeysMigration]});
 // The identity trigger is installation behavior, not an archived owner row.
 // Older releases lack it; a no-ledger archive may carry either known inventory.
 // Compare the entire selected inventory below so foreign or modified objects
@@ -326,6 +329,8 @@ async function earlierManifest(db: D1Database, manifest: any) {
  // one holding every such migration it lacks (0.5.1 archives lack 0054, 0055 and 0056), never only the newest.
  const carriedRoster=product.tables.some((table:any)=>table.name==='spool_import_proposals');
  const compatibleSets=carriedRoster?laterTables.map(later=>({tables:later.tables.filter(name=>name!=='spool_import_proposals'),migrations:later.migrations.filter(name=>name!==rosterProposalMigration)})).filter(later=>later.migrations.length):laterTables;
+ const sourceTables=current.tables.map((table:any)=>beforeSealedKeys(table,product));
+ const earlierDependency=product.tables.find((table:any)=>table.name===dependencyInstallTable)?.columns.every((column:any)=>column.name!=='keys_sealed');
  const previousStampInventory=predatesStampIndex(product);
  const previousAlertInventory=Array.isArray(product.schemaObjects) &&
   beforeAlertWorkObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
@@ -333,17 +338,17 @@ async function earlierManifest(db: D1Database, manifest: any) {
  for (const later of compatibleSets) {
   // A set that adds no archived table matches today's schema, so it applies only to an archive missing its migrations.
   const reviewOnly=later.tables.length===0 && later.migrations.includes('0109_feedback_review.sql')
-    && later.migrations.every(name => ['0109_feedback_review.sql', ...afterRosterMigrations,...alertWorkMigrations].includes(name));
+    && later.migrations.every(name => ['0109_feedback_review.sql', ...afterRosterMigrations,...alertWorkMigrations,sealedKeysMigration].includes(name));
   const recordedUpgrade = Array.isArray(manifest.migrations) && later.migrations.some(name => !manifest.migrations.includes(name))
     && tableless.every(name => manifest.migrations.includes(name) || later.migrations.includes(name));
-  const stampIndexOnly = previousStampInventory && later.migrations.length === 1+alertWorkMigrations.length && later.migrations[0] === stampGroupingMigration;
-  const alertWorkOnly=later.migrations.every(name=>alertWorkMigrations.includes(name));
-  if (!later.tables.length && !recordedUpgrade && !(!manifest.migrations?.length && (reviewOnly || stampIndexOnly || alertWorkOnly && previousAlertInventory))) continue;
+  const stampIndexOnly = previousStampInventory && later.migrations.length === 2+alertWorkMigrations.length && later.migrations[0] === stampGroupingMigration;
+  const alertWorkOnly=later.migrations.every(name=>name===sealedKeysMigration || alertWorkMigrations.includes(name));
+  if (!later.tables.length && !recordedUpgrade && !(!manifest.migrations?.length && (reviewOnly || stampIndexOnly || alertWorkOnly && (previousAlertInventory || earlierDependency)))) continue;
   const missing=later.tables.filter(name=>!carriedReporting||!reportingNames.includes(name));
   if(later.tables.length&&!missing.length)continue;
   // An archive that records no migration list is either older than 0054 (issue_resolutions in its first form) or a current
   // format that carries none: try the recorded reading first, then today's form of that table.
-  const earlierWith = (before0054: boolean) => reviewOnly || alertWorkOnly ? current.tables.map((table:any)=>beforeSentryRosterTable(beforeFeedbackReview(table,manifest),manifest)) : current.tables.filter((table: any) => !missing.includes(table.name)).map((table:any)=>beforeSentryRosterTable(beforeFeedbackReview(beforeProjectMetrics(beforeAgentAttribution(table,manifest),manifest),manifest),manifest)).map((table:any)=>table.name==='issue_resolutions'&&before0054?{...table,sql:table.sql.replace('CREATE TABLE \"issue_resolutions\"','CREATE TABLE issue_resolutions').replace("('plain','current','next','named')","('plain','current')")}:table);
+  const earlierWith = (before0054: boolean) => reviewOnly || alertWorkOnly ? sourceTables.map((table:any)=>beforeSentryRosterTable(beforeFeedbackReview(table,manifest),manifest)) : sourceTables.filter((table: any) => !missing.includes(table.name)).map((table:any)=>beforeSentryRosterTable(beforeFeedbackReview(beforeProjectMetrics(beforeAgentAttribution(table,manifest),manifest),manifest),manifest)).map((table:any)=>table.name==='issue_resolutions'&&before0054?{...table,sql:table.sql.replace('CREATE TABLE \"issue_resolutions\"','CREATE TABLE issue_resolutions').replace("('plain','current','next','named')","('plain','current')")}:table);
   let earlier: any[] | undefined;
   for (const before0054 of new Set([!manifest.migrations?.includes('0054_release_resolution_dist.sql'), false])) {
    const candidate = earlierWith(before0054);
@@ -379,17 +384,17 @@ async function earlierManifest(db: D1Database, manifest: any) {
 async function importRecords(service: any, source: ReadableStream<Uint8Array>, db?: D1Database, laterJournal?: LaterJournal) {
  let id, closing, binding: any, complete = false, rewritten = false;
  let translated:any=null,projection:any=null,gap;const sourceLedger=ledgerReader(),translatedParts:any[]=[];
- const attributionDefaults=new Map<string,Record<string,unknown>>();
- const archivedAttributionColumns=new Map<string,string[]>();
+ const columnDefaults=new Map<string,Record<string,unknown>>();
+ const archivedColumns=new Map<string,string[]>();
  try {
   for await (const record of readArchive(source)) {
    if (record.kind === 'manifest') {
     const earlier=db ? await earlierManifest(db,record) : null;
     const manifest = retireArchiveSetupToken(earlier?.manifest ?? record, portabilityPolicy.requiredConfiguration);
     if(earlier){translated=record;gap=earlier.gap;sourceLedger.add(record);}
-    if(earlier)for(const [table,field,value] of [['repairs','recorded_by','owner'],['grouping_proposals','prepared_by',null],['feedback','private_data',null]] as const){
+    if(earlier)for(const [table,field,value] of [['repairs','recorded_by','owner'],['grouping_proposals','prepared_by',null],['feedback','private_data',null],[dependencyInstallTable,'keys_sealed',oldDependencyColumns.keys_sealed],[dependencyInstallTable,'key_ids',oldDependencyColumns.key_ids]] as const){
      const archived=record.tables.find((entry:any)=>entry.name===table);
-     if(archived&&!archived.columns.some((column:any)=>column.name===field)){attributionDefaults.set(table,{[field]:value});archivedAttributionColumns.set(table,archived.columns.map((column:any)=>column.name).sort());}
+     if(archived&&!archived.columns.some((column:any)=>column.name===field)){columnDefaults.set(table,{...columnDefaults.get(table),[field]:value});archivedColumns.set(table,archived.columns.map((column:any)=>column.name).sort());}
     }
     rewritten = manifest !== record;
     if(translated)projection=manifest;else {binding = new ArchiveVerifier(manifest); id = await service.imports.create(manifest);}
@@ -399,10 +404,10 @@ async function importRecords(service: any, source: ReadableStream<Uint8Array>, d
     // recognized current inventory using only this migration's exact defaults.
     if(translated)sourceLedger.add(record);
     const items=translated?record.items.filter((item:any)=>item.kind!=='row'||!platformTable(item.table)):record.items;
-    const part=translated||attributionDefaults.size?await makePart(translated?translatedParts.length:record.index,items.map((item:any)=>{
-     if(item.kind!=='row'||!attributionDefaults.has(item.table))return item;
-     if(canonicalJson(Object.keys(item.row).sort())!==canonicalJson(archivedAttributionColumns.get(item.table)))throw new PortabilityError('legacy_column_inventory');
-     return {...item,row:{...item.row,...attributionDefaults.get(item.table)}};
+    const part=translated||columnDefaults.size?await makePart(translated?translatedParts.length:record.index,items.map((item:any)=>{
+     if(item.kind!=='row'||!columnDefaults.has(item.table))return item;
+     if(canonicalJson(Object.keys(item.row).sort())!==canonicalJson(archivedColumns.get(item.table)))throw new PortabilityError('legacy_column_inventory');
+     return {...item,row:{...item.row,...columnDefaults.get(item.table)}};
     })):record;
     if(translated){if(part.items.length)translatedParts.push(part)}else{binding.add(part); await service.imports.uploadPart(id, part.index, part);}
    }

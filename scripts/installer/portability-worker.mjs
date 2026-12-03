@@ -5,6 +5,11 @@ import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
 import { getPlatformProxy } from 'wrangler';
+import { migrationDirectory } from '@runeditrun/rer/portability-migrations';
+import { collectMigrations } from '../delivery/base/migrations.mjs';
+import { checkoutHistory } from '../../src/modules/portability/checkout-history.mjs';
+import { migrationReplay } from '../../src/modules/portability/migration-history.mjs';
+import { splitStatements } from '../../src/modules/portability/sql-text.mjs';
 import { readArchive, PortabilityError } from '../../src/modules/portability/index.mjs';
 
 // Binding and filesystem adapter only. The bundled product module below is the
@@ -20,7 +25,16 @@ async function run(direction, path, journal) {
   await build({entryPoints:[join(root,'src/domain/portability.ts')],outfile:policy,bundle:true,format:'esm',platform:'node',logLevel:'silent'});
   const { portability, archiveStream, restoreStream, laterJournalOf } = await import(pathToFileURL(policy).href);
   proxy = await getPlatformProxy({configPath:join(root,'wrangler.jsonc'),persist:{path:join(root,'.wrangler/state/v3')},remoteBindings:false});
-  const service = await portability(proxy.env.DB);
+  // A local CLI can replay the recorded migrations with native SQLite. Check
+  // Wrangler's ordered ledger and the complete live schema before using that
+  // replay, without constructing a Worker bundle for every historical prefix.
+  const service = await portability(proxy.env.DB,true,async (db,policy) => {
+   const directory = await migrationDirectory(root, 'DB');
+   const files = await collectMigrations(root, [{binding:'DB', path:directory}], [{kind:'d1', binding:'DB'}]);
+   const plan = files.map(({name, sha256, sql}) => ({name, sha256, statements:splitStatements(sql)}));
+   const byName = new Map(plan.map(file => [file.name, file]));
+   return checkoutHistory(db, policy, plan, names => migrationReplay(names.map(name => byName.get(name)), policy), {nativeWrangler:true});
+  });
   if (direction === 'import') {
    // --journal: a later archive of the same installation whose erasure journal also fences this restore.
    let later;

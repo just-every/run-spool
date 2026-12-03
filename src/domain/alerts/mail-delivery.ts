@@ -1,3 +1,4 @@
+import { activeOwnerEmail, ownerMailbox } from './owner-mailbox';
 import { authorizedMembersStatement, type Recipient } from './targets';
 import type { Bindings } from '../../auth/bindings';
 import { auditLabelFromLookup, auditLabelStatements, subjectBinding } from '../audit/identity';
@@ -32,8 +33,9 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
  // A delegated job the agent door does not own continues on this native path, so every job is looked up.
  const lookups = await authorizedMailDestinations(metered, jobs);
  let kept: Promise<Map<string, Recipient[]>> | undefined, standing = false;
+ const ownerJobs = new Set<string>();
  const ready: QueuedAlertMail[] = [], blocked: D1PreparedStatement[] = [];
- const fits = (calls: number) => !(ready.length + blocked.length) || meter.used() + calls + fixedCalls - 1 <= allowance;
+ const fits = (calls: number) => !(ready.length + blocked.length) || meter.used() + ownerJobs.size + calls + fixedCalls - 1 <= allowance;
  for (const job of jobs) {
   if (job.standing) {
    // Custody is recorded atomically with a rule revision. A delegated job
@@ -59,6 +61,10 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
    if (!recipientsAllowed(env, [recipients].flat())) throw 0;
    if (await destinationHash(env, JSON.stringify([recipients, env.MAIL_FROM, env.MAIL_PROVIDER])) !== job.destination_hash) throw 0;
    validateMessage(JSON.parse(job.message), env.MAIL_PROVIDER);
+   if (destination.kind !== 'target' && destination.followsOwner) {
+    if (!fits(1)) break;
+    ownerJobs.add(job.id);
+   }
    ready.push(job);
   } catch {
    blocked.push(s(db, `UPDATE alert_mail_jobs SET state='blocked',code='preflight_failed' WHERE id=? AND state='queued'`, job.id));
@@ -88,7 +94,9 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
     (SELECT recipients FROM alert_intent_recipients WHERE intent=i.id AND project=i.project) recipients
    FROM json_each(?) c JOIN alert_mail_jobs j ON j.id=json_extract(c.value,'$[0]') AND j.claim=json_extract(c.value,'$[1]')
    JOIN alert_intents i ON i.id=j.id JOIN alert_rules r ON r.id=i.rule_id AND r.revision=i.rule_revision AND r.enabled=1
-   WHERE i.state<>'snoozed' AND j.state='sending' AND j.claim_until>?`, JSON.stringify(claims.map(c => [c.job.id, c.claim])), claimedAt),
+   LEFT JOIN alert_destinations d ON d.project=i.project AND d.id=i.destination
+   WHERE i.state<>'snoozed' AND j.state='sending' AND j.claim_until>?
+   AND (d.recipient IS NOT '${ownerMailbox}' OR (json_array_length(j.message,'$.to')=1 AND json_extract(j.message,'$.to[0]')=${activeOwnerEmail}))`, JSON.stringify(claims.map(c => [c.job.id, c.claim])), claimedAt),
   ...projects.map(project => authorizedMembersStatement(db, project)),
  ]);
  const named = claimed.slice(blocked.length, blocked.length + labels.length), results = claimed.slice(blocked.length + labels.length);
@@ -109,7 +117,7 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
  });
  // The attempt is an effect outside this database: `started` before it, one outcome after.
  if (sends.length) await db.batch(sends.map(({k}) => fact(k, 'started', clock())));
- const sent = sends.length ? await send(sends.map(({claim, row}) => ({id: claim.job.id, message: row.message, attribution: row.agent_attribution, claimUntil: row.claim_until}))) : [];
+ const sent = sends.length ? await send(sends.map(({claim, row}) => ({id: claim.job.id, message: row.message, attribution: row.agent_attribution, claimUntil: row.claim_until, ...(ownerJobs.has(claim.job.id) ? {ownerClaim:claim.claim} : {})}))) : [];
  for (const [index, {k, claim}] of sends.entries()) {
   const result = sent[index];
   // A send never starts once its claim has lapsed; recovery records that claim as uncertain.
@@ -121,7 +129,7 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
   finish.push(...finishMail(db, claim, state, code, result.receipt, result.finished, next), fact(k, outcome, result.finished));
  }
  if (finish.length) await db.batch(finish);
- return meter.used();
+ return meter.used() + sends.filter(({claim}) => ownerJobs.has(claim.job.id)).length;
 }
 
 async function keptRecipients(db: D1Database, jobs: QueuedAlertMail[]) {
