@@ -1,19 +1,14 @@
-# Spool 0.7.49
+# Spool 0.7.50
 
-An agent can set up a company's first Spool project, register a build and connect application error capture from private setup answers or a sponsored Business credential. The owner can open the project immediately after signing in.
-
-- First projects without a configured alert destination route new issues to the active installation owner. Local development suppresses email delivery.
-- Repeating setup preserves the project and its credential and alert settings.
-- The dependency-key migration records which installations have sealed keys and preserves nonsecret key version history for archive recovery.
-- Spool pins rer 0.2.182.
+The Lobby, sign-in and invitation pages show the organization name saved in Settings. The company name also stays visible after a session ends and wraps on smaller screens.
 
 ### Updating
 
-Before updating from 0.7.48, download a private archive in Settings or stop local dev and run `rer export --output exports/spool.jsonl`. On main, run `git pull --ff-only`, `pnpm install` and `rer dev --host localhost`. From a tagged checkout, run `git fetch --tags`, check out `v0.7.49`, then run `pnpm install` and `rer dev --host localhost`. For a hosted installation, follow docs/HOSTED.md from the original deploying checkout. Keep the existing D1 database, private settings, project keys and deployment receipt.
+Before updating from 0.7.49, download a private archive in Settings or stop local dev and run `rer export --output exports/spool.jsonl`. From a tagged checkout, fetch tags, check out `v0.7.50`, run `pnpm install` and restart with `rer dev --host localhost`. For hosted installations, follow docs/HOSTED.md from the original deploying checkout and retain the existing database, private settings, project keys and deployment receipt.
 
 ### Rollback
 
-To roll back the application, redeploy 0.7.48 from the original checkout and retain the database. Migration `0122_dependency_keys_sealed.sql` adds two columns and keeps existing records.
+To roll back, redeploy 0.7.49 from the original checkout and retain the database. This release adds no migrations.
 
 ### Known limits
 

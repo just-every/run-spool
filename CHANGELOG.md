@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- The Lobby, sign-in and invitation pages show the organization name saved in Settings.
+## 0.7.50 — 2026-12-03
+
+The Lobby, sign-in and invitation pages show the organization name saved in Settings. The company name also stays visible after a session ends and wraps on smaller screens.
 
 ## 0.7.49 — 2026-12-03
 
