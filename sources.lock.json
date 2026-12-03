@@ -7346,7 +7346,7 @@
       "executable": false
     },
     "src/domain/sentry-import/read-reasons.ts": {
-      "sha256": "0b57d5c1823fc8b056d0050928a5aa469e27c209c449bfdb1352ad35d65b44a2",
+      "sha256": "9981ca7c02e53ca10e4ed0a7a8fb32083608b24d2e881cac0f7fea8dc683099d",
       "executable": false
     },
     "src/domain/sentry-import/release-order.ts": {
@@ -12514,7 +12514,7 @@
       "executable": false
     },
     "tests/sentry-import/team-roles-off.mjs": {
-      "sha256": "2211b5d5a5aa4719c90e4eaac1801b9d563418e64e531f733bc7dd6f8268ffde",
+      "sha256": "dad940076c11e50bb9088aed4a5a148217a3e6f98f1be66a23aa6b86397a87c1",
       "executable": false
     },
     "tests/sentry-invalid-event-flow.mjs": {

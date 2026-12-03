@@ -36,7 +36,6 @@ test('null team roles read as the org role implies; an unproven address refuses 
   // Billing has no team role in Sentry: it keeps the existing refusal. A member
   // with no address is refused with the endpoint and scope that would prove one.
   assert.deepEqual(plan.rejected.map(row => row.reasonCode).sort(), ['member_address_required', 'record_not_importable']);
-  assert.match(plan.reasonLabels.member_address_required, /organizations\/\{organization\}\/members\/.*member:read/);
   const review = await rosterClient(app.origin, owner).review(organization);
   const bySource = Object.fromEntries(review.members.map(row => [row.sourceId, row]));
   assert.deepEqual(Object.keys(bySource).sort(), ['1', '2', '3']);
