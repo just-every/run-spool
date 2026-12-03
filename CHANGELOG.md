@@ -1,3 +1,9 @@
+## 0.7.55 — 2026-12-04
+
+- Spool imports people from a Sentry organization without team roles. Sentry reports such team members with no team role; Spool now reads the team role Sentry gives each organization role (member becomes contributor; admin, manager and owner become team admin), never above what that role already gets. An organization key cannot read members' verified address lists, so the address on Sentry's own member record is used when it matches that member's account; a member with no address is refused with the Sentry endpoint and scope that would prove one.
+
+Before updating from 0.7.54, save a private native archive. Fetch tags in the original checkout, check out `v0.7.55`, install dependencies and restart. On hosted installations, follow docs/HOSTED.md with the existing database, private settings and deployment receipt. This update adds no migration. Use rer 0.2.189. To roll back, redeploy v0.7.54 using the existing installation settings and database.
+
 ## 0.7.54 — 2026-12-03
 
 - Spool verifies its managed relay after the installation owner signs in with a verified identity or an emailed sign-in link.
