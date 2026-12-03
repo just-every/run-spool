@@ -97,8 +97,8 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
 export function configuredProject(env: Bindings) {
  const projectInput = env.FIRST_PROJECT_ID || env.FIRST_PROJECT_NAME || env.FIRST_PROJECT_INGEST_SHA256 ||
   env.FIRST_PROJECT_WEBSITE || env.FIRST_PROJECT_RELEASE || env.FIRST_PROJECT_BUILD || env.SPOOL_AGENT_POLICY;
- // Business can supply the company name before its agent connects an application.
- if (!projectInput && (!env.WORKSPACE_NAME || env.RER_OWNER_CLAIM_ISSUER || env.RER_BUSINESS_TRUST)) return null;
+ // A company name can be supplied before there is an application to connect.
+ if (!projectInput) return null;
  return {answers:projectAnswers({
   workspace:env.WORKSPACE_NAME!, projectId:env.FIRST_PROJECT_ID!, name:env.FIRST_PROJECT_NAME!,
   ingestKeySha256:env.FIRST_PROJECT_INGEST_SHA256!, website:env.FIRST_PROJECT_WEBSITE, ownerName:env.OWNER_NAME || undefined,

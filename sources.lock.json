@@ -6438,7 +6438,7 @@
       "executable": false
     },
     "src/domain/first-project.server.ts": {
-      "sha256": "83d11df591a18c0cfd9ae76fbf3a73205e40e628a3f9e5c4f68bda81c4fe0674",
+      "sha256": "db31d0acc4dfc6ecb519bcdf0e8d2bb085e3852a879542cc5cfb65d19fd07fd9",
       "executable": false
     },
     "src/domain/fixes/connection.ts": {
@@ -11254,7 +11254,7 @@
       "executable": false
     },
     "tests/agent-door/first-project.mjs": {
-      "sha256": "e06b9a8a58d177da2b884f4982c289f38ab4d6024a7256f1215210055c0034db",
+      "sha256": "818732612af1b6299f3e15271287bd169dbee34d034332d9460019d87bda2f63",
       "executable": false
     },
     "tests/agent-door/github-binding.mjs": {

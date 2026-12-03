@@ -29,6 +29,18 @@ async function ownerLanding(app,args) {
  assert.equal(profile.profile.name,args.ownerName ?? 'Dana Engineer');assert.equal(profile.projects.length,1);
 }
 
+async function claimWithCompanyName(workspace) {
+ const app=await admissionRuntime({WORKSPACE_NAME:workspace});
+ try {
+  const claim=await app.call('/auth/bootstrap',{token:testSetupToken,displayName:'Robin Vale'});
+  assert.equal(claim.status,303);
+  const Cookie=claim.headers.getSetCookie().map(value=>value.split(';')[0]).join('; ');
+  const projects=await app.call('/api/projects',undefined,{Cookie});
+  assert.equal(projects.status,200);
+  assert.deepEqual(await projects.json(),[]);
+ } finally {await app.close();}
+}
+
 async function standaloneSetup(bindings) {
  const policy={...autonomousPolicy(),rules:[{id:'company',class:'*',do:'blocked'}]};
  const app=await admissionRuntime({...bindings,SPOOL_AGENT_POLICY:JSON.stringify(policy)});
@@ -85,6 +97,7 @@ export async function firstProject() {
  const {key,args}=application();
  const bindings={WORKSPACE_NAME:args.workspace,FIRST_PROJECT_ID:args.projectId,FIRST_PROJECT_NAME:args.name,
   FIRST_PROJECT_INGEST_SHA256:args.ingestKeySha256,FIRST_PROJECT_WEBSITE:args.website,FIRST_PROJECT_RELEASE:args.release,FIRST_PROJECT_BUILD:args.build};
+ await claimWithCompanyName(args.workspace);
  await standaloneSetup(bindings);
  await providerProject(bindings);
  await providerProject({...bindings,FIRST_PROJECT_RELEASE:'invalid/release'},{invalidAnswers:true});
