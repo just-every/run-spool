@@ -7,7 +7,7 @@ const actions: Record<string, string> = {
   'issue.triage': 'Issue status changed', 'issue.bulk_triage': 'Issue statuses changed', 'issue.assign': 'Issue assignment changed', 'issue.suspect': 'Suspect change reviewed',
   'origin.change': 'Allowed capture origins changed', 'report.read': 'Report viewed', 'report.export': 'Report exported', 'reporting.view': 'Saved view opened', 'reporting.query': 'Report query run',
   'grouping.propose': 'Grouping change proposed', 'grouping.proposals': 'Grouping proposals viewed', 'grouping.approve': 'Grouping proposal approved', 'grouping.reject': 'Grouping proposal rejected', 'grouping.preview': 'Grouping changes previewed', 'grouping.apply': 'Grouping correction applied', 'grouping.undo': 'Grouping correction undone', 'grouping.policy': 'Grouping rules updated',
-  'archive.export': 'Private archive downloaded', 'archive.abort': 'Private archive export dropped', 'archive.restore': 'Private archive restored', 'audit.read': 'Action history viewed', 'audit.export': 'Action history exported',
+  'archive.export': 'Private archive downloaded', 'archive.restore': 'Private archive restored', 'audit.read': 'Action history viewed', 'audit.export': 'Action history exported',
   'erasure.preview': 'Project erasure previewed', 'erasure.start': 'Project erasure started', 'erasure.resume': 'Project erasure continued', 'erasure.complete': 'Project erased',
   'auth.owner_signin': 'Owner signed in', 'auth.signout': 'Signed out', 'auth.one_click': 'Local sign-in opened', 'auth.magic_link': 'Sign-in link requested', 'auth.confirm': 'Sign-in confirmed',
 };

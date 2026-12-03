@@ -4282,7 +4282,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "4f3efd489eda7f4559a28aac819fde005a7be4ec0e2dd08a21390791c3d00105",
+      "sha256": "11333696bfb3b1074ab843955957586f5ea73883c7232d3bc335d4257922ffb6",
       "executable": false
     },
     "package.json": {
@@ -6078,7 +6078,7 @@
       "executable": false
     },
     "src/domain/audit/classify.ts": {
-      "sha256": "482851a07fa98e9b2263db4f46f67a7a91a93dc5c70d772f1c8cbcaf8a44825e",
+      "sha256": "897b2ce6afdb93d809b8145aae96575ac968d55309fcfbe5ffd493436bb3862b",
       "executable": false
     },
     "src/domain/audit/context.ts": {
@@ -6114,7 +6114,7 @@
       "executable": false
     },
     "src/domain/audit/types.ts": {
-      "sha256": "0ab8982b7ea6252acb1a83058c1e7d1989d13db4a5a3069874d7977542d69557",
+      "sha256": "514f62b6cde747dff6d6f6649ef8e3e72de05b4004d01c732f689af155fc4bba",
       "executable": false
     },
     "src/domain/bugsnag-import/door.ts": {
@@ -10790,7 +10790,7 @@
       "executable": false
     },
     "src/ui/workbench/auditLabels.ts": {
-      "sha256": "ab6779a3e67a4493dd769c4abb03c37e78a9a23ed6e6a7ad8fb9f42257598e7b",
+      "sha256": "4121749f65a32f6ecf64e147f446791b5450e92c6824031397aba1806a832558",
       "executable": false
     },
     "src/ui/workbench/autosave.css": {

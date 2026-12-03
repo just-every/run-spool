@@ -77,7 +77,6 @@ const rules: Rule[] = [
  // A HEAD starts no export (api.ts), so it is a quiet read, not a download.
  {pattern:/^\/api\/archive$/,methods:['HEAD'],action:'private.action',kind:'installation'},
  {pattern:/^\/api\/archive$/,action:'archive.export',kind:'installation'},
- {pattern:/^\/api\/archive\/exports\/(?<subject>[^/]+)$/,methods:['DELETE'],action:'archive.abort',kind:'installation'},
  {pattern:/^\/api\/restore$/,action:'archive.restore',kind:'installation'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/review\/views(?:\/[^/]+)?$/,action:'review.views',kind:'project'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/retention-policy\/hold$/,action:'retention.hold',kind:'policy'},
