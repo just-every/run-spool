@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.7.53 — 2026-12-03
+
+- Spool verifies its managed relay after the installation owner signs in with a verified identity or an emailed sign-in link.
+
+Back up the installation and apply migrations/core/0125_owner_mailboxes.sql before starting Spool v0.7.53 with rer 0.2.189. To roll back, redeploy v0.7.52 using the existing installation settings and database.
+
 ## 0.7.52 — 2026-12-03
 
 - Owner-mail smoke can verify a receipt from the managed relay by sending one test message to the verified installation owner.
