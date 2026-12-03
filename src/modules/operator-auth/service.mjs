@@ -26,6 +26,7 @@ import { isLocalCli } from './local-cli.mjs';
 import { devAdmitted } from './dev-admission.mjs';
 import { oneClickAccounts } from './accounts/one-click.mjs';
 import { delegatedAdministration } from './accounts/delegated.mjs';
+import { ownerMailProof } from './mail-proof.mjs';
 
 export { STEP_UP_ACTIONS, STEP_UP_SECONDS } from './identity/email-link/index.mjs';
 export function createOperatorAuth(options) {
@@ -81,6 +82,7 @@ export function createOperatorAuth(options) {
   const external = legacyAdmission({ admission, config });
   return Object.freeze({
     ...admin,
+    ownerMailProof: ownerMailProof({ config, store, clock, mailSender, deployment: options.mailProofDeployment }),
     delegatedAdministration: input => delegatedAdministration(adminContext, input),
     businessTeam: businessTeam(adminContext),
     ...businessSettingsControls({ businessSettings: options.businessSettings, config, accounts, authenticate, requireFreshProof, store, clock }),

@@ -9,7 +9,7 @@ export interface MailMessage { deliveryId: string; from: string; to: string[]; s
 export interface MailSender { send(message: MailMessage): Promise<{ status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }> }
 /** One line each, at most 280 characters: `signIn` sits under the sign-in heading, `mail` closes sign-in and invitation mail, `lobby` is the Lobby's line (read by the Lobby, ignored here). */
 export interface BrandWording { signIn?: string; mail?: string; lobby?: string }
-export interface AuthBranding { productName?: string; accentColor?: string; signInPath?: string; /** Same-origin root-relative image pathname served by the installation. */ mark?: string; /** Same-origin path of the seed's served rer-theme.css. */ theme?: string; /** The installation's customer-facing wording from its branding source (src/branding.json `wording`); other keys are ignored. */ wording?: BrandWording }
+export interface AuthBranding { productName?: string; accentColor?: string; signInPath?: string; /** Same-origin root-relative image pathname served by the installation. */ mark?: string; /** Public HTTPS logo shown in place of the seed mark. */ logoUrl?: string; /** Same-origin path of the seed's served rer-theme.css. */ theme?: string; /** The installation's customer-facing wording from its branding source (src/branding.json `wording`); other keys are ignored. */ wording?: BrandWording }
 export interface AuthPresentation { readonly productName: string; readonly accentColor: string; /** True when the seed supplied accentColor: it then wins over a theme's --rer-accent. */ readonly accentChosen?: true; readonly signInPath: string; readonly mark?: string; readonly theme?: string; readonly wording?: Readonly<Pick<BrandWording, 'signIn' | 'mail'>> }
 export interface LinkPreview { kind: 'magic' | 'invite' | 'step_up' | 'owner'; expiresInMinutes: number }
 /** A step-up confirmation proves the session's operator again; it issues no new session. */
@@ -129,6 +129,11 @@ export interface BusinessTeamAdapter {
 }
 export interface AuthOptions<R extends string = Role> {
   businessSettings?: BusinessSettingsIntegration;
+  /** Enables the deployment-signed owner mail check for this Worker version. */
+  mailProofDeployment?: {
+    RER_DEPLOY_FINGERPRINT?: string; RER_DEPLOY_VERSION?: string; RER_VERSION?: { id: string };
+    RER_DEMO?: string; MAIL_PROVIDER?: string; MAIL_RELAY_URL?: string;
+  };
   /** OA store only: trusted source, re-read at approval/run/action time. */
   scheduledPolicies?: () => import('./scheduled/index.mjs').ScheduledPolicy[];
   db: Database; config: AuthConfig; mailSender?: MailSender; clientIp: (request: Request) => string | Promise<string>; rolePolicy?: RolePolicy; clock?: () => number;

@@ -2,6 +2,13 @@ import { accentInk } from '../../branding.mjs';
 import { escapeHtml } from '../../http.mjs';
 import { linkExpiry } from './expiry.mjs';
 
+/** The confirmation address a link carries: the mailed one, or the invitation link an owner hands on. */
+export function linkUrl(origin, token) {
+  const url = new URL('/auth/confirm', origin);
+  url.searchParams.set('token', token.token);
+  return url.href;
+}
+
 export function linkMessage(config, token, url) {
   const { productName, accentColor } = config.branding;
   // The installation's own closing line (branding.wording.mail), after the link in both parts.

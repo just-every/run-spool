@@ -5,7 +5,7 @@ import { safeReturnTo, normalizeEmail } from '../../policy.mjs';
 import { requirePost, requireOrigin } from '../../http.mjs';
 import { isActiveOperator } from '../../accounts/roles.mjs';
 import { isLocalCli } from '../../local-cli.mjs';
-import { linkMessage } from './message.mjs';
+import { linkMessage, linkUrl } from './message.mjs';
 import { completionHook } from '../after-confirm.mjs';
 import { demoEffectsEnabled } from '../../../demo/effects.mjs';
 export const STEP_UP_ACTIONS = Object.freeze(['providers:unlink', 'providers:relink', 'domains:change', 'owner:transfer', 'export', 'delete', 'credentials:mint', 'email:change', 'business:stop']);
@@ -51,12 +51,10 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
   // The email link: the app's own proof that a person holds an address.
   async function sendLink(email, token, revoke = () => store.revokeLink(token.id, clock())) {
     if (!mailSender || !config.MAIL_FROM) { unsent(missing(), token.id); await revoke(); deny('mail_unavailable', 503); }
-    const url = new URL('/auth/confirm', config.origin);
-    url.searchParams.set('token', token.token);
     let result;
     try {
       result = await mailSender.send({ deliveryId: token.id, from: config.MAIL_FROM, to: [email],
-        ...linkMessage(config, token, url.href),
+        ...linkMessage(config, token, linkUrl(config.origin, token)),
         headers: { 'Auto-Submitted': 'auto-generated' } });
     } catch (error) {
       unsent({ reason: 'send_threw', error: error instanceof Error ? error.name : typeof error,

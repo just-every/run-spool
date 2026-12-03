@@ -117,7 +117,7 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/confirm` | POST | token; consume once, create session and 303 to stored returnTo. A step-up link completes only in the session that asked for it and sets no new cookie. |
 | `/auth/session` | GET | session and operator, or 401 |
 | `/auth/signout` | POST | `{}`; revoke current session, clear cookie, 204 |
-| `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then |
+| `/auth/invite` | POST | email, displayName, role? (member), returnTo?; mail invitation, 202 `{status}`. A local development mail provider sends nothing, so it adds `delivery: 'none'`, and for an owner who holds the local key also `signInUrl` (the key-gated one-click entry for the invited person); a seed must not say the invitation was sent then. When the mail is not delivered (no provider, a refusal, a send that threw, or a relay that mails only the owner) and the inviter is an owner, the link stays live and the response is `delivery: 'failed'` with `inviteUrl` (the same single-use confirmation link, same expiry) and `expiresAt`, returned once to that owner and never logged; the seed must show it for the owner to pass on, or say no invitation was sent. Whoever opens it first joins as the invited address, so the owner hands it only to that person. Any other inviter's failed send revokes the link and answers `mail_unavailable` |
 | `/auth/invite/cancel` | POST | operatorId; cancel pending invitation, return inactive operator, 200 |
 | `/auth/operators` | GET | authorized operator list |
 | `/auth/operator/status` | POST | operatorId, status (`active`/`inactive`) |
@@ -341,8 +341,10 @@ and text part. Delivery results still control revocation as described below.
 
 Mail consumes actual IF-056-MAIL-v1 `createMailSender(config).send(message)`;
 `deliveryId` is the token record UUID. No parallel transport or implicit outbox
-exists. Missing/failing/uncertain transport revokes the link and reports
-`mail_unavailable`; retries require a new link. Explicit development results are
+exists. Missing or failing transport revokes the link and reports
+`mail_unavailable`; retries require a new link. An uncertain result keeps the link live, single use, and answers as
+sent. An owner's invitation is the one exception to revocation: its link stays live and is handed to that owner
+(see `/auth/invite`). Explicit development results are
 accepted only in local mode. Auth never claims mailbox receipt.
 
 Identity providers verify the whole protocol and hand the admission a verified

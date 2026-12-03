@@ -25,18 +25,20 @@ const FORMS = `label{display:block;font-weight:600;margin:0 0 8px}input{display:
 export const signInWording = (branding) => branding.wording?.signIn ? `<p data-rer-wording="signIn">${escapeHtml(branding.wording.signIn)}</p>` : '';
 
 export async function pageResponse({ branding, title, heading, content, status = 200, method = 'GET', referrer, formTargets = [] }) {
+  const image = branding.logoUrl ?? branding.mark;
   const css = stylesheet(branding.accentColor) + FORMS + (branding.theme ? themed(branding.accentColor, branding.accentChosen === true) : '')
-    + (branding.mark ? '.brand{display:flex;align-items:center;gap:12px}.brand img{display:block;flex:none;width:32px;height:32px;object-fit:contain}.rer-themed .brand::before,.brand::before{display:none}' : '');
+    + (image ? '.brand{display:flex;align-items:center;gap:12px}.brand img{display:block;flex:none;width:32px;height:32px;object-fit:contain}.rer-themed .brand::before,.brand::before{display:none}' : '');
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(css)));
   const hash = btoa(String.fromCharCode(...digest));
   const product = escapeHtml(branding.productName);
-  const mark = branding.mark ? `<img src="${escapeHtml(branding.mark)}" alt="${product}" width="32" height="32" decoding="async">` : '<span class="mark" aria-hidden="true"></span>';
+  const mark = image ? `<img src="${escapeHtml(image)}" alt="${product}" width="32" height="32" decoding="async"${branding.logoUrl ? ' referrerpolicy="no-referrer"' : ''}>` : '<span class="mark" aria-hidden="true"></span>';
   const html = `<!doctype html><html lang="en"${branding.theme ? ' class="rer-themed"' : ''}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${title ?? heading}</title>${iconHead}${branding.theme ? `<link rel="stylesheet" href="${escapeHtml(branding.theme)}">` : ''}<style>${css}</style></head><body><main><p class="brand">${mark}<span data-rer-name>${product}</span></p><h1>${heading}</h1>${content}</main></body></html>`;
   const headers = { ...securityHeaders(), 'Content-Type': 'text/html; charset=utf-8' };
   // A form may post to this origin only, plus any origin its own redirect must reach (a provider's authorization endpoint).
   if (formTargets.length) headers['Content-Security-Policy'] = headers['Content-Security-Policy'].replace("form-action 'self'", `form-action 'self' ${formTargets.join(' ')}`);
   headers['Content-Security-Policy'] += branding.theme ? `; style-src 'self' 'sha256-${hash}'; font-src 'self'; img-src 'self'` : `; style-src 'sha256-${hash}'`;
-  if ((iconHead || branding.mark) && !branding.theme) headers['Content-Security-Policy'] += "; img-src 'self'";
+  if ((iconHead || image) && !branding.theme) headers['Content-Security-Policy'] += "; img-src 'self'";
+  if (branding.logoUrl) headers['Content-Security-Policy'] += ` ${new URL(branding.logoUrl).origin}`;
   // Native form POSTs need their Origin; never disclose the path or query.
   if (referrer) headers['Referrer-Policy'] = referrer;
   return new Response(method === 'HEAD' ? null : html, { status, headers });
