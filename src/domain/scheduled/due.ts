@@ -1,6 +1,7 @@
 import { holdable } from '../alerts/types';
 import { waitingForSession, waitingForUser } from '../alerts/import-state';
 import { suppressionEligible } from '../suppression/eligible';
+import { staleExportSql } from '../archive-sweep';
 
 // One statement records the tick and identifies which stages have work.
 // ?1 the scheduled time, ?2 the wall clock (never before the schedule), ?3 the scheduled minute,
@@ -79,6 +80,7 @@ const stages = {
  history: `EXISTS(SELECT 1 FROM alert_history_dirty)`,
  replay: `EXISTS(SELECT 1 FROM agent_door_calls WHERE expires_at<=?1)`,
  browserArchives: `?6 AND EXISTS(SELECT 1 FROM rer_portability_jobs WHERE kind='browser-export' AND json_extract(metadata,'$.until')<=?1)`,
+ staleExports: `?6 AND EXISTS(SELECT 1 FROM rer_portability_jobs WHERE ${staleExportSql})`,
  suppression: `EXISTS(SELECT 1 FROM issue_suppressions JOIN issues i ON i.project=issue_suppressions.project AND i.id=issue_suppressions.issue
   WHERE issue_suppressions.state='active' AND issue_suppressions.historical=0 AND i.state='suppressed' AND issue_suppressions.mode<>'forever'
   AND ${suppressionEligible('?1')})`,

@@ -62,7 +62,8 @@ type Bindings = OwnerBindings & AlertEnvironment;
 import { identity, hash, token, scrub } from './privacy';
 import { ownerAlert, ownerIssue } from './stored-text';
 import { archiveStream, restoreStream } from './portability';
-import { archiveWithProgress } from './archive-stream';
+import { archiveWithProgress, cancelUnread } from './archive-stream';
+import { abortArchiveExport, sweepStaleExports } from './archive-sweep';
 import { archiveProgressHeader } from './archive-progress';
 import { portability } from './portability-worker';
 import deployRoutes from './sentry/deploy-routes';
@@ -239,6 +240,16 @@ api.get('/api/archive',async c=>{
  const session = c.get('session');
  if (!session) return c.json({error:'Sign in required'},401);
  if (!custodian(session)) return c.json({error:'Project not found'},404);
+ const waitUntil = (work:Promise<unknown>) => c.executionCtx.waitUntil(work);
+ // Exports an earlier request left unread are dropped here and by the scheduled handler (archive-sweep.ts).
+ waitUntil(sweepStaleExports(c.env.DB,Date.now()));
+ const headers = {
+  'Content-Type':'application/x-ndjson',
+  'Content-Disposition':'attachment; filename=errors-private-archive.jsonl',
+  'Cache-Control':'no-store',
+ };
+ // Hono answers HEAD through this GET handler and drops the body unread: a HEAD answers without starting an export.
+ if (c.req.method === 'HEAD') return new Response(null,{headers});
  if (c.req.header(archiveProgressHeader) === '2') {
   const response = await browserArchive(c.env.DB, session, c.req.raw, new URL(c.req.url).searchParams);
   response.headers.set(archiveProgressHeader, '2');
@@ -248,7 +259,6 @@ api.get('/api/archive',async c=>{
  const { signal } = c.req.raw;
  const db = c.env.DB, custody = custodyDatabase(db, session), scope = currentAuditScope();
  const progress = c.req.header(archiveProgressHeader) === '1';
- const waitUntil = (work:Promise<unknown>) => c.executionCtx.waitUntil(work);
  const prepare = (signal: AbortSignal) => {
   const lifetime = {signal,waitUntil};
   return auditedExport(db,async () => {
@@ -259,12 +269,18 @@ api.get('/api/archive',async c=>{
   },lifetime,scope,progress);
  };
  const source = progress ? archiveWithProgress(prepare,signal) : await prepare(signal);
- return new Response(source,{headers:{
-  'Content-Type':'application/x-ndjson',
-  'Content-Disposition':'attachment; filename=errors-private-archive.jsonl',
-  'Cache-Control':'no-store',
-  ...(progress ? { [archiveProgressHeader]:'1' } : {}),
- }});
+ return new Response(cancelUnread(source,waitUntil),{headers:{...headers,...(progress ? { [archiveProgressHeader]:'1' } : {})}});
+});
+// The owner's door to drop one export now: the same cleanup a finished or cancelled download runs. It drops only that
+// job's recorded rer_portability_snap_* copies, parts, segments and object inventory, and marks the job aborted.
+api.delete('/api/archive/exports/:id',async c=>{
+ const session = c.get('session');
+ if (!session) return c.json({error:'Sign in required'},401);
+ if (!custodian(session)) return c.json({error:'Project not found'},404);
+ const id = c.req.param('id');
+ if (!/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return c.json({error:'Export not found'},404);
+ const {phase} = await abortArchiveExport(custodyDatabase(c.env.DB,session),id);
+ return c.json({id,phase});
 });
 // A refusal that leaves the upload unread makes the server reset the connection after its 400 (an HTTP/1.1 server cannot
 // answer past an unread body), and the owner's browser then reports a network error instead of the refusal. So whatever

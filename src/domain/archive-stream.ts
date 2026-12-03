@@ -72,6 +72,30 @@ export async function archiveStream(service: ArchiveService, lifetime?: ArchiveR
  }
 }
 
+/** A response body nobody starts reading is cancelled after `grace`, so the snapshot under it is cleaned up through
+ * the same cancel path as a client that went away. The runtime pulls a sent body at once; only a body that was
+ * dropped (never sent) stays unread. The stream holds nothing until it is read, so it cannot pull on its own. */
+export function cancelUnread(source: ReadableStream<Uint8Array>, waitUntil: (work: Promise<unknown>) => void, grace = 10_000): ReadableStream<Uint8Array> {
+ const reader = source.getReader();
+ let state: 'waiting' | 'reading' | 'expired' = 'waiting';
+ waitUntil(new Promise(done => setTimeout(done, grace)).then(async () => {
+  if (state !== 'waiting') return;
+  state = 'expired';
+  await reader.cancel('unread');
+ }));
+ return new ReadableStream<Uint8Array>({
+  async pull(controller) {
+   // A late read must fail, never end as a short archive.
+   if (state === 'expired') throw new Error('Archive expired unread');
+   state = 'reading';
+   const next = await reader.read();
+   if (next.done) controller.close();
+   else controller.enqueue(next.value);
+  },
+  cancel: reason => reader.cancel(reason),
+ }, { highWaterMark: 0 });
+}
+
 /** The acknowledgement carries no evidence. The archive still goes through the
  * same snapshot, audit and cancellation path after the response can flush. */
 export function archiveWithProgress(

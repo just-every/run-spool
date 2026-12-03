@@ -74,7 +74,10 @@ const rules: Rule[] = [
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/identity-policy\/preview$/,action:'identity.preview',kind:'policy'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/identity-policy$/,methods:['PUT'],action:'identity.policy',kind:'policy'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/issue-export$/,action:'evidence.export',kind:'project'},
+ // A HEAD starts no export (api.ts), so it is a quiet read, not a download.
+ {pattern:/^\/api\/archive$/,methods:['HEAD'],action:'private.action',kind:'installation'},
  {pattern:/^\/api\/archive$/,action:'archive.export',kind:'installation'},
+ {pattern:/^\/api\/archive\/exports\/(?<subject>[^/]+)$/,methods:['DELETE'],action:'archive.abort',kind:'installation'},
  {pattern:/^\/api\/restore$/,action:'archive.restore',kind:'installation'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/review\/views(?:\/[^/]+)?$/,action:'review.views',kind:'project'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/retention-policy\/hold$/,action:'retention.hold',kind:'policy'},
