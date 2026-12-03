@@ -11,7 +11,7 @@ import type { MailSender } from '../modules/operator-auth/index.mjs';
 import type { Session } from '../modules/operator-auth/index.mjs';
 import type { TeamSession } from '../domain/members/model';
 import { budgetedClientIp } from './sign-in-budget.server';
-import { savedInstallationName } from '../installation-name';
+import { savedInstallationName } from '../installation-name.ts';
 import branding from '../branding.json' with { type: 'json' };
 export function authConfig(env: Bindings) {
  return { origin: env.AUTH_ORIGIN, OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET,

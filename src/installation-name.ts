@@ -1,4 +1,4 @@
-import branding, { seedName } from './branding';
+import branding, { seedName } from './branding.ts';
 
 export const installationName = (name?: string | null) => name?.trim() || branding.name?.trim() || seedName;
 

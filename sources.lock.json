@@ -5554,7 +5554,7 @@
       "executable": false
     },
     "src/auth/session.server.ts": {
-      "sha256": "a453f1fc5c13f6f1767175df9e3b982573e4252a470efecd3b0dfde3b5f410bf",
+      "sha256": "06b224bf957027ec2e76caaab1a69ed2d754763ce8297a52d5972e5d22a0931a",
       "executable": false
     },
     "src/auth/sign-in-budget.server.ts": {
@@ -5562,7 +5562,7 @@
       "executable": false
     },
     "src/auth/sign-in.server.ts": {
-      "sha256": "aaa1474fcf57c62d29610071cee69ae9752bcd12687f46e9250d999b14a9b80a",
+      "sha256": "d8dda530945e93fa7f0616ef834f907bb84b046b244fccaaae3e1e2bd24b5597",
       "executable": false
     },
     "src/base/contract-anchor.mjs": {
@@ -5702,7 +5702,7 @@
       "executable": false
     },
     "src/branding.ts": {
-      "sha256": "ecd53360250f73921d4582ac65f022d44759613fe575e6710f4f8eb431e7122e",
+      "sha256": "2b591fbe4c1c372559058c002efd1c82454807a2dc70ada8bc2bcbabd2af0580",
       "executable": false
     },
     "src/client.tsx": {
@@ -7698,7 +7698,7 @@
       "executable": false
     },
     "src/installation-name.ts": {
-      "sha256": "31d9bd908bb4a55148331c4910e42acea36bc573bfc841a2eb034d511a0795a7",
+      "sha256": "69197b9b81dc8c3e7322308043da2f3bf8cca79c576a5ea24211ec036917188e",
       "executable": false
     },
     "src/modules/agent-door/admission.ts": {
