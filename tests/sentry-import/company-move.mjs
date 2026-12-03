@@ -9,7 +9,7 @@ import { admissionRuntime } from '../admission-runtime.mjs';
 import { companyPages } from './company-pages.mjs';
 import { launchBrowser } from '../browser-launch.mjs';
 import { rosterClient } from '../../scripts/sentry-roster.mjs';
-import { confirmEmailLink, signIn } from '../auth.mjs';
+import { confirmEmailLink, testSetupToken } from '../auth.mjs';
 
 const fixture = new URL('../fixtures/sentry/lantern-api-capture.json', import.meta.url);
 const rows = (bundle, kind, project = null) => bundle.collections.filter(c => c.kind === kind && c.project === project).flatMap(c => c.pages.flatMap(p => p.response));
@@ -168,9 +168,12 @@ export async function companyMove({origin, cookie}) {
 }
 
 export async function companyMoveFlow() {
-  const app=await admissionRuntime({OWNER_EMAIL:'steward@lantern.example.org'});
+  const app=await admissionRuntime({OWNER_EMAIL:'steward@lantern.example.org'},{hostedMail:true});
   try {
-    const cookie=await signIn(app.origin);
+    const claimed=await app.call('/auth/bootstrap',{token:testSetupToken,displayName:'Lantern Atlas steward'});
+    assert.equal(claimed.status,303);
+    const cookie=claimed.headers.get('set-cookie').split(';')[0];
+    await claimed.body?.cancel();
     const db=app.DB;
     const custody=async()=>Promise.all(['oa_operators','oa_tokens','credentials','spool_project_grants','spool_member_invites','rer_mail_development_outbox'].map(t=>db.prepare('SELECT count(*) AS n FROM '+t).first('n')));
     const before=await custody();
@@ -178,7 +181,9 @@ export async function companyMoveFlow() {
     const browser=await launchBrowser();
     try {
       const context=await browser.newContext();
-      await context.addCookies(cookie.split('; ').map(pair=>{const at=pair.indexOf('=');return {name:pair.slice(0,at),value:pair.slice(at+1),url:app.origin}}));
+      const separator=cookie.indexOf('=');
+      await context.addCookies([{name:cookie.slice(0,separator),value:cookie.slice(separator+1),
+        url:app.origin.replace('http:','https:'),secure:true}]);
       await companyPages(await context.newPage(),app.origin,result.sampleProject);
     } finally {await browser.close();}
     assert.deepEqual(await custody(),before,'migration creates no accounts, grants, invitations, tokens or mail');

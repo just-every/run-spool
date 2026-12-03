@@ -12442,7 +12442,7 @@
       "executable": false
     },
     "tests/sentry-import/company-move.mjs": {
-      "sha256": "d3e1342f5a31a32072c25f1981a2e5742c8ce8f75b0f29e7ce2742c1f4e1d453",
+      "sha256": "5b9e6d64d49d67d1ff1421c7726d2ebac8944ef48dbc2302f18ff1b9d70cf9d9",
       "executable": false
     },
     "tests/sentry-import/company-pages.mjs": {
