@@ -1,6 +1,7 @@
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity';
 import { normalizeEmail } from '../../modules/operator-auth/policy.mjs';
 import { canMatchViewerAddress, sourceText } from '../sentry-import/source';
+import { memberAddressRequired } from '../sentry-import/read-reasons';
 
 export const proposalColumns=['id','project','kind','payload','state','version','created'];
 export const proposalId=(organization:string,kind:string,id:string)=>sha256(canonicalJson(['sentry',organization,kind,id]));
@@ -16,7 +17,7 @@ export function rosterRole(role:unknown):{role:string;projectRole:string|null;no
  }
 }
 export function memberIdentity(data:any, delegated=false){
- const email=normalizeEmail(data.email),name=sourceText(data.name,'member name');
+ const email=sourceAddress(data.email),name=sourceText(data.name,'member name');
  if(typeof data.pending!=='boolean'||typeof data.expired!=='boolean')throw new Error('Source pending and expired flags required');
  const user=data.user;
  const sourceState=user?.isSuspended===true?'suspended':user?.isActive===false?'inactive'
@@ -25,7 +26,12 @@ export function memberIdentity(data:any, delegated=false){
  // when the active source user confirms this exact roster address.
  const viewerEligible=canMatchViewerAddress(data)
   &&user.emails.some((entry:any)=>entry?.is_verified===true&&typeof entry.email==='string'&&entry.email.trim().toLowerCase()===email);
- const directoryEligible=viewerEligible&&typeof user.id==='string'&&!!user.id
+ // Sentry lists user.emails only to that user and Sentry staff, so another
+ // member's capture reads it empty. The member row's email is then the
+ // account address Sentry holds for this membership when it names the same
+ // address as its user; a disclosed list must confirm it instead.
+ const accountAddress=canMatchViewerAddress(data)&&user.emails.length===0&&sameAddress(user.email,email);
+ const directoryEligible=(viewerEligible||accountAddress)&&typeof user.id==='string'&&!!user.id
   &&user.isManaged===false&&data.flags?.['sso:linked']!==true&&data.flags?.['sso:invalid']!==true
   &&data.flags?.['idp:provisioned']!==true&&data.flags?.['member-limit:restricted']!==true
   &&data.flags?.['idp:role-restricted']!==true&&data.flags?.['partnership:restricted']!==true
@@ -33,8 +39,11 @@ export function memberIdentity(data:any, delegated=false){
  const authority = delegated&&['admin','owner'].includes(data.orgRole)
   ? {role:'member',projectRole:'maintainer',notice:'Sentry '+data.orgRole+' access maps to maintainer on the imported projects within its source scope.'}
   : rosterRole(data.orgRole);
- return {email,name,sourceState,viewerEligible,directoryEligible,directoryPolicy:2,sourceCreated:timestamp(data.dateCreated),...authority};
+ return {email,name,sourceState,viewerEligible,directoryEligible,directoryPolicy:2,sourceCreated:timestamp(data.dateCreated),...authority,
+  ...accountAddress?{addressSource:'sentry-member-email'}:{}};
 }
+function sourceAddress(value:unknown){try{return normalizeEmail(value)}catch{throw new Error(memberAddressRequired)}}
+function sameAddress(value:unknown,email:string){try{return normalizeEmail(value)===email}catch{return false}}
 // Older proposals did not check all source restrictions. Re-plan them before admission.
 export const canAdmitDirectoryMember = (payload:any) => payload.directoryPolicy===2 && payload.directoryEligible===true;
 // Older captures without activity evidence still permit a separate, explicit invitation.

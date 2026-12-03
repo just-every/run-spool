@@ -33,7 +33,21 @@ organization or team role is rejected for review. Source owner becomes a
 proposed admin, admin becomes admin, manager becomes member with explicit
 maintainer projects, billing has no project grants, and member gets only
 exported team projects. A team's admin proposes project maintainer; its member
-or contributor proposes member. Active, pending and expired source members all
+or contributor proposes member. An organization without team roles reports
+`teamRole: null`; Spool then reads the team role Sentry gives the organization
+role (member → contributor; admin, manager and owner → team admin), which never
+exceeds what that organization role already gets. Any other organization role
+with a null team role is rejected for review.
+
+A member's address is the `email` on its organization member row. Sentry lists
+`user.emails` (with `is_verified`) only to that user and Sentry staff, so an
+organization key reads it empty; the address is then accepted for directory
+admission only when it equals the row's `user.email`, and the proposal records
+`addressSource: sentry-member-email`. A disclosed `user.emails` list must
+confirm the address as verified instead. A member row with no usable `email`
+is rejected (`member_address_required`), naming
+`/api/0/organizations/{organization}/members/` and scope `member:read`. No
+address is ever guessed or matched by name. Active, pending and expired source members all
 remain pending reviews. A new invitation always requires an owner's later
 choice, including for an expired source invitation. No original invitation link
 is copied. The native organization must already exist before invitation. That separate

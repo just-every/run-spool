@@ -1,4 +1,5 @@
 import branding from '../../branding.json' with { type: 'json' };
+export const memberAddressRequired = 'Source member address required: Sentry returns it as email on /api/0/organizations/{organization}/members/ (scope member:read); no address is guessed';
 /** Public read vocabulary. Codes are stable; clients render the labels from
  * this table instead of turning identifiers or exception text into sentences. */
 const definitions = {
@@ -27,6 +28,7 @@ const definitions = {
  event_detail_required: ['The event has no supported exception detail.', 'Event detail entries required', 'Exception event detail required', 'Event detail has no exception or message', 'Event unavailable'],
  event_stack_required: ['The event has no supported stack locations.', 'Event detail stack required'],
  conflicting_environment: ['The event names conflicting environments.', 'Conflicting exported environment'],
+ member_address_required: ['Sentry gave no address for this member. Its email on /api/0/organizations/{organization}/members/ (Sentry scope member:read) proves one; no address is guessed.', memberAddressRequired],
  invalid_source_reference: ['A required source reference is missing or invalid.', 'Invalid issue id', 'Invalid event groupID', 'Invalid release project', 'Source project missing'],
 } as const;
 

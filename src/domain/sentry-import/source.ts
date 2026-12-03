@@ -163,6 +163,7 @@ export function sentryFieldAccounting(kind:string,data:any,rejection:string|unde
    'flags/sso:linked','flags/sso:invalid','flags/idp:provisioned','flags/member-limit:restricted');
   if(mapping===mappingVersion)transform('flags/idp:role-restricted','flags/partnership:restricted');
   if(richHistory&&canMatchViewerAddress(data))data.user.emails.forEach((_:unknown,i:number)=>transform(`user/emails/${i}/email`,`user/emails/${i}/is_verified`));
+  if(mapping===mappingVersion&&canMatchViewerAddress(data)&&!data.user.emails.length&&typeof data.user.email==='string')transform('user/email');
  }
  if(kind==='teams'){
   keep('id','slug','name');transform('dateCreated');

@@ -13,6 +13,10 @@ import { sourceRoster, type RosterDestination } from './roster-plan';
 export const nativeProject=(organization:string,slug:string,vendor='sentry')=>`${vendor}-${sha256(JSON.stringify([organization,slug])).slice(0,32)}`;
 const time=(value:any)=>{const n=Date.parse(value);if(!Number.isSafeInteger(n)||n<0)throw new Error('Source timestamp required');return n};
 const effects=(targetKind:string,targetId:string,native:any,source:any):MappingResult=>({effects:[{targetKind,targetId,value:{native,source}}]});
+// An organization without team roles reports teamRole null: Sentry then gives
+// each team member the team role its organization role implies. Every one of
+// these stays within the project role the same organization role receives.
+const inheritedTeamRole=new Map<unknown,string>([['member','contributor'],['admin','admin'],['manager','admin'],['owner','admin']]);
 const omitted=(data:any,allowed:string[])=>Object.keys(data).filter(key=>!allowed.includes(key)).map(field=>({field,reason:`Not represented in ${branding.name}; exact source remains in the private import journal.`}));
 /** Pure mapping: no credentials, lifecycle execution, alerts or SDK admission. */
 export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld, directory?:RosterDestination, occupiedProjects:ReadonlySet<string>=new Set()):ImportMapping {
@@ -225,7 +229,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
             const linked=roster.links.filter(r=>r.team===team.slug&&r.data.id===data.id);
             if(!linked.length)continue;
             teamIds.push(sourceText(team.id,'team id'));
-            for(const r of linked){const role=r.data.teamRole;if(!['member','contributor','admin'].includes(role))throw new Error('Unsupported source team role; no scope is broadened');
+            for(const r of linked){const role=r.data.teamRole===null?inheritedTeamRole.get(data.orgRole):r.data.teamRole;if(!['member','contributor','admin'].includes(role))throw new Error('Unsupported source team role; no scope is broadened');
               if(member.projectRole)for(const project of teamProjects(team))scopes.set(project,scopes.get(project)==='maintainer'||member.projectRole==='maintainer'||role==='admin'?'maintainer':'member');}
           }
           if(directory&&data.orgRole==='owner')for(const project of available)scopes.set(project,'maintainer');
