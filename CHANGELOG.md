@@ -1,3 +1,10 @@
+## 0.7.54 — 2026-12-03
+
+- Spool verifies its managed relay after the installation owner signs in with a verified identity or an emailed sign-in link.
+- Archives exported before the owner-mailbox migration still restore.
+
+Back up the installation and apply migrations/core/0125_owner_mailboxes.sql before starting Spool v0.7.54 with rer 0.2.189. To roll back, redeploy v0.7.53 using the existing installation settings and database.
+
 # Changelog
 
 ## Unreleased

@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "6e306ce424697fb90df3e4a0c1fbd56fdb778fa850834d3ba9dd8abdcdda496a",
+      "sha256": "b3cff1d804cc36616bb7148a26fcf5afbf052e2e2cba4f72950e90bed71bd602",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4290,7 +4290,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "39a4adb9df6a0b2a891ec52f8fe21fb3cc505f91969bd5b02ef4015c09cc574d",
+      "sha256": "b110e33004f3a4f8f3dd3f69bfa7886c96498a6bbdf52ca4e326649d82d4def1",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4462,7 +4462,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "8c5ed3241527348066d38a289c561a1c47fc841f60848858701a12dadb760633",
+      "sha256": "f67ba4af6a95896e82395024ecd545b5099c4a184cc83367a8eca046e1a98f4e",
       "executable": false
     },
     "pnpm-workspace.yaml": {
@@ -4618,7 +4618,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "f2111825d6a988af5eacfd05338a7f99a915318221f751f9331e4fde352c9ba0",
+      "sha256": "4c10f745f0a1818421c0f4adb97f5203f1a64e27ff7c835d62545d20c7e15e60",
       "executable": false
     },
     "RELEASE.md": {
@@ -5502,7 +5502,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "53b274fad6d8bfe3efd145e7694b704244f124094eaf640c83797a14b6c877ef",
+      "sha256": "62e6c337a2b2d380cc8c84cb1bfdb0b657e1a3c93a691cbe11080aacd66037f4",
       "executable": false
     },
     "src/archive-evidence.d.ts": {
