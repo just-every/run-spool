@@ -54,7 +54,7 @@ try {
  const modulePath = resolve(temporary, 'portability.mjs');
  await build({entryPoints: ['src/domain/portability.ts'], outfile: modulePath, bundle: true, platform: 'node', format: 'esm'});
  const transfer = await import(pathToFileURL(modulePath));
- runtime = new Miniflare(convertV4MiniflareOptions({modules: true, script: 'export default {}', log: new Log(LogLevel.ERROR), d1Databases: {FRESH: 'fresh', OCCUPIED: 'occupied', MISMATCH: 'mismatch', ROUNDTRIP: 'roundtrip', UPGRADE: 'upgrade', CURRENT_UPGRADE: 'current-upgrade', PRE_METRIC: 'pre-metric', RECENT: 'recent', SETUP_UPGRADE: 'setup-upgrade', SETUP_RESTORE: 'setup-restore', SETUP_BACKUP: 'setup-backup', ALERT_BACKUP: 'alert-backup'}}));
+ runtime = new Miniflare(convertV4MiniflareOptions({modules: true, script: 'export default {}', log: new Log(LogLevel.ERROR), d1Databases: {FRESH: 'fresh', OCCUPIED: 'occupied', MISMATCH: 'mismatch', ROUNDTRIP: 'roundtrip', UPGRADE: 'upgrade', CURRENT_UPGRADE: 'current-upgrade', PRE_METRIC: 'pre-metric', RECENT: 'recent', SETUP_UPGRADE: 'setup-upgrade', SETUP_RESTORE: 'setup-restore', SETUP_BACKUP: 'setup-backup', ALERT_BACKUP: 'alert-backup', LINEAGE_BACKUP: 'lineage-backup'}}));
  const ledgerTable = manifest.tables.find(t => t.name === 'rer_migrations');
  async function target(binding, schema = migrations) {
   const db = await runtime.getD1Database(binding);
@@ -88,19 +88,35 @@ try {
   'the populated release applies roster, key metadata, both setup migrations and alert proposals in numeric order');
  const additions = migrationStatements(added);
  await upgrade.batch(additions.map(sql => upgrade.prepare(sql)));
+ const lineageColumns={
+  ik_door_namespaces:['record_head'],
+  ik_door_plans:['record_delta','record_count','record_order','record_source_count','record_mapping'],
+ };
  for (const {name,sql} of oldTables) {
   const upgradedRows=await rows(upgrade, `SELECT * FROM "${name}"`);
   if(name==='feedback')assert.ok(upgradedRows.every(row=>row.private_data===null),'upgrade invents no contact, screenshot or reply consent for historical feedback');
   if(name==='alert_mail_jobs')assert.ok(upgradedRows.every(row=>row.agent_attribution===null),'upgrade never invents a first-send agent identity for historical mail');
   if(name==='credentials')assert.ok(upgradedRows.every(row=>row.name===''&&row.last_used===null),'upgrade leaves historical key names blank and last use unknown');
-  if(name==='rer_dependency_installation'){
+  if(lineageColumns[name]){
+   const inherited=upgradedRows.map(row=>{
+    const retained={...row};
+    for(const column of lineageColumns[name]){
+     assert.equal(row[column],column==='record_delta'?0:null,'legacy rows begin unindexed');
+     delete retained[column];
+    }
+    return retained;
+   });
+   assert.deepEqual(canonicalRows(inherited),beforeUpgrade.get(name),`populated upgrade preserves every pre-existing row: ${name}`);
+  }else if(name==='rer_dependency_installation'){
    assert.deepEqual(upgradedRows,[{singleton:1,sector_id:dependencySector,keys_sealed:0,key_ids:'[]'}],
     'upgrade preserves the existing dependency sector and leaves historical keys unsealed');
   }else{
    assert.deepEqual(canonicalRows(name==='feedback'?upgradedRows.map(({private_data,...row})=>row):name==='alert_mail_jobs'?upgradedRows.map(({agent_attribution,...row})=>row):name==='credentials'?upgradedRows.map(({name,last_used,...row})=>row):upgradedRows), beforeUpgrade.get(name), `populated upgrade preserves every pre-existing row: ${name}`);
   }
   const currentSql=(await upgrade.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name=?").bind(name).first()).sql;
-  if(name==='audit_context'){
+  if(lineageColumns[name]){
+   assert.equal(lineageColumns[name].reduce(withoutColumn,currentSql),sql,'the index migration preserves inherited import door columns and constraints');
+  }else if(name==='audit_context'){
    assert.equal(currentSql,sql.replace(/\)\s*$/,', native_start INTEGER NOT NULL DEFAULT 0)'), 'native audit attribution adds only its declared default-zero cursor to the released context');
   }else if(name==='repairs'){
    assert.equal(currentSql.replace(", recorded_by TEXT NOT NULL DEFAULT 'owner'",''),sql,'native repair attribution preserves all released columns and constraints');
@@ -188,10 +204,11 @@ try {
  const appliedNames = new Set(setupLedger.map(({name}) => name));
  const pending = migrations.filter(migration => !appliedNames.has(migration.name));
  assert.deepEqual(pending.map(migrationNumber).slice(0,2), [111,114]);
- let beforeAlertUpgrade;
+ let beforeAlertUpgrade,beforeLineageUpgrade;
  for (const migration of pending) {
   const {name,sql,sha256}=migration;
   if(migrationNumber(migration)===114)beforeAlertUpgrade=await new Response(await transfer.archiveStream(await transfer.portability(setupUpgrade))).text();
+  if(name==='0127_import_lineage_records.sql')beforeLineageUpgrade=await new Response(await transfer.archiveStream(await transfer.portability(setupUpgrade))).text();
   await setupUpgrade.batch([
    ...splitStatements(sql).map(statement => setupUpgrade.prepare(statement)),
    setupUpgrade.prepare('INSERT INTO rer_migrations(name,sha256) VALUES(?,?)').bind(name, sha256),
@@ -206,10 +223,13 @@ try {
  await transfer.restoreStream(await transfer.portability(setupBackup), new Response(beforeSetupUpgrade).body);
  const setupRestore = await target('SETUP_RESTORE');
  const alertBackup=await target('ALERT_BACKUP');
+ const lineageBackup=await target('LINEAGE_BACKUP');
  await transfer.restoreStream(await transfer.portability(setupRestore), new Response(afterSetupUpgrade).body);
  assert.ok(beforeAlertUpgrade);
  await transfer.restoreStream(await transfer.portability(alertBackup),new Response(beforeAlertUpgrade).body);
- for(const restored of [setupBackup,alertBackup,setupRestore]){
+ assert.ok(beforeLineageUpgrade);
+ await transfer.restoreStream(await transfer.portability(lineageBackup),new Response(beforeLineageUpgrade).body);
+ for(const restored of [setupBackup,alertBackup,setupRestore,lineageBackup]){
   assert.deepEqual(await rows(restored,'SELECT * FROM spool_import_proposals'),rosterBefore,'restored roster proposals keep their review state');
   assert.deepEqual((await rows(restored,'SELECT name FROM rer_migrations ORDER BY rowid')).map(migrationNumber).filter(number=>number>=110&&number<=114),[110,111,112,113,114],'restore keeps the destination migration ledger');
  }
@@ -217,6 +237,7 @@ try {
   assert.deepEqual(canonicalRows(await rows(setupUpgrade, `SELECT * FROM "${table}"`)), canonicalRows(data), `late 0111 preserves ${table}`);
   assert.deepEqual(canonicalRows(await rows(setupBackup, `SELECT * FROM "${table}"`)), canonicalRows(data), `setup-era archive restores across 0111: ${table}`);
   assert.deepEqual(canonicalRows(await rows(setupRestore, `SELECT * FROM "${table}"`)), canonicalRows(data), `late-0111 archive restores ${table}`);
+  assert.deepEqual(canonicalRows(await rows(lineageBackup, `SELECT * FROM "${table}"`)), canonicalRows(data), `pre-lineage archive restores ${table}`);
  }
  for (const archiveText of [beforeSetupUpgrade,afterSetupUpgrade]) {
   assert.ok(!archiveText.includes(keyHash), 'key grants stay out of archives on both sides of the upgrade');
