@@ -126,10 +126,12 @@ try{
   assert.equal(refusedPlan.rejected.find(row=>row.label===issueRows[0].title).reasonCode,editedFacts.undo.blockers[0].reasonCode,'review and undo use the same native-edit code');
   assert.ok(!JSON.stringify(refusedPlan).includes('IMPORT_SECRET'));
   assert.equal((await client.call('undo',{planId:refusedPlan.planId})).state,'cancelled');
+  const beforeRefusedUndo=await archiveProjection(await req('/api/archive'));
   await assert.rejects(cli('undo','--organization','fixture-org','--plan',secondPlan.planId),error=>/HTTP 409/.test(error.message),'guarded undo refuses to overwrite a native edit');
   assert.equal((await json(`/api/projects/${importedProject.id}/issues`))[0].state,'acknowledged','guarded undo preserves native edit');
   const stoppedFacts=await cli('status','--organization','fixture-org','--plan',secondPlan.planId);
-  assert.equal(stoppedFacts.job.state,'undoing');assert.equal(stoppedFacts.undo.available,false);
+  assert.equal(stoppedFacts.job.state,'completed');assert.equal(stoppedFacts.undo.available,false);
+  assert.deepEqual((await archiveProjection(await req('/api/archive'))).data,beforeRefusedUndo.data,'refused undo preserves the entire native archive');
   // TEAM-004: imported history has a short ID; a commit citing it is logged inaccessible and changes nothing.
   const imported=(await json(`/api/projects/${importedProject.id}/issues`))[0];assert.match(imported.short_id,/^[A-Z0-9-]+-1$/);
   await json(`/api/projects/${importedProject.id}/releases`,'POST',{name:'native-cite',build:'b1',commits:[{sha:'e'.repeat(40),message:`Fixes ${imported.short_id.toLowerCase()}`,author:{name:'Importer',email:'importer@example.test'}}]});

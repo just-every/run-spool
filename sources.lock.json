@@ -12430,7 +12430,7 @@
       "executable": false
     },
     "tests/sentry-import.mjs": {
-      "sha256": "4d989440c458b3ec5e8670082ab8a044bc2454c9d187364fce26099fb8dba2e9",
+      "sha256": "6e051c717e1f81b10e15d6ae50a424b860f33688bc53d5d3df4f573b7752aa5c",
       "executable": false
     },
     "tests/sentry-import/admission-review.mjs": {
