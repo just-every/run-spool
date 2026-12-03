@@ -1,4 +1,4 @@
-## 0.7.55 — 2026-12-04
+## 0.7.55 — 2026-12-03
 
 - Spool imports people from a Sentry organization without team roles. Sentry reports such team members with no team role; Spool now reads the team role Sentry gives each organization role (member becomes contributor; admin, manager and owner become team admin), never above what that role already gets. An organization key cannot read members' verified address lists, so the address on Sentry's own member record is used when it matches that member's account; a member with no address is refused with the Sentry endpoint and scope that would prove one.
 
