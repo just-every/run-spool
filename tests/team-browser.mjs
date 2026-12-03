@@ -97,6 +97,17 @@ async function identitySettings(page,owner) {
  }
  await rename('Brightwell Support');
  await page.reload();await expect(page).toHaveTitle('Brightwell Support');
+ // Signed-out pages reflect the saved installation name, not only build-time branding.
+ const signedOutLobby=await (await fetch(owner.origin+'/',{redirect:'manual'})).text();
+ assert.match(signedOutLobby,/<title>Brightwell Support<\/title>/);
+ assert.match(signedOutLobby,/data-rer-name>Brightwell Support</);
+ const signedOutSignIn=await (await fetch(owner.origin+'/sign-in',{redirect:'manual'})).text();
+ assert.match(signedOutSignIn,/<title>Sign in · Brightwell Support<\/title>/);
+ assert.match(signedOutSignIn,/data-rer-name>Brightwell Support</);
+ assert.match(signedOutSignIn,/Sign in to Brightwell Support/);
+ const signedOutConfirm=await (await fetch(owner.origin+'/auth/confirm?token=synthetic-invalid',{redirect:'manual'})).text();
+ assert.match(signedOutConfirm,/data-rer-name>Brightwell Support</);
+ assert.match(signedOutConfirm,/<title>[^<]*Brightwell Support<\/title>/);
  await page.setViewportSize({width:390,height:900});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'installation name fits the phone header');
  await page.setViewportSize({width:1440,height:1000});await rename(before.organization.name);

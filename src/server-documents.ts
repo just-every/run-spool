@@ -4,6 +4,7 @@ import { setupClaimed, setupDocumentResponse } from './domain/setup.server';
 import { admitted, setupStateResponse } from './base/setup-state';
 import { lobbyResponse } from './base/lobby';
 import { localOwnerLobby } from './auth/local-owner-lobby.server';
+import { savedInstallationName } from './installation-name';
 import { identity } from './identity';
 import { workbenchShellAsset } from './ui/workbench/shell-document';
 
@@ -35,7 +36,12 @@ export async function consoleDocument(request: Request, env: Bindings, path: str
    rootAdmitted = !!await ownerSession(request, env, resolveMembership);
   }
   if (!rootAdmitted) {
-   const lobby = await lobbyResponse(request, env, identity, setupClaimed);
+   const lobbyIdentity = { ...identity };
+   const lobby = await lobbyResponse(request, env, lobbyIdentity, async db => {
+    const [claimed, name] = await Promise.all([setupClaimed(db), savedInstallationName(db)]);
+    lobbyIdentity.deployment = name;
+    return claimed;
+   });
    if (lobby) return localOwnerLobby(lobby, env);
   }
  }

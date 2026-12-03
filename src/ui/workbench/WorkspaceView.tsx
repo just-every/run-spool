@@ -1,4 +1,3 @@
-import branding from '../../branding.json';
 import { NewKeyDialog } from './NewKeyDialog';
 import { useEffect, useState, type ReactNode } from 'react';
 import { hrefFor, useDestination } from './location';
@@ -23,9 +22,8 @@ import type { useWorkspace } from './useWorkspace';
 const titles = { issues: 'Issues', releases: 'Releases and source maps', capture: 'Connect your application', settings: 'Settings', alerts: 'Alerts', reports: 'Reports' };
 const descriptions = { settings: 'Manage projects, access and stored evidence.', alerts: 'Review alerts, delivery rules and their outcomes.' };
 export function WorkspaceView({ workspace, data, renderAlerts }: { workspace: ReturnType<typeof useWorkspace>; data: ReturnType<typeof useProjectData>; renderAlerts: (project: string, onIssue: (id: string) => void) => ReactNode }) {
-  const { projects, ownerName, access, revision, notice, readFailure, busy, run, refresh } = workspace;
+  const { projects, ownerName, access, installationName, revision, notice, readFailure, busy, run, refresh } = workspace;
   const route = useDestination(), project = route.project || projects[0]?.id || '', currentProject = projects.find(row => row.id === project);
-  const installationName = access?.organization?.name || branding.name;
   const attention = useAttention(project, data.issues);
   const [freshKey, setFreshKey] = useState<{ project: string; value: string; dsn?: string; kind?: string; path: string } | null>(null);
   const [target, setTarget] = useDraft<(UploadTarget & { project: string }) | undefined>('upload-target', undefined);

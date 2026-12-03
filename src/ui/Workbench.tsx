@@ -16,6 +16,6 @@ export function Workbench() {
   const data = useProjectData(project, route.view, route.issue, workspace.revision, api);
   const requested = typeof window === 'undefined' ? '/' : window.location.pathname + window.location.search;
   if (workspace.signedIn === null) return <WorkspaceOpening failure={workspace.readFailure} retry={workspace.refresh} />;
-  if (!workspace.signedIn) return <main className="login"><Wordmark /><section className="login-panel card"><h1>Session ended</h1><p>Sign in to return to the page you were viewing.</p><a className="primary-button" href={`/sign-in?returnTo=${encodeURIComponent(requested)}`}>Sign in again</a></section></main>;
+  if (!workspace.signedIn) return <main className="login"><Wordmark name={workspace.installationName} /><section className="login-panel card"><h1>Session ended</h1><p>Sign in to return to the page you were viewing.</p><a className="primary-button" href={`/sign-in?returnTo=${encodeURIComponent(requested)}`}>Sign in again</a></section></main>;
   return <WorkspaceView workspace={workspace} data={data} renderAlerts={(project, onIssue) => <Alerts key={project} project={project} onIssue={onIssue} />} />;
 }

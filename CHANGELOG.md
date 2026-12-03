@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Lobby, sign-in and invitation pages show the organization name saved in Settings.
+
 ## 0.7.49 — 2026-12-03
 
 An agent can set up a company's first Spool project, register a build and connect application error capture from private setup answers or a sponsored Business credential. The owner can open the project immediately after signing in.

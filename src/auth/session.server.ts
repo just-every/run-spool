@@ -11,6 +11,7 @@ import type { MailSender } from '../modules/operator-auth/index.mjs';
 import type { Session } from '../modules/operator-auth/index.mjs';
 import type { TeamSession } from '../domain/members/model';
 import { budgetedClientIp } from './sign-in-budget.server';
+import { savedInstallationName } from '../installation-name';
 import branding from '../branding.json' with { type: 'json' };
 export function authConfig(env: Bindings) {
  return { origin: env.AUTH_ORIGIN, OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET,
@@ -78,7 +79,19 @@ export async function authResponse(request: Request, env: Bindings) {
  const linked = firstLink
   ? await finishProjectAtClaim(request,env,() => dependencies.handle(request))
   : await dependencies.handle(request);
- return invitationPage(request,env,auth,linked ?? await createAuthHandler(auth)(request));
+ if (linked) return linked;
+ const path = new URL(request.url).pathname;
+ if (['/auth/confirm', '/auth/owner-signin'].includes(path) && ['GET', 'HEAD'].includes(request.method)) {
+  const name = await savedInstallationName(env.DB);
+  const presentation = { ...auth.presentation, productName: name };
+  const response = await createAuthHandler({ ...auth, presentation })(request);
+  const invitation = await invitationPage(request, env, auth, response);
+  if (invitation?.headers.get('content-type')?.startsWith('text/html') && invitation.status !== 200 && invitation.body) {
+   return new HTMLRewriter().on('title', { element(title) { title.append(` · ${name}`); } }).transform(invitation);
+  }
+  return invitation;
+ }
+ return createAuthHandler(auth)(request);
 }
 export function ownerWrite(request: Request, env: Bindings) {
  const url = new URL(request.url);

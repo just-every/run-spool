@@ -16,6 +16,7 @@ import { devPersonas } from './auth/dev-personas';
 import { privateRuntimePath } from './auth/private-runtime.server';
 import { localPasskeyResponse, localPasskeysEnabled, passkeyPath } from './auth/passkeys/door.server';
 import { enrolledPasskey } from './auth/passkeys/store.server';
+import { savedInstallationName } from './installation-name';
 
 // "/" sends a visitor without a session to /sign-in, a page the key exchange never runs on (the
 // dev layer adds it to the root document). Locally, the root answers with the sign-in page itself.
@@ -60,4 +61,19 @@ const local = {
  },
 } satisfies typeof worker;
 
-export default withDevIdentity<WorkerBindings, typeof local>(local, { bindings: env => ({ ...env, ...runtimeBindings(env) }), config: authConfig, personas: devPersonas });
+const dev = withDevIdentity<WorkerBindings, typeof local>(local, { bindings: env => ({ ...env, ...runtimeBindings(env) }), config: authConfig, personas: devPersonas });
+export default {
+ ...dev,
+ async fetch(request, bindings, execution) {
+  const response = await dev.fetch(request, bindings, execution);
+  const path = new URL(request.url).pathname;
+  if (!['/__dev/key', '/signin'].includes(path) || !response.body
+   || !response.headers.get('content-type')?.startsWith('text/html')) return response;
+  const name = await savedInstallationName(bindings.DB);
+  const rewrite = new HTMLRewriter()
+   .on('main > p.brand > span:not(.mark)', { element(span) { span.setInnerContent(name); } })
+   .on('title', { element(title) { title.setInnerContent(name); } });
+  if (path === '/signin') rewrite.on('main > h1', { element(h1) { h1.setInnerContent(`Sign in to ${name}`); } });
+  return rewrite.transform(response);
+ },
+} satisfies typeof dev;
