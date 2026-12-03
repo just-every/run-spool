@@ -5378,7 +5378,7 @@
       "executable": false
     },
     "scripts/import-door-client.mjs": {
-      "sha256": "d73d9af407e1ca63d68e98023d2c73471e27aeb3754020fa5fa74634503a74e2",
+      "sha256": "bd8d255dd231aef5a89ba3127b5ec09d208e27178e24cc1dcaee5015dfd8ba17",
       "executable": false
     },
     "scripts/install-chromium-deps.py": {
@@ -11726,7 +11726,7 @@
       "executable": false
     },
     "tests/fixtures/archive-before-project-metrics.mjs": {
-      "sha256": "5f8448537dd169350a2dc2bc7cefda516d8842bedbf6cf96839de39a4384e109",
+      "sha256": "12a005b14aed49282434ac56c83a7810dc867df591cd629b987317f7e38fa148",
       "executable": false
     },
     "tests/fixtures/archive-before-relay-privacy.mjs": {

@@ -23,9 +23,12 @@ export function importConnection(options) {
  * uploaded bytes are never translated into another vendor's export format. */
 export function importDoorClient({ endpoint, cookie, organization, transport, namespaceOf, organizationOf, uploadName }) {
   transport ??= (action, body, namespace) => {
-    const origin = new URL(endpoint).origin;
+    const url = new URL(endpoint), origin = url.origin;
+    // Local Workers can retire an idle socket during a bounded apply. Use a
+    // fresh connection across local requests, without replaying a write.
+    const connection = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? {Connection:'close'} : {};
     return fetch(`${origin}/api/operator/import/${action}`, { method: 'POST', redirect: 'error',
-      headers: { Origin: origin, Cookie: cookie, 'Content-Type': 'application/json', 'X-Import-Source': namespace }, body: JSON.stringify(body) });
+      headers: { ...connection, Origin: origin, Cookie: cookie, 'Content-Type': 'application/json', 'X-Import-Source': namespace }, body: JSON.stringify(body) });
   };
   async function call(action, body, namespace = namespaceOf(organization)) {
     let response;
