@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.53 — 2026-12-03
+
+- A private archive no longer leaves a copy of the installation's data in its database. `HEAD /api/archive` answers without starting an export, a download nobody reads is dropped after 10 seconds, and any export older than 30 minutes is removed by the next archive request or the quarter-hour scheduled run. The owner can drop one export at once with `DELETE /api/archive/exports/<job id>`; it is recorded in the action history.
+
 ## 0.7.52 — 2026-12-03
 
 - Owner-mail smoke can verify a receipt from the managed relay by sending one test message to the verified installation owner.

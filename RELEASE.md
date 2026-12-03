@@ -1,16 +1,14 @@
-# Spool 0.7.52
+# Spool 0.7.53
 
-Owner-mail smoke can verify a receipt from the managed relay by sending one test message to the verified installation owner.
-
-The company’s Business agent can move Sentry history and the roster into Spool with its own installation credential. Spool reads Sentry’s Errors CSV directly. A detailed organization capture imports eligible active members with their source team scopes and shows held people in Members. Import sends no mail or invites.
+A private archive no longer leaves a copy of the installation's data in its database. `HEAD /api/archive` answers without starting an export, a download nobody reads is dropped after 10 seconds, and any export older than 30 minutes is removed by the next archive request or the quarter-hour scheduled run. The owner can drop one export at once with `DELETE /api/archive/exports/<job id>`; it is recorded in the action history.
 
 ### Updating
 
-Before updating from 0.7.50, save a private native archive. Fetch tags in the original checkout, check out `v0.7.52`, install dependencies and restart. On hosted installations, follow docs/HOSTED.md with the existing database, private settings and deployment receipt.
+Before updating from 0.7.52, save a private native archive. Fetch tags in the original checkout, check out `v0.7.53`, install dependencies and restart. On hosted installations, follow docs/HOSTED.md with the existing database, private settings and deployment receipt. This update adds no migration. Use rer 0.2.188.
 
 ### Rollback
 
-Use the pre-move archive if the move must be reversed outside Spool. This update adds the pending roster, scope and sign-in proof tables. Apply migrations/core/0123_pending_roster_admissions.sql and migrations/core/0124_roster_sign_in_links.sql before starting the Worker.
+Check out `v0.7.52` and deploy it again; this update changes no schema, so no database restore is needed.
 
 ### Known limits
 
