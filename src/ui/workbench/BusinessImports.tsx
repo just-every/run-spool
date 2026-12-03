@@ -46,9 +46,9 @@ export function BusinessImports({ request, run, busy }: { request: Request; run:
 
   return <section className="evidence"><div className="data-row">
     <strong>Business imports</strong>
-    <span>{state ? state.enabled ? 'Enabled' : 'Off' : 'Off by default'}</span>
+    <span>{state ? state.enabled ? 'Enabled' : 'Off' : 'Loading…'}</span>
     <Details title="Business imports">
-      <p>Enable imports from trusted business keys. Imports are off by default.</p>
+      <p>Approving your Business agent enables imports unless you turn them off here. The agent must have import access.</p>
       {problem && <p role="alert">{problem}</p>}
       {pending && <p role="status">Working…</p>}
       {state && <>

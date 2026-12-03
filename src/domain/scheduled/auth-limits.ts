@@ -8,5 +8,8 @@ const batch = 1000, batches = 8;
 export async function expireAuthLimits(env: Bindings, time: number) {
  const window = Math.floor(time / (configure(authConfig(env)).limitWindowSeconds * 1000));
  const expire = env.DB.prepare('DELETE FROM oa_limits WHERE rowid IN (SELECT rowid FROM oa_limits WHERE window<? LIMIT ?)').bind(window, batch);
- for (let i = 0; i < batches; i++) if ((await expire.run()).meta.changes < batch) return;
+ const expireLinks = env.DB.prepare('DELETE FROM spool_roster_sign_in_links WHERE digest IN (SELECT digest FROM spool_roster_sign_in_links WHERE expires_at<=? LIMIT ?)').bind(time, batch);
+ for (const statement of [expire,expireLinks]) {
+  for (let i = 0; i < batches; i++) if ((await statement.run()).meta.changes < batch) break;
+ }
 }

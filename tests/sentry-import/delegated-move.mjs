@@ -17,10 +17,11 @@ const basic = { namespace:'sentry-csv:cedar-events', name:'errors.csv', bytes:Bu
  '2aaabbbbccccddddeeeeffff00001111,CHECKOUT-2,checkout,2026-11-29T23:00:00Z,Checkout retry,production,warning\r\n',
 ) };
 
-async function snapshot(app) {
+async function snapshot(app,before=false) {
  const result={};
  for(const table of ['projects','issues','events','releases','spool_members','spool_member_invites','spool_project_teams',
-  'spool_project_grants','spool_pending_roster_members','spool_pending_roster_scopes','oa_operators','oa_sessions','spool_import_proposals','short_id_prefixes']) {
+  'spool_project_grants','spool_pending_roster_members','spool_pending_roster_scopes',...before?[]:['spool_roster_sign_in_links'],
+  'oa_operators','oa_sessions','spool_import_proposals','short_id_prefixes']) {
   result[table]=(await app.DB.prepare('SELECT * FROM '+table+' ORDER BY rowid').all()).results;
  }
  return result;
@@ -70,12 +71,14 @@ export async function delegatedMove({before=false, browser=false}={}) {
  const fixture={namespace:'sentry-org:'+bundle.organization.slug,name:'sentry-organization.json',bytes:Buffer.from(JSON.stringify(bundle))};
  const app=await agentRuntime({
   WORKSPACE_NAME:'Lantern Atlas',FIRST_PROJECT_ID:'local-portal',FIRST_PROJECT_NAME:'Lantern Portal',
-  FIRST_PROJECT_INGEST_SHA256:digest(randomUUID()),RER_IMPORT_DOOR:'on',
-  MAIL_RELAY_URL:'https://relay.example.test/api/managed-mail/send',MAIL_RECIPIENTS:'owner',
+  FIRST_PROJECT_INGEST_SHA256:digest(randomUUID()),...before?{RER_IMPORT_DOOR:'on'}:{},
+  MAIL_RELAY_URL:'https://relay.example.test/api/managed-mail/send',MAIL_RECIPIENTS:'any',
  }, undefined, {mailProvider:'rer'});
  try {
+  if (!before) assert.equal((await app.json('/api/imports/business')).enabled,false);
   await app.adopt();
-  const original=await snapshot(app);
+  assert.equal((await app.json('/api/imports/business')).enabled,true);
+  const original=await snapshot(app,before);
   if(before){
    const delegated=await post(app,'uploads',fixture,{uploadId:randomUUID()});
    assert.ok([401,403,404].includes(delegated.status));
@@ -85,7 +88,7 @@ export async function delegatedMove({before=false, browser=false}={}) {
    const orgFile=await upload(app,fixture,{legacy:true});
    const preview=await json(app,'plan',fixture,{uploadId:orgFile},{legacy:true});
    await finish(app,'apply',fixture,{planId:preview.planId,reviewedFingerprint:preview.fingerprint},'completed',{legacy:true});
-   const state=await snapshot(app);
+   const state=await snapshot(app,true);
    assert.equal(state.spool_members.length, original.spool_members.length);
    assert.equal(state.spool_import_proposals.filter(row=>row.kind==='member').length,48);
    assert.equal(app.relay.length,0);
@@ -93,7 +96,10 @@ export async function delegatedMove({before=false, browser=false}={}) {
    return;
   }
 
+  // Simulate an existing paired installation that has never saved a setting.
+  await app.DB.prepare('DELETE FROM ik_door_settings').run();
   const csvTime=await directCsv(app,original);
+  assert.equal((await app.json('/api/imports/business')).enabled,true);
   const started=performance.now();
   assert.equal((await post(app,'uploads',fixture,{uploadId:randomUUID()},{scope:'spool:evidence'})).status,403);
   assert.equal((await post(app,'uploads',fixture,{uploadId:randomUUID()},{claims:{business:'another-company'}})).status,401);
@@ -130,16 +136,64 @@ export async function delegatedMove({before=false, browser=false}={}) {
   const replay=await json(app,'apply',fixture,body,{claims:{consent:randomUUID()}});
   assert.equal(replay.job.id,completed.id);
   assert.deepEqual(await snapshot(app),state);
-  if(browser)await checkScreens(app,state);
+  const occupiedCsv={...basic,namespace:'sentry-csv:'+bundle.organization.slug,bytes:Buffer.from(
+   'id,issue,project,timestamp,title\r\n1aaabbbbccccddddeeeeffff00001111,KILN-2,kiln,2026-11-29T22:00:00Z,Existing project\r\n')};
+  const overlap=await json(app,'plan',occupiedCsv,{uploadId:await upload(app,occupiedCsv)});
+  assert.ok(overlap.rejected.some(row=>row.kind==='projects'&&row.reason.includes('already present')));
+  assert.equal(overlap.summary.created,0);
+  await json(app,'cancel',occupiedCsv,{planId:overlap.planId});
+  assert.equal(app.relay.length,0,'the move has sent no mail');
+  const link=await requestMemberLink(app,native.email);
+  assert.equal(await app.DB.prepare('SELECT 1 FROM oa_operators WHERE email=?').bind(native.email).first(),null);
+  assert.equal(await app.DB.prepare('SELECT operator_id FROM spool_members WHERE id=?').bind(native.id).first('operator_id'),null);
+  if(browser)await checkScreens(app,state,link);
   await finish(app,'undo',fixture,{planId:body.planId},'undone');
+  const invalid=await app.request('/auth/confirm','POST',{token:link},{Cookie:''});
+  assert.ok([400,403,404].includes(invalid.status),'undo invalidates the unconfirmed link');
+  assert.ok(!invalid.headers.has('set-cookie'),'refused confirmation does not issue a session');
+  await invalid.body?.cancel();
   assert.deepEqual(await snapshot(app),original);
   const moved=performance.now();
+  assert.equal(app.relay.length,1,"only the person’s explicit sign-in request reached the recorder");
 
+  await refusesEditedUndo(app);
   await app.adopt(undefined,{revoked:{agents:[],consents:[app.context.consent]}});
   assert.equal((await post(app,'status',fixture,{planId:body.planId})).status,401);
+  await app.json('/api/imports/business','POST',{enabled:false});
+  await app.adopt();
+  assert.equal((await app.json('/api/imports/business')).enabled,false);
+  assert.equal((await post(app,'status',fixture,{planId:body.planId})).status,403);
   console.log(JSON.stringify({phase:'after',preview:Math.round(previewed-started),apply:Math.round(applied-previewed),
-   rosterReplayUndo:Math.round(moved-started),directCsvRoundTrip:csvTime,roster:preview.roster,mail:app.relay.length}));
+   rosterReplayUndo:Math.round(moved-started),directCsvRoundTrip:csvTime,roster:preview.roster,moveMail:0,signInRecorderMessages:app.relay.length}));
  }finally{await app.stop();}
+}
+
+async function refusesEditedUndo(app) {
+ const fixture={...basic,namespace:'sentry-csv:cedar-edited'};
+ const uploaded=await upload(app,fixture);
+ const plan=await json(app,'plan',fixture,{uploadId:uploaded});
+ const body={planId:plan.planId};
+ await finish(app,'apply',fixture,{...body,reviewedFingerprint:plan.fingerprint},'completed');
+ const issue=await app.DB.prepare("SELECT id,project,revision FROM issues WHERE algorithm='sentry-import-v1'").first();
+ await app.json('/api/projects/'+issue.project+'/issues/'+issue.id,'PATCH',{state:'acknowledged',revision:issue.revision});
+ const before=await snapshot(app);
+ assert.deepEqual(await post(app,'undo',fixture,body),{status:409,json:{error:'native_edit_conflict'}});
+ assert.equal((await json(app,'status',fixture,body)).job.state,'completed');
+ assert.deepEqual(await snapshot(app),before);
+}
+
+async function requestMemberLink(app,email) {
+ const response=await app.request('/auth/magic-link','POST',{email},{Cookie:''});
+ assert.equal(response.status,202);
+ await response.body?.cancel();
+ const message=app.relay.at(-1);
+ assert.equal(message?.to,email);
+ const token=/\/auth\/confirm\?token=([A-Za-z0-9_-]+)/.exec(message.text)?.[1];
+ assert.ok(token,'the recorder holds a native sign-in link');
+ const preview=await app.request('/auth/confirm?token='+token,'GET',undefined,{Cookie:''});
+ assert.equal(preview.status,200);
+ await preview.body?.cancel();
+ return token;
 }
 
 async function directCsv(app,original) {

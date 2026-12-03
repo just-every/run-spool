@@ -7,6 +7,7 @@ import type { ManagedBindings } from '../../editor/bindings';
 import { doorDestination, doorKey, importSource, sentryLimits, sentryNamespace } from './door.server';
 import { runDelegatedImport } from './delegated-policy';
 import { sentryTargets } from './targets';
+import { undoPreflight } from './owner-reads.server';
 
 const prefix='/api/rer/import/';
 const actions=new Set<DoorAction>(['uploads','plan','apply','status','reconcile','undo','cancel']);
@@ -42,6 +43,11 @@ export async function delegatedImport(request: Request, env: ManagedBindings, ki
      access:{action,installationId:key,email:owner.email,namespace,maxBytes:sentryLimits.maxBytes,maxChunks:1024,maxRecords:sentryLimits.maxRecords}};
     return prepared;
    },async (admitted,input)=>{
+    if (action==='undo'&&typeof input.planId==='string') {
+     const fence=await undoPreflight(admitted,input.planId);
+     if (fence) return {...admitted,authority:{sql:`(${admitted.authority.sql}) AND (${fence.sql})`,
+      params:[...admitted.authority.params??[],...fence.params??[]]}};
+    }
     if (action==='apply') {
      if (typeof input.planId!=='string' || typeof input.reviewedFingerprint!=='string' || !/^[a-f0-9]{64}$/.test(input.reviewedFingerprint)) {
       throw new DoorError('review_fingerprint_required',400);

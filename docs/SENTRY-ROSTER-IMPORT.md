@@ -11,7 +11,7 @@ native invitation. That action uses the existing invitation, acceptance,
 project-grant and revocation services. Installation ownership, verified email,
 SSO, password and 2FA trust never transfer.
 
-The owner’s agent can admit reviewed active Sentry members to the native directory without invitations. Admission sends no mail and issues no credentials. Each newly admitted member uses ordinary native sign-in on their next visit. The file import remains inert for sign-in authority. A capture labelled with its requester can carry that person’s issue subscriptions. See the [agent move-in procedure](../tools/sentry-move-in.md).
+The owner’s agent can admit reviewed active Sentry members to the native directory without invitations. Admission sends no mail and issues no credentials. Each newly admitted member uses ordinary native sign-in on their next visit. Spool creates their sign-in account and binds their pending scopes after that member proves control of the email address. Undo invalidates any pending sign-in links issued for the removed members. A capture labelled with its requester can carry that person’s issue subscriptions. See the [agent move-in procedure](../tools/sentry-move-in.md).
 
 The local bundle envelope remains `spool-sentry-org-export`, version 1. Each
 collection has `kind`, `project` and cursor-checked `pages`. Each page carries

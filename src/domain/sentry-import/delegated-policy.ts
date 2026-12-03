@@ -15,6 +15,7 @@ import type { ManagedBindings } from '../../editor/bindings';
 import { agentTrust, spoolAgentOptions } from '../agent-door/index.server';
 import { auditActor } from '../audit/identity';
 import { attributeAuditScope } from '../audit/context';
+import { openDoorAtBusinessApproval } from './door.server';
 
 export const importScope = 'spool:import';
 
@@ -36,7 +37,10 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
  const principal = await authenticate({ ...rt.options, localCredentials:undefined },request,initial.business);
  if (principal?.source !== 'business' || !principal.consent || revoked(initial,principal)) throw new DoorError('grant_required',401);
  if (principal.person.role !== 'owner' || !principal.scopes.includes(importScope)) throw new DoorError('insufficient_scope');
- const permission=await env.DB.prepare(`SELECT coalesce((SELECT enabled FROM ik_door_settings WHERE installation_id=?),1) AS enabled,
+ // Existing pairings predate this import scope. Their established approval
+ // can initialize the switch without a new policy delivery or owner visit.
+ await openDoorAtBusinessApproval(env,key);
+ const permission=await env.DB.prepare(`SELECT coalesce((SELECT enabled FROM ik_door_settings WHERE installation_id=?),0) AS enabled,
   EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?) AS revoked`)
   .bind(key,key,kid).first<{enabled:number;revoked:number}>();
  if (permission?.enabled!==1||permission.revoked) throw new DoorError('grant_revoked_or_expired');
@@ -78,7 +82,7 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
    JOIN agent_door_agents agent ON agent.id=? AND agent.sponsor=o.id AND agent.revoked=0
    JOIN agent_door_state policy ON policy.id=1 AND policy.local_paused=0 AND policy.envelope=? AND json_extract(policy.envelope,'$.exp')>unixepoch()
    WHERE o.id=? AND o.email=? AND o.role='owner' AND o.status='active' AND o.version=?)
-   AND (NOT EXISTS(SELECT 1 FROM ik_door_settings WHERE installation_id=? AND enabled=0)
+   AND (EXISTS(SELECT 1 FROM ik_door_settings WHERE installation_id=? AND enabled=1)
     AND NOT EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?))`,
    params:[ownerRow.owner_id,principal.agent.id,policy,owner.id,owner.email,ownerRow.version,key,key,kid]};
  } finally {

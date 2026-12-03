@@ -16,7 +16,7 @@ import { ownerImportPredicate } from './context';
 import { ensureShortIds } from '../short-ids/assign';
 import type { OwnerSession } from '../owner-authority';
 import { bugsnagImport } from '../bugsnag-import/door';
-import { ownerReadResponse, readOwnerPlan } from './owner-reads.server';
+import { ownerReadResponse, undoPreflight } from './owner-reads.server';
 import { rollbarSource } from '../rollbar-import/door.ts';
 import { sourceId as rollbarId } from '../rollbar-import/identity.ts';
 import { rosterDestination, type RosterDestination } from './roster-plan';
@@ -61,7 +61,7 @@ function sentryImport(held: Held, organization?: string, roster?: RosterDestinat
  };
 }
 
-function sentryCsv(held: Held, organization: string): ImportDoorRawSource {
+function sentryCsv(held: Held, organization: string, occupied: ReadonlySet<string>): ImportDoorRawSource {
  let mapping: ImportMapping | undefined;
  return {
   format:'raw',
@@ -69,7 +69,7 @@ function sentryCsv(held: Held, organization: string): ImportDoorRawSource {
    const text=new TextDecoder('utf-8',{fatal:true}).decode(upload.bytes);
    const exportJson=parseSentryExploreCsv(text,organization);
    const records=parseSentryOrganization(exportJson,true);
-   mapping=organizationMapping({records} as SourceBundle,'business:'+upload.sha256,'sentry',undefined,held);
+   mapping=organizationMapping({records} as SourceBundle,'business:'+upload.sha256,'sentry',undefined,held,undefined,occupied);
    return records;
   },
   mapping:{version:mappingVersion,map(record){
@@ -95,7 +95,17 @@ export async function importSource(db: D1Database, key: string, name: string, ac
  const roster = ownerEmail && ['plan','archive','restore-check'].includes(action??'') ? await rosterDestination(db,ownerEmail) : undefined;
  if (name === 'sentry') return sentryImport(await imported(),undefined,roster);
  if (name.startsWith(csvPrefix)) {
-  try { return sentryCsv(await imported(),sourceText(name.slice(csvPrefix.length),'organization')); } catch { return null; }
+  let organization: string;
+  try { organization=sourceText(name.slice(csvPrefix.length),'organization'); } catch { return null; }
+  const occupied=new Set<string>();
+  if (action==='plan') {
+   const rows=await db.prepare(`SELECT id FROM projects n WHERE id GLOB 'sentry-*' AND NOT EXISTS(
+    SELECT 1 FROM ik_provenance v JOIN ik_door_plans p ON p.job_id=v.job_id
+    WHERE p.installation_id=? AND p.namespace=? AND v.target_kind='project' AND v.target_id=n.id AND v.reversed=0)`)
+    .bind(key,name).all<{id:string}>();
+   for (const row of rows.results) occupied.add(row.id);
+  }
+  return sentryCsv(await imported(),organization,occupied);
  }
  if (name.startsWith(namespacePrefix)) {
   let organization: string;
@@ -136,6 +146,21 @@ export async function openDoorAtClaim(env: ManagedBindings): Promise<void> {
  catch (error) { if (!(error instanceof DoorError && error.code === 'owner_required')) throw error; }
 }
 
+/** Completing the approved Business pairing records the same visible switch
+ * as provisioning. A previously recorded on or off choice has precedence. */
+export async function openDoorAtBusinessApproval(env: ManagedBindings, key?: string) {
+ const approved={sql:`EXISTS(SELECT 1 FROM bs_settings b JOIN agent_door_state a ON a.id=1
+   JOIN oa_bootstrap c ON c.singleton=1 JOIN oa_operators o ON o.id=c.claim_id AND o.role='owner' AND o.status='active'
+   WHERE b.singleton=1 AND b.stopped=0 AND b.owner_id IS NOT NULL
+    AND json_extract(b.document,'$.business')=json_extract(a.envelope,'$.business')
+    AND json_type(a.envelope,'$.document')='object' AND json_extract(a.envelope,'$.exp')>unixepoch())`};
+ const installation=key ?? await doorKey(env);
+ if (!(await env.DB.prepare(`SELECT 1 WHERE NOT EXISTS(
+  SELECT 1 FROM ik_door_settings WHERE installation_id=?) AND ${approved.sql}`).bind(installation).first())) return;
+ try { await enableDoorAtFirstClaim(env.DB,installation,approved); }
+ catch (error) { if (!(error instanceof DoorError && error.code==='owner_required')) throw error; }
+}
+
 /** Business grants: off until the owner enables them in Settings (or the first
  * claim does, on a Business-provisioned install), and only with RER's trusted
  * key ring configured, whatever the claim mode (bootstrap or signed). */
@@ -165,17 +190,12 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  if (!source) return Response.json({ error: 'unknown_import_source' }, { status: 400 });
  await openDoorAtClaim(env);
  const read = await ownerReadRequest(env,session!,key,name,source);
- // A Rollbar reversal is reviewed against the complete native set before its
- // first bounded reverse step, so a known edit cannot leave a half-undone graph.
+ let undoFence: D1Sql | null = null;
  if (action==='undo' && (name.startsWith('rollbar-project:')||sentryNamespace(name))) {
   const input=await request.clone().json().catch(()=>null) as any;
-  if(typeof input?.planId==='string'){
-   try {
-    const facts=await readOwnerPlan(read,input.planId);
-    const blocker=facts.undo.blockers.find(blocker => name.startsWith('rollbar-project:') ||
-      ['rules','metric_alerts','workflows','detectors'].includes(blocker.kind));
-    if(blocker)return Response.json({error:blocker.reasonCode},{status:409,headers:{'Cache-Control':'no-store'}});
-   } catch(error) {
+  if(typeof input?.planId==='string') {
+   try { undoFence=await undoPreflight(read,input.planId); }
+   catch (error) {
     if(error instanceof DoorError)return Response.json({error:error.code},{status:error.status,headers:{'Cache-Control':'no-store'}});
     throw error;
    }
@@ -183,7 +203,7 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  }
  const response = await createImportOperatorHandler({ database: env.DB, targets: sentryTargets, installationId: key, appOrigin: env.AUTH_ORIGIN,
   ownerEmail: owner.email, ownerPrincipalId: owner.id, namespace: name, destination: doorDestination, format: 'json', limits:read.options.limits, ...source,
-  authorize: async () => predicate })(request);
+  authorize: async () => undoFence?{sql:`(${predicate.sql}) AND (${undoFence.sql})`,params:[...predicate.params??[],...undoFence.params??[]]}:predicate })(request);
  if (!response) return response;
  try { return await ownerReadResponse(read,response,action); }
  catch (error) {

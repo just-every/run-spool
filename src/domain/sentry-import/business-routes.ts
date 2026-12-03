@@ -7,7 +7,7 @@ import { readImportDoorHistory, writeImportDoorSettings } from '../../modules/im
 import { DoorError } from '../../modules/import-kit/src/door/protocol.ts';
 import { schemaCurrent } from '../../modules/import-kit/src/door/store.ts';
 import { ownerImportPredicate } from './context';
-import { doorKey, importDoorResponse, ownerReadRequest } from './door.server';
+import { doorKey, importDoorResponse, openDoorAtBusinessApproval, ownerReadRequest } from './door.server';
 import { jsonBody } from '../owner-router';
 import type { OwnerSession } from '../owner-authority';
 import { finishOwnerRead, readOwnerInventory, readOwnerPlan } from './owner-reads.server';
@@ -33,6 +33,7 @@ async function settings(env:ManagedBindings, session:OwnerSession) {
  const key=await doorKey(env);
  let claim;
  try { claim=ownerClaimConfig(env); } catch { claim=null; }
+ if (claim) await openDoorAtBusinessApproval(env,key);
  const row=await env.DB.prepare('SELECT enabled FROM ik_door_settings WHERE installation_id=?').bind(key).first<{enabled:number}>();
  const revoked=(await env.DB.prepare('SELECT kid FROM ik_door_revoked_keys WHERE installation_id=?').bind(key).all<{kid:string}>()).results.map(row=>row.kid);
  const history = await readImportDoorHistory(env.DB,key,ownerImportPredicate(session));

@@ -28,6 +28,6 @@ export async function beforeProjectMetrics(manifest){
   columns:table.columns.map(column=>column.name==='issue'?{...column,notnull:1}:column)
  }:table);
  if(manifest.excludedTables)manifest.excludedTables=manifest.excludedTables.filter(table=>!alertWorkObjects.has(table));
- if(manifest.schemaObjects)manifest.schemaObjects=manifest.schemaObjects.filter(object=>!alertWorkObjects.has(object.name)&&object.name!=='event_stamp_grouping'&&!['sentry_transactions','alert_metric_states','alert_metric_events','alert_target_destinations','alert_intent_recipients'].includes(object.table))
+ if(manifest.schemaObjects)manifest.schemaObjects=manifest.schemaObjects.filter(object=>(Object.hasOwn(replaced,object.name)||!alertWorkObjects.has(object.name))&&object.name!=='event_stamp_grouping'&&!['sentry_transactions','alert_metric_states','alert_metric_events','alert_target_destinations','alert_intent_recipients'].includes(object.table))
   .map(object=>replaced[object.name]?{...object,sql:replaced[object.name]}:object);
 }

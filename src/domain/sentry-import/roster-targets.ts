@@ -5,18 +5,21 @@ const sql = (sql: string, ...params: unknown[]): D1Sql => ({ sql, params });
 const proposalActive = (payload: string) => `json_extract(${payload},'$.directory.state')='active'`;
 const teamSource = (source: string, key: string) => `json_extract(${source},'$.directoryTeam.${key}')`;
 const currentAutoMember = "SELECT 1 FROM spool_import_proposals WHERE id=? AND kind='member' AND json_extract(payload,'$.directory.state')='active'";
-
 export function rosterEdit(kind: string, native: string, source: string): string {
- if (kind === 'project') return `(${teamSource(source,'workspace')} IS NOT NULL AND NOT EXISTS(
-   SELECT 1 FROM spool_project_teams t WHERE t.project=${native}.id
-    AND t.organization=${teamSource(source,'workspace')} AND t.team=${teamSource(source,'team')}))`;
+ if (kind === 'project') return `(${source} IS NOT NULL AND (
+   (${teamSource(source,'workspace')} IS NOT NULL AND NOT EXISTS(
+    SELECT 1 FROM spool_project_teams t WHERE t.project=${native}.id
+     AND t.organization=${teamSource(source,'workspace')} AND t.team=${teamSource(source,'team')}))
+   OR EXISTS(SELECT 1 FROM spool_project_grants g WHERE g.project=${native}.id
+     UNION ALL SELECT 1 FROM spool_service_scopes s WHERE s.project=${native}.id)))`;
  if (kind !== 'import-proposal') return '0';
  const payload = `${native}.payload`;
  return `(${native}.kind='member' AND ${proposalActive(payload)} AND NOT EXISTS(
    SELECT 1 FROM spool_members m JOIN spool_pending_roster_members p ON p.member=m.id
     WHERE m.id=${native}.id
-      AND json_array(m.organization,m.operator_id,m.state,m.version,m.email,m.name,m.role,m.created)
-          =json_array(json_extract(${payload},'$.directory.workspace'),NULL,'active',1,
+      AND m.operator_id IS NULL
+      AND json_array(m.organization,m.state,m.version,m.email,m.name,m.role,m.created)
+          =json_array(json_extract(${payload},'$.directory.workspace'),'active',1,
              json_extract(${payload},'$.email'),json_extract(${payload},'$.name'),json_extract(${payload},'$.role'),${native}.created)
       AND NOT EXISTS(SELECT 1 FROM spool_member_invites i WHERE i.member=m.id)
       AND NOT EXISTS(SELECT 1 FROM spool_project_grants g WHERE g.member=m.id)
@@ -31,7 +34,7 @@ export function beforeRosterWrite(row: TargetRow): D1Sql[] {
  if (row.targetKind !== 'import-proposal' || native.kind !== 'member') return [];
  const directory = JSON.parse(native.payload).directory;
  if (!directory) return [];
- return [sql(`DELETE FROM spool_members WHERE id=? AND operator_id IS NULL AND version=1 AND EXISTS(${currentAutoMember})`,row.targetId,row.targetId)];
+ return removeRosterMember(row.targetId);
 }
 
 export function afterRosterWrite(row: TargetRow): D1Sql[] {
@@ -56,6 +59,6 @@ export function afterRosterWrite(row: TargetRow): D1Sql[] {
  ];
 }
 
-export function removeRosterMember(id: string): D1Sql {
- return sql(`DELETE FROM spool_members WHERE id=? AND operator_id IS NULL AND version=1 AND EXISTS(${currentAutoMember})`,id,id);
+export function removeRosterMember(id: string): D1Sql[] {
+ return [sql(`DELETE FROM spool_members WHERE id=? AND operator_id IS NULL AND version=1 AND EXISTS(${currentAutoMember})`,id,id)];
 }

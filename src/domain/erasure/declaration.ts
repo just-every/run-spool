@@ -61,6 +61,7 @@ export const projectErasure = defineErasure({
   { table: 'alert_scheduler', from: 'alert_rules', where: 'last_spike_rule=?', params: ['id'], set: { last_spike_rule: '' }, reason: 'The spike scheduler cursor keeps no rule identifier.' },
  ],
  retain: [
+  {table:'spool_roster_sign_in_links',reason:'Short-lived native sign-in challenges belong to the organization. Project erasure removes the erased scopes before confirmation.'},
   {table:'spool_pending_roster_members',reason:'The native organization keeps its admitted members. Each erased project loses its pending scopes.'},
   {table:'spool_local_owner_passkeys',reason:'Local owner passkeys belong to the installation owner and are excluded from private archives.'},
   {table:'spool_local_invite_links',reason:'Encrypted local invitation custody belongs to the organization, not a project. Native expiry and revocation remain authoritative; owner erasure deletes this custody and private archives exclude it.'},

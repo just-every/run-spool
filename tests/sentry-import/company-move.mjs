@@ -6,11 +6,10 @@ import { performance } from 'node:perf_hooks';
 import { exportCapture } from '../../scripts/sentry-export.mjs';
 import { sentryDoorClient, sentryImportCli } from '../../scripts/sentry-import.mjs';
 import { admissionRuntime } from '../admission-runtime.mjs';
-import { completeRosterSignIn, prepareRosterSignIn } from '../../src/domain/members/first-sign-in.ts';
 import { companyPages } from './company-pages.mjs';
 import { launchBrowser } from '../browser-launch.mjs';
 import { rosterClient } from '../../scripts/sentry-roster.mjs';
-import { signIn } from '../auth.mjs';
+import { confirmEmailLink, signIn } from '../auth.mjs';
 
 const fixture = new URL('../fixtures/sentry/lantern-api-capture.json', import.meta.url);
 const rows = (bundle, kind, project = null) => bundle.collections.filter(c => c.kind === kind && c.project === project).flatMap(c => c.pages.flatMap(p => p.response));
@@ -183,29 +182,25 @@ export async function companyMoveFlow() {
       await companyPages(await context.newPage(),app.origin,result.sampleProject);
     } finally {await browser.close();}
     assert.deepEqual(await custody(),before,'migration creates no accounts, grants, invitations, tokens or mail');
-    // Exercise first-sign-in SQL inside a transaction that deliberately rolls
-    // back. Check native scope and role before the rollback; issue no credential.
+    // Use the member's published auth route and the local mail recorder.
     const email='cartographer.1@example.com';
-    const member=await db.prepare('SELECT id FROM spool_members WHERE email=?').bind(email).first('id');
-    const statements=[];
-    const simulation={prepare:db.prepare.bind(db),batch:async batch=>statements.push(...batch)};
-    const operator=await prepareRosterSignIn(simulation,email);
-    assert.ok(operator);
-    statements.push(db.prepare(`INSERT INTO spool_authority_guards(ok) SELECT
-      EXISTS(SELECT 1 FROM spool_members m JOIN oa_operators o ON o.id=m.operator_id WHERE m.id=? AND o.email=m.email AND o.role='member')
-      AND NOT EXISTS(SELECT 1 FROM spool_project_grants WHERE member=?)`).bind(member,member));
-    await completeRosterSignIn(simulation,operator);
-    await completeRosterSignIn(simulation,operator);
-    statements.push(db.prepare(`INSERT INTO spool_authority_guards(ok) SELECT
-      (SELECT version FROM spool_members WHERE id=?)=2
-      AND (SELECT count(*) FROM spool_project_grants WHERE member=?)=1
-      AND EXISTS(SELECT 1 FROM spool_project_grants g JOIN sentry_import_targets t ON t.kind='project' AND t.id=g.project
-       WHERE g.member=? AND g.role='maintainer' AND json_extract(t.source,'$.project')='ledger')`).bind(member,member,member));
-    // Reaching the final, deliberate failure proves every preceding guard passed.
-    await assert.rejects(db.batch([...statements,db.prepare('INSERT INTO spool_organizations(id,name,created) VALUES(NULL,NULL,NULL)')]),
-      /NOT NULL constraint failed: spool_organizations/);
-    for(const i of [44,45,46,47])await prepareRosterSignIn({prepare:db.prepare.bind(db),batch:()=>assert.fail('held source identity admitted')},`cartographer.${i}@example.com`);
-    assert.deepEqual(await custody(),before,'no account, grant or outbound operation committed by the sign-in simulation');
+    for(const i of [44,45,46,47]) {
+      const held=await app.call('/auth/magic-link',{email:`cartographer.${i}@example.com`});
+      assert.equal(held.status,202);
+      await held.body?.cancel();
+    }
+    assert.deepEqual(await custody(),before,'held people receive no link and get no credentials');
+    const requested=await app.call('/auth/magic-link',{email});
+    assert.equal(requested.status,202);
+    await requested.body?.cancel();
+    const awaiting=await db.prepare('SELECT id,operator_id FROM spool_members WHERE email=?').bind(email).first();
+    assert.equal(awaiting.operator_id,null);
+    assert.equal(await db.prepare('SELECT id FROM oa_operators WHERE email=?').bind(email).first(),null);
+    await confirmEmailLink(app.origin,email);
+    const scopes=(await db.prepare(`SELECT m.version,g.role,json_extract(t.source,'$.project') as project
+      FROM spool_members m JOIN spool_project_grants g ON g.member=m.id
+      JOIN sentry_import_targets t ON t.kind='project' AND t.id=g.project WHERE m.id=?`).bind(awaiting.id).all()).results;
+    assert.deepEqual(scopes,[{version:2,role:'maintainer',project:'ledger'}]);
     console.log('Lantern Atlas: 44 active native memberships, 4 held source people, 4 teams, 4 projects, 8 releases, 4 rule proposals, 40 issues and 80 events; 20 field comparisons and repeat import passed.');
   } finally {await app.close();}
 }

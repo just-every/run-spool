@@ -53,8 +53,7 @@ async function read(db:D1Database,destination:string,kind:string,id:string):Prom
   const metadata=await db.prepare('SELECT revision,source FROM sentry_import_targets WHERE kind=? AND id=?').bind(kind,id).first();
   if(!native){if(metadata)throw new Error('Imported native row missing');return undefined}
   const {import_native_edited:edited,...columns}=native;
-  const bound=kind==='project'&&metadata&&await db.prepare('SELECT 1 FROM spool_project_grants WHERE project=? UNION ALL SELECT 1 FROM spool_service_scopes WHERE project=?').bind(id,id).first();
-  return {destination,targetKind:kind,targetId:id,revision:edited?`native-edited:${metadata?.revision}`:bound?`authorized:${metadata.revision}`:metadata?.revision??`native:${sha256(canonicalJson(native))}`,value:{native:columns,source:metadata?JSON.parse(metadata.source):null}};
+  return {destination,targetKind:kind,targetId:id,revision:edited?`native-edited:${metadata?.revision}`:metadata?.revision??`native:${sha256(canonicalJson(native))}`,value:{native:columns,source:metadata?JSON.parse(metadata.source):null}};
 }
 export const sentryTargets:D1TargetAdapter={
   read,
@@ -63,11 +62,10 @@ export const sentryTargets:D1TargetAdapter={
     if(!row)return sql(`NOT EXISTS(SELECT 1 FROM ${a.table} WHERE ${a.where}) AND NOT EXISTS(SELECT 1 FROM sentry_import_targets WHERE kind=? AND id=?)`,...a.values,kind,id);
     const value=row.value as any,native=value.native;
     if(!native||Object.keys(native).some(key=>!a.columns.includes(key))||a.columns.some(key=>!(key in native)))throw new Error('Native row schema changed');
-    const authority=kind==='project'&&value.source!==null?' AND NOT EXISTS(SELECT 1 FROM spool_project_grants WHERE project=? UNION ALL SELECT 1 FROM spool_service_scopes WHERE project=?)':'';
     const editGuard=` AND coalesce((${nativeEdit(kind,'n',`(SELECT source FROM sentry_import_targets WHERE kind='project' AND id=n.id)`)}),0)=${Number(row.revision.startsWith('native-edited:'))}`;
     const terms=a.columns.map(key=>`${key} IS ?`).join(' AND ');
     const metadata=value.source===null?sql('NOT EXISTS(SELECT 1 FROM sentry_import_targets WHERE kind=? AND id=?)',kind,id):sql('EXISTS(SELECT 1 FROM sentry_import_targets WHERE kind=? AND id=? AND revision=? AND source=?)',kind,id,row.revision.replace(/^native-edited:/,''),canonicalJson(value.source));
-    return sql(`EXISTS(SELECT 1 FROM ${a.table} n WHERE ${terms}${editGuard}) AND (${metadata.sql})${authority}`,...a.columns.map(key=>native[key]),...metadata.params!,...authority?[id,id]:[]);
+    return sql(`EXISTS(SELECT 1 FROM ${a.table} n WHERE ${terms}${editGuard}) AND (${metadata.sql})`,...a.columns.map(key=>native[key]),...metadata.params!);
   },
   write(row){
     const a=address(row.destination,row.targetKind,row.targetId),value=row.value as any,native=value.native;
@@ -84,7 +82,7 @@ export const sentryTargets:D1TargetAdapter={
   },
   remove(destination,kind,id){
     const a=address(destination,kind,id);
-    return [...kind==='import-proposal'?[...removeImportedAlert(id),removeRosterMember(id)]:[],sql(`DELETE FROM ${a.table} WHERE ${a.where}`,...a.values),sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',kind,id),
+    return [...kind==='import-proposal'?[...removeImportedAlert(id),...removeRosterMember(id)]:[],sql(`DELETE FROM ${a.table} WHERE ${a.where}`,...a.values),sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',kind,id),
       // Prefixes have no project FK. Remove only this deleted imported project's
       // prefix, so undo restores its auxiliary graph as well as its four targets.
       ...kind==='project'?[sql('DELETE FROM short_id_prefixes WHERE project=? AND NOT EXISTS(SELECT 1 FROM projects WHERE id=?)',id,id)]:[]];

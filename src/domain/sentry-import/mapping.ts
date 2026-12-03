@@ -15,7 +15,7 @@ const time=(value:any)=>{const n=Date.parse(value);if(!Number.isSafeInteger(n)||
 const effects=(targetKind:string,targetId:string,native:any,source:any):MappingResult=>({effects:[{targetKind,targetId,value:{native,source}}]});
 const omitted=(data:any,allowed:string[])=>Object.keys(data).filter(key=>!allowed.includes(key)).map(field=>({field,reason:`Not represented in ${branding.name}; exact source remains in the private import journal.`}));
 /** Pure mapping: no credentials, lifecycle execution, alerts or SDK admission. */
-export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld, directory?:RosterDestination):ImportMapping {
+export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld, directory?:RosterDestination, occupiedProjects:ReadonlySet<string>=new Set()):ImportMapping {
   const roster=sourceRoster(bundle,directory);
   const projectId=(org:string,slug:string)=>nativeProject(org,slug,vendor);
   const issueId=(org:string,slug:string,id:string)=>sha256(JSON.stringify([vendor,org,slug,id]));
@@ -23,10 +23,14 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   sourceText(operationKey,'import operation key');
   const occurrence=(id:string)=>{const hex=sha256(JSON.stringify([operationKey,id]));return `${hex.slice(0,8)}-${hex.slice(8,12)}-4${hex.slice(13,16)}-8${hex.slice(17,20)}-${hex.slice(20,32)}`};
   const projects=new Map<string,any>(),releases=new Map<string,any>(),issues=new Map<string,any>(),decodedEvents=new Map<string,ReturnType<typeof apiEvent>>();
+  const organization = (bundle.records.find(record => record.kind === 'projects')?.payload as any)?.organization;
   const projectErrors=new Map<string,string>(),issueErrors=new Map<string,string>(),releaseErrors=new Map<string,string>();
   const eventErrors=new Map<string,string>(),counts=new Map<string,number>(),distSets=new Map<string,Set<string>>();
   for(const record of bundle.records){const p=record.payload as any;if(record.kind==='projects'){const slug=sourceText(p.data.slug,'project slug');if(projects.has(slug)&&canonicalJson(projects.get(slug))!==canonicalJson(p.data))throw new Error('Conflicting project slug');projects.set(slug,p.data)}if(record.kind==='issues')issues.set(JSON.stringify([p.project,p.data.id]),p.data)}
-  for(const [slug,data] of projects){try{sourceText(data.name,'project name');time(data.dateCreated)}catch(error){projectErrors.set(slug,(error as Error).message)}}
+  for(const [slug,data] of projects){try{
+   if(occupiedProjects.has(projectId(organization,slug)))throw new Error('Project is already present under another import source');
+   sourceText(data.name,'project name');time(data.dateCreated);
+  }catch(error){projectErrors.set(slug,(error as Error).message)}}
   for(const [key,data] of issues){try{const [slug]=JSON.parse(key);if(!projects.has(slug)||projectErrors.has(slug))throw new Error('Issue project is missing or rejected');sourceText(data.id,'issue id');issueTitle(data.title);if(!['unresolved','resolved','ignored'].includes(data.status))throw new Error('Unsupported source issue state');if(time(data.firstSeen)>time(data.lastSeen))throw new Error('Issue timestamps are reversed')}catch(error){issueErrors.set(key,(error as Error).message)}}
   // A part of a larger export declares every release's distributions across the
   // whole export; a whole bundle reads them from its own events.
@@ -46,7 +50,6 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   }
   const orderByProject = new Map<string, ProjectReleaseOrder>();
   const namesByProject = new Map<string, Map<string, number>>();
-  const organization = (bundle.records.find(record => record.kind === 'projects')?.payload as any)?.organization;
   for (const slug of projects.keys()) {
     orderByProject.set(slug, new ProjectReleaseOrder(held.releases, projectId(organization, slug)));
     namesByProject.set(slug, new Map());

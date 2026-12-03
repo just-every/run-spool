@@ -127,12 +127,22 @@ export interface BusinessTeamAdapter {
     guard: { sql: string; args: unknown[] };
   }): Promise<{ statements: Statement[]; rows: BusinessTeamRow[]; afterCommit(): Promise<void> }>;
 }
+/** Optional application admissions. Persistence stores only the link digest.
+ * Consume must validate live eligibility and atomically burn the proof, admit
+ * the operator and persist the supplied native session. */
+export interface DeferredEmailSignIn {
+  issue(proof: { email: string; hash: string; expiresAt: number; returnTo: string; now: number }): Promise<boolean>;
+  revoke(digest: string): Promise<void>;
+  preview(digest: string, now: number): Promise<{ email: string; expiresAt: number } | null>;
+  consume(digest: string, email: string, now: number, session: { id: string; hash: string; expiresAt: number }): Promise<{ returnTo: string } | null>;
+}
 export interface AuthOptions<R extends string = Role> {
   businessSettings?: BusinessSettingsIntegration;
   /** OA store only: trusted source, re-read at approval/run/action time. */
   scheduledPolicies?: () => import('./scheduled/index.mjs').ScheduledPolicy[];
   db: Database; config: AuthConfig; mailSender?: MailSender; clientIp: (request: Request) => string | Promise<string>; rolePolicy?: RolePolicy; clock?: () => number;
   hooks?: AuthHooks<R>;
+  deferredEmailSignIn?: DeferredEmailSignIn;
   /** The runtime's fetch for provider discovery, JWKS and token calls (it must honour redirect: 'manual' and AbortSignal). */
   fetch?: typeof globalThis.fetch;
   /** The Worker's waitUntil, so a hidden provider is re-checked after the page answers. */

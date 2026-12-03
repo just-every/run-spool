@@ -53,6 +53,30 @@ async function undoAvailability(request:DoorRequest, job:{id:string;state:string
  return {available:blockers.length === 0,blockers};
 }
 
+/** Check the whole completed job before strict undo changes its checkpoint.
+ * The returned guard also excludes a roster sign-in that wins the race
+ * between this read and the first transaction marking the job undoing. */
+export async function undoPreflight(request:DoorRequest,planId:string) {
+ await authorized(request);
+ const db=request.options.database,row=await planRow(request,planId);
+ const job=row.job_id?await db.prepare('SELECT id,state FROM ik_jobs WHERE id=?').bind(row.job_id).first<{id:string;state:string}>():null;
+ if (job?.state!=='completed') return null;
+ let snapshot:DoorSnapshot|null;
+ try { snapshot=await loadSnapshot(request,row); }
+ catch(error) {
+  if (!(error instanceof DoorError&&error.code==='snapshot_withdrawn'))throw error;
+  snapshot=null;
+ }
+ const {blockers}=await undoAvailability(request,job,snapshot,await readOwnerInventory(request));
+ if (blockers.length) throw new DoorError(blockers[0].reasonCode,409);
+ await finishOwnerRead(request);
+ return {sql:`NOT EXISTS(SELECT 1 FROM ik_jobs j JOIN ik_provenance v ON v.job_id=j.id
+  JOIN spool_import_proposals p ON p.id=v.target_id AND p.kind='member'
+  JOIN spool_members m ON m.id=p.id
+  WHERE j.id=? AND j.state='completed' AND v.target_kind='import-proposal' AND v.reversed=0
+   AND json_extract(p.payload,'$.directory.state')='active' AND m.version<>1)`,params:[job.id]};
+}
+
 /** Read the immutable reviewed snapshot with Base's custody checks; never
  * reconstruct erased labels or counts from a different copy of the export. */
 export async function readOwnerPlan(request:DoorRequest, planId:string, inventory?:PersistedImport) {

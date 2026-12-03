@@ -51,7 +51,12 @@ export function spoolAgentDoor(env:Bindings,name=branding.name,now?:()=>number) 
  return createAgentDoor(spoolAgentOptions(env,name,now));
 }
 export async function agentDoorResponse(request:Request,env:Bindings,route:'settings'|'door') {
- if(route==='settings')return businessSettings(env).handle(request);
- const name=await businessSettings(env).resolve('display_name',branding.name);
- return spoolAgentDoor(env,typeof name==='string'?name:branding.name).handle(request);
+ const settings=businessSettings(env);
+ const name=route==='door'?await settings.resolve('display_name',branding.name):null;
+ const response=await (route==='settings'?settings.handle(request):spoolAgentDoor(env,typeof name==='string'?name:branding.name).handle(request));
+ const path=new URL(request.url).pathname;
+ if (response?.ok && request.method==='POST' && (path==='/api/rer/agent-policy'||path==='/api/rer/business-settings')) {
+  await (await import('../sentry-import/door.server')).openDoorAtBusinessApproval(env);
+ }
+ return response;
 }

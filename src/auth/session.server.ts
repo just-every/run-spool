@@ -1,5 +1,5 @@
 import { finishProjectAtClaim } from '../domain/first-project-claim.server';
-import { completeRosterSignIn, prepareRosterSignIn } from '../domain/members/first-sign-in';
+import { rosterEmailSignIn } from '../domain/members/first-sign-in';
 import { invitationPage } from './invitation.server';
 import { AuthError, createOperatorAuth, createAuthHandler, securityHeaders } from '../modules/operator-auth/index.mjs';
 import { readInput } from '../modules/operator-auth/input.mjs';
@@ -21,32 +21,16 @@ export function authConfig(env: Bindings) {
   branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };
 }
 export function operatorAuth(env: Bindings, teamInvites = false, mailSender: MailSender | undefined = operatorMail(env)) {
- const createAuth = () => createOperatorAuth({ db: env.DB, config: authConfig(env),
+ const auth = createOperatorAuth({ db: env.DB, config: authConfig(env),
   rolePolicy: async ({ actor, action, role }) => {
    if (actor.role==='owner' && ['operators:list','sessions:list','sessions:revoke'].includes(action)) return true;
    if (!teamInvites || action!=='operators:invite' || role!=='member') return false;
    return actor.role==='owner' || !!await env.DB.prepare("SELECT 1 FROM spool_members WHERE operator_id=? AND role='admin' AND state='active'").bind(actor.id).first();
   },
   mailSender, clientIp: budgetedClientIp(env),
-  hooks: { beforeMagicLink: ownerOnlySignIn(env), afterConfirm: ({operator}) => completeRosterSignIn(env.DB,operator.id) },
+  hooks: { beforeMagicLink: ownerOnlySignIn(env) },
+  deferredEmailSignIn: mailSuppressed(env) || env.MAIL_RECIPIENTS === 'owner' ? undefined : rosterEmailSignIn(env.DB),
  });
- const native = createAuth();
- const auth = mailSuppressed(env) || env.MAIL_RECIPIENTS === 'owner' ? native : {
-  ...native,
-  requestMagicLink(request: Request, input: Parameters<typeof native.requestMagicLink>[1]) {
-   // Native email sign-in looks up the domain policy after rate admission and
-   // mail configuration checks, just before it reads the operator by email.
-   // Scope preparation to this call so other domain-policy reads stay read-only.
-   const signIn = createAuth();
-   const requiredProvider = signIn.accounts.requiredProvider!;
-   signIn.accounts.requiredProvider = async email => {
-    const provider = await requiredProvider(email);
-    await prepareRosterSignIn(env.DB, email);
-    return provider;
-   };
-   return signIn.requestMagicLink(request, input);
-  },
- };
  // MAIL_RECIPIENTS=owner mails sign-in links to OWNER_EMAIL alone, so the owner keeps that address: moving it would end
  // their email sign-in without a word on the public form.
  if (env.MAIL_RECIPIENTS !== 'owner' || !auth.changeEmail) return auth;
