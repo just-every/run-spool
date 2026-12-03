@@ -11858,7 +11858,7 @@
       "executable": false
     },
     "tests/old-archive.mjs": {
-      "sha256": "d0f6519b31ad0fecf00801abb718018b9a8702689548369847359e5e00068b53",
+      "sha256": "4fdae1b0cff4e5e306d7540ee672987f97f94f5d14e981db50d5e4fd6546f028",
       "executable": false
     },
     "tests/operator-archive.mjs": {
