@@ -49,10 +49,20 @@ function configureWording(wording, invalid) {
   return Object.keys(lines).length ? Object.freeze(lines) : undefined;
 }
 
+export function publicLogoUrl(value) {
+  if (typeof value !== 'string' || !value.startsWith('https://') || value.length > 2048) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol === 'https:' && /^[a-z0-9.-]+$/.test(url.hostname) && !url.username && !url.password) return url.href;
+  } catch {}
+}
+
 export function configureBranding(input = {}) {
   const invalid = () => { throw new AuthError('invalid_configuration', 503); };
   if (!input || typeof input !== 'object' || Array.isArray(input)) invalid();
   const { productName = 'your workspace', accentColor = '#334155', signInPath = '/signin', theme, mark } = input;
+  const logoUrl = publicLogoUrl(input.logoUrl);
+  if (input.logoUrl !== undefined && !logoUrl) invalid();
   const wording = configureWording(input.wording, invalid);
   if (!validProductName(productName)) invalid();
   if (typeof accentColor !== 'string' || !/^#[0-9a-f]{6}$/i.test(accentColor)) invalid();
@@ -81,7 +91,7 @@ export function configureBranding(input = {}) {
   // A supplied accent is the installation's own (setup's colour): it wins over a
   // theme's --rer-accent, which only colours pages of a seed that supplies none.
   return Object.freeze({ productName: productName.trim(), accentColor, signInPath, ...(input.accentColor !== undefined ? { accentChosen: true } : {}),
-    ...(theme ? { theme } : {}), ...(mark !== undefined ? { mark } : {}), ...(wording ? { wording } : {}) });
+    ...(theme ? { theme } : {}), ...(mark !== undefined ? { mark } : {}), ...(logoUrl ? { logoUrl } : {}), ...(wording ? { wording } : {}) });
 }
 
 /** WCAG relative luminance chooses readable text for any permitted brand color. */

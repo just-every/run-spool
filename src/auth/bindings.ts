@@ -14,7 +14,7 @@ export type Bindings = {
  // The owner's GitHub App connection for fix branches (src/domain/fixes/connection.ts); absent means awaiting connection.
  GITHUB_CONNECTION?: string;
  RER_BUSINESS_TRUST?: string; RER_OWNER_CLAIM_ISSUER?: string; RER_OWNER_CLAIM_INSTALLATION_ID?: string; RER_OWNER_CLAIM_APP_ORIGIN?: string; RER_OWNER_CLAIM_PUBLIC_KEYS?: string;
- RER_DEPLOY_SOURCE?: string; RER_DEPLOY_FINGERPRINT?: string; RER_VERSION?: { id: string };
+ RER_DEPLOY_SOURCE?: string; RER_DEPLOY_FINGERPRINT?: string; RER_DEPLOY_VERSION?: string; RER_VERSION?: { id: string };
 };
 export function runtimeBindings(env: Bindings): Bindings {
  return demoEnvironment(env.AUTH_LOCAL === 'true' && env.RER_DEV_ORIGIN ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env);

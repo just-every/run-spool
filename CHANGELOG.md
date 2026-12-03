@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.7.52 — 2026-12-03
+
+- Owner-mail smoke can verify a receipt from the managed relay by sending one test message to the verified installation owner.
+
 ## 0.7.51 — 2026-12-03
 
 The company’s Business agent can move Sentry history and the roster into Spool with its own installation credential. Spool reads Sentry’s Errors CSV directly. A detailed organization capture imports eligible active members with their source team scopes and shows held people in Members. Import sends no mail or invites.

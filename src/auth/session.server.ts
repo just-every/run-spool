@@ -21,7 +21,7 @@ export function authConfig(env: Bindings) {
   branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };
 }
 export function operatorAuth(env: Bindings, teamInvites = false, mailSender: MailSender | undefined = operatorMail(env)) {
- const auth = createOperatorAuth({ db: env.DB, config: authConfig(env),
+ const auth = createOperatorAuth({ db: env.DB, config: authConfig(env), mailProofDeployment: env,
   rolePolicy: async ({ actor, action, role }) => {
    if (actor.role==='owner' && ['operators:list','sessions:list','sessions:revoke'].includes(action)) return true;
    if (!teamInvites || action!=='operators:invite' || role!=='member') return false;
