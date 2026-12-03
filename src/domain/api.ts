@@ -62,7 +62,7 @@ type Bindings = OwnerBindings & AlertEnvironment;
 import { identity, hash, token, scrub } from './privacy';
 import { ownerAlert, ownerIssue } from './stored-text';
 import { archiveStream, restoreStream } from './portability';
-import { archiveWithProgress, cancelUnread } from './archive-stream';
+import { archiveWithProgress } from './archive-stream';
 import { abortArchiveExport, sweepStaleExports } from './archive-sweep';
 import { archiveProgressHeader } from './archive-progress';
 import { portability } from './portability-worker';
@@ -269,7 +269,7 @@ api.get('/api/archive',async c=>{
   },lifetime,scope,progress);
  };
  const source = progress ? archiveWithProgress(prepare,signal) : await prepare(signal);
- return new Response(cancelUnread(source,waitUntil),{headers:{...headers,...(progress ? { [archiveProgressHeader]:'1' } : {})}});
+ return new Response(source,{headers:{...headers,...(progress ? { [archiveProgressHeader]:'1' } : {})}});
 });
 // The owner's door to drop one export now: the same cleanup a finished or cancelled download runs. It drops only that
 // job's recorded rer_portability_snap_* copies, parts, segments and object inventory, and marks the job aborted.
