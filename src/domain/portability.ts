@@ -284,6 +284,17 @@ laterTables.unshift(...alertWorkMigrations.map((_,index)=>({tables:[],migrations
 // 0122 changes only the linked installation's key metadata.
 for(const later of laterTables)later.migrations.push(sealedKeysMigration);
 laterTables.unshift({tables:[],migrations:[sealedKeysMigration]});
+const ownerMailboxMigration = '0125_owner_mailboxes.sql';
+for(const later of laterTables)later.migrations.push(ownerMailboxMigration);
+laterTables.unshift({tables:[],migrations:[ownerMailboxMigration]});
+// The private mailbox table is excluded from archives. Its behavior is still
+// part of the schema inventory for archives written after the migration.
+function beforeOwnerMailboxObjects(objects:any[],manifest:any) {
+ const isMailbox = (object:any) => object.name==='oa_mail_proof_owner' || object.name==='oa_owner_mailbox_address_changed';
+ const present = Array.isArray(manifest.migrations) ? manifest.migrations.includes(ownerMailboxMigration) :
+  manifest.schemaObjects?.some(isMailbox);
+ return present ? objects : objects.filter(object=>!isMailbox(object));
+}
 // The identity trigger is installation behavior, not an archived owner row.
 // Older releases lack it; a no-ledger archive may carry either known inventory.
 // Compare the entire selected inventory below so foreign or modified objects
@@ -334,16 +345,18 @@ async function earlierManifest(db: D1Database, manifest: any) {
  const previousStampInventory=predatesStampIndex(product);
  const previousAlertInventory=Array.isArray(product.schemaObjects) &&
   beforeAlertWorkObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
+ const previousMailboxInventory=Array.isArray(product.schemaObjects) &&
+  beforeOwnerMailboxObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
  const tableless = [...new Set(compatibleSets.filter(later => !later.tables.length).flatMap(later => later.migrations))];
  for (const later of compatibleSets) {
   // A set that adds no archived table matches today's schema, so it applies only to an archive missing its migrations.
   const reviewOnly=later.tables.length===0 && later.migrations.includes('0109_feedback_review.sql')
-    && later.migrations.every(name => ['0109_feedback_review.sql', ...afterRosterMigrations,...alertWorkMigrations,sealedKeysMigration].includes(name));
+    && later.migrations.every(name => ['0109_feedback_review.sql', ...afterRosterMigrations,...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration].includes(name));
   const recordedUpgrade = Array.isArray(manifest.migrations) && later.migrations.some(name => !manifest.migrations.includes(name))
     && tableless.every(name => manifest.migrations.includes(name) || later.migrations.includes(name));
-  const stampIndexOnly = previousStampInventory && later.migrations.length === 2+alertWorkMigrations.length && later.migrations[0] === stampGroupingMigration;
-  const alertWorkOnly=later.migrations.every(name=>name===sealedKeysMigration || alertWorkMigrations.includes(name));
-  if (!later.tables.length && !recordedUpgrade && !(!manifest.migrations?.length && (reviewOnly || stampIndexOnly || alertWorkOnly && (previousAlertInventory || earlierDependency)))) continue;
+  const stampIndexOnly = previousStampInventory && later.migrations.length === 3+alertWorkMigrations.length && later.migrations[0] === stampGroupingMigration;
+  const alertWorkOnly=later.migrations.every(name=>name===sealedKeysMigration || name===ownerMailboxMigration || alertWorkMigrations.includes(name));
+  if (!later.tables.length && !recordedUpgrade && !(!manifest.migrations?.length && (reviewOnly || stampIndexOnly || alertWorkOnly && (previousAlertInventory || earlierDependency || previousMailboxInventory)))) continue;
   const missing=later.tables.filter(name=>!carriedReporting||!reportingNames.includes(name));
   if(later.tables.length&&!missing.length)continue;
   // An archive that records no migration list is either older than 0054 (issue_resolutions in its first form) or a current
@@ -360,8 +373,8 @@ async function earlierManifest(db: D1Database, manifest: any) {
   // inventory. An unrecorded index/trigger is never installed or acknowledged.
   // Archives without an object inventory still require Base's legacy replay.
   const previousObjects = reviewOnly || alertWorkOnly ? current.schemaObjects : beforeSentryRosterObjects(beforeProjectMetricObjects(previousRelayPrivacyObjects(previousNativeSymbolObjects(current.schemaObjects,manifest),manifest),manifest),manifest);
-  const earlierObjects=beforeAlertWorkObjects(previousStampGroupingObjects(previousKeyMetadataObjects(
-   previousMemberIdentityObjects(previousObjects,manifest),manifest),manifest),manifest);
+  const earlierObjects=beforeOwnerMailboxObjects(beforeAlertWorkObjects(previousStampGroupingObjects(previousKeyMetadataObjects(
+   previousMemberIdentityObjects(previousObjects,manifest),manifest),manifest),manifest),manifest);
   const earlierSchema = await schemaIdentityOf(earlier, earlierObjects);
   // The CLI and native test runtime can preserve different SQL comments.
   // Compare complete object identities with Base's SQLite token normalization.
