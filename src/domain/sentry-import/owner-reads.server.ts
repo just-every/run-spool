@@ -6,6 +6,7 @@ import type { PersistedImport, TargetRow } from '../../modules/import-kit/src/ty
 import { DoorError } from '../../modules/import-kit/src/door/protocol.ts';
 import { authorized, erasedSince, loadSnapshot, planRow } from '../../modules/import-kit/src/door/store.ts';
 import { readD1PersistedImport, readD1SelectedImport } from '../../modules/import-kit/src/d1/index.ts';
+import { historicalTargets } from '../../modules/import-kit/src/door/record-reads.ts';
 import { recordKey } from '../../modules/import-kit/src/door/record-writes.ts';
 import { attachmentHash, canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { bugsnagReport } from '../bugsnag-import/report';
@@ -15,6 +16,7 @@ import { localImportDestination, missingImportDestination } from '../alerts/impo
 import { destinationKey, sentryRuleKinds, type AlertProposal } from './alert-rules';
 import { importReadReasons, rejectionReasonCode, unknownJobTimes } from './read-reasons';
 import { projectUndoCheck } from './project-undo';
+import { sentryNativeFacts } from './targets';
 
 /** Publication fence for these additive reads: the same current owner and
  * destination erasure epoch as the door, without a journal or native write. */
@@ -32,6 +34,12 @@ function inventoryContext(request:DoorRequest) {
 export function readOwnerInventory(request: DoorRequest, jobId?:string) {
  const context=inventoryContext(request);
  return jobId ? readD1SelectedImport(context,{jobId}) : readD1PersistedImport(context);
+}
+function nativeFacts(rows:TargetRow[]) {
+ return {
+  projectIds:rows.filter(row=>row.targetKind==='project').map(row=>row.targetId).sort(),
+  nativeBytes:rows.reduce((total,row)=>total+Buffer.byteLength(canonicalJson(row.value)),0),
+ };
 }
 
 type Blocker = {reasonCode:'native_edit_conflict'|'import_superseded'; kind:string; label:string|null; labelReasonCode:string|null};
@@ -92,7 +100,7 @@ export async function undoPreflight(request:DoorRequest,planId:string) {
 
 /** Read the immutable reviewed snapshot with Base's custody checks; never
  * reconstruct erased labels or counts from a different copy of the export. */
-export async function readOwnerPlan(request:DoorRequest, planId:string, inventory?:PersistedImport, witnessed?:Readonly<DoorSnapshot>) {
+export async function readOwnerPlan(request:DoorRequest, planId:string, inventory?:PersistedImport, witnessed?:Readonly<DoorSnapshot>, reportPage=false) {
  await authorized(request);
  const row = await planRow(request,planId), db = request.options.database;
  let snapshot:DoorSnapshot|null;
@@ -116,13 +124,22 @@ export async function readOwnerPlan(request:DoorRequest, planId:string, inventor
    live={rows:[...owned.rows,...listed.rows],provenance:owned.provenance};
   } else live=snapshot ? await readOwnerInventory(request) : await readOwnerInventory(request,job.id);
  }
+ let lineage: ReturnType<typeof nativeFacts>|undefined;
+ if (job && snapshot && request.options.indexedLineage && !reportPage) {
+  const targets=await historicalTargets(request,snapshot);
+  if (inventory) {
+   const represented=new Set(targets.map(target=>canonicalJson([target.kind,target.id])));
+   lineage=nativeFacts(inventory.rows.filter(row=>represented.has(canonicalJson([row.targetKind,row.targetId]))));
+  } else lineage=await sentryNativeFacts(db,targets);
+ }
  const representedProjects = new Set(snapshot?.records.flatMap(r => r.targets.filter(t => t.kind === 'project').map(t => t.id)) ?? []);
- const projectIds = snapshot ? live.rows.filter(r => r.targetKind === 'project' && representedProjects.has(r.targetId)).map(r => r.targetId).sort() : null;
+ const projectIds = lineage?.projectIds ?? (snapshot ? live.rows.filter(r => r.targetKind === 'project' && representedProjects.has(r.targetId)).map(r => r.targetId).sort() : null);
  const organization = snapshot ? snapshotOrganization(snapshot) : null;
  const rejected = snapshot?.plan.entries.filter(e => e.rejection).map(entry => ({kind:entry.source.kind,sourceId:entry.source.sourceId,
   reason:entry.rejection!, reasonCode:rejectionReasonCode(entry.rejection!), ...recordLabel(entry.source,snapshot!)})) ?? null;
  const comparison=snapshot?rollbarComparison(snapshot,live):undefined;
  const sentry=snapshot?await sentryAccounting(db,snapshot,live,job):undefined;
+ if(sentry&&lineage)sentry.nativeBytes=lineage.nativeBytes;
  const details = {...(sentry?{sentry}:{}),...(comparison?{comparison}:{}),...snapshot?{bugsnag:bugsnagReport(snapshot)}:{},organization, organizationReasonCode:organization === null ? (snapshot ? 'organization_unavailable' : 'snapshot_withdrawn') : null,
   projectIds, projectIdsReasonCode:snapshot ? null : 'snapshot_withdrawn',
   counts:snapshot?.plan.counts ?? null, countsReasonCode:snapshot ? null : 'snapshot_withdrawn',
@@ -139,17 +156,14 @@ export async function ownerReadResponse(request:DoorRequest,response:Response,ac
  if (!response.ok || !['plan','status','reconcile','apply','undo'].includes(action)) return response;
  const body = await response.json() as Record<string,any>;
  if (action==='plan' && Array.isArray(body.gone)) return Response.json(body,{headers:response.headers});
- const pageFacts=reportRows && {
-  projectIds:reportRows.filter(row=>row.targetKind==='project').map(row=>row.targetId).sort(),
-  nativeBytes:reportRows.reduce((total,row)=>total+Buffer.byteLength(canonicalJson(row.value)),0),
- };
+ const pageFacts=reportRows && nativeFacts(reportRows);
  if (continuation && pageFacts) {
   await finishOwnerRead(request);
   return Response.json({...body,...pageFacts},{headers:response.headers});
  }
  if (body.job) body.job = {...body.job,...unknownJobTimes()};
  if (['plan','status','reconcile'].includes(action) && typeof body.planId === 'string') {
-  const details = await readOwnerPlan(request,body.planId,undefined,witnessed);
+  const details = await readOwnerPlan(request,body.planId,undefined,witnessed,!!pageFacts);
   // Preserve every original field, including reconcile's native by-kind counts.
   const {counts,rejected,...facts} = details;
   Object.assign(body,facts,{recordCounts:counts,recordCountsReasonCode:details.countsReasonCode});

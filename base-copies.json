@@ -2753,7 +2753,7 @@
     {
       "path": "src/modules/import-kit/src",
       "originPath": "modules/import-kit/src",
-      "revision": "cad769c5315aa7a0c57bf09f0ff955368dce2bfe",
+      "revision": "bc2a82fa182d4b19a075bafbe9743017d8265b57",
       "files": {
         "src/modules/import-kit/src/d1/apply-effects.ts": "4d384011459557e64530728be72fc309e1c6f8e2419ae04b9cb1af29923dd553",
         "src/modules/import-kit/src/d1/apply-reads.ts": "0d1a10552f2c1dd6a3b079969c60ca3050c52314262ff93ded0d2735a6733d51",
@@ -2899,7 +2899,7 @@
         "src/modules/import-kit/src/door/admission.ts": "68966006c2e9fe57a34e8307f9cb5f86be6ac88c5b3968460821b3f87aa69769",
         "src/modules/import-kit/src/door/ADOPTING.md": "3a82c164f38331addf01dcf81084c0fcfc8156b090073da756d409df0cabf66b",
         "src/modules/import-kit/src/door/archive.ts": "349a6c4ba23cacb21b6e6a7c014ac7373d278b5a668966ef0246cebb5a0aa354",
-        "src/modules/import-kit/src/door/authority.ts": "7827a5e96758d2b68c6721482b7fd4f4d1f4c840406c5f38fb34f3f0a81b7e4a",
+        "src/modules/import-kit/src/door/authority.ts": "2ea15a4ac60bbe8c400ba2474aeb0b6e394498d10fc199fbb21344acb2ccc001",
         "src/modules/import-kit/src/door/failures.ts": "74bf5247fb8976924ce4b6de84fabd0aedd82bb8fcf03e4d8aa8b6baa3105f1e",
         "src/modules/import-kit/src/door/grants.ts": "93d87a2673a5e6c2ea33eee4e42aec4e9afe5fa32a795bb1dd56dfc5ae9b3b52",
         "src/modules/import-kit/src/door/handler.ts": "f58528fe6523b63625491afcd5bb638d2a99185a5ab9eec852b32cfddd80bd8f",
@@ -2918,7 +2918,7 @@
         "src/modules/import-kit/src/door/protocol.ts": "2c1a9b04609a64b27768cded64bdef3f3155405882c5a74a6c9336fa6a631d4c",
         "src/modules/import-kit/src/door/raw.ts": "bd1717c736d62367081ef57601b3dedb72dba9cb7afb770b45b9fa330573e3c1",
         "src/modules/import-kit/src/door/README.md": "4d48f07410b520321c118935c0b36dd018da3110f0eb0cf61f3cff742b4eeb8c",
-        "src/modules/import-kit/src/door/record-reads.ts": "8adf02d3025d8f43772471dffda5d73646c6b75a69c9f9041ed34543d030127e",
+        "src/modules/import-kit/src/door/record-reads.ts": "ad627f7255f274a777c7b8a9e926dda2e63cff57130ec659735e825f657edfe3",
         "src/modules/import-kit/src/door/record-schema.ts": "30ca21de5ac9741a444d331e354c70603519e589a00f91d3e4cfcd8e72fbfdb6",
         "src/modules/import-kit/src/door/record-writes.ts": "66dca647c0319c9ea8c6d0ec11f9a42c5d1f3ed8144cfa18ec468e78c8d70d0c",
         "src/modules/import-kit/src/door/refusals.ts": "4c8c0c4f3a2c3da2fe666fde2dfb829e4c369032b1062928fac421debe0d2d24",

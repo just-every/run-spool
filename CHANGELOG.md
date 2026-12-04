@@ -1,6 +1,6 @@
 ## 0.7.57 — 2026-12-04
 
-- Sentry import status reads the selected part and its job. Catch-up apply and undo use smaller batches, resumed applies use the existing job, and plan responses reuse the snapshot already checked by the request.
+- Sentry status reads the selected job’s custody and summarizes inherited projects and native bytes in D1. Catch-up apply uses smaller batches, resumes use the existing job, and plan responses reuse the checked snapshot.
 
 Save a private native archive before updating from 0.7.56. Use rer 0.2.190 and the existing installation settings and deployment receipt. To roll back, redeploy v0.7.56 with the same database.
 

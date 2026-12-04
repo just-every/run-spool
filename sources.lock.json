@@ -2654,7 +2654,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "2688af26e085e993b49611428093d8bae650f4872e75ff7131b8b3c229ff58a7",
+      "sha256": "6ef9dbaecd290dab73530c5b276c6a8aac3104ed6a2f528c9ab7471d3310e709",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "e8fa0c067325f9f521195a99e84b91cc69d2a241097035ec957b751ec64c2592",
+      "sha256": "d6811002027b706d1ae63ced375cd660a457deb80743b3bd691b309e727437cb",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4622,7 +4622,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "a05b87ee91f1df6ce446f3b1f83436b92d928d203c5f55384126d84b4f03fa13",
+      "sha256": "33bf02747a9eb43b596b07f548e8b7e1fa3973adfdddad819cfceaafcc688ce5",
       "executable": false
     },
     "RELEASE.md": {
@@ -7342,7 +7342,7 @@
       "executable": false
     },
     "src/domain/sentry-import/owner-reads.server.ts": {
-      "sha256": "ae5a524a1f3849d0752773a2259febaad8028900611ae1ddfeaf302f9755150a",
+      "sha256": "4710fa966373d157c88728bfb5ced5a0609c55f048d08b1ac489c445aa1945e3",
       "executable": false
     },
     "src/domain/sentry-import/project-undo.ts": {
@@ -7382,7 +7382,7 @@
       "executable": false
     },
     "src/domain/sentry-import/targets.ts": {
-      "sha256": "958f0d34f24297069623d084e129ab9e87a0401fe80b06ebc97a1dcace4ef562",
+      "sha256": "9424d7a1a1d102ab6ff27224e1c1bf64a04ec980cc1c6310a136dcddc1839a8e",
       "executable": false
     },
     "src/domain/sentry/agent-evidence.ts": {
@@ -9222,7 +9222,7 @@
       "executable": false
     },
     "src/modules/import-kit/src/door/authority.ts": {
-      "sha256": "7827a5e96758d2b68c6721482b7fd4f4d1f4c840406c5f38fb34f3f0a81b7e4a",
+      "sha256": "2ea15a4ac60bbe8c400ba2474aeb0b6e394498d10fc199fbb21344acb2ccc001",
       "executable": false
     },
     "src/modules/import-kit/src/door/failures.ts": {
@@ -9298,7 +9298,7 @@
       "executable": false
     },
     "src/modules/import-kit/src/door/record-reads.ts": {
-      "sha256": "8adf02d3025d8f43772471dffda5d73646c6b75a69c9f9041ed34543d030127e",
+      "sha256": "ad627f7255f274a777c7b8a9e926dda2e63cff57130ec659735e825f657edfe3",
       "executable": false
     },
     "src/modules/import-kit/src/door/record-schema.ts": {

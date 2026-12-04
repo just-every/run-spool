@@ -2,7 +2,7 @@ import { jsonChunks } from '../d1/sets.ts';
 import { DoorError } from './protocol.ts';
 import { loadSnapshot, snapshotHeld } from './store.ts';
 import { recordScope, seedLegacyRecords } from './record-writes.ts';
-import type { DoorPlanRow, DoorRecord, DoorRequest } from './types.ts';
+import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot, DoorTarget } from './types.ts';
 
 const retained = 'Absent from source snapshot; retained in the seed. No deletion proposed.';
 const scoped = 'l.installation_id=? AND l.namespace=?';
@@ -111,9 +111,10 @@ export async function gonePage(request: DoorRequest, row:DoorPlanRow, cursor?:un
   return {gone:page.map(item=>item.record_key),next:results.length>pageSize?order(page[page.length-1]):undefined};
 }
 
-/** Owner history can open a superseded snapshot. Recover its order amongst
- * its own ancestors without borrowing whichever branch happens to be live. */
-export async function historicalRecords(request: DoorRequest, snapshot: {id:string}): Promise<DoorRecord[]> {
+/** Owner history can open a superseded snapshot. Read its target identities
+ * from its own lineage without returning every retained source record. */
+export async function historicalTargets(request: DoorRequest, snapshot: Readonly<DoorSnapshot>): Promise<Pick<DoorTarget,'kind'|'id'>[]> {
+  if (!snapshot.indexed) return snapshot.records.flatMap(record=>record.targets);
   const {results}=await request.options.database.prepare(`
     WITH RECURSIVE chain(id,previous_id,rank) AS (
       SELECT id,previous_id,0 FROM ik_door_plans WHERE id=? AND installation_id=? AND namespace=?
@@ -121,9 +122,11 @@ export async function historicalRecords(request: DoorRequest, snapshot: {id:stri
       SELECT p.id,p.previous_id,c.rank+1 FROM chain c JOIN ik_door_plans p ON p.id=c.previous_id
       WHERE (SELECT record_delta FROM ik_door_plans WHERE id=c.id)=1
     ), ordered AS (
-      SELECT r.plan_id,r.body,r.ordinal,c.rank,ROW_NUMBER() OVER(PARTITION BY r.record_key ORDER BY c.rank) AS winner
+      SELECT r.body,ROW_NUMBER() OVER(PARTITION BY r.record_key ORDER BY c.rank) AS winner
       FROM chain c JOIN ik_door_records r ON r.plan_id=c.id
     )
-    SELECT plan_id,body FROM ordered WHERE winner=1 ORDER BY rank,ordinal`).bind(snapshot.id,...recordScope(request)).all<Item>();
-  return results.map(item=>readRecord(item,snapshot.id));
+    SELECT DISTINCT json_extract(t.value,'$.kind') AS kind,json_extract(t.value,'$.id') AS id
+    FROM ordered o CROSS JOIN json_each(o.body,'$.targets') t WHERE o.winner=1`)
+    .bind(snapshot.id,...recordScope(request)).all<Pick<DoorTarget,'kind'|'id'>>();
+  return results;
 }

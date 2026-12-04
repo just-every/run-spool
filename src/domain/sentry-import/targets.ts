@@ -1,6 +1,7 @@
 import { afterRosterWrite, beforeRosterWrite, removeRosterMember, rosterEdit } from './roster-targets';
 import { importedAlertPrefix } from '../alerts/import-state';
 import type { D1TargetAdapter, D1Database, D1Sql } from '../../modules/import-kit/src/d1/types.ts';
+import { jsonChunks } from '../../modules/import-kit/src/d1/sets.ts';
 import type { TargetRow } from '../../modules/import-kit/src/types.ts';
 import { sha256, canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts';
 const definitions:Record<string,{table:string;keys:string[];columns:string[]}>= {
@@ -63,6 +64,29 @@ function nativeTarget(row:any,destination:string,kind:string):TargetRow {
   const {import_target_id,import_revision,import_source,import_native_edited,...native}=row;
   return {destination,targetKind:kind,targetId:import_target_id,
     revision:import_native_edited?'native-edited:'+import_revision:import_revision,value:{native,source:JSON.parse(import_source)}};
+}
+/** Measure reviewed native values in D1. The adapter stores source as canonical
+ * JSON and its native columns are text, integer or null. Object key order
+ * does not affect the UTF-8 length of the serialized value. */
+export async function sentryNativeFacts(db:D1Database, keys:readonly {kind:string;id:string}[]) {
+  const queries=[];
+  for(const [kind,d] of Object.entries(definitions)) {
+    const ids=[...new Set(keys.filter(key=>key.kind===kind).map(key=>key.id))];
+    const native=d.columns.flatMap(key=>[`'${key}'`,`n.${key}`]).join(',');
+    const value=`json_object('native',json_object(${native}),'source',json(m.source))`;
+    const from=`FROM json_each(?) k CROSS JOIN sentry_import_targets m JOIN ${d.table} n ON ${nativeJoin(d)}
+      WHERE m.kind=? AND m.id=k.value`;
+    for(const chunk of jsonChunks(ids)) queries.push(db.prepare(`SELECT coalesce(sum(octet_length(${value})),0) AS bytes${kind==='project'?',json_group_array(m.id) AS projects':''}
+      ${from}`).bind(chunk,kind));
+  }
+  const reports=queries.length ? await db.batch(queries) as {results:{bytes:number;projects?:string}[]}[] : [];
+  const projectIds:string[]=[];
+  let nativeBytes=0;
+  for(const {results:[result]} of reports) {
+    nativeBytes+=result.bytes;
+    if(result.projects)projectIds.push(...JSON.parse(result.projects));
+  }
+  return {projectIds:projectIds.sort(),nativeBytes};
 }
 // Fence all native columns and source custody. An event's native digest also
 // binds its payload, while the diagnostic is written only by the importer.
