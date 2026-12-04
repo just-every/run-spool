@@ -74,22 +74,26 @@ async function ownerCli(app) {
  const root=await mkdtemp(join(await realpath(tmpdir()),'synthetic-spool-signin-'));
  const account=randomBytes(16).toString('hex'),credential='synthetic-spool-provider-credential';
  const version=randomUUID(),deployment=randomUUID(),etag='synthetic-spool-etag',database=randomUUID();
- const record={version:1,kind:'rer-deploy-owner-state',accountId:account,project:'just-every/spool',environment:'production',worker:'spool-production',owned:{worker:{status:'created'},d1:{DB:{status:'created',id:database}},r2:{},kv:{},queues:{}},receipt:{origin:'https://spool.example',provider:{versionId:version,deploymentId:deployment,etag}}};
+ const record={version:1,kind:'rer-deploy-owner-state',accountId:account,project:'just-every/spool',environment:'production',worker:'spool-production',owned:{worker:{status:'created'},d1:{DB:{status:'created',id:database}},r2:{},kv:{},queues:{}},receipt:{origin:'https://spool.example',config:{d1_databases:[{binding:'DB',database_name:'spool-production-db',database_id:database}]},provider:{versionId:version,deploymentId:deployment,etag}}};
  await mkdir(join(root,'.rer/deploy'),{recursive:true});
  await writeFile(join(root,'deploy.json'),await readFile('deploy.json'));
  const recordPath=join(root,'.rer/deploy/production.json'),envPath=join(root,'signin.env');
  const save=()=>writeFile(recordPath,JSON.stringify(record),{mode:0o600});await save();
  const credentials=()=>writeFile(envPath,`CLOUDFLARE_ACCOUNT_ID=${account}\nCLOUDFLARE_API_TOKEN=${credential}\n`,{mode:0o600});await credentials();
- let writes=0,replaced=false;
+ let writes=0,replaced=false,serving='recorded';
+ // Cloudflare lists a Worker's D1 binding in its settings and in the serving version.
+ // rer signin writes only to a recorded database that both still bind under one name.
+ const other=randomUUID();
+ const bound=at=>serving==='unbound'||serving===at?[]:[{type:'d1',name:'DB',id:serving==='other'?other:database}];
  const edge=async(input,init)=>{
   const url=new URL(input);
   assert.equal(url.origin,'https://api.cloudflare.com');
   assert.equal(new Headers(init.headers).get('authorization'),'Bearer '+credential);
   assert.ok(url.pathname.startsWith('/client/v4/accounts/'+account+'/'),'account binding is exact');
   const path=url.pathname.split('/accounts/'+account)[1];let result;
-  if(path==='/workers/scripts/spool-production/settings')result={bindings:[]};
+  if(path==='/workers/scripts/spool-production/settings')result={bindings:bound('settings')};
   else if(path==='/workers/scripts/spool-production/deployments')result={deployments:[{id:deployment,versions:[{version_id:version,percentage:100}]}]};
-  else if(path==='/workers/scripts/spool-production/versions/'+version)result={id:version,resources:{script:{etag:replaced?'synthetic-replaced-worker':etag}}};
+  else if(path==='/workers/scripts/spool-production/versions/'+version)result={id:version,resources:{bindings:bound('version'),script:{etag:replaced?'synthetic-replaced-worker':etag}}};
   else if(path===`/d1/database/${database}/query`) {
    const {sql}=JSON.parse(init.body);if(/^INSERT/.test(sql))writes++;
    const value=await app.DB.prepare(sql).all();result=[{success:true,results:value.results,meta:value.meta}];
@@ -106,6 +110,8 @@ async function ownerCli(app) {
   }
   await writeFile(envPath,`CLOUDFLARE_ACCOUNT_ID=${account}\nCLOUDFLARE_API_TOKEN=\n`,{mode:0o600});await assert.rejects(run(),/Cloudflare credentials/);await credentials();
   replaced=true;await assert.rejects(run(),{code:'safety_refusal'});replaced=false;
+  for(const state of ['unbound','settings','version','other']){serving=state;await assert.rejects(run(),{code:'safety_refusal'},'a Worker that does not serve the recorded database gets no link: '+state)}
+  serving='recorded';
   assert.equal(writes,before,'all custody refusals leave the real auth ledger unchanged');
  },async close(){await rm(root,{recursive:true,force:true})}};
 }

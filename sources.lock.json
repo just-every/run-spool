@@ -4634,7 +4634,7 @@
       "executable": false
     },
     "rer-project.json": {
-      "sha256": "59af083fd3148b8cfb288861f965e3e298b7ae2095032aab26944d2bd1a14902",
+      "sha256": "85d21a9166ed7cea6131a441ab1584eda9fc01e4e23a4b7f239bc62107353674",
       "executable": false
     },
     "rer-setup.json": {
@@ -4722,7 +4722,7 @@
       "executable": false
     },
     "scripts/delivery/base/packaging.json": {
-      "sha256": "9541bf984280a2008fbc646df451a4d2f3d518ab9b6aada614adbc8a775f5320",
+      "sha256": "35d381aff20cd74a57c7babf754cd563b060d26cda9d2c6a7899b97db097ce89",
       "executable": false
     },
     "scripts/delivery/base/paths.mjs": {
@@ -11974,7 +11974,7 @@
       "executable": false
     },
     "tests/mail-off.mjs": {
-      "sha256": "5b65e94cfecd7c411dc206dc8ecf55d60c3d7e7cf61599ee932816622c5affdd",
+      "sha256": "600f9618ef336b4e7c3c779b74ce3b8a6fe5c64ecd31f66cccd741fbac8db377",
       "executable": false
     },
     "tests/managed-sign-in.mjs": {

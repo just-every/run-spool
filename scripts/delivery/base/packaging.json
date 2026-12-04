@@ -29,7 +29,7 @@
         "src/modules/**"
       ],
       "migrationDirectories": [
-        "migrations"
+        "migrations/core"
       ],
       "guidanceFiles": [
         "AGENTS.md",
