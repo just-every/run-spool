@@ -1,10 +1,9 @@
 import { authenticate } from '../../modules/agent-door/credentials.ts';
 import { admit } from '../../modules/agent-door/admission.ts';
-import { audit, newAudit, recordDecision, usage, usageToday } from '../../modules/agent-door/audit.ts';
+import { audit, decidePolicy, newAudit, policySeed, recordDecision, usage, usageToday } from '../../modules/agent-door/audit.ts';
 import { acquireDecision, releaseDecision, removeUsage, startExecution } from '../../modules/agent-door/counting.ts';
 import { revoked } from '../../modules/agent-door/execution.ts';
 import { policyRefusal, policyState } from '../../modules/agent-door/policy-store.ts';
-import { decide } from '../../modules/agent-door/policy/decide.ts';
 import { openReview } from '../../modules/agent-door/reviews.ts';
 import type { ClassAndFacts, Runtime } from '../../modules/agent-door/types.ts';
 import type { DoorAction } from '../../modules/import-kit/src/door/protocol.ts';
@@ -61,12 +60,12 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
   const refusal = policyRefusal(rt,state,classes.map(item=>item.class));
   if (refusal) throw new DoorError(refusal.code);
   const totals = await usage(rt,state.document!,principal);
-  const decision = decide({document:state.document,revision:state.revision,call:{seed:'spool',agent:principal.agent.id,
+  const decision = decidePolicy(rt,{document:state.document,revision:state.revision,call:{agent:principal.agent.id,
    specialist:principal.agent.specialist??null,classes},usageToday:usageToday(totals)});
   if (decision.result !== 'autonomous' && decision.result !== 'review') {
    throw new DoorError(decision.result==='approval'?'approval_required':decision.result==='unset'?'policy_unset':'policy_blocked');
   }
-  evidence={document:state.document!,usage:totals,classes,result:decision.result,rules:decision.classes};
+  evidence={document:state.document!,usage:totals,classes,result:decision.result,rules:decision.classes,seed:policySeed(rt)};
   row.decision_id=row.id;
   recordDecision(row,{id:row.id,disposition:decision.result,revision:state.revision,
    classes:decision.classes.map(item=>({...item,facts:classes.find(cls=>cls.class===item.class)!.facts}))});

@@ -26,12 +26,14 @@ import {externalInjectionContract} from './agent-door/external-injection-contrac
 import {pauseContract} from './agent-door/pause-contract.mjs';
 import {protocolContract} from './agent-door/protocol-contract.mjs';
 import {policyIntegrityContract} from './agent-door/policy-integrity-contract.mjs';
+import {listingIdentityContract} from './agent-door/listing-identity-contract.mjs';
 import {heldPolicy,autonomousPolicy} from '../src/modules/agent-door/conformance/crypto.mjs';
 
 await firstProject();
 await externalInjectionContract();
 await protocolContract();
 await policyIntegrityContract();
+await listingIdentityContract();
 await nativeSetup();
 await pauseContract();
 const github=await githubDouble();

@@ -6,7 +6,7 @@ import { narrowPrincipal } from './principal.ts'
 import { admit } from './admission.ts'
 import { policyRefusal, policyState } from './policy-store.ts'
 import { answered } from './policy/document.ts'
-import { decide } from './policy/decide.ts'
+import { decidePolicy } from './audit.ts'
 import { callTool } from './pipeline.ts'
 import { resourceTool } from './resource-tool.ts'
 import { describeTool } from './registry.ts'
@@ -17,7 +17,7 @@ const methods = ['server/discover', 'initialize', 'tools/list', 'tools/call', 'r
 function readGuard(rt: Runtime, rpc: Rpc, state: Awaited<ReturnType<typeof policyState>>, principal: Principal): Response | null {
   const refusal = policyRefusal(rt, state, ['standard'])
   if (refusal) return rpcError(rpc.id, -32000, refusal.code, 200, { code: refusal.code, ...refusal.fields })
-  const decision = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes: [{ class: 'standard', facts: { measure: 1 } }] }, usageToday: () => 0 })
+  const decision = decidePolicy(rt, { document: state.document, revision: state.revision, call: { specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes: [{ class: 'standard', facts: { measure: 1 } }] }, usageToday: () => 0 })
   return ['blocked', 'approval', 'unset'].includes(decision.result) ? rpcError(rpc.id, -32000, 'Read refused by policy', 200, { code: decision.result === 'blocked' ? 'policy_blocked' : decision.result === 'unset' ? 'policy_unset' : 'approval_required', revision: state.revision }) : null
 }
 export async function mcp(rt: Runtime, request: Request): Promise<Response> {

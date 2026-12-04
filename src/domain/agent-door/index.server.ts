@@ -1,4 +1,5 @@
 import branding from '../../branding.json' with { type: 'json' };
+import seed from '../../../seed.json' with { type: 'json' };
 import { nativeErasureFence } from './artifacts';
 import { createAgentDoor, type Trust, type Principal, type AgentDoorOptions } from '../../modules/agent-door/index.ts';
 import type { Bindings } from '../../auth/bindings';
@@ -26,7 +27,8 @@ export async function localAgent(request:Request,env:Bindings) {
  return {project:grant.project,sponsor:{id:grant.mintedBy},agent:{id:clientId,name:`${branding.name} project agent`,specialist:'triage engineer'},scopes:[...localScopes],clientId};
 }
 export function spoolAgentOptions(env:Bindings,name=branding.name,now?:()=>number):AgentDoorOptions {
- return {seed:'spool',name,...now?{now}:{},specialist:'triage engineer',db:env.DB,origin:env.AUTH_ORIGIN,trust:agentTrust(env),people:spoolPeople(env),
+ // Tools keep the spool namespace; policy rules scope to the catalogue listing ID in seed.json.
+ return {seed:'spool',policySeed:seed.id,name,...now?{now}:{},specialist:'triage engineer',db:env.DB,origin:env.AUTH_ORIGIN,trust:agentTrust(env),people:spoolPeople(env),
   erasure:{secret:env.SESSION_SECRET,fenced:(name,args)=>nativeErasureFence(env.DB,name,args)},
   capabilities:['tools','policy','pause','audit','idempotency'],
   nativeProof:{handoff:()=>`${env.AUTH_ORIGIN}/projects`,async verify({kind,tool,args,principal,reference}){

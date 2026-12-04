@@ -96,6 +96,8 @@ export type CompanyPolicyContext = Pick<ToolContext, 'db' | 'person' | 'agent' |
 export interface AgentDoorOptions {
   erasure?: import("./erasure.ts").AgentErasureOptions
   seed: string; name: string; specialist: string; version?: string; db: D1Database; origin: string; trust: Trust | null
+  /** Catalogue listing identity that policy rules scope to; defaults to seed, the tool namespace. */
+  policySeed?: string
   capabilities?: readonly Capability[]
   tools: ToolDefinition[]; resources?: ResourceDefinition[]
   prompts?: Array<{ name: string; title?: string; description: string; clauses?: string[]; messages(args: Record<string, string>): unknown[] }>

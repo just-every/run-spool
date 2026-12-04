@@ -1,6 +1,6 @@
 import { restrictDecision } from './company-policy.ts'
 import { canonical } from './policy/document.ts'
-import { decide, scopeMatches } from './policy/decide.ts'
+import { decide, scopeMatches, type PolicyCall } from './policy/decide.ts'
 import type { Rule, PolicyDocument } from './policy/document.ts'
 import type { ClassId } from './policy/catalogue.ts'
 import type { ClassAndFacts, CompanyPolicyDecision, DecisionMeta, NativeTarget, Principal, Runtime } from './types.ts'
@@ -21,7 +21,18 @@ export interface AuditRow {
   resources?: string[]; resource_count?: number
   classification_refusal?: string
 }
-export interface Evidence { company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number>; classes: ClassAndFacts[]; result: string; rules: unknown }
+/** seed: the policy identity the decision used. Absent on decisions made under the tool namespace alone. */
+export interface Evidence { company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number>; classes: ClassAndFacts[]; result: string; rules: unknown; seed?: string }
+/** Rules scope to the seed's catalogue listing identity. A rule naming the tool
+ * namespace was written for this same seed, so it keeps its scope. */
+export const policySeed = (rt: Runtime) => rt.options.policySeed ?? rt.options.seed
+function receiverRules<T extends PolicyDocument | null>(rt: Runtime, document: T, seed: string): T {
+  if (!document || seed === rt.options.seed) return document
+  return { ...document, rules: document.rules.map(rule => rule.seed === rt.options.seed ? { ...rule, seed } : rule) }
+}
+export function decidePolicy(rt: Runtime, input: { document: PolicyDocument | null; revision: number | null; call: Omit<PolicyCall, 'seed'>; usageToday: (rule: Rule, cls: ClassId) => number }, seed = policySeed(rt)) {
+  return decide({ ...input, document: receiverRules(rt, input.document, seed), call: { ...input.call, seed } })
+}
 export function newAudit(rt: Runtime, principal: Principal, tool: string, door: AuditRow['door'], trace: unknown): AuditRow {
   const id = crypto.randomUUID()
   return { id, role: principal.person.role, operation_id: principal.operationId ?? id, scopes: [...principal.scopes], client_id: principal.clientId ?? null, at: new Date(rt.now()).toISOString(), door, agent: { ...principal.agent, specialist: principal.agent.specialist ?? null }, sponsor: { id: principal.person.id, name: principal.person.name }, label: preparedBy(principal).label,
@@ -65,8 +76,10 @@ export async function recoverAudit(rt: Runtime, id: string, result: import('./ty
 export async function usage(rt: Runtime, document: PolicyDocument, principal: Principal) {
   const day = Math.floor(rt.now() / 86400000) * 86400000
   const rows = (await rt.options.db.prepare('SELECT seed,specialist,agent,classes FROM agent_door_usage WHERE at>=? AND at<?').bind(day, day + 86400000).all<{ seed: string; specialist: string | null; agent: string; classes: string }>()).results
-  const sums: Record<string, number> = {}
-  for (const rule of document.rules) for (const cls of [...new Set([...rt.tools.flatMap(tool => tool.classes), ...rt.options.resources?.flatMap(resource => resource.classes) ?? []])]) {
+  const sums: Record<string, number> = {}, seed = policySeed(rt)
+  // Usage recorded under the tool namespace counts toward the listing identity.
+  for (const row of rows) if (row.seed === rt.options.seed) row.seed = seed
+  for (const rule of receiverRules(rt, document, seed).rules) for (const cls of [...new Set([...rt.tools.flatMap(tool => tool.classes), ...rt.options.resources?.flatMap(resource => resource.classes) ?? []])]) {
     const key = `${rule.id}:${cls}`
     if (key in sums) continue
     sums[key] = rows.reduce((sum, row) => sum + (JSON.parse(row.classes) as ClassAndFacts[]).filter(item => item.class === cls && scopeMatches(rule, row, item.facts)
@@ -93,7 +106,7 @@ export async function auditPage(rt: Runtime, url: URL, highWater = Number.MAX_SA
     if (url.searchParams.get('class') && !row.classes.some(item => item.class === url.searchParams.get('class'))) continue
     if (record.evidence) {
       const evidence: Evidence = JSON.parse(record.evidence)
-      const result = decide({ document: evidence.document, revision: row.revision, call: { seed: rt.options.seed, specialist: row.agent.specialist ?? null, agent: row.agent.id, classes: evidence.classes }, usageToday: usageToday(evidence.usage) })
+      const result = decidePolicy(rt, { document: evidence.document, revision: row.revision, call: { specialist: row.agent.specialist ?? null, agent: row.agent.id, classes: evidence.classes }, usageToday: usageToday(evidence.usage) }, evidence.seed ?? rt.options.seed)
       const effective = restrictDecision(result, evidence.company_policy)
       if (canonical(row.company_policy ?? null) !== canonical(evidence.company_policy ?? null) || effective.result !== row.decision || effective.result !== evidence.result || JSON.stringify(result.classes) !== JSON.stringify(evidence.rules) || JSON.stringify(result.classes) !== JSON.stringify(row.rules)) differs++
     }

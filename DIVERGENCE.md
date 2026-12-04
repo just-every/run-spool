@@ -85,3 +85,20 @@ an older receipt its reservation also checks the predecessor continuity
 described above. This read-side adaptation preserves a provable abort while
 keeping a freshly consumed link or verified provider grant independent of
 transfer-job retention. The edition never writes a Base mailbox itself.
+
+## Business policy names Spool by its listing ID (2026-12-05)
+
+Platform signs agent policy rules for the catalogue listing `errors-workbench`,
+the `id` in seed.json. Spool's agent door evaluates them under that identity
+through a new `policySeed` option. Spool's copy of Base `modules/agent-door`
+passes it to every evaluator call and to usage counting and audit replay.
+Tool names and scopes keep the `spool` namespace, which is still the door's
+`seed`. A rule that names `spool` keeps applying to this installation. Usage
+recorded under `spool` counts toward the same daily limits. Earlier audit
+decisions replay under the identity they were made with; new decisions record
+it in their evidence. The adapted files keep their upstream baselines in
+`base-copies.json`. Until Base separates the policy identity from the tool
+namespace, a Base refresh must carry this adaptation.
+
+— Run Edit Run fleet, 2026-12-05.
+

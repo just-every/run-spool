@@ -1,10 +1,9 @@
 import { captureFence, erasedReplay, erasedResult, expireReplayCalls } from './erasure.ts'
 import { offers } from './capabilities.mjs'
 import type { CallResult, DecisionMeta, Principal, Runtime, ToolContext } from './types.ts'
-import { audit, newAudit, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
+import { audit, decidePolicy, newAudit, policySeed, recordDecision, outcomeRow, recoverAudit, usage, usageToday, type Evidence, type AuditRow } from './audit.ts'
 import { policyRefusal, policyState, setupUrl } from './policy-store.ts'
 import { classify, context, digest, runTool, saveCall, selfEscalation, summary, revoked, livePrincipal } from './execution.ts'
-import { decide } from './policy/decide.ts'
 import { companyDecision, restrictDecision } from './company-policy.ts'
 import { canonical } from './policy/document.ts'
 import { durationSeconds } from './policy/document.ts'
@@ -190,11 +189,11 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       }
     }
     const sums = await usage(rt, state.document!, principal)
-    let decision = decide({ document: state.document, revision: state.revision, call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
+    let decision = decidePolicy(rt, { document: state.document, revision: state.revision, call: { specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
     const meta: DecisionMeta = { id: row.id, disposition: decision.result, revision: state.revision,
       classes: decision.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) }
     result.decision = meta
-    evidence = { document: state.document!, usage: sums, classes, result: decision.result, rules: decision.classes }
+    evidence = { document: state.document!, usage: sums, classes, result: decision.result, rules: decision.classes, seed: policySeed(rt) }
     if (decision.result === 'unset') return refuse('policy_unset', { unanswered: decision.unset, setup_url: setupUrl(rt, state) })
     if (decision.result === 'blocked') return refuse('policy_blocked', { class: decision.deciding!.class, rule: decision.deciding!.rule, revision: state.revision })
     const company = await companyDecision(rt, name, args, classes, typeof row.resource === 'object' ? row.resource : null, decision, ctx)

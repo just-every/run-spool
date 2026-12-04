@@ -6,6 +6,8 @@ Sentry status reads the selected job’s custody and summarizes inherited projec
 
 Project erasure clears the retained Sentry CSV and door snapshot. The CLI completes interrupted rollback. The import door can replan from sanitized records after it withdraws a credential-bearing original. Use the 0.7.57 CLI for paged owner and Business import reports.
 
+Business agent policy rules for Spool's catalogue listing (`errors-workbench`) now apply to its agent door. Before this release they never matched, so Spool's actions fell to the document's broader rules. Rules written for `spool` still apply, and usage already counted today still counts.
+
 After upgrading or restoring, the owner mail check reports unverified and sends nothing until the owner confirms their mailbox on this installation. Sign in through an emailed link or a linked identity provider that verifies the owner's address. Managed relay and Cloudflare mail use the same check.
 
 ### Updating
@@ -16,7 +18,7 @@ On the first reads after upgrading, Spool verifies large pre-0.7.56 import snaps
 
 ### Rollback
 
-Keep migration 0128_import_record_verification.sql in place when rolling back to 0.7.55 or 0.7.56. Redeploy the earlier version with the same database. Version 0.7.56 resumes its earlier owner-mail rules, including acceptance of a completed provider claim. Keep mail off on that version if fresh confirmation is required, and use `rer signin` from the deploying checkout for access. On return to .57, a retained unpublished .56 import keeps the previous confirmation. If .56 also purged its transfer history, an interrupted restore can look identical to a committed one. The owner must confirm a fresh native email link or a verified linked sign-in in that case. Before returning to 0.7.55, undo new imports newest first as described in the 0.7.56 changelog.
+Keep migration 0128_import_record_verification.sql in place when rolling back to 0.7.55 or 0.7.56. Redeploy the earlier version with the same database. Version 0.7.56 resumes its earlier owner-mail rules, including acceptance of a completed provider claim. Keep mail off on that version if fresh confirmation is required, and use `rer signin` from the deploying checkout for access. On return to .57, a retained unpublished .56 import keeps the previous confirmation. If .56 also purged its transfer history, an interrupted restore can look identical to a committed one. The owner must confirm a fresh native email link or a verified linked sign-in in that case. Before returning to 0.7.55, undo new imports newest first as described in the 0.7.56 changelog. After rolling back, rules for `errors-workbench` stop applying, and the audit view counts decisions they made in 0.7.57 as differing from policy.
 
 ### Known limits
 
