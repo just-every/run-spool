@@ -67,6 +67,10 @@ for (const provider of ['rer', 'cloudflare']) {
   await target.confirm();
   assert.deepEqual(await owner(target.app), original, 'fresh confirmation signs in the same owner');
   await target.accepted(`${provider} fresh confirmation restores delivery authorization`);
+  const retention = await target.app.call('/api/projects/synthetic-restored/retention',
+   {cutoff: Date.now(), apply: true}, {Cookie: target.app.cookie});
+  assert.equal(retention.status, 200);
+  await target.accepted(`${provider} ordinary retention preserves the fresh confirmation`);
  } finally {await target.app.close();}
 }
 

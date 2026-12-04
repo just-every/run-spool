@@ -4119,7 +4119,7 @@
       },
       "acknowledged": {
         "src/modules/operator-auth/accounts/owner-mailbox.mjs": {
-          "sha256": "937ff8d53cc461cc1e1e7a03693c1e0053ac9dd6a6bb24a2282bf1d879d09b6a",
+          "sha256": "d58d002b87797e2369ba884534efa17ec8d0fad08bc5a0d557e6a7fa29993002",
           "mode": "100644"
         },
         "src/modules/operator-auth/mail-proof.mjs": {

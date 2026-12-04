@@ -1,10 +1,13 @@
 // Keep the .57 confirmation in the installation's existing, nonportable mailbox
 // row. Older writers stored a bare address, including on versions whose restore
 // preserved that row. Only a verified sign-in can write the versioned value.
-// A signed predecessor can also restore while serving this D1. Bind to the
-// last committed import so putting .57 back cannot revive its earlier proof.
-export const confirmedMailboxValue = `json_array('confirmed-mailbox/1', o.email,
-  (SELECT id FROM rer_portability_jobs WHERE kind='import' AND phase='complete' ORDER BY rowid DESC LIMIT 1))`;
+// Signed .56 and .57 append the installation's restore fact at commit, after
+// importing archive history. Its sequence survives transfer cleanup (0077).
+export const confirmedMailboxValue = `json_array('confirmed-mailbox/2', o.email,
+  COALESCE((SELECT sequence FROM spool_audit_events
+    WHERE project_label IS NULL AND action='archive.restore' AND subject_kind='installation'
+    AND outcome='succeeded' AND source IN ('transaction','service')
+    ORDER BY sequence DESC LIMIT 1), 0))`;
 
 // Used inside the transaction that issues the session from a verified address.
 // The bootstrap record, active role, operator revision and mailbox must all

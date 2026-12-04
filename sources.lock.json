@@ -2654,7 +2654,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "1ecd3a4b9c8010ea0be88dfafe0ebdf0b3cb36b2f92498f83f496920c11275e5",
+      "sha256": "70f74a14a16007a72dda06a5a5bcf3f9a6d6a6b494832650911185fc7250fb3b",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2902,7 +2902,7 @@
       "executable": false
     },
     "DIVERGENCE.md": {
-      "sha256": "4189b12b5f1048147491f0f00d850c3287db6d86f37337623e94d7a39dac8e81",
+      "sha256": "36354d4a6c7fac7f5feb6a870439149060e4d589d48461ced9244849f1aa517b",
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
@@ -9894,7 +9894,7 @@
       "executable": false
     },
     "src/modules/operator-auth/accounts/owner-mailbox.mjs": {
-      "sha256": "937ff8d53cc461cc1e1e7a03693c1e0053ac9dd6a6bb24a2282bf1d879d09b6a",
+      "sha256": "d58d002b87797e2369ba884534efa17ec8d0fad08bc5a0d557e6a7fa29993002",
       "executable": false
     },
     "src/modules/operator-auth/accounts/owner-signin.mjs": {
@@ -12074,7 +12074,7 @@
       "executable": false
     },
     "tests/owner-mail-proof.mjs": {
-      "sha256": "5d440f125b7ae707eec99a765268a2c95bd40e7351b81b0a8f042a28711aa5a2",
+      "sha256": "c4a239020e6bb26e99ab58b9a7a907df9c14ec47b14f9d6f24665b049f1a4e39",
       "executable": false
     },
     "tests/owner-mail-runtime.mjs": {

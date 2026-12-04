@@ -48,12 +48,13 @@ transaction that admits the owner. Spool adapts that rule in `mail-proof.mjs`,
 baselines remain in `base-copies.json`.
 
 Spool 0.7.57 uses the existing 0125 mailbox row. Its email field holds a JSON
-tuple of format, verified address and most recent completed local restore job
-ID (null before the first restore). Both the writer and the reservation check
+tuple of format, verified address and sequence of the last committed installation
+restore in Spool’s append-only audit history (zero before the first restore). Both the writer and the reservation check
 the original active owner and operator revision in their D1 transaction.
 The tagged value distinguishes fresh confirmation from a bare address written
-by a predecessor. The restore ID also fences a restore performed by the
-predecessor while serving the same D1. Consumed claims and identity bindings
+by a predecessor. Migration 0077 already records that restore
+fact in the same transaction on both the signed predecessor and 0.7.57.
+The fact survives routine retention and transfer cleanup. Consumed claims and identity bindings
 keep their original sign-in and replay duties. The reviewed 0129 adoption
 replaces this representation after a signed 0.7.57 establishes the migration
 directory for the next upgrade.
