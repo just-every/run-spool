@@ -16,22 +16,23 @@ const wrongKey = generateKeyPairSync('ec', {namedCurve: 'prime256v1'}).privateKe
 const port = await freePort(), origin = `http://127.0.0.1:${port}`;
 const bindings = {RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
  RER_OWNER_CLAIM_APP_ORIGIN: origin, RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify({admission: publicKey.export({format: 'jwk'})})};
-function claim(changes = {}, key = privateKey) {
+function signedGrant(type, changes = {}, key = privateKey) {
  const now = Math.floor(Date.now() / 1000), encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
- const input = encode({alg: 'ES256', typ: 'rer-owner-claim+jwt', kid: 'admission'}) + '.' + encode({
+ const input = encode({alg: 'ES256', typ: type, kid: 'admission'}) + '.' + encode({
   v: 1, iss: issuer, aud: origin, installationId, email: testOwner, jti: randomUUID(), iat: now, exp: now + 240, ...changes,
  });
  return input + '.' + sign('sha256', Buffer.from(input), {key, dsaEncoding: 'ieee-p1363'}).toString('base64url');
 }
+const claim = (changes, key) => signedGrant('rer-owner-claim+jwt', changes, key);
 // An RER-signed import grant under the same key ring (the platform's Business export grant).
-function grant(action, namespace, bytes, changes = {}, key = privateKey) {
- const now = Math.floor(Date.now() / 1000), encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
- const input = encode({alg: 'ES256', typ: 'rer-import-grant+jwt', kid: 'admission'}) + '.' + encode({
-  v: 1, iss: issuer, aud: origin, installationId, email: testOwner, jti: randomUUID(), iat: now, exp: now + 300,
-  action, namespace, maxBytes: bytes.length, maxChunks: 1, maxRecords: 500, ...changes,
- });
- return input + '.' + sign('sha256', Buffer.from(input), {key, dsaEncoding: 'ieee-p1363'}).toString('base64url');
-}
+const grant = (action, namespace, bytes, changes, key) => signedGrant('rer-import-grant+jwt',
+ {action, namespace, maxBytes: bytes.length, maxChunks: 1, maxRecords: 500, ...changes}, key);
+const ownerStatusGrant = (changes, key) => signedGrant('rer-import-grant+jwt', {action: 'owner-claim-status', ...changes}, key);
+const ownerStatus = token => fetch(origin + '/api/rer/owner-claim-status', {
+ method: 'POST',
+ headers: {'Content-Type': 'application/json', Connection: 'close', ...token ? {Authorization: `Bearer ${token}`} : {}},
+ body: '{}',
+});
 // Read each answer whole so the next request never races a half-read connection.
 const statusOf = async pending => {const response = await pending; await response.arrayBuffer(); return response.status;};
 const doorRows = async app => (await app.DB.prepare('SELECT installation_id,enabled FROM ik_door_settings ORDER BY rowid').all()).results;
@@ -51,6 +52,7 @@ let app;
 try {
  app = await admissionRuntime(bindings, {port});
  const empty = await snapshot(app);
+ assert.equal(await statusOf(ownerStatus(ownerStatusGrant())), 409, 'the signed read requires a claimed native owner');
  assert.equal((await app.call('/auth/owner-claim')).status, 200);
  unchangedClaim(await snapshot(app),empty,'confirmation changes no auth or product state');
  const invalid = [
@@ -82,16 +84,25 @@ try {
  await app.close(); app = null;
 
  // An applied installation receives the additive claim ledger without losing owner or evidence.
- app = await admissionRuntime(bindings, {port, deferClaimMigration: true});
+ const existingBindings = {};
+ app = await admissionRuntime(existingBindings, {port, deferClaimMigration: true});
  const existingCookie = await signIn(origin);
+ assert.equal(await statusOf(ownerStatus(ownerStatusGrant())), 404, 'the signed read is absent on an unpaired deployment');
+ assert.equal(await statusOf(app.call('/api/imports/business', {enabled: false}, {Cookie: existingCookie})), 200);
  assert.equal((await app.call('/api/projects', {id: 'preserved', name: 'Existing evidence'}, {Cookie: existingCookie})).status, 201);
  const previous = await snapshot(app, true);
  await app.applyClaimMigration();
  assert.deepEqual(await snapshot(app,true),previous,'additive migration preserves every existing row');
+ Object.assign(existingBindings, bindings);
+ await app.restart();
  const refused = await app.call('/auth/owner-claim', {token: claim()});
  assert.equal(refused.status, 409); assert.equal(refused.headers.get('set-cookie'), null);
  unchangedClaim(await snapshot(app,true),previous,'refusal preserves installed data');
  assert.equal((await app.call('/api/projects', undefined, {Cookie: existingCookie})).status, 200, 'existing owner session remains valid');
+ assert.equal(await statusOf(app.call('/api/imports/business', {enabled: true}, {Cookie: existingCookie})), 200);
+ const existing = await ownerStatus(ownerStatusGrant());
+ assert.equal(existing.status, 200);
+ assert.deepEqual((await existing.json()).importDoor, {enabled: true}, 'pairing keeps the original import-door settings');
  await app.close(); app = null;
 
  // A Business-provisioned install (RER_IMPORT_DOOR=on with RER's trust, bootstrap claim mode):
@@ -112,6 +123,26 @@ try {
  const ownerCookie = first.headers.get('set-cookie')?.split(';')[0]; assert.ok(ownerCookie);
  assert.deepEqual(await doorRows(app), [{installation_id: installationId, enabled: 1}], 'the first claim opens the door under RER\'s installation id');
  assert.equal(await doorEnabled(app, ownerCookie), true);
+ const native = await app.DB.prepare("SELECT id FROM oa_operators WHERE email=? AND role='owner'").bind(testOwner).first();
+ const challenge = randomUUID();
+ const verified = await ownerStatus(ownerStatusGrant({jti: challenge}));
+ assert.equal(verified.status, 200);
+ assert.deepEqual(await verified.json(), {v: 1, installationId, appOrigin: origin, email: testOwner, challenge,
+  owner: {id: native.id, role: 'owner', status: 'active'}, importDoor: {enabled: true},
+  deployment: {sourceSha: null, fingerprint: null, versionId: null}});
+ for (const [label, token, status] of [
+  ['unsigned', null, 401],
+  ['wrong key', ownerStatusGrant({}, wrongKey), 403],
+  ['expired', ownerStatusGrant({exp: Math.floor(Date.now() / 1000) - 1}), 403],
+  ['wrong installation', ownerStatusGrant({installationId: randomUUID()}), 403],
+  ['wrong origin', ownerStatusGrant({aud: 'https://other.example.test'}), 403],
+  ['wrong owner', ownerStatusGrant({email: 'other@example.test'}), 403],
+  ['wrong action', ownerStatusGrant({action: 'cutover-status'}), 403],
+ ]) {
+  const refused = await ownerStatus(token);
+  assert.equal(refused.status, status, label);
+  assert.deepEqual(Object.keys(await refused.json()), ['error'], label);
+ }
  // RER-signed grants for this install reach the door in its `sentry` namespace and land as a preview.
  const uploaded = await door('uploads', upload, grant('uploads', 'sentry', bundle));
  assert.equal(uploaded.status, 200);
@@ -135,9 +166,14 @@ try {
  for (const attempt of later) assert.equal(await statusOf(attempt()), 409);
  assert.ok(await signIn(app.origin, {bootstrap: false}));
  assert.equal(await doorEnabled(app, ownerCookie), false, 'a door the owner turned off stays off');
+ const closed = await ownerStatus(ownerStatusGrant());
+ assert.equal(closed.status, 200);
+ assert.deepEqual((await closed.json()).importDoor, {enabled: false});
  assert.equal(await statusOf(door('uploads', {}, grant('uploads', 'sentry', bundle))), 404);
  assert.equal(await statusOf(settings(true)), 200);
  assert.equal(await doorEnabled(app, ownerCookie), true);
+ assert.equal(await statusOf(app.call('/api/imports/business', {enabled: true, revokedKids: ['admission']}, {Cookie: ownerCookie})), 200);
+ assert.equal(await statusOf(ownerStatus(ownerStatusGrant())), 403, 'the signed read refuses a revoked key');
  console.log('OWNER CLAIM passed: invalid signature/audience/issuer/email/installation/expiry/origin, native first claim, durable second refusal, additive existing-owner migration, Business door opened by the first claim only with RER_IMPORT_DOOR=on and kept under the owner\'s switch.');
 } finally {await app?.close();}
 
