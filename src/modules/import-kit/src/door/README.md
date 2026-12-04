@@ -373,6 +373,9 @@ needed for undo. A legacy head seeds the index from its verified snapshot on
 first use. Snapshot withdrawal removes the indexed records with the chunks.
 
 With indexed lineage, the plan summary counts all omitted source keys.
+Send `X-Import-Report-Pages: 1` on each request when the client can read every
+page. Without that header a report requiring a continuation returns
+`409 import_report_client_upgrade_required`.
 `differences.gone` carries the first page and `goneCursor` continues it via
 `plan({planId,goneCursor})`. Reconcile returns each page's counts and source
 dispositions, with `cursor` for `reconcile({planId,cursor})`. Clients concatenate

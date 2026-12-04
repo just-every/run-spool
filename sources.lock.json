@@ -9294,7 +9294,7 @@
       "executable": false
     },
     "src/modules/import-kit/src/door/README.md": {
-      "sha256": "4d48f07410b520321c118935c0b36dd018da3110f0eb0cf61f3cff742b4eeb8c",
+      "sha256": "5a6397fbec9fded4a1f093f17054bdcea156b3ebef10d72185420b9ba7b90fad",
       "executable": false
     },
     "src/modules/import-kit/src/door/record-custody.ts": {
