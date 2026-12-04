@@ -15,17 +15,18 @@ import { approveImportedRules } from './alert-approval';
 import { importReadReasons } from './read-reasons';
 
 const routes = new Hono<{Bindings:ManagedBindings;Variables:{owner:OwnerSession}}>();
+routes.onError((error,c)=>{
+ if (error instanceof DoorError) return c.json({error:error.code},error.status as ContentfulStatusCode);
+ throw error;
+});
 routes.use('*',async(c,next)=>{
  const session=await ownerSession(c.req.raw,c.env);
  if(!session)return c.json({error:'Owner sign-in required'},401);
  if(c.req.method!=='GET'&&!ownerWrite(c.req.raw,c.env))return c.json({error:'Same-origin owner request required'},403);
  c.header('Cache-Control','no-store');
  c.set('owner',session);
- try { await schemaCurrent(c.env.DB); await next(); }
- catch (error) {
-  if (error instanceof DoorError) return c.json({error:error.code},error.status as ContentfulStatusCode);
-  throw error;
- }
+ await schemaCurrent(c.env.DB);
+ await next();
 });
 /** Business opt-in and keys, and the history of every door import (the
  * owner's own and Business's) under the installation's permanent door key. */
@@ -68,11 +69,7 @@ routes.post('/:planId/alert-rules',async c=>{
  const plan=await c.env.DB.prepare('SELECT namespace FROM ik_door_plans WHERE id=? AND installation_id=?').bind(planId,key).first<{namespace:string}>();
  if(!plan)return c.json({error:'Import not found'},404);
  const request=await ownerReadRequest(c.env,session,key,plan.namespace);
- try { return c.json(await approveImportedRules(c.env.DB,request,session,planId,input.fingerprint)); }
- catch (error) {
-  if (error instanceof DoorError) return c.json({error:error.code},error.status as ContentfulStatusCode);
-  throw error;
- }
+ return c.json(await approveImportedRules(c.env.DB,request,session,planId,input.fingerprint));
 });
 /** Undo from history is one bounded step of the door's own undo, as the owner,
  * whichever authority approved the import and whether or not Business is on. */

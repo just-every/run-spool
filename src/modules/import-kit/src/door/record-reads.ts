@@ -126,11 +126,21 @@ export async function historicalTargets(request: DoorRequest, snapshot: Readonly
       SELECT p.id,p.previous_id,c.rank+1 FROM chain c JOIN ik_door_plans p ON p.id=c.previous_id
       WHERE (SELECT record_delta FROM ik_door_plans WHERE id=c.id)=1
     ), ordered AS (
-      SELECT r.body,ROW_NUMBER() OVER(PARTITION BY r.record_key ORDER BY c.rank) AS winner
+      SELECT r.plan_id,r.record_key,c.rank,ROW_NUMBER() OVER(PARTITION BY r.record_key ORDER BY c.rank) AS winner
       FROM chain c JOIN ik_door_records r ON r.plan_id=c.id
+    ), winners AS (
+      SELECT plan_id,record_key,rank FROM ordered WHERE winner=1
+    ), targets AS (
+      SELECT DISTINCT json_extract(t.value,'$.kind') AS kind,json_extract(t.value,'$.id') AS id
+      FROM winners w JOIN ik_door_records r ON r.plan_id=w.plan_id AND r.record_key=w.record_key
+      CROSS JOIN json_each(r.body,'$.targets') t
     )
-    SELECT DISTINCT json_extract(t.value,'$.kind') AS kind,json_extract(t.value,'$.id') AS id
-    FROM ordered o CROSS JOIN json_each(o.body,'$.targets') t WHERE o.winner=1`)
-    .bind(snapshot.id,...recordScope(request)).all<Pick<DoorTarget,'kind'|'id'>>();
-  return results;
+    SELECT NULL AS kind,NULL AS id,COUNT(*) AS records,COUNT(CASE WHEN rank=0 THEN 1 END) AS own_records FROM winners
+    UNION ALL SELECT kind,id,NULL,NULL FROM targets`)
+    .bind(snapshot.id,...recordScope(request)).all<Pick<DoorTarget,'kind'|'id'> | {kind:null;id:null;records:number;own_records:number}>();
+  const counts=results.find(row=>row.kind===null);
+  if (!counts || !('records' in counts) || counts.records!==snapshot.indexed.records || counts.own_records!==snapshot.records.length) {
+    throw new DoorError('import_lineage_incomplete',409);
+  }
+  return results.filter(row=>row.kind!==null);
 }
