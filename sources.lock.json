@@ -11734,7 +11734,11 @@
       "executable": false
     },
     "tests/execution-journey.mjs": {
-      "sha256": "f995ef7af79e8048a7b777bed3e49cdc98b7f80fee3d70990373097c75f8b09e",
+      "sha256": "9af47dc6e7dab6628f302aa4709189fc8ff9936fcbecc6fdfce3bddd89d9e5e2",
+      "executable": false
+    },
+    "tests/execution/archive.mjs": {
+      "sha256": "ddad4a6ed8b7e75cb3a41fb02ace608c9a2621c8d476e4ebb8a7422e5e70eba7",
       "executable": false
     },
     "tests/execution/exposure.mjs": {
