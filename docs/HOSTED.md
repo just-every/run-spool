@@ -34,7 +34,7 @@ Choose a tagged checkout from [Spool's GitHub Releases](https://github.com/just-
 
    If you already followed the README, work from that `run-spool` checkout and skip the clone, `cd` and installer lines. Run the PATH line in each new terminal, or use `~/.local/bin/rer` wherever this guide says `rer`; the installer does not edit your shell profile.
 
-   Explicit setup prompts for missing required answers in an interactive terminal. With non-TTY input, use `rer setup --answers <private-json-file> --non-interactive`; piping an email alone is not an answer file. Setup stops its temporary app when complete; `rer dev` starts a local server if you need one. These local answers do not replace the hosted settings below.
+   Explicit setup prompts for missing required answers in an interactive terminal. With non-TTY input, use `rer setup --answers <private-json-file> --non-interactive`; piping an email alone is not an answer file. Setup stops its temporary app when complete; `rer dev` starts a local server if you need one. To open the hosted workbench with the company's first project already in place, follow [Set up a company from answers](install.md#set-up-a-company-from-answers) and keep the answers file for step 3. Keep mail settings in the hosted environment file.
 
 2. Create the private settings file for this environment. It starts with no alert destinations (`[]`). Leave generated secrets out: `rer deploy` generates the session secret, one-time setup token and alert destination hash key itself.
 
@@ -56,6 +56,14 @@ Choose a tagged checkout from [Spool's GitHub Releases](https://github.com/just-
    rer deploy --env-file .rer/deploy/"$SPOOL_ENV".env --environment "$SPOOL_ENV"
    ```
 
+   To create the first project when deploy claims the owner, pass the same company answers file you passed to setup. Use the same owner email in both files and keep the application's raw ingest key in its own private configuration.
+
+   ```sh
+   rer deploy --answers .rer/local/setup-answers.json --env-file .rer/deploy/"$SPOOL_ENV".env --environment "$SPOOL_ENV"
+   ```
+
+   Add `--dry-run` to validate the answers and build the deployment plan locally.
+
    If you skipped local setup in a fresh checkout, add `--owner-name "Your name"` to the first deploy command. Spool requires a first-owner display name. The deploy command above uses the name saved by local setup. `OWNER_EMAIL` supplies the sign-in address.
 
    `rer deploy` builds this commit, creates the Worker and its database, applies the migrations, uploads the settings as secrets and checks `/health`. It also sends the one-time setup token to claim `OWNER_EMAIL` as the hosted owner, then removes `SETUP_TOKEN` from the deployed Worker secrets. The first deploy can spend several minutes applying D1 migrations. rer shows the current migration number and elapsed time. Wait for the hosted address before opening Spool.
@@ -66,7 +74,7 @@ Choose a tagged checkout from [Spool's GitHub Releases](https://github.com/just-
 
    An already claimed installation keeps its owner. Keep the original deploying checkout and the private environment file, the generated `.rer/deploy/<environment>.secrets.env` secrets and the `.rer/deploy/<environment>.json` ownership record for as long as this deployment exists. Git ignores these private files. You need the ownership record to update or remove the deployment. rer reuses the generated session and alert hash secrets on updates. It keeps the one-time setup token retired and issues a fresh one if an update needs to finish owner setup. Keep the saved secrets when updating.
 
-4. Add `/sign-in` to the hosted origin printed by deploy, open that address, enter your `OWNER_EMAIL` and follow the link in the email. A fresh installation then opens `/setup`: create your first project or choose **Restore a private archive** before creating one. Select an archive up to 16 MiB and choose **Restore into empty installation**, then create new project keys. Archives contain private source maps but exclude owner sessions and credential grants.
+4. Sign in to the hosted installation. With mail enabled, open `/sign-in`, enter your `OWNER_EMAIL` and follow the link in the email. With mail off, use `rer signin` from the deploying checkout. With complete company answers, sign-in opens the first project's workbench. If you deploy without project answers, `/setup` offers project creation and **Restore a private archive**. Select an archive up to 16 MiB and choose **Restore into empty installation**, then create new project keys. Archives contain private source maps but exclude owner sessions and credential grants.
 
 Alert destinations start empty. Open **Alerts → Rules → Manage destinations and rules** to add or edit an email destination. Test it and use its **Review passing test** action before enabling a rule that uses it. Follow the [email destination and rule setup steps](ALERT-WEBHOOKS.md#manage-email-destinations).
 
