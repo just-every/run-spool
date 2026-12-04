@@ -29,8 +29,7 @@ export function completeRecordChain(request:DoorRequest,id:string) {
 export const rankedRecords = `ranked AS (
   SELECT plan_id,record_key,ordinal,seq,ROW_NUMBER() OVER(PARTITION BY record_key ORDER BY seq DESC) AS position
   FROM versions), winners AS (SELECT * FROM ranked WHERE position=1)`;
-// Depth is stable for the lifetime of a plan, including cursors issued by
-// the original indexed writer. Legacy snapshots could reset record_order to 1.
+// Depth is stable for a plan. The original indexed writer could reset record_order to 1.
 export const depth = '(SELECT MAX(rank)+1 FROM chain)-c.rank';
 export const storedVersions = `SELECT r.plan_id,r.record_key,r.ordinal,${depth} AS seq FROM chain c
   JOIN ik_door_records r ON r.plan_id=c.id`;

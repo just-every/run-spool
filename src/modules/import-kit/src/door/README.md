@@ -373,6 +373,8 @@ including legacy snapshots written after indexed catch-ups. History can read
 unindexed legacy records from verified snapshots. Undo checks the lineage before
 reversing the current job and restores the predecessor’s live index with both
 head references. Incomplete lineage returns `409 import_lineage_incomplete`.
+A partial snapshot returns `409 plan_custody_mismatch`. Record keys, ordinals
+and bodies must match their sealed snapshot before the index can supply targets.
 Snapshot withdrawal removes the indexed records with the chunks.
 
 With indexed lineage, the plan summary counts all omitted source keys.
@@ -383,7 +385,10 @@ page. Without that header a report requiring a continuation returns
 `plan({planId,goneCursor})`. Reconcile returns each page's counts and source
 dispositions, with `cursor` for `reconcile({planId,cursor})`. Clients concatenate
 records and add the counts across pages. All pages use the same plan ID and
-fingerprint for a reconcile, and a superseded head ends that report.
+fingerprint for a reconcile, and a superseded head ends that report. A saved
+preview counts omissions against its verified predecessor when reopened. On
+`409 import_report_restart_required`, discard accumulated pages and start at
+page one. A v0.7.56 cursor can require this restart across mixed lineage.
 
 Adapters using a full persisted native read still need a compact
 `matchesMany` guard. A native set beyond that operation's 2 MiB limit answers

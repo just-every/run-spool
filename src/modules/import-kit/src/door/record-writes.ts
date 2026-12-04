@@ -52,6 +52,8 @@ export function restoreRecordHead(request:DoorRequest,id:string|null):D1Sql[] {
   return [
     sql(`DELETE FROM ik_door_live_records WHERE ${scope}`,...args),
     ...(id ? [assertion(completeRecordChain(request,id)),
+      // A rebuilt head now uses full depth, including a former v0.7.56 reset.
+      sql(`UPDATE ik_door_plans SET record_order=(${recordChain} SELECT COUNT(*) FROM chain) WHERE id=?`,id,...args,id),
       sql(`${recordChain}, versions AS (${storedVersions}), ${rankedRecords}
         INSERT INTO ik_door_live_records(installation_id,namespace,record_key,plan_id,plan_order,ordinal)
         SELECT ?,?,record_key,plan_id,seq,ordinal FROM winners`,id,...args,...args)] : []),

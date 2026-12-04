@@ -13,7 +13,7 @@ import { importedTargets } from './inventory.ts';
 import { recordKey } from './record-writes.ts';
 import { gonePage, previousRecords, recordPageSize, requireReportPages } from './record-reads.ts';
 import { DoorError } from './protocol.ts';
-import { assertion, lineage, loadSnapshot, planRow, saveSnapshot, snapshotHeld, sql, statement, transact } from './store.ts';
+import { assertion, lineage, loadSnapshot, planRow, saveSnapshot, sql, statement, transact } from './store.ts';
 import { bundleBytes, text, uploadRow, type UploadRow } from './uploads.ts';
 import { sourceRefusal } from './refusals.ts';
 import { intakeState } from './intake-policy.ts';
@@ -30,12 +30,7 @@ export async function plan(request: DoorRequest, input: Record<string, unknown>)
     requireReportPages(request,true);
     if (Object.keys(input).some(key=>key!=='planId'&&key!=='goneCursor')) throw new DoorError('invalid_plan_input',400);
     const row=await planRow(request,text(input.planId,'plan_id'));
-    if (row.record_delta!==1) throw new DoorError('invalid_plan_input',400);
-    const held=snapshotHeld(row.id);
-    if (!(await statement(request.options.database,sql(`SELECT 1 WHERE ${held.sql}`,...held.params!)).first())) {
-      throw new DoorError('snapshot_withdrawn',410,{planId:row.id});
-    }
-    const {gone,next}=await gonePage(request,row,input.goneCursor);
+    const {gone,next}=await gonePage(request,await loadSnapshot(request,row),input.goneCursor);
     return {planId:row.id,gone,...next?{goneCursor:next}:{}};
   }
   if (Object.keys(input).some(k=>!['uploadId','catchup'].includes(k)) || (input.catchup !== undefined && typeof input.catchup !== 'boolean')) throw new DoorError('invalid_plan_input',400);
@@ -84,9 +79,8 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
     if (snapshot.plan.mappingVersion !== request.options.mapping.version) throw new DoorError('snapshot_mapping_changed_use_new_namespace',409);
     if (request.access.catchup === 'bounded' && (!snapshot.standingApproval || snapshot.standingApproval.id !== request.access.approvalRecordId || snapshot.standingApproval.at !== request.access.approvedAt)) throw new DoorError('standing_approval_mismatch');
     await refuseErased(request,upload,snapshot.plan);
-    requireReportPages(request,(snapshot.indexed?.gone ?? 0)>recordPageSize);
     await dropCredentialBytes(request,snapshot,upload);
-    return planPreview(request,existing,snapshot,false);
+    return planPreview(request,snapshot,false);
   }
   if (current.pending_id) throw new DoorError('namespace_has_pending_import',409);
   // An erasure withdrew the live import's snapshot, so nothing can be compared
@@ -165,14 +159,16 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
   if (retired) await retire(request,retired,snapshot.plan);
   await saveSnapshot(request,snapshot,upload,retainedFrom);
   await dropCredentialBytes(request,snapshot,upload);
-  return planPreview(request,snapshot.indexed ? await planRow(request,snapshot.id) : undefined,snapshot,true);
+  return planPreview(request,snapshot,true);
 }
-async function planPreview(request: DoorRequest, row: DoorPlanRow | undefined, snapshot: DoorSnapshot, created: boolean) {
+async function planPreview(request: DoorRequest, snapshot: DoorSnapshot, created: boolean) {
   const base=preview(snapshot,created);
   request.options.observePlanSnapshot?.(snapshot);
-  if (!row || !snapshot.indexed?.gone) return base;
-  const {gone,next}=await gonePage(request,row);
-  return {...base,differences:{...base.differences,gone},...next?{goneCursor:next}:{}};
+  if (!request.options.indexedLineage || !snapshot.previous || (created && !snapshot.indexed?.gone)) return base;
+  const {gone,total,next}=await gonePage(request,snapshot);
+  requireReportPages(request,!!next);
+  if (request.access.catchup==='bounded' && total) throw new DoorError('catchup_requires_proposal:source_records_gone',409);
+  return {...base,summary:{...base.summary,gone:total},differences:{...base.differences,gone},...next?{goneCursor:next}:{}};
 }
 
 /** Retire an erasure-withdrawn live import as the namespace's baseline. The kit

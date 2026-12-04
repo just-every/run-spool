@@ -20,19 +20,21 @@ export async function freePort() {
 }
 
 /** Run the emitted application with real local D1 and all committed migrations. */
-export async function admissionRuntime(extra = {}, {port, deferClaimMigration = false, deferAgentUpgrade = false, hostedMail = false, mailProvider = 'resend', https = false, networkEdge} = {}) {
+export async function admissionRuntime(extra = {}, {port, deferClaimMigration = false, deferAgentUpgrade = false, hostedMail = false, mailProvider = 'resend', https = false, networkEdge, initialBuild} = {}) {
  // Hosted auth has a fixed trusted origin, so let workerd bind its transport
  // atomically instead of releasing a probe port before startup or restart.
  port ??= hostedMail ? 0 : await freePort();
  let origin = `${https ? 'https' : 'http'}://127.0.0.1:${port}`;
- const {worker: emitted, database, triggers} = await emittedWorkerOptions(resolve('dist/server/wrangler.json'), miniflare);
+ let emitted,database,triggers;
  const temporary = await mkdtemp(resolve(tmpdir(), 'spool-admission-'));
  let worker, hostedEntry, hostedSource;
  const trustedOrigin=hostedMail?'https://spool.example':origin;
  // Hosted mail is independent of owner-claim pairing. Paired fixtures supply
  // their complete claim ring through extra; do not manufacture partial trust.
  const mailBindings=hostedMail?{AUTH_ORIGIN:trustedOrigin,AUTH_LOCAL:'false',MAIL_PROVIDER:mailProvider,MAIL_API_KEY:mailProvider==='none'?'':'synthetic-provider-key',...(mailProvider==='none'?{MAIL_FROM:''}:{})}:{};
- if(hostedMail){
+ const configure=async (config='dist/server/wrangler.json')=>{
+  ({worker:emitted,database,triggers}=await emittedWorkerOptions(resolve(config),miniflare));
+  if(!hostedMail)return;
   const entry=resolve(temporary,'hosted-mail.mjs');hostedEntry=entry;
   await writeFile(entry,`import application from ${JSON.stringify(emitted.modules[1].path)};export * from ${JSON.stringify(emitted.modules[1].path)};
 export default {...application,async scheduled(event,env,ctx){try{return await application.scheduled(event,env,ctx)}catch(error){console.error('Scheduled fixture failure: '+(error?.stack??error)+'; cause='+(error?.cause?.message??'none'));throw error}},async fetch(request,env,ctx){if(new URL(request.url).pathname==='/__fixture/schedule'){const {time}=await request.json();await application.scheduled({scheduledTime:time,cron:'* * * * *'},env,ctx);return Response.json({});}const url=new URL(request.url),headers=new Headers(request.headers);if(headers.get('origin')===url.origin)headers.set('origin',${JSON.stringify(trustedOrigin)});headers.set('host','spool.example');return application.fetch(new Request(${JSON.stringify(trustedOrigin)}+url.pathname+url.search,{method:request.method,headers,body:request.body,redirect:'manual'}),env,ctx)}};`);
@@ -45,7 +47,7 @@ export default {...application,async scheduled(event,env,ctx){try{return await a
    await db.prepare('INSERT INTO rer_mail_development_outbox(id,created_at,message) VALUES(?,?,?)').bind(id,Date.now(),JSON.stringify({...message,deliveryId:id})).run();
    return Response.json({id});
   };
- }
+ };
 
  const start = async () => {
   // Use the same emitted graph and Worker-first asset ownership as deployment.
@@ -70,6 +72,7 @@ export default {...application,async scheduled(event,env,ctx){try{return await a
  // The relay privacy migration alters the relay table 0099 creates, so both are the one deferred upgrade.
  const agentUpgradeFiles=new Set(['0099_agent_custody_replay_relay.sql','0103_agent_door_relay_privacy.sql']);
  try {
+  await configure(initialBuild);
   await start();
   const files = (await readdir('migrations/core')).filter(file => file.endsWith('.sql')).sort();
   await apply(files.filter(file => (!deferClaimMigration || !file.includes('owner_claim')) && (!deferAgentUpgrade || !agentUpgradeFiles.has(file))));
@@ -92,7 +95,7 @@ export default {...application,async scheduled(event,env,ctx){try{return await a
     mailBindings.MAIL_PROVIDER=provider;mailBindings.MAIL_API_KEY=provider==='none'?'':'synthetic-provider-key';mailBindings.MAIL_FROM=provider==='none'?'':'auth@localhost.test';
     await runtime.restart();
    },
-   restart: async () => {await worker.dispose(); await start(); runtime.DB = await worker.getD1Database(database.binding);registerLegacyMail(origin,runtime.DB);},
+   restart: async config => {await worker.dispose(); if(config)await configure(config); await start(); runtime.DB = await worker.getD1Database(database.binding);registerLegacyMail(origin,runtime.DB);},
    close: async () => {await worker.dispose(); await rm(temporary, {recursive: true, force: true});},
   };
   return runtime;

@@ -5,7 +5,7 @@ import { rollbackD1Import, undoD1Import } from '../d1/reverse.ts';
 import { loadPlans } from '../d1/plans.ts';
 import type { DoorPlanRow, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext, reserveApply } from './authority.ts';
-import { reportPage, requireReportPages } from './record-reads.ts';
+import { gonePage, reportPage, requireReportPages } from './record-reads.ts';
 import { indexedUndoGuard } from './record-custody.ts';
 import { inspectRecords } from './inventory.ts';
 import { DoorError } from './protocol.ts';
@@ -56,6 +56,9 @@ export async function apply(request: DoorRequest, input: Record<string,unknown>)
     return {planId:row.id,job:await readD1ImportJob(row.job_id,await jobContext(request,{...row,job_id:row.job_id}))};
   }
   const snapshot = await loadSnapshot(request,row), context = kitContext(request,snapshot);
+  if (request.options.indexedLineage && snapshot.standingApproval && (await gonePage(request,snapshot)).total) {
+    throw new DoorError('catchup_requires_proposal:source_records_gone',409);
+  }
   // The kit asserts the snapshot is still held at both ends of every batch.
   const result = await fenced(request,row.id,snapshotHeld(row.id),async()=>{
     await reserveApply(request,snapshot);
@@ -124,7 +127,7 @@ export async function reconcile(request: DoorRequest, input: Record<string,unkno
   }
   const current = await lineage(request);
   if (current.head_id!==row.id) throw new DoorError('import_superseded',409);
-  const {records,total,next}=paged?await reportPage(request,row,input.cursor):{records:snapshot!.records,total:snapshot!.records.length,next:undefined};
+  const {records,total,next}=paged?await reportPage(request,row,input.cursor,snapshot):{records:snapshot!.records,total:snapshot!.records.length,next:undefined};
   requireReportPages(request,next!==undefined);
   const recordTotal=paged && snapshot ? total : undefined;
   if (snapshot && total<(snapshot.indexed?.records??snapshot.records.length)) throw new DoorError('import_lineage_incomplete',409);

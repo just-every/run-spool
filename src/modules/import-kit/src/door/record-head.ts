@@ -11,7 +11,7 @@ export function validRecordHead(request:DoorRequest,id:string) {
   return sql(`(${recordChain}, state AS (
     SELECT record_head FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=?
   ), indexed AS (
-    SELECT c.id,c.rank,p.record_delta FROM chain c JOIN ik_door_plans p ON p.id=c.id
+    SELECT c.id,c.rank,p.record_delta,p.record_order,p.record_count FROM chain c JOIN ik_door_plans p ON p.id=c.id
     WHERE c.rank >= (SELECT rank FROM chain WHERE id=(SELECT record_head FROM state))
   ), versions AS (
     SELECT r.plan_id,r.record_key,r.ordinal,i.rank,
@@ -28,7 +28,9 @@ export function validRecordHead(request:DoorRequest,id:string) {
     AND NOT EXISTS(SELECT 1 FROM live l WHERE NOT EXISTS(SELECT 1 FROM expected e
       WHERE l.record_key=e.record_key AND l.plan_id=e.plan_id AND l.ordinal=e.ordinal))
     AND (NOT EXISTS(SELECT 1 FROM absent) OR (
-      EXISTS(SELECT 1 FROM indexed WHERE record_delta=0)
+      (SELECT COUNT(*) FROM live)=(SELECT record_count FROM indexed ORDER BY rank LIMIT 1)
+      AND (SELECT record_order FROM indexed ORDER BY rank LIMIT 1)=
+        1+(SELECT MIN(rank) FROM indexed WHERE record_delta=0)-(SELECT MIN(rank) FROM indexed)
       AND (SELECT MIN(rank) FROM absent)>(SELECT MIN(rank) FROM indexed WHERE record_delta=0)
       AND NOT EXISTS(SELECT 1 FROM expected e JOIN live l ON l.record_key=e.record_key
         WHERE e.rank>(SELECT MIN(rank) FROM indexed WHERE record_delta=0))))
