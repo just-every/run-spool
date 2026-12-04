@@ -1,6 +1,7 @@
-## 0.7.56 — 2026-12-03
+## 0.7.56 — 2026-12-04
 
 - Sentry catch-up plans look up the incoming records directly. Reconcile checks the complete lineage in pages, which the CLI collects into one report.
+- Planning the same Sentry part again returns its saved preview, including after later parts are applied.
 - Historical imports stay outside the scheduled alert check for new traffic.
 
 Before updating from 0.7.55, save a private native archive and apply migrations/core/0127_import_lineage_records.sql. On hosted installations, use the existing installation settings and deployment receipt. Use rer 0.2.190. To roll back to 0.7.55 after an import on 0.7.56, undo the new plans on 0.7.56, newest first, before redeploying the previous version.

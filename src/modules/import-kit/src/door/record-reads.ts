@@ -1,6 +1,6 @@
 import { jsonChunks } from '../d1/sets.ts';
 import { DoorError } from './protocol.ts';
-import { loadSnapshot } from './store.ts';
+import { loadSnapshot, snapshotHeld } from './store.ts';
 import { recordScope, seedLegacyRecords } from './record-writes.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest } from './types.ts';
 
@@ -26,7 +26,13 @@ async function currentRecords(request: DoorRequest, id: string) {
 }
 
 export async function ensureRecordHead(request: DoorRequest, row: DoorPlanRow) {
-  if (await currentRecords(request,row.id)) return;
+  if (await currentRecords(request,row.id)) {
+    // An erasure withdrew the head's snapshot and its records: nothing can be
+    // compared with it, exactly as when its full snapshot could not be loaded.
+    const held=snapshotHeld(row.id);
+    if (!(await request.options.database.prepare(`SELECT 1 WHERE ${held.sql}`).bind(...held.params!).first())) throw new DoorError('snapshot_withdrawn',410,{planId:row.id});
+    return;
+  }
   if (row.record_delta) throw new DoorError('import_lineage_incomplete',409);
   const snapshot=await loadSnapshot(request,row);
   try { await seedLegacyRecords(request,snapshot); }
@@ -72,10 +78,37 @@ export async function reportPage(request: DoorRequest, plan:DoorPlanRow, cursor?
   return {records:page.map(item=>readRecord(item,plan.id)),next};
 }
 
+/** The previous plan's records this plan left out. The live index answers while
+ * it holds the previous plan (a pending plan) or this plan over it (the applied
+ * head): either way, without this plan's keys, it is the previous plan's set.
+ * A plan the head has since moved past (a repeat plan of an earlier part) reads
+ * its chain instead, in the same order, so a cursor serves either path. */
 export async function gonePage(request: DoorRequest, row:DoorPlanRow, cursor?:unknown) {
   if (!row.previous_id) return {gone:[],next:undefined};
-  const {page,next}=await livePage(request,row.previous_id,cursor,row.id);
-  return {gone:page.map(item=>item.record_key),next};
+  const db=request.options.database;
+  const current=(await db.prepare('SELECT record_head FROM ik_door_namespaces WHERE installation_id=? AND namespace=?').bind(...recordScope(request))
+    .first<{record_head:string|null}>())?.record_head;
+  if (current===row.previous_id || current===row.id) {
+    const {page,next}=await livePage(request,current,cursor,row.id);
+    return {gone:page.map(item=>item.record_key),next};
+  }
+  const {results}=await db.prepare(`
+    WITH RECURSIVE chain(id,previous_id) AS (
+      SELECT id,previous_id FROM ik_door_plans WHERE id=? AND installation_id=? AND namespace=?
+      UNION ALL
+      SELECT p.id,p.previous_id FROM chain c JOIN ik_door_plans p ON p.id=c.previous_id
+      WHERE (SELECT record_delta FROM ik_door_plans WHERE id=c.id)=1
+    ), ordered AS (
+      SELECT r.record_key,r.ordinal,p.record_order AS plan_order,
+        ROW_NUMBER() OVER(PARTITION BY r.record_key ORDER BY p.record_order DESC) AS winner
+      FROM chain c JOIN ik_door_plans p ON p.id=c.id JOIN ik_door_records r ON r.plan_id=c.id
+    )
+    SELECT plan_order,ordinal,record_key FROM ordered o WHERE winner=1 AND plan_order<=? AND (plan_order<? OR ordinal>?)
+    AND NOT EXISTS(SELECT 1 FROM ik_door_records current WHERE current.plan_id=? AND current.record_key=o.record_key)
+    ORDER BY plan_order DESC,ordinal LIMIT ?`).bind(row.previous_id,...recordScope(request),...after(cursor),row.id,pageSize+1)
+    .all<Position & {record_key:string}>();
+  const page=results.slice(0,pageSize);
+  return {gone:page.map(item=>item.record_key),next:results.length>pageSize?order(page[page.length-1]):undefined};
 }
 
 /** Owner history can open a superseded snapshot. Recover its order amongst

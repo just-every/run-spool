@@ -126,8 +126,17 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
   await unlabelled();
   assert.equal([...held.values()].filter(order => order.has(shared)).length, 3);
   assert.equal([...held.values()].filter(order => order.has(retired)).length, 1);
-  let lastFile;
-  for (const part of parts) lastFile = await apply(part);
+  const files = [];
+  for (const part of parts) files.push(await apply(part));
+  const lastFile = files.at(-1);
+  // The same upload planned again reuses its applied plan, the head's and one
+  // the head has since moved past alike, with the gone keys it first listed.
+  for (const at of [1, plans.length - 1]) {
+    const again = await cli('dry-run', '--file', files[at - 1]);
+    assert.equal(again.planId, plans[at].planId);
+    assert.ok(plans[at].summary.gone > 0);
+    assert.deepEqual(again.differences.gone, plans[at].differences.gone, 'a repeated plan answers its saved preview');
+  }
   const door=sentryDoorClient({endpoint:origin,cookie,organization});
   const last=plans.at(-1), report=await door.reconcile(last.planId);
   assert.equal(report.ok,true,'the current head reconciles across its retained parts');

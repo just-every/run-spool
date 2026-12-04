@@ -2654,7 +2654,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "b84178b13a9667f5123eeaa1fac964d57e5666bc787f390c5f28537ff9885947",
+      "sha256": "bd12a40041dcdc274b9278e8e1b625d35886e7e4bac0dd3d1d725a268652c5a3",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "5781edef2e54343726a4d63bee5617bf57999d6c5e9aace6e2dbd0a345912c09",
+      "sha256": "6c321a7c6a0be5ca9aeb70eca28fcb8ff415151e4939026c25a98b0f4a3174f3",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4622,7 +4622,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "e5fe326b7f72eef491fc64cc5cac7d43df2febfe47f67109ff7cbae8663bf8bb",
+      "sha256": "e43cc57fa21d865617337e31dca45c2697d966d5afef12d0b81545e8e7650216",
       "executable": false
     },
     "RELEASE.md": {
@@ -8986,7 +8986,7 @@
       "executable": false
     },
     "src/modules/import-kit/src/d1/retirement-door.ts": {
-      "sha256": "970ddc2810e275a1be9c578868ee4293b97da4a67878c3afb9303238361ba4f9",
+      "sha256": "d8cb26a998550743496b94dc5983bab43b9ba01a8ff662aaf82d5126e16a2d63",
       "executable": false
     },
     "src/modules/import-kit/src/d1/retirement-schema.ts": {
@@ -9298,7 +9298,7 @@
       "executable": false
     },
     "src/modules/import-kit/src/door/record-reads.ts": {
-      "sha256": "ec39c747de1ea5d7e6aa0f19692908e3e9063929b3f0bb1877c4d5b69022d95c",
+      "sha256": "8adf02d3025d8f43772471dffda5d73646c6b75a69c9f9041ed34543d030127e",
       "executable": false
     },
     "src/modules/import-kit/src/door/record-schema.ts": {
@@ -12518,7 +12518,7 @@
       "executable": false
     },
     "tests/sentry-import/parts-catchup.mjs": {
-      "sha256": "71f2d245747dd06712fde63f42176fa0ea3ab41a6fac5114730f31357e9af99a",
+      "sha256": "5a9b0fa659b3936c39ad735310b4bef2abd09d5bc8a7aa98e16429206052d382",
       "executable": false
     },
     "tests/sentry-import/reads.mjs": {
