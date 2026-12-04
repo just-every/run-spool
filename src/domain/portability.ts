@@ -292,11 +292,18 @@ const importLineageObjects = new Set(['ik_door_live_record_order','ik_door_live_
 for(const later of laterTables)later.migrations.push(importLineageMigration);
 laterTables.unshift({tables:[],migrations:[importLineageMigration]});
 
+const sealMigration='0128_import_record_verification.sql';
+for(const later of laterTables)later.migrations.push(sealMigration);
+laterTables.unshift({tables:[],migrations:[sealMigration]});
+const sealObjects=new Set(['ik_seal_target_records','ik_seal_chain_revision','ik_seal_chain_scope','ik_seal_chain_delete','ik_seal_heads','ik_seal_plan_update',
+ ...['ik_door_plan_chunks','ik_door_records','live'].flatMap(table=>['insert','delete','update'].map(op=>'ik_seal_'+table+'_'+op))]);
+
 // These indexes and the custody trigger are part of the exact archive identity.
 function beforeImportLineageObjects(objects:any[],manifest:any) {
  const isLineage=(object:any)=>importLineageObjects.has(object.name);
  const present=Array.isArray(manifest.migrations)?manifest.migrations.includes(importLineageMigration):manifest.schemaObjects?.some(isLineage);
- return present?objects:objects.filter(object=>!isLineage(object));
+ const hasSeals=Array.isArray(manifest.migrations)?manifest.migrations.includes(sealMigration):manifest.schemaObjects?.some((o:any)=>sealObjects.has(o.name));
+ return objects.filter(object=>(present||!isLineage(object)) && (hasSeals||!sealObjects.has(object.name)));
 }
 // The private mailbox table is excluded from archives. Its behavior is still
 // part of the schema inventory for archives written after the migration.
@@ -364,11 +371,11 @@ async function earlierManifest(db: D1Database, manifest: any) {
  for (const later of compatibleSets) {
   // A set that adds no archived table matches today's schema, so it applies only to an archive missing its migrations.
   const reviewOnly=later.tables.length===0 && later.migrations.includes('0109_feedback_review.sql')
-    && later.migrations.every(name => ['0109_feedback_review.sql', ...afterRosterMigrations,...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration].includes(name));
+    && later.migrations.every(name => ['0109_feedback_review.sql', ...afterRosterMigrations,...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration,sealMigration].includes(name));
   const recordedUpgrade = Array.isArray(manifest.migrations) && later.migrations.some(name => !manifest.migrations.includes(name))
     && tableless.every(name => manifest.migrations.includes(name) || later.migrations.includes(name));
   const stampIndexOnly = previousStampInventory && !later.tables.length && later.migrations[0] === stampGroupingMigration;
-  const alertWorkOnly=later.migrations.every(name=>name===sealedKeysMigration || name===ownerMailboxMigration || name===importLineageMigration || alertWorkMigrations.includes(name));
+  const alertWorkOnly=later.migrations.every(name=>name===sealedKeysMigration || name===ownerMailboxMigration || name===importLineageMigration || name===sealMigration || alertWorkMigrations.includes(name));
   if (!later.tables.length && !recordedUpgrade && !(!manifest.migrations?.length && (reviewOnly || stampIndexOnly || alertWorkOnly && (previousAlertInventory || earlierDependency || previousMailboxInventory || previousLineageInventory)))) continue;
   const missing=later.tables.filter(name=>!carriedReporting||!reportingNames.includes(name));
   if(later.tables.length&&!missing.length)continue;

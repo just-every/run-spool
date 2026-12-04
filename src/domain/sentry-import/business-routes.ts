@@ -16,7 +16,7 @@ import { importReadReasons } from './read-reasons';
 
 const routes = new Hono<{Bindings:ManagedBindings;Variables:{owner:OwnerSession}}>();
 routes.onError((error,c)=>{
- if (error instanceof DoorError) return c.json({error:error.code},error.status as ContentfulStatusCode);
+ if (error instanceof DoorError) return c.json({error:error.code,...error.details?{details:error.details}:{}},error.status as ContentfulStatusCode);
  throw error;
 });
 routes.use('*',async(c,next)=>{
@@ -30,37 +30,59 @@ routes.use('*',async(c,next)=>{
 });
 /** Business opt-in and keys, and the history of every door import (the
  * owner's own and Business's) under the installation's permanent door key. */
-async function settings(env:ManagedBindings, session:OwnerSession) {
+const legacyPageSize=8;
+function historyPage(query:Record<string,string>) {
+ const negotiated=query.pages==='1';
+ if(query.cursor && !negotiated)throw new DoorError('import_report_client_upgrade_required',409);
+ let after:{approvedAt:string;planId:string}|undefined;
+ if(query.cursor) {
+  try {
+   if(query.cursor.length>256)throw new Error();
+   const [time,id]=JSON.parse(query.cursor);
+   if(typeof time!=='string'||time.length>64||typeof id!=='string'||id.length>100)throw new Error();
+   after={approvedAt:time,planId:id};
+  } catch {throw new DoorError('invalid_history_cursor',400);}
+ }
+ return {after,negotiated};
+}
+async function settings(env:ManagedBindings, session:OwnerSession,page:ReturnType<typeof historyPage>,settingsWrite=false) {
  const key=await doorKey(env);
  let claim;
  try { claim=ownerClaimConfig(env); } catch { claim=null; }
  if (claim) await openDoorAtBusinessApproval(env,key);
  const row=await env.DB.prepare('SELECT enabled FROM ik_door_settings WHERE installation_id=?').bind(key).first<{enabled:number}>();
  const revoked=(await env.DB.prepare('SELECT kid FROM ik_door_revoked_keys WHERE installation_id=?').bind(key).all<{kid:string}>()).results.map(row=>row.kid);
- const history = await readImportDoorHistory(env.DB,key,ownerImportPredicate(session));
+ const historyPageSize=page.negotiated?2:legacyPageSize;
+ const history = await readImportDoorHistory(env.DB,key,ownerImportPredicate(session),{limit:historyPageSize+1,after:page.after});
+ const deferHistory=history.length>historyPageSize && !page.negotiated;
+ if(deferHistory && !settingsWrite)throw new DoorError('import_report_client_upgrade_required',409);
+ const last=history[historyPageSize-1];
+ const historyCursor=!deferHistory && history.length>historyPageSize?JSON.stringify([last.approvedAt,last.planId]):undefined;
  const admission = await ownerReadRequest(env,session,key,history[0]?.namespace ?? 'sentry');
- const inventory = history.length ? await readOwnerInventory(admission) : {rows:[],provenance:[]};
  const enriched = [];
- for (const entry of history) {
+ let inventory:Awaited<ReturnType<typeof readOwnerInventory>>|undefined;
+ for (const entry of deferHistory?[]:history.slice(0,historyPageSize)) {
   const read = await ownerReadRequest(env,session,key,entry.namespace);
-  enriched.push({...entry,...await readOwnerPlan(read,entry.planId,inventory)});
+  if(!read.options.indexedLineage)inventory??=await readOwnerInventory(read);
+  enriched.push({...entry,...await readOwnerPlan(read,entry.planId,read.options.indexedLineage?undefined:inventory)});
  }
  await finishOwnerRead(admission);
  return {configured:!!claim,enabled:row?.enabled===1,
   routeState:{projectRequired:false}, reasonLabels:importReadReasons,
   keys:[...new Set([...Object.keys(claim?.publicKeys??{}),...revoked])].map(kid=>({kid,revoked:revoked.includes(kid),
    name:null,nameReasonCode:'key_metadata_not_provided',createdAt:null,createdAtReasonCode:'key_metadata_not_provided'})),
-  history:enriched};
+  history:enriched,...deferHistory?{historyComplete:false,historyError:'import_report_client_upgrade_required'}:{},...historyCursor?{historyCursor}:{}};
 }
-routes.get('/',async c=>c.json(await settings(c.env,c.get('owner'))));
+routes.get('/',async c=>c.json(await settings(c.env,c.get('owner'),historyPage(c.req.query()))));
 routes.post('/',async c=>{
  const input=await jsonBody(c.req.raw,10_000);
  if(Object.keys(input).some(k=>!['enabled','revokedKids'].includes(k))||typeof input.enabled!=='boolean'||
   (input.revokedKids!==undefined&&(!Array.isArray(input.revokedKids)||input.revokedKids.some((kid:unknown)=>typeof kid!=='string'))))return c.json({error:'Invalid settings'},400);
  // Business grants need RER's trusted key ring; turning them off never does.
  if(input.enabled){try{ownerClaimConfig(c.env)}catch{return c.json({error:'Owner-claim trust configuration required'},409)}}
+ const page=historyPage(c.req.query());
  await writeImportDoorSettings(c.env.DB,await doorKey(c.env),input,ownerImportPredicate(c.get('owner')));
- return c.json(await settings(c.env,c.get('owner')));
+ return c.json(await settings(c.env,c.get('owner'),page,true));
 });
 routes.post('/:planId/alert-rules',async c=>{
  const input=await jsonBody(c.req.raw,1024);

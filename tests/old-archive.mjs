@@ -54,7 +54,7 @@ try {
  const modulePath = resolve(temporary, 'portability.mjs');
  await build({entryPoints: ['src/domain/portability.ts'], outfile: modulePath, bundle: true, platform: 'node', format: 'esm'});
  const transfer = await import(pathToFileURL(modulePath));
- runtime = new Miniflare(convertV4MiniflareOptions({modules: true, script: 'export default {}', log: new Log(LogLevel.ERROR), d1Databases: {FRESH: 'fresh', OCCUPIED: 'occupied', MISMATCH: 'mismatch', ROUNDTRIP: 'roundtrip', UPGRADE: 'upgrade', CURRENT_UPGRADE: 'current-upgrade', PRE_METRIC: 'pre-metric', RECENT: 'recent', SETUP_UPGRADE: 'setup-upgrade', SETUP_RESTORE: 'setup-restore', SETUP_BACKUP: 'setup-backup', ALERT_BACKUP: 'alert-backup', LINEAGE_BACKUP: 'lineage-backup'}}));
+ runtime = new Miniflare(convertV4MiniflareOptions({modules: true, script: 'export default {}', log: new Log(LogLevel.ERROR), d1Databases: {FRESH: 'fresh', OCCUPIED: 'occupied', MISMATCH: 'mismatch', ROUNDTRIP: 'roundtrip', UPGRADE: 'upgrade', CURRENT_UPGRADE: 'current-upgrade', PRE_METRIC: 'pre-metric', RECENT: 'recent', SETUP_UPGRADE: 'setup-upgrade', SETUP_RESTORE: 'setup-restore', SETUP_BACKUP: 'setup-backup', ALERT_BACKUP: 'alert-backup', LINEAGE_BACKUP: 'lineage-backup', SEAL_BACKUP: 'seal-backup'}}));
  const ledgerTable = manifest.tables.find(t => t.name === 'rer_migrations');
  async function target(binding, schema = migrations) {
   const db = await runtime.getD1Database(binding);
@@ -89,8 +89,9 @@ try {
  const additions = migrationStatements(added);
  await upgrade.batch(additions.map(sql => upgrade.prepare(sql)));
  const lineageColumns={
-  ik_door_namespaces:['record_head'],
-  ik_door_plans:['record_delta','record_count','record_order','record_source_count','record_mapping'],
+  ik_door_namespaces:['record_head','chain_revision','live_revision','live_verified'],
+  ik_door_plans:['record_delta','record_count','record_order','record_source_count','record_mapping',
+   'record_revision','record_verified','record_verified_for','record_kit_namespace','record_total','record_mixed','chain_verified'],
  };
  for (const {name,sql} of oldTables) {
   const upgradedRows=await rows(upgrade, `SELECT * FROM "${name}"`);
@@ -101,7 +102,7 @@ try {
    const inherited=upgradedRows.map(row=>{
     const retained={...row};
     for(const column of lineageColumns[name]){
-     assert.equal(row[column],column==='record_delta'?0:null,'legacy rows begin unindexed');
+     assert.equal(row[column],['record_delta','record_revision','chain_revision','live_revision'].includes(column)?0:null,'existing rows begin without a verified projection');
      delete retained[column];
     }
     return retained;
@@ -204,10 +205,11 @@ try {
  const appliedNames = new Set(setupLedger.map(({name}) => name));
  const pending = migrations.filter(migration => !appliedNames.has(migration.name));
  assert.deepEqual(pending.map(migrationNumber).slice(0,2), [111,114]);
- let beforeAlertUpgrade,beforeLineageUpgrade;
+ let beforeAlertUpgrade,beforeLineageUpgrade,beforeSealUpgrade;
  for (const migration of pending) {
   const {name,sql,sha256}=migration;
   if(migrationNumber(migration)===114)beforeAlertUpgrade=await new Response(await transfer.archiveStream(await transfer.portability(setupUpgrade))).text();
+  if(name==='0128_import_record_verification.sql')beforeSealUpgrade=await new Response(await transfer.archiveStream(await transfer.portability(setupUpgrade))).text();
   if(name==='0127_import_lineage_records.sql')beforeLineageUpgrade=await new Response(await transfer.archiveStream(await transfer.portability(setupUpgrade))).text();
   await setupUpgrade.batch([
    ...splitStatements(sql).map(statement => setupUpgrade.prepare(statement)),
@@ -229,7 +231,10 @@ try {
  await transfer.restoreStream(await transfer.portability(alertBackup),new Response(beforeAlertUpgrade).body);
  assert.ok(beforeLineageUpgrade);
  await transfer.restoreStream(await transfer.portability(lineageBackup),new Response(beforeLineageUpgrade).body);
- for(const restored of [setupBackup,alertBackup,setupRestore,lineageBackup]){
+ const sealBackup=await target('SEAL_BACKUP');
+ assert.ok(beforeSealUpgrade);
+ await transfer.restoreStream(await transfer.portability(sealBackup),new Response(beforeSealUpgrade).body);
+ for(const restored of [setupBackup,alertBackup,setupRestore,lineageBackup,sealBackup]){
   assert.deepEqual(await rows(restored,'SELECT * FROM spool_import_proposals'),rosterBefore,'restored roster proposals keep their review state');
   assert.deepEqual((await rows(restored,'SELECT name FROM rer_migrations ORDER BY rowid')).map(migrationNumber).filter(number=>number>=110&&number<=114),[110,111,112,113,114],'restore keeps the destination migration ledger');
  }

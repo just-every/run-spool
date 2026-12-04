@@ -1,28 +1,40 @@
 import type { DoorPlanRow, DoorRequest } from './types.ts';
-import { cacheLegacyRecords, recordScope } from './record-writes.ts';
-import { completeRecordChain, incomplete } from './record-chain.ts';
+import { readD1ImportJob } from '../d1/jobs.ts';
+import { recordScope, restoreRecordHead } from './record-writes.ts';
+import { incomplete } from './record-chain.ts';
 import { recordView } from './record-view.ts';
-import { validRecordHead } from './record-head.ts';
 import { DoorError } from './protocol.ts';
-import { lineage, sql } from './store.ts';
+import { kitContext } from './authority.ts';
+import { lineage, sql, statement } from './store.ts';
 
-/** Recheck custody in every transaction of a bounded strict Undo. A legacy
- * writer could leave record_head on an ancestor while advancing head_id. */
+/** Pin predecessor job custody and both projections across native reversal.
+ * The final kit transaction publishes both head references with its job state. */
 export async function indexedUndoGuard(request:DoorRequest,row:DoorPlanRow) {
   const current=await lineage(request);
-  if (current.head_id!==row.id || current.pending_id) throw new DoorError('import_superseded',409);
-  const db=request.options.database, scope=recordScope(request);
-  const view=await recordView(request,row.id,{undoPredecessor:row.previous_id});
-  await cacheLegacyRecords(request,view.legacy);
-  const chain=completeRecordChain(request,row.id);
-  const ready=`FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=? AND pending_id IS NULL`;
-  const head=validRecordHead(request,row.id);
-  const sealed=`NOT EXISTS(SELECT 1 FROM json_each(?) s LEFT JOIN ik_door_plans p ON p.id=json_extract(s.value,'$[0]')
-    LEFT JOIN ik_jobs j ON j.id=p.job_id
-    WHERE (p.id=? AND j.state IS NOT 'completed') OR p.snapshot_hash IS NOT json_extract(s.value,'$[1]') OR
-    (SELECT COUNT(*) FROM ik_door_plan_chunks WHERE plan_id=p.id)<>json_extract(s.value,'$[2]'))`;
-  const custody=`(${chain.sql}) AND (${head.sql}) AND ${sealed}`;
-  const args=[...chain.params!,...head.params!,JSON.stringify(view.seals),row.previous_id];
-  if (!await db.prepare(`SELECT 1 ${ready} AND ${custody}`).bind(...scope,row.id,...args).first()) throw incomplete();
-  return sql(`EXISTS(SELECT 1 ${ready} AND ${custody})`,...scope,row.id,...args);
+  if(current.head_id!==row.id || current.pending_id)throw new DoorError('import_superseded',409);
+  const db=request.options.database,scope=recordScope(request);
+  const state=await db.prepare('SELECT live_revision FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=?')
+    .bind(...scope,row.id).first<{live_revision:number}>();
+  if(!state)throw incomplete();
+  const {cert,live}=await recordView(request,row.id);
+  let predecessor=sql('1');
+  if(row.previous_id) {
+    const prior=await db.prepare(`SELECT p.job_id,p.record_kit_namespace,p.record_mapping,j.fence,s.revision
+      FROM ik_door_plans p JOIN ik_jobs j ON j.id=p.job_id LEFT JOIN ik_d1_custody_states s ON s.job_id=j.id
+      WHERE p.id=? AND j.state='completed'`).bind(row.previous_id)
+      .first<{job_id:string;record_kit_namespace:string;record_mapping:string;fence:number;revision:number|null}>();
+    if(!prior)throw incomplete();
+    const ctx=kitContext(request,{id:row.previous_id,kitNamespace:prior.record_kit_namespace,plan:{mappingVersion:prior.record_mapping}});
+    if((await readD1ImportJob(prior.job_id,ctx)).state!=='completed')throw incomplete();
+    predecessor=sql(`EXISTS(SELECT 1 FROM ik_door_plans p JOIN ik_jobs j ON j.id=p.job_id
+      LEFT JOIN ik_d1_custody_states s ON s.job_id=j.id WHERE p.id=? AND j.id=? AND j.state='completed'
+      AND j.fence=? AND s.revision IS ?)`,row.previous_id,prior.job_id,prior.fence,prior.revision);
+  }
+  const before=sql(`EXISTS(SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=?
+    AND pending_id IS NULL AND live_revision=?) AND ${cert.sql} AND ${predecessor.sql}`,...scope,row.id,state.live_revision,...cert.params!,...predecessor.params??[]);
+  if(!await statement(db,sql('SELECT 1 WHERE '+before.sql,...before.params!)).first())throw incomplete();
+  return {precondition:before,
+    completion:[...restoreRecordHead(request,row.previous_id,live===null?undefined:row.id),
+      sql('UPDATE ik_door_namespaces SET head_id=? WHERE installation_id=? AND namespace=?',row.previous_id,...scope),
+      sql('UPDATE ik_door_namespaces SET live_verified=live_revision WHERE installation_id=? AND namespace=?',...scope)]};
 }

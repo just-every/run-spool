@@ -93,7 +93,11 @@ try {
  for(const read of [(await app.json(business)).history.find(r=>r.planId===third),await operator.status(third)])assert.equal(read.undo.available,false);
  await refusal(await owner('undo',{planId:third}),'import_superseded');
 
- const db=app.DB;
+ let db=app.DB;
+ await db.prepare('UPDATE ik_door_plans SET record_total=record_total-1 WHERE id=?').bind(fourth).run();
+ const recalculated=await operator.reconcile(fourth);
+ assert.equal(recalculated.counts.sourceRecords,173);
+ assert.equal((await db.prepare('SELECT record_total FROM ik_door_plans WHERE id=?').bind(fourth).first()).record_total,173);
  const inherited=await db.prepare("SELECT * FROM ik_door_records WHERE plan_id=? AND json_array_length(body,'$.targets')>0").bind(first).first();
  await db.prepare("UPDATE ik_door_records SET body=json_set(body,'$.targets',json('[]')) WHERE plan_id=? AND ordinal=?").bind(first,inherited.ordinal).run();
  for(const action of ['status','reconcile'])await refusal(await owner(action,{planId:fourth},paged),'import_lineage_incomplete');
@@ -128,6 +132,14 @@ try {
   assert.equal((await operator.undo(id)).job.state,'undone');
   assert.deepEqual(await heads(),{head_id:previous,record_head:previous,pending_id:null});
   await facts(previous,records,projects);
+  if(previous===third) {
+   await app.restart(released);
+   const rollback=await operator.plan(bundle(['roll']),{catchup:true});
+   assert.equal(rollback.summary.gone,81);assert.equal(new Set(rollback.differences.gone).size,81);
+   console.log('Retained .56 fresh preview after Undo: 81 advertised, 81 distinct omissions.');
+   await operator.undo(rollback.planId);
+   await upgrade();db=app.DB;
+  }
  }
  const pair=await apply(owner,bundle(['ffff','gggg']));
  await facts(pair,83,4);
@@ -142,7 +154,10 @@ try {
  await operator.undo(pair);
  assert.deepEqual(await heads(),{head_id:second,record_head:second,pending_id:null});
  await facts(second,81,2);
- await operator.undo(second);
+ const simultaneous=await Promise.all([owner('undo',{planId:second}),agent('undo',{planId:second})]);
+ assert.ok(simultaneous.some(r=>r.ok));
+ for(const r of simultaneous){assert.ok(r.ok||r.status===409);await r.body.cancel();}
+ assert.equal((await operator.undo(second)).job.state,'undone');
  await facts(first,2,1);
  await operator.undo(first);
  await facts(baseline,1,0);

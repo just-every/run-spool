@@ -1,3 +1,4 @@
+import { reversalPrecondition } from './reversal-fence.ts';
 import { retainedSql } from './retained-values.ts';
 import { changed, putRow, updateRows, deleteRows } from './expected-state.ts';
 import { nativeStagingScope, readStagedTarget, expectedStagedTarget } from './native-staging-context.ts';
@@ -26,7 +27,7 @@ export async function preserveReverse(current: { job: ImportJob; plan: ImportPla
   if (current.job.state !== reversing) {
     const scope = nativeStagingScope(current.job, current.plan);
     const guards = await compactCustodyGuards(context, [...boundary(current.job, current.plan, action), await noSuccessors(id, context), ...custodyGuards(current.plan, id), ...await inventoryGuards(current.job, current.plan, context)], scope, action);
-    await atomic(context, action, [...guards, changed(sql('UPDATE ik_jobs SET state=?,fence=fence+1 WHERE id=?', reversing, id),updateRows('ik_jobs',row=>row.id===id,row=>({...row,state:reversing,fence:current.job.fence+1})))], storedReads(current.job),scope);
+    await atomic(context, action, [...reversalPrecondition(context), ...guards, changed(sql('UPDATE ik_jobs SET state=?,fence=fence+1 WHERE id=?', reversing, id),updateRows('ik_jobs',row=>row.id===id,row=>({...row,state:reversing,fence:current.job.fence+1})))], storedReads(current.job),scope);
     current = await stored(id, context, action);
   }
   let published: ImportJob | undefined;
@@ -55,6 +56,7 @@ export async function preserveReverse(current: { job: ImportJob; plan: ImportPla
           observed: undoEvidence(null, context), protectedBy: [], evidence: null });
       }
       const decision = classifyUndo(effects, await targets.preparePreservedUndo(db, context.destination, structuredClone(effects)), context);
+      statements.unshift(...reversalPrecondition(context));
       statements.push(...decision.guards);
       if(context.maxBatchBytes!==undefined)for(const effect of effects)await readStagedTarget(context,scope,effect.provenance.targetKind,effect.provenance.targetId);
       const selected: typeof decision.ordered = [], newRows: any[] = superseded.map((d, index) => ({ job_id: id, effect_id: d.effectId, position: state.cursor + index, record_json: canonicalJson(d) }));
@@ -81,7 +83,7 @@ export async function preserveReverse(current: { job: ImportJob; plan: ImportPla
       statements.push(changed(sql('DELETE FROM ik_sources WHERE job_id=? AND NOT EXISTS(SELECT 1 FROM ik_provenance WHERE ik_provenance.source_identity=ik_sources.identity AND reversed=0) AND NOT EXISTS(SELECT 1 FROM ik_d1_history WHERE ik_d1_history.source_identity=ik_sources.identity)', id),deleteRows('ik_sources',(row,expected)=>row.job_id===id&&![...expected.rows('ik_provenance').values()].some(p=>p.source_identity===row.identity&&!p.reversed)&&![...expected.rows('ik_d1_history').values()].some(p=>p.source_identity===row.identity))),
         changed(sql('INSERT INTO ik_batches(job_id,action,position,end_position,fence) VALUES(?,?,?,?,?)', id, action, job.fence, job.fence + 1, job.fence + 1),putRow('ik_batches',{job_id:id,action,position:job.fence,end_position:job.fence+1,fence:job.fence+1})),
         changed(sql('UPDATE ik_jobs SET state=?,fence=fence+1,error=NULL,reversal_cursor=?,reversal_hash=? WHERE id=?', done ? terminal : reversing, next.cursor, next.hash, id),updateRows('ik_jobs',row=>row.id===id,row=>({...row,state:done?terminal:reversing,fence:job.fence+1,error:null,reversal_cursor:next.cursor,reversal_hash:next.hash}))),
-        ...reversalGuards(id, next));
+        ...reversalGuards(id, next), ...done ? context.reversalPublication?.completion ?? [] : []);
       await atomic(context, action, statements, storedReads(job),scope);
       current = await stored(id, context, action); published = current.job;
       if (done || remaining(context) < 200) return published;

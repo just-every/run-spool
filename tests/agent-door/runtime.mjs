@@ -7,7 +7,7 @@ import {catalogue} from '../../src/domain/agent-door/catalogue.mjs';
 import {signJws,accessToken,policyEnvelope,autonomousPolicy} from '../../src/modules/agent-door/conformance/crypto.mjs';
 
 // The OS picks the fixture port, so concurrent runs on one host never collide.
-export async function agentRuntime(bindings={},network,{deferAgentUpgrade=false,mailProvider='resend',initialBuild}={}){
+export async function agentRuntime(bindings={},network,{deferAgentUpgrade=false,mailProvider='resend',initialBuild,meterDatabase,deferImportMigrations}={}){
  const port=await freePort();
  const origin='https://spool.example',issuer='https://spool-agent-fixture.invalid',installationId=randomUUID(),kid=randomUUID(),sub=randomUUID();
  const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
@@ -22,7 +22,7 @@ export async function agentRuntime(bindings={},network,{deferAgentUpgrade=false,
   if(network)return network(request);
   throw new Error('Unexpected test network destination');
  };
- const app=await admissionRuntime({...bindings,RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(keys),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,email:testOwner,keys})},{port,hostedMail:true,networkEdge:recordRelay,mailProvider,deferAgentUpgrade,initialBuild});
+ const app=await admissionRuntime({...bindings,RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(keys),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,email:testOwner,keys})},{port,hostedMail:true,networkEdge:recordRelay,mailProvider,deferAgentUpgrade,initialBuild,meterDatabase,deferImportMigrations});
  const mail=async()=>(await legacyMailRows(app.origin)).map(row=>JSON.parse(row.message));
  const now=Math.floor(Date.now()/1000);
  const claim=await signJws(pair.privateKey,kid,'rer-owner-claim+jwt',{v:1,iss:issuer,aud:origin,installationId,email:testOwner,jti:randomUUID(),iat:now,exp:now+300});

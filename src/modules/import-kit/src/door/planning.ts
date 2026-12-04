@@ -30,7 +30,7 @@ export async function plan(request: DoorRequest, input: Record<string, unknown>)
     requireReportPages(request,true);
     if (Object.keys(input).some(key=>key!=='planId'&&key!=='goneCursor')) throw new DoorError('invalid_plan_input',400);
     const row=await planRow(request,text(input.planId,'plan_id'));
-    const {gone,next}=await gonePage(request,await loadSnapshot(request,row),input.goneCursor);
+    const {gone,next}=await gonePage(request,row,input.goneCursor);
     return {planId:row.id,gone,...next?{goneCursor:next}:{}};
   }
   if (Object.keys(input).some(k=>!['uploadId','catchup'].includes(k)) || (input.catchup !== undefined && typeof input.catchup !== 'boolean')) throw new DoorError('invalid_plan_input',400);
@@ -165,7 +165,7 @@ async function planPreview(request: DoorRequest, snapshot: DoorSnapshot, created
   const base=preview(snapshot,created);
   request.options.observePlanSnapshot?.(snapshot);
   if (!request.options.indexedLineage || !snapshot.previous || (created && !snapshot.indexed?.gone)) return base;
-  const {gone,total,next}=await gonePage(request,snapshot);
+  const {gone,total,next}=await gonePage(request,await planRow(request,snapshot.id));
   requireReportPages(request,!!next);
   if (request.access.catchup==='bounded' && total) throw new DoorError('catchup_requires_proposal:source_records_gone',409);
   return {...base,summary:{...base.summary,gone:total},differences:{...base.differences,gone},...next?{goneCursor:next}:{}};

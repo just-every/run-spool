@@ -72,6 +72,7 @@ export async function lineage(request: DoorRequest): Promise<{ head_id: string |
       await transact(db, request.authority, [
         ...(move ? [assertion(sql(`EXISTS(SELECT 1 FROM ik_door_namespaces WHERE ${scope.sql} AND record_head IS ?)`, ...scope.params!,current.record_head)),...indexWrites] : []),
         sql(`UPDATE ik_door_namespaces SET head_id=?,pending_id=? WHERE ${scope.sql}`, next.head_id,next.pending_id,...scope.params!),
+        ...(move?[sql('UPDATE ik_door_namespaces SET live_verified=live_revision WHERE installation_id=? AND namespace=?',installation,namespace)]:[]),
       ]);
     } catch (error) {
       const found = await db.prepare(names).bind(installation,namespace).first<LineageHead>();

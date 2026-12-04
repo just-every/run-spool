@@ -31,13 +31,18 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
       headers: { ...connection, ...headers, Origin: origin, Cookie: cookie, 'Content-Type': 'application/json', 'X-Import-Source': namespace }, body: JSON.stringify(body) });
   };
   async function call(action, body, namespace = namespaceOf(organization)) {
-    let response;
-    try { response = await transport(action, body, namespace, { 'X-Import-Report-Pages': '1' }); } catch { throw new Error('Spool import transport failed'); }
-    const result = await response.json().catch(() => ({}));
-    // A remote body is not a safe diagnostic: expose only bounded error codes.
-    const code = typeof result?.error === 'string' && /^[a-z0-9_]{1,80}$/i.test(result.error) ? result.error : undefined;
-    if (!response.ok) throw Object.assign(new Error(`Spool import refused (HTTP ${response.status}${code ? `: ${code}` : ''})`), { status: response.status, code });
-    return result;
+    let remaining=Infinity;
+    for (;;) {
+      let response;
+      try { response = await transport(action, body, namespace, { 'X-Import-Report-Pages': '1' }); } catch { throw new Error('Spool import transport failed'); }
+      const result = await response.json().catch(() => ({}));
+      // A remote body is not a safe diagnostic: expose only bounded error codes.
+      const code = typeof result?.error === 'string' && /^[a-z0-9_]{1,80}$/i.test(result.error) ? result.error : undefined;
+      if(response.status===409 && code==='import_lineage_verification_pending' && Number.isSafeInteger(result.details?.remaining)
+        && result.details.remaining>0 && result.details.remaining<remaining) {remaining=result.details.remaining;continue;}
+      if (!response.ok) throw Object.assign(new Error(`Spool import refused (HTTP ${response.status}${code ? `: ${code}` : ''})`), { status: response.status, code });
+      return result;
+    }
   }
   async function until(action, body, state) {
     let previous;

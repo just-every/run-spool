@@ -6,6 +6,7 @@ import { loadPlans } from '../d1/plans.ts';
 import type { DoorPlanRow, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext, reserveApply } from './authority.ts';
 import { gonePage, reportPage, requireReportPages } from './record-reads.ts';
+import { recordView } from './record-view.ts';
 import { indexedUndoGuard } from './record-custody.ts';
 import { inspectRecords } from './inventory.ts';
 import { DoorError } from './protocol.ts';
@@ -56,9 +57,10 @@ export async function apply(request: DoorRequest, input: Record<string,unknown>)
     return {planId:row.id,job:await readD1ImportJob(row.job_id,await jobContext(request,{...row,job_id:row.job_id}))};
   }
   const snapshot = await loadSnapshot(request,row), context = kitContext(request,snapshot);
-  if (request.options.indexedLineage && snapshot.standingApproval && (await gonePage(request,snapshot)).total) {
+  if (request.options.indexedLineage && snapshot.standingApproval && (await gonePage(request,row)).total) {
     throw new DoorError('catchup_requires_proposal:source_records_gone',409);
   }
+  if(request.options.indexedLineage)await recordView(request,row.id);
   // The kit asserts the snapshot is still held at both ends of every batch.
   const result = await fenced(request,row.id,snapshotHeld(row.id),async()=>{
     await reserveApply(request,snapshot);
@@ -127,7 +129,7 @@ export async function reconcile(request: DoorRequest, input: Record<string,unkno
   }
   const current = await lineage(request);
   if (current.head_id!==row.id) throw new DoorError('import_superseded',409);
-  const {records,total,next}=paged?await reportPage(request,row,input.cursor,snapshot):{records:snapshot!.records,total:snapshot!.records.length,next:undefined};
+  const {records,total,next}=paged?await reportPage(request,row,input.cursor):{records:snapshot!.records,total:snapshot!.records.length,next:undefined};
   requireReportPages(request,next!==undefined);
   const recordTotal=paged && snapshot ? total : undefined;
   if (snapshot && total<(snapshot.indexed?.records??snapshot.records.length)) throw new DoorError('import_lineage_incomplete',409);
@@ -193,17 +195,10 @@ export async function undo(request: DoorRequest, input: Record<string,unknown>) 
   }
   const context = await jobContext(request,{...row,job_id:row.job_id}), job = await readD1ImportJob(row.job_id,context);
   const undoContext = request.options.indexedLineage && ['completed','undoing'].includes(job.state)
-    ? await indexedUndoContext(request,row,context) : context;
+    ? {...context,reversalPublication:await indexedUndoGuard(request,row)} : context;
   const result = await (['completed','undoing','undone'].includes(job.state)?undoD1Import(job.id,undoContext):rollbackD1Import(job.id,context)).catch(error=>{throw undoRefusal(error) ?? error;});
-  await lineage(request);
+  if(undoContext===context)await lineage(request);
   return {planId:id,job:result};
-}
-async function indexedUndoContext(request:DoorRequest,row:DoorPlanRow,context:Awaited<ReturnType<typeof jobContext>>) {
-  const head=await indexedUndoGuard(request,row);
-  return {...context,authorization:{...context.authorization,predicate(...args:Parameters<typeof context.authorization.predicate>) {
-    const admitted=context.authorization.predicate(...args);
-    return sql(`(${admitted.sql}) AND (${head.sql})`,...admitted.params??[],...head.params!);
-  }}};
 }
 /** The kit's undo refusals an owner can act on, by name, never a bare conflict. */
 const undoRefusals: Record<string,[string,string]> = {

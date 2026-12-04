@@ -123,6 +123,10 @@ export interface D1ImportContext extends Pick<ImportContext, 'destination' | 'na
    * and honor a lower selected limit. Native mutations gather fewer whole entries
    * to satisfy an explicitly selected bound. */
   maxBatchBytes?: number;
+  /** An integration can fence each reversal batch at entry and publish its
+   * own state inside the terminal batch. The ordinary authority guards still
+   * run before and after all mutations. */
+  reversalPublication?: {precondition:D1Sql; completion:D1Sql[]};
   storage: { database: D1Database; targets: D1TargetAdapter };
   authorization: {
     principalId: string;

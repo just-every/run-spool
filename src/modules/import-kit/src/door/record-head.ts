@@ -1,7 +1,8 @@
 import type { DoorRequest } from './types.ts';
 import { recordChain, incomplete } from './record-chain.ts';
+import { certifiedChain } from './record-seals.ts';
 import { recordScope } from './record-writes.ts';
-import { sql, statement } from './store.ts';
+import { assertion, sql, statement, transact } from './store.ts';
 
 // A v0.7.56 writer could leave the live index at an ancestor, or seed it
 // from a legacy snapshot that omitted older deltas. Its rows must exactly
@@ -37,7 +38,25 @@ export function validRecordHead(request:DoorRequest,id:string) {
   ))`,id,...scope,...scope,id,...scope,id);
 }
 
-export async function checkRecordHead(request:DoorRequest,id:string) {
+export async function checkRecordHead(request:DoorRequest,id:string,total:number) {
+  const db=request.options.database,scope=recordScope(request);
+  const state=await db.prepare(`SELECT record_head,live_revision,live_verified FROM ik_door_namespaces
+    WHERE installation_id=? AND namespace=? AND head_id=?`).bind(...scope,id)
+    .first<{record_head:string|null;live_revision:number;live_verified:number|null}>();
+  if(!state)return null;
+  if(state.record_head===id && state.live_verified===state.live_revision)return state.live_revision;
   const valid=validRecordHead(request,id);
-  if (!await statement(request.options.database,sql(`SELECT 1 WHERE ${valid.sql}`,...valid.params!)).first()) throw incomplete();
+  if (!await statement(db,sql(`SELECT 1 WHERE ${valid.sql}`,...valid.params!)).first())throw incomplete();
+  if(state.record_head!==id)return null;
+  // Old writers could reset ordering as well as truncate the index. Only
+  // publish the fast keyset path for a complete, depth-ordered materialization.
+  const exact=await db.prepare(`${recordChain} SELECT COUNT(*) AS total,
+    COUNT(CASE WHEN l.plan_order<>(SELECT MAX(rank)+1 FROM chain)-c.rank THEN 1 END) AS misordered
+    FROM ik_door_live_records l JOIN chain c ON c.id=l.plan_id WHERE l.installation_id=? AND l.namespace=?`)
+    .bind(id,...scope,...scope).first<{total:number;misordered:number}>();
+  if(exact?.total!==total || exact.misordered)return null;
+  await transact(db,request.authority,[assertion(certifiedChain(request,id)),assertion(sql(`EXISTS(SELECT 1 FROM ik_door_namespaces WHERE installation_id=?
+    AND namespace=? AND head_id=? AND record_head=? AND live_revision=?)`,...scope,id,id,state.live_revision)),
+    sql('UPDATE ik_door_namespaces SET live_verified=live_revision WHERE installation_id=? AND namespace=?',...scope)]);
+  return state.live_revision;
 }

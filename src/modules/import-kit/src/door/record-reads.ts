@@ -1,8 +1,10 @@
 import { jsonChunks } from '../d1/sets.ts';
 import { DoorError } from './protocol.ts';
-import { assertion, sql, transact } from './store.ts';
-import { cacheLegacyRecords, recordKey, recordScope, restoreRecordHead } from './record-writes.ts';
-import { incomplete } from './record-chain.ts';
+import { assertion, sql, transact, statement } from './store.ts';
+import { recordScope, restoreRecordHead } from './record-writes.ts';
+import { incomplete, recordChain } from './record-chain.ts';
+import type { D1Sql } from '../d1/types.ts';
+import { certifiedChain } from './record-seals.ts';
 import { recordView } from './record-view.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot, DoorTarget } from './types.ts';
 
@@ -36,14 +38,18 @@ async function requireCurrent(request:DoorRequest,row:DoorPlanRow) {
 
 export async function previousRecords(request:DoorRequest,row:DoorPlanRow,keys:string[]) {
   const db=request.options.database, scope=recordScope(request);
+  const revisionQuery=db.prepare(`SELECT live_revision FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=?`).bind(...scope,row.id);
+  let observed=await revisionQuery.first<{live_revision:number}>();
+  if(!observed)throw new DoorError('import_superseded',409);
   const view=await recordView(request,row.id);
-  const current=await requireCurrent(request,row);
-  if (view.legacy.length || current.record_head!==row.id || view.mixed) {
-    await cacheLegacyRecords(request,view.legacy);
+  await requireCurrent(request,row);
+  if (view.live===null || row.record_count!==view.total) {
     await transact(db,request.authority,[
-      assertion(sql('EXISTS(SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=? AND pending_id IS NULL)',...scope,row.id)),
-      ...restoreRecordHead(request,row.id),
+      assertion(sql('EXISTS(SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=? AND pending_id IS NULL AND live_revision=?)',...scope,row.id,observed.live_revision)),
+      assertion(view.cert),...restoreRecordHead(request,row.id),
     ]);
+    observed=await revisionQuery.first<{live_revision:number}>();
+    if(!observed)throw incomplete();
   }
   const records=new Map<string,DoorRecord>();
   for (const chunk of jsonChunks([...new Set(keys)])) {
@@ -52,48 +58,66 @@ export async function previousRecords(request:DoorRequest,row:DoorPlanRow,keys:s
       WHERE ${scoped} AND l.record_key=k.value`).bind(chunk,...scope).all<Item>();
     for (const item of results) records.set(item.record_key,readRecord(item,row.id));
   }
-  const meta=await db.prepare(`SELECT record_source_count,record_mapping,
-    (SELECT COUNT(*) FROM ik_door_live_records l WHERE ${scoped}) AS total FROM ik_door_plans WHERE id=?`)
-    .bind(...scope,row.id).first<{record_source_count:number;record_mapping:string;total:number}>();
-  await requireCurrent(request,row);
-  if (!meta) throw incomplete();
-  return {records,gone:meta.total-records.size,sourceCount:meta.record_source_count,mappingVersion:meta.record_mapping};
+  const proof=await db.prepare(`SELECT p.record_mapping FROM ik_door_plans p JOIN ik_door_namespaces n
+    ON n.installation_id=p.installation_id AND n.namespace=p.namespace WHERE p.id=? AND n.head_id=p.id
+    AND n.record_head=p.id AND n.live_verified=n.live_revision AND n.live_revision=? AND ${view.cert.sql}`)
+    .bind(row.id,observed.live_revision,...view.cert.params!).first<{record_mapping:string}>();
+  if(!proof)throw incomplete();
+  return {records,gone:view.total-records.size,sourceCount:view.sources,mappingVersion:proof.record_mapping};
 }
 
-function readRecord(row: Pick<Item,'body'|'plan_id'>, planId:string, legacy?:DoorRecord):DoorRecord {
-  const record=legacy ?? JSON.parse(row.body) as DoorRecord;
+function readRecord(row: Pick<Item,'body'|'plan_id'>, planId:string):DoorRecord {
+  const record=JSON.parse(row.body) as DoorRecord;
   return row.plan_id===planId?record:{...record,explanation:retained};
 }
 
-async function pageOf(request:DoorRequest,id:string,cursor:unknown,report:string,seen?:string[],witnessed?:DoorSnapshot) {
-  const {prefix,snapshots,mixed}=await recordView(request,id,{witnessed});
-  const filter=seen ? [JSON.stringify(seen)] : [];
-  const {results}=await request.options.database.prepare(`${prefix.sql}, eligible AS (
-    SELECT * FROM winners ${seen?'WHERE record_key NOT IN (SELECT value FROM json_each(?))':''}),
-    page AS (SELECT w.* FROM eligible w WHERE w.seq<=? AND (w.seq<? OR w.ordinal>?)
-    ORDER BY w.seq DESC,w.ordinal LIMIT ?)
-    SELECT p.seq AS plan_order,p.ordinal,p.plan_id,p.record_key,${seen?'NULL':'r.body'} AS body,
-      (SELECT COUNT(*) FROM eligible) AS total FROM page p
-      LEFT JOIN ik_door_records r ON r.plan_id=p.plan_id AND r.record_key=p.record_key
-    ORDER BY p.seq DESC,p.ordinal`)
-    .bind(...prefix.params!,...filter,...after(cursor,report,mixed),recordPageSize+1).all<Item & {total:number}>();
-  const page=results.slice(0,recordPageSize);
-  const last=page.at(-1);
-  const next=results.length>recordPageSize && last ? `${report}${last.plan_order}:${last.ordinal}` : undefined;
-  return {page,snapshots,total:results[0]?.total??0,next};
+async function pageOf(request:DoorRequest,id:string,cursor:unknown,report:string,exclude?:DoorPlanRow) {
+  const view=await recordView(request,id), scope=recordScope(request);
+  const [seq,,ordinal]=after(cursor,report,!!view.mixed);
+  const filter=exclude ? 'AND NOT EXISTS(SELECT 1 FROM ik_door_records x WHERE x.plan_id=? AND x.record_key=w.record_key AND x.ordinal<?)' : '';
+  const params=exclude?[exclude.id,exclude.record_source_count]:[];
+  const limit=recordPageSize+1;
+  let page;
+  if(view.live!==null) {
+    const branch=(position:string)=>`SELECT w.plan_id,w.record_key,w.ordinal,w.plan_order FROM ik_door_live_records w
+      WHERE w.installation_id=? AND w.namespace=? AND ${position} ${filter}`;
+    page=sql(`WITH page AS (${branch('w.plan_order=? AND w.ordinal>?')} UNION ALL ${branch('w.plan_order<?')}
+      ORDER BY plan_order DESC,ordinal LIMIT ?)`,...scope,seq,ordinal,...params,...scope,seq,...params,limit);
+  }else{
+    page=sql(`${view.prefix.sql},page AS (SELECT w.plan_id,w.record_key,w.ordinal,w.seq AS plan_order FROM winners w
+      WHERE (w.seq<? OR (w.seq=? AND w.ordinal>?)) ${filter} ORDER BY w.seq DESC,w.ordinal LIMIT ?)`,
+      ...view.prefix.params!,seq,seq,ordinal,...params,limit);
+  }
+  const query=sql(`${page.sql} SELECT p.*, ${exclude?'NULL':'r.body'} AS body FROM page p
+    ${exclude?'':'JOIN ik_door_records r ON r.plan_id=p.plan_id AND r.record_key=p.record_key'}
+    ORDER BY p.plan_order DESC,p.ordinal`,...page.params!);
+  const rows=await checkedRows<Item>(request,id,view,query,exclude && certifiedChain(request,exclude.id));
+  const items=rows.slice(0,recordPageSize),last=items.at(-1);
+  return {items,total:view.total,next:rows.length>recordPageSize && last ? `${report}${last.plan_order}:${last.ordinal}` : undefined};
 }
 
-export async function reportPage(request:DoorRequest,plan:DoorPlanRow,cursor?:unknown,witnessed?:DoorSnapshot) {
-  const {page,snapshots,total,next}=await pageOf(request,plan.id,cursor,`v2:reconcile:${plan.id}:`,undefined,witnessed);
+async function checkedRows<T>(request:DoorRequest,id:string,view:Awaited<ReturnType<typeof recordView>>,query:D1Sql,extra?:D1Sql) {
+  const db=request.options.database,scope=recordScope(request);
+  const guard=sql(`SELECT 1 AS ok WHERE ${view.cert.sql}`+(extra?' AND '+extra.sql:'')+(view.live===null?'':` AND EXISTS(SELECT 1 FROM ik_door_namespaces
+    WHERE installation_id=? AND namespace=? AND head_id=? AND live_revision=? AND live_verified=live_revision)`),
+    ...view.cert.params!,...extra?.params??[],...view.live===null?[]:[...scope,id,view.live]);
+  const [data,proof]=await db.batch([statement(db,query),statement(db,guard)]);
+  const rows=<R>(result:unknown)=>Array.isArray(result)?result as R[]:(result as {results:R[]}).results;
+  if(!rows<{ok:number}>(proof)[0]?.ok)throw incomplete();
+  return rows<T>(data);
+}
+
+export async function reportPage(request:DoorRequest,plan:DoorPlanRow,cursor?:unknown) {
+  const {items,total,next}=await pageOf(request,plan.id,cursor,`v2:reconcile:${plan.id}:`);
   await requireCurrent(request,plan);
-  return {records:page.map(item=>readRecord(item,plan.id,snapshots.get(item.plan_id)?.records[item.ordinal])),total,next};
+  return {records:items.map(item=>readRecord(item,plan.id)),total,next};
 }
 
-export async function gonePage(request:DoorRequest,snapshot:DoorSnapshot,cursor?:unknown) {
-  if (!snapshot.previous) return {gone:[],total:0,next:undefined};
-  const seen=snapshot.plan.entries.map(entry=>recordKey(entry.source));
-  const {page,total,next}=await pageOf(request,snapshot.previous,cursor,`v2:gone:${snapshot.id}:`,seen);
-  return {gone:page.map(item=>item.record_key),total,next};
+export async function gonePage(request:DoorRequest,row:DoorPlanRow,cursor?:unknown) {
+  if(!row.previous_id)return {gone:[],total:0,next:undefined};
+  const current=await recordView(request,row.id);
+  const {items,next}=await pageOf(request,row.previous_id,cursor,`v2:gone:${row.id}:`,{...row,record_source_count:current.sources});
+  return {gone:items.map(item=>item.record_key),total:current.total-current.sources,next};
 }
 
 export function requireReportPages(request:DoorRequest, more:boolean) {
@@ -103,26 +127,18 @@ export function requireReportPages(request:DoorRequest, more:boolean) {
 /** Owner history can open a superseded snapshot. Read its target identities
  * from its own lineage without returning every retained source record. */
 export async function historicalTargets(request: DoorRequest, snapshot: Readonly<DoorSnapshot>): Promise<Pick<DoorTarget,'kind'|'id'>[]> {
-  const {prefix,snapshots,mixed}=await recordView(request,snapshot.id,{witnessed:snapshot});
-  const {results}=await request.options.database.prepare(`${prefix.sql}, stored AS (
-    SELECT DISTINCT json_extract(t.value,'$.kind') AS kind,json_extract(t.value,'$.id') AS id
-    FROM winners w JOIN ik_door_records r ON r.plan_id=w.plan_id AND r.record_key=w.record_key
-    CROSS JOIN json_each(r.body,'$.targets') t)
-    SELECT kind,id,NULL AS ordinal FROM stored
-    UNION ALL SELECT NULL,w.plan_id,w.ordinal FROM winners w WHERE NOT EXISTS(
-      SELECT 1 FROM ik_door_records r WHERE r.plan_id=w.plan_id AND r.record_key=w.record_key)
-    UNION ALL SELECT NULL,NULL,COUNT(*) FROM winners`)
-    .bind(...prefix.params!).all<{kind:string|null;id:string|null;ordinal:number}>();
-  const targets=new Map<string,Pick<DoorTarget,'kind'|'id'>>();
-  const add=(kind:string,id:string)=>targets.set(JSON.stringify([kind,id]),{kind,id});
-  const expected=snapshot.indexed?.records??snapshot.records.length;
-  for (const item of results) {
-    if (item.kind!==null) add(item.kind,item.id!);
-    else if (item.id!==null) {
-      const record=snapshots.get(item.id)?.records[item.ordinal];
-      if (!record) throw incomplete();
-      for (const target of record.targets) add(target.kind,target.id);
-    } else if (item.ordinal<expected || (!mixed && item.ordinal!==expected)) throw incomplete();
-  }
-  return [...targets.values()];
+  const view=await recordView(request,snapshot.id),scope=recordScope(request);
+  // Seek only versions with native targets. A newer version can clear a
+  // target, so the winner check includes every newer version of that key.
+  const selected=view.live!==null
+    ? sql(`${recordChain} SELECT r.body FROM chain c CROSS JOIN ik_door_records r INDEXED BY ik_seal_target_records ON r.plan_id=c.id
+      WHERE EXISTS(SELECT 1 FROM ik_door_live_records l WHERE l.installation_id=? AND l.namespace=? AND l.plan_id=c.id AND l.record_key=r.record_key)`,
+      snapshot.id,...scope,...scope)
+    : sql(`${recordChain} SELECT r.body FROM chain c CROSS JOIN ik_door_records r INDEXED BY ik_seal_target_records ON r.plan_id=c.id
+      WHERE NOT EXISTS(SELECT 1 FROM chain newer CROSS JOIN ik_door_records n ON n.plan_id=newer.id AND n.record_key=r.record_key
+        WHERE newer.rank<c.rank)`,snapshot.id,...scope);
+  const query=sql(`SELECT DISTINCT json_extract(t.value,'$.kind') AS kind,json_extract(t.value,'$.id') AS id
+    FROM (${selected.sql} AND CASE WHEN json_valid(r.body) THEN json_array_length(r.body,'$.targets')>0 END) selected
+    CROSS JOIN json_each(selected.body,'$.targets') t`,...selected.params!);
+  return checkedRows<{kind:string;id:string}>(request,snapshot.id,view,query);
 }

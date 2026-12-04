@@ -13,7 +13,8 @@ type BusinessImportState = {
   configured: boolean;
   enabled: boolean;
   keys: { kid: string; revoked: boolean }[];
-  history: { planId: string; jobId: string; namespace: string; fingerprint: string; state: string; caption: string; sentry?: { rules: RuleReceipt } }[];
+  historyCursor?: string;
+  history: { undo?: {available:boolean}; planId: string; jobId: string; namespace: string; fingerprint: string; state: string; caption: string; sentry?: { rules: RuleReceipt } }[];
 };
 
 export function BusinessImports({ request, run, busy }: { request: Request; run: Run; busy: boolean }) {
@@ -26,15 +27,26 @@ export function BusinessImports({ request, run, busy }: { request: Request; run:
 
   // Read quietly while the tab is visible; a read that began before an action never replaces what the action showed.
   const generation = useRef(0);
-  async function load() { setState(await request(path)); }
+  const [cursors,setCursors]=useState<string[]>([]);
+  const cursor=cursors.at(-1);
+  const page=(after?:string)=>request(path+'?pages=1'+(after?'&cursor='+encodeURIComponent(after):''));
+  async function load() {setState(await page(cursor));}
+  async function save(body:unknown) {
+    const updated=await request(path+'?pages=1','POST',body);
+    setCursors([]);setState(updated);
+  }
+  async function navigate(next:string[]) {
+    const result=await page(next.at(-1));
+    setCursors(next);setState(result);
+  }
   useLiveRead(async signal => {
     const started = generation.current;
     try {
-      const next = await request(path);
+      const next = await page(cursor);
       if (signal.aborted || started !== generation.current) return;
       setState(current => JSON.stringify(current) === JSON.stringify(next) ? current : next);
     } catch (error) { if (!signal.aborted && !stateLoaded.current) setProblem((error as Error).message); }
-  }, [request]);
+  }, [request,cursor]);
   function perform(work: () => Promise<unknown>) {
     return run(async () => {
       setPending(true); setProblem(''); generation.current++;
@@ -54,14 +66,14 @@ export function BusinessImports({ request, run, busy }: { request: Request; run:
       {state && <>
         {!state.configured && <p>Owner-claim trust configuration is required before enabling business imports. <a href="/docs/business-import-trust">Configure Business import trust</a>. Without Business trust, the installation owner can still import an organization export from the checkout: <a href="/docs/business-import-trust#import-as-the-owner-without-business-trust">import as the owner</a>.</p>}
         <button className="text-button" disabled={disabled || (!state.configured && !state.enabled)} onClick={() => void perform(async () => {
-          setState(await request(path, 'POST', { enabled: !state.enabled }));
+          await save({ enabled: !state.enabled });
         })}>{state.enabled ? 'Disable business imports' : 'Enable business imports'}</button>
         <h3>Trusted keys</h3>
         {!state.keys.length && <p>No trusted business keys configured.</p>}
         {state.keys.map(key => <div className="data-row" key={key.kid}>
           <code>{key.kid}</code><span>{key.revoked ? 'Revoked' : 'Trusted'}</span>
           {!key.revoked && <button className="text-button" disabled={disabled} aria-label={`Revoke trusted key ${key.kid}`} onClick={() => void perform(async () => {
-            setState(await request(path, 'POST', { enabled: state.enabled, revokedKids: [...state.keys.filter(row => row.revoked).map(row => row.kid), key.kid] }));
+            await save({ enabled: state.enabled, revokedKids: [...state.keys.filter(row => row.revoked).map(row => row.kid), key.kid] });
           })}>Revoke key</button>}
         </div>)}
         <h3>Import history</h3>
@@ -86,11 +98,13 @@ export function BusinessImports({ request, run, busy }: { request: Request; run:
             </>}
           </div>
           <span>{job.state}</span>
-          {(job.state === 'completed' || job.state === 'undoing') && <button className="text-button" disabled={disabled} aria-label={`Undo import ${job.caption}`} onClick={() => void perform(async () => {
+          {(job.state === 'completed' || job.state === 'undoing') && <button className="text-button" disabled={disabled || job.undo?.available===false} aria-label={`Undo import ${job.caption}`} onClick={() => void perform(async () => {
             await request(`${path}/${encodeURIComponent(job.planId)}/undo`, 'POST');
             await load();
           })}>Undo</button>}
         </div>)}
+        {!!cursors.length && <button disabled={disabled} onClick={()=>void perform(()=>navigate(cursors.slice(0,-1)))}>Newer imports</button>}
+        {state.historyCursor && <button disabled={disabled} onClick={()=>void perform(()=>navigate([...cursors,state.historyCursor!]))}>Older imports</button>}
         {state.history.some(job => job.state === 'undoing') && <p>Undo is in progress. Click Undo again to continue.</p>}
       </>}
     </Details>

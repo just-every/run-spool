@@ -19,4 +19,5 @@ export function createImportDoorHandler(options: ImportDoorOptions): (request: R
     undefined, async database => !!options.claim?.publicKeys && Object.keys(options.claim.publicKeys).length > 0 && await enabled({...options, database}));
 }
 
+export { importDoorRecordSealSchema } from './record-seal-schema.ts';
 export { importDoorRecordSchema } from './record-schema.ts';

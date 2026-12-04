@@ -15,7 +15,7 @@ import { readOriginals } from './originals.ts';
 import { reversalState } from './undo-state.ts';
 import { preserveReverse } from './preserved-reverse.ts';
 import { compactCustodyGuards } from './read-fence.ts';
-import { fencedReversal, recordReversalFence, reversalProgress } from './reversal-fence.ts';
+import { fencedReversal, recordReversalFence, reversalPrecondition, reversalProgress } from './reversal-fence.ts';
 
 export async function reverseD1Import(id: string, action: 'undo' | 'rollback', context: D1ImportContext): Promise<ImportJob> {
   context = requestContext(context);
@@ -45,7 +45,7 @@ export async function reverseD1Import(id: string, action: 'undo' | 'rollback', c
   if (current.job.state !== state) {
     const intentScope=nativeStagingScope(current.job,current.plan);
     intentScope.postGuards.push(guard(sql('EXISTS(SELECT 1 FROM ik_jobs WHERE id=? AND state=? AND fence=?)',id,state,current.job.fence+1)));
-    await atomic(context, action, [...boundary(current.job, current.plan, action), await noSuccessors(id, context), ...custodyGuards(current.plan, id), ...await inventoryGuards(current.job, current.plan, context), changed(sql('UPDATE ik_jobs SET state=?,fence=fence+1 WHERE id=?', state, id),updateRows('ik_jobs',row=>row.id===id,row=>({...row,state,fence:current.job.fence+1}))), ...unbounded ? recordReversalFence(id, action, current.job.erasedRecords!, true) : []], storedReads(current.job), intentScope);
+    await atomic(context, action, [...reversalPrecondition(context), ...boundary(current.job, current.plan, action), await noSuccessors(id, context), ...custodyGuards(current.plan, id), ...await inventoryGuards(current.job, current.plan, context), changed(sql('UPDATE ik_jobs SET state=?,fence=fence+1 WHERE id=?', state, id),updateRows('ik_jobs',row=>row.id===id,row=>({...row,state,fence:current.job.fence+1}))), ...unbounded ? recordReversalFence(id, action, current.job.erasedRecords!, true) : []], storedReads(current.job), intentScope);
     const next = unbounded ? await fencedReversal(id, action, context, maxBatches) : undefined;
     if (next) return next;
     current = await stored(id, context, action);
@@ -58,10 +58,10 @@ export async function reverseD1Import(id: string, action: 'undo' | 'rollback', c
       if (job.state !== state) throw new Error('REVERSAL_MODE_CONFLICT');
       await readOriginals(plan, id, context);
       const { results: rows } = await db.prepare('SELECT * FROM ik_provenance WHERE job_id=? AND reversed=0 ORDER BY ordinal DESC,effect_ordinal DESC LIMIT ?').bind(id, batchSize).all();
-      const statements: D1Sql[] = [...boundary(job, plan, action), await noSuccessors(id, context), ...custodyGuards(plan, id), ...await inventoryGuards(job, plan, context)];
+      const statements: D1Sql[] = [...reversalPrecondition(context), ...boundary(job, plan, action), await noSuccessors(id, context), ...custodyGuards(plan, id), ...await inventoryGuards(job, plan, context)];
       const remainingRow = await db.prepare('SELECT COUNT(*) AS n FROM ik_provenance WHERE job_id=? AND reversed=0').bind(id).first();
       const returnReads = storedReads(job), publication = (statements: D1Sql[], scope: NativeStagingScope, done: boolean) => ({
-        statements: [...statements, ...reversalProgress(job, action, done), ...unbounded ? recordReversalFence(id, action, job.erasedRecords!, true) : []],
+        statements: [...statements, ...reversalProgress(job, action, done), ...done ? context.reversalPublication?.completion ?? [] : [], ...unbounded ? recordReversalFence(id, action, job.erasedRecords!, true) : []],
         scope: { ...scope, postGuards: [...scope.postGuards, guard(sql('EXISTS(SELECT 1 FROM ik_jobs WHERE id=? AND state=? AND fence=? AND error IS NULL)', id, done ? final : state, job.fence + 1))] },
       }), cost = (request: ReturnType<typeof publication>) => atomicCount(context, action, request.statements, returnReads, request.scope);
       let processed = 0, scope = nativeStagingScope(job, plan), planned = cost(publication(statements, scope, remainingRow!.n === 0));

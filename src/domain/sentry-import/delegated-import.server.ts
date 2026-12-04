@@ -63,7 +63,8 @@ export async function delegatedImport(request: Request, env: ManagedBindings, ki
    },schemaCurrent)(request);
    if (!response) throw new DoorError('not_found',404);
    if (action!=='plan'||!response.ok) return response;
-   const body=await response.json<{planId:string}>();
+   const body=await response.json<{planId:string;gone?:string[]}>();
+   if(Array.isArray(body.gone))return Response.json(body,{headers:response.headers});
    if (!prepared) throw new DoorError('not_found',404);
    const plan=await loadSnapshot(prepared,await planRow(prepared,body.planId));
    const people=plan.plan.entries.filter(entry=>entry.source.kind==='members').map(entry=>{

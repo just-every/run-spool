@@ -16,7 +16,7 @@ const actions: Record<DoorAction, ImportAction[]> = {
 /** Statements the door runs after a kit call returns (lineage recovery and the
  * final authority check), kept out of the kit's self-sized batches. */
 const DOOR_RETURN_STATEMENTS = 16;
-export function kitContext(request: DoorRequest, snapshot: Pick<DoorSnapshot, 'kitNamespace'|'plan'|'id'>) {
+export function kitContext(request: DoorRequest, snapshot: Pick<DoorSnapshot, 'kitNamespace'|'id'> & {plan:Pick<DoorSnapshot['plan'],'mappingVersion'>}) {
   const {options, access: grant} = request;
   return reserveReturn({
     destination: options.destination, namespace: snapshot.kitNamespace,
@@ -76,12 +76,16 @@ export async function enableDoorAtFirstClaim(db: D1Database, installationId: str
   }
 }
 /** Use alongside the seed's existing owner-bound import list and undo route. */
-export async function readImportDoorHistory(db: D1Database, installationId: string, ownerPredicate: D1Sql) {
+export async function readImportDoorHistory(db: D1Database, installationId: string, ownerPredicate: D1Sql,
+  page?:{limit:number;after?:{approvedAt:string;planId:string}}) {
+  if(page && (!Number.isSafeInteger(page.limit)||page.limit<1||page.limit>100))throw new DoorError('invalid_history_limit',400);
+  const after=page?.after;
   const query = sql(`SELECT p.id AS planId,p.job_id AS jobId,p.namespace,p.fingerprint,j.state,j.error,f.reason_code AS failureCode,
     a.owner,a.approved_at AS approvedAt,a.approval_id AS approvalRecordId,a.reviewer
     FROM ik_door_plans p JOIN ik_door_approvals a ON a.plan_id=p.id JOIN ik_jobs j ON j.id=p.job_id
     LEFT JOIN ik_door_apply_failures f ON f.plan_id=p.id
-    WHERE p.installation_id=? ORDER BY a.approved_at DESC,p.id`, installationId);
+    WHERE p.installation_id=? ${after?'AND (a.approved_at<? OR (a.approved_at=? AND p.id>?))':''}
+    ORDER BY a.approved_at DESC,p.id ${page?'LIMIT ?':''}`, installationId,...after?[after.approvedAt,after.approvedAt,after.planId]:[],...page?[page.limit]:[]);
   const results = await db.batch([
     statement(db, sql(`SELECT CASE WHEN (${ownerPredicate.sql}) THEN 1 ELSE json('IMPORT_DOOR_OWNER_REQUIRED') END`, ...ownerPredicate.params ?? [])),
     statement(db, query),

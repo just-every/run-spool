@@ -2,8 +2,9 @@ import type { D1Sql } from '../d1/types.ts';
 import { jsonChunks } from '../d1/sets.ts';
 import type { DoorRequest, DoorSnapshot } from './types.ts';
 import { recordView } from './record-view.ts';
-import { completeRecordChain, recordChain, rankedRecords, storedVersions } from './record-chain.ts';
-import { assertion, snapshotHeld, sql, transact } from './store.ts';
+import { certifiedChain } from './record-seals.ts';
+import { recordChain, depth, rankedRecords, storedVersions } from './record-chain.ts';
+import { assertion, sql } from './store.ts';
 
 export const recordScope = (request: DoorRequest) => [request.access.installationId, request.access.namespace] as const;
 const scope = 'installation_id=? AND namespace=?';
@@ -34,40 +35,48 @@ function recordMeta(request:DoorRequest,snapshot: DoorSnapshot): D1Sql {
 
 /** Cache verified legacy rows without changing the active head. Erasure and
  * concurrent cache fills are fenced by the same snapshot and transaction. */
-export async function cacheLegacyRecords(request:DoorRequest,snapshots:DoorSnapshot[]) {
-  for (const snapshot of snapshots) {
-    await transact(request.options.database,request.authority,[
-      assertion(snapshotHeld(snapshot.id)),
-      ...jsonChunks(keyRows(snapshot),400_000).map(body => sql(`INSERT OR IGNORE INTO ik_door_records(plan_id,record_key,ordinal,body)
-        SELECT ?,${item(0)},${item(1)},${item(2)} FROM json_each(?) e`,snapshot.id,body)),
-      recordMeta(request,snapshot),
-    ]);
-  }
+export function cacheLegacyRecords(request:DoorRequest,snapshot:DoorSnapshot):D1Sql[] {
+  return [...jsonChunks(keyRows(snapshot),400_000).map(body => sql(`INSERT INTO ik_door_records(plan_id,record_key,ordinal,body)
+    SELECT ?,${item(0)},${item(1)},${item(2)} FROM json_each(?) e`,snapshot.id,body)),recordMeta(request,snapshot)];
+}
+
+function correctedRecordMeta(request:DoorRequest,id:string) {
+  return sql(`UPDATE ik_door_plans SET record_count=record_total,record_verified=record_revision+1,
+    record_order=(${recordChain} SELECT COUNT(*) FROM chain) WHERE id=?`,id,...recordScope(request),id);
 }
 
 /** A legacy writer supplied no prior pointers. Rebuild the predecessor's
  * materialized index from its own versions in the transaction moving both heads. */
-export function restoreRecordHead(request:DoorRequest,id:string|null):D1Sql[] {
+export function restoreRecordHead(request:DoorRequest,id:string|null,undone?:string):D1Sql[] {
   const args=recordScope(request);
+  // A complete current head changes only the retiring layer's keys. Resolve
+  // their previous winners from authenticated rows, including legacy layers
+  // whose writer never stored previous pointers.
+  const versions=undone ? `SELECT r.plan_id,r.record_key,r.ordinal,${depth} AS seq FROM ik_door_records changed
+    CROSS JOIN chain c CROSS JOIN ik_door_records r ON r.plan_id=c.id AND r.record_key=changed.record_key WHERE changed.plan_id=?` : storedVersions;
   return [
-    sql(`DELETE FROM ik_door_live_records WHERE ${scope}`,...args),
-    ...(id ? [assertion(completeRecordChain(request,id)),
+    sql(`DELETE FROM ik_door_live_records WHERE ${scope}`+(undone?' AND plan_id=?':''),...args,...undone?[undone]:[]),
+    ...(id ? [assertion(certifiedChain(request,id)),
       // A rebuilt head now uses full depth, including a former v0.7.56 reset.
-      sql(`UPDATE ik_door_plans SET record_order=(${recordChain} SELECT COUNT(*) FROM chain) WHERE id=?`,id,...args,id),
-      sql(`${recordChain}, versions AS (${storedVersions}), ${rankedRecords}
+      correctedRecordMeta(request,id),
+      sql(`${recordChain}, versions AS (${versions}), ${rankedRecords}
         INSERT INTO ik_door_live_records(installation_id,namespace,record_key,plan_id,plan_order,ordinal)
-        SELECT ?,?,record_key,plan_id,seq,ordinal FROM winners`,id,...args,...args)] : []),
-    sql(`UPDATE ik_door_namespaces SET record_head=? WHERE ${scope}`,id,...args),
+        SELECT ?,?,record_key,plan_id,seq,ordinal FROM winners`,id,...args,...undone?[undone]:[],...args)] : []),
+    sql(`UPDATE ik_door_namespaces SET record_head=?,live_verified=live_revision+(record_head IS NOT ?) WHERE ${scope}`,id,id,...args),
   ];
 }
 
 export async function recordHeadMove(request:DoorRequest,candidate:string,next:string|null,advance:boolean,indexed:boolean):Promise<D1Sql[]> {
+  const {cert}=await recordView(request,candidate),args=recordScope(request);
   if (advance && indexed) {
-    return [liveWrites(request,candidate),sql(`UPDATE ik_door_namespaces SET record_head=? WHERE ${scope}`,candidate,...recordScope(request))];
+    // A retained Worker may have published a partial materialization. Use the
+    // delta only if its starting index is the verified, complete predecessor.
+    const state=await request.options.database.prepare(`SELECT live_revision FROM ik_door_namespaces
+      WHERE ${scope} AND (live_verified=live_revision OR (head_id IS NULL AND NOT EXISTS(
+        SELECT 1 FROM ik_door_live_records WHERE ${scope})))`).bind(...args,...args).first<{live_revision:number}>();
+    if(state)return [assertion(cert),assertion(sql(`EXISTS(SELECT 1 FROM ik_door_namespaces WHERE ${scope} AND live_revision=?)`,...args,state.live_revision)),
+      correctedRecordMeta(request,candidate),liveWrites(request,candidate),
+      sql(`UPDATE ik_door_namespaces SET record_head=? WHERE ${scope}`,candidate,...args)];
   }
-  // Recovery may be publishing a legacy plan reviewed before the upgrade,
-  // or finishing an Undo whose kit transaction committed before the restart.
-  const view=await recordView(request,candidate);
-  await cacheLegacyRecords(request,view.legacy);
-  return [assertion(completeRecordChain(request,candidate)),...restoreRecordHead(request,next)];
+  return [assertion(cert),...restoreRecordHead(request,next)];
 }

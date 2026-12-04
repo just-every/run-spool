@@ -107,7 +107,7 @@ export async function fieldAccounting({origin,cookie,scratch,json,req}) {
   const report=await resumed.reconcile(planned.planId);assert.equal(report.ok,true);
   assert.equal(report.sentry.rules.pending,1,'import creates a pending proposal');
   assert.equal(report.sentry.rules.created,0);
-  const history=(await json('/api/imports/business')).history.find(row=>row.planId===planned.planId);
+  const history=(await json('/api/imports/business?pages=1')).history.find(row=>row.planId===planned.planId);
   assert.deepEqual(history.sentry.rules,report.sentry.rules,'the owner history and reconciliation expose the same approval state');
   assert.equal(report.sentry.sourcePayloadBytes,facts.sourcePayloadBytes);
   assert.equal(report.sentry.byteLedger.reduce((n,r)=>n+r.sourceBytes,0),report.sentry.sourcePayloadBytes);

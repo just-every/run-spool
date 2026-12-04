@@ -5,8 +5,8 @@ import { sentryDoorClient } from '../../scripts/sentry-import.mjs';
 import { signJws } from '../../src/modules/agent-door/conformance/crypto.mjs';
 import { agentRuntime } from '../agent-door/runtime.mjs';
 
-export async function upgradeFixture(initialBuild) {
- const app=await agentRuntime({},undefined,{initialBuild,mailProvider:'none'});
+export async function upgradeFixture(initialBuild,options={}) {
+ const app=await agentRuntime({},undefined,{initialBuild,mailProvider:'none',...options});
  try {
   await app.adopt();
   const organization='mixed-upgrade', namespace='sentry-org:'+organization;

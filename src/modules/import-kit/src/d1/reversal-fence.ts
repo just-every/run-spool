@@ -18,6 +18,10 @@ type Action = 'undo' | 'rollback';
 const reversing = (action: Action) => action === 'undo' ? 'undoing' : 'rolling_back';
 const terminal = (action: Action) => action === 'undo' ? 'undone' : 'rolled_back';
 
+export function reversalPrecondition(context:D1ImportContext):D1Sql[] {
+  return context.reversalPublication?[guard(context.reversalPublication.precondition)]:[];
+}
+
 /** Appended after every other write of a verified strict reversal batch, so the
  * captured revision includes this batch's own custody changes. Only the complete
  * inventory path classifies entry reuse; a fenced batch carries it forward. */
@@ -68,14 +72,14 @@ export async function fencedReversal(id: string, action: Action, context: D1Impo
       if (!current(row, action, context)) return count ? published : undefined;
       const job = fencedJob(row);
       await captureJobLayout(job, row, context, action);
-      const statements: D1Sql[] = [...jobLayoutGuards(job), ...streamBoundary(id, action),
+      const statements: D1Sql[] = [...reversalPrecondition(context), ...jobLayoutGuards(job), ...streamBoundary(id, action),
         guard(sql('NOT EXISTS(SELECT 1 FROM ik_d1_history WHERE job_id=?)', id)),
         guard(sql('EXISTS(SELECT 1 FROM ik_jobs j JOIN ik_d1_custody_states s ON s.job_id=j.id JOIN ik_d1_reversal_fences f ON f.job_id=j.id WHERE j.id=? AND j.state=? AND j.fence=? AND j.fingerprint=? AND j.error IS NULL AND s.revision=? AND f.action=? AND f.fence=j.fence AND f.state_revision=s.revision)', id, job.state, job.fence, job.fingerprint, row.state_revision, action))];
       const { results: rows } = await db.prepare('SELECT * FROM ik_provenance WHERE job_id=? AND reversed=0 ORDER BY ordinal DESC,effect_ordinal DESC LIMIT ?').bind(id, batchSize + 1).all();
       const batch = rows.slice(0, batchSize), predecessors = new Map<string, any>();
       for (const prior of (await db.prepare('SELECT * FROM ik_d1_history WHERE successor_id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(batch.map(raw => raw.id))).all()).results) predecessors.set(prior.successor_id, prior);
       // The request that publishes the first `count` rows, with its one return read.
-      const publication = (statements: D1Sql[], count: number) => [...statements, ...reversalProgress(job, action, count === rows.length, [...new Set(batch.slice(0, count).map(raw => raw.source_identity))]), ...recordReversalFence(id, action, job.erasedRecords!, false)];
+      const publication = (statements: D1Sql[], count: number) => [...statements, ...reversalProgress(job, action, count === rows.length, [...new Set(batch.slice(0, count).map(raw => raw.source_identity))]), ...recordReversalFence(id, action, job.erasedRecords!, false), ...count === rows.length ? context.reversalPublication?.completion ?? [] : []];
       let processed = 0, planned = atomicCount(context, action, publication(statements, 0), 1);
       for (const raw of batch) {
         // Leave room for this row's reads; the exact request is counted once built.

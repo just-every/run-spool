@@ -1,3 +1,4 @@
+import { importDoorRecordSealSchema } from './record-seal-schema.ts';
 // Install on existing doors after their snapshot and namespace tables. All
 // record bodies are private snapshot custody and go with the original chunks.
 export const importDoorRecordSchema = [
@@ -24,4 +25,5 @@ export const importDoorRecordSchema = [
   `CREATE TRIGGER ik_door_withdraw_records AFTER DELETE ON ik_door_plan_chunks
    WHEN NOT EXISTS(SELECT 1 FROM ik_door_plan_chunks c WHERE c.plan_id=OLD.plan_id)
    BEGIN DELETE FROM ik_door_records WHERE plan_id=OLD.plan_id; END`,
+  ...importDoorRecordSealSchema,
 ] as const;
