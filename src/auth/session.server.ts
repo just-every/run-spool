@@ -12,17 +12,12 @@ import type { MailSender } from '../modules/operator-auth/index.mjs';
 import type { Session } from '../modules/operator-auth/index.mjs';
 import type { TeamSession } from '../domain/members/model';
 import { budgetedClientIp } from './sign-in-budget.server';
+import { checkpointOwnerMailbox, mailRestoreGenerationSql } from './mail-restore-state.mjs';
 import { savedInstallationName } from '../installation-name.ts';
 import branding from '../branding.json' with { type: 'json' };
 export function authConfig(env: Bindings) {
  return { origin: env.AUTH_ORIGIN, OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET,
-  // Migration 0077 records the committed restore after imported audit events.
-  // The predecessor writes the same fact and retention keeps its sequence.
-  ownerMailRestoreGenerationSql: `SELECT COALESCE((
-    SELECT sequence FROM spool_audit_events WHERE project_label IS NULL
-      AND action='archive.restore' AND subject_kind='installation' AND outcome='succeeded'
-      AND source IN ('transaction','service') ORDER BY sequence DESC LIMIT 1
-  ), 0) AS generation`,
+  ownerMailRestoreGenerationSql: mailRestoreGenerationSql,
   INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS,
   SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_PROVIDER === 'none' ? undefined : env.MAIL_FROM, local: env.AUTH_LOCAL === 'true', dependencies: true,
   branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };
@@ -35,7 +30,9 @@ export function operatorAuth(env: Bindings, teamInvites = false, mailSender: Mai
    return actor.role==='owner' || !!await env.DB.prepare("SELECT 1 FROM spool_members WHERE operator_id=? AND role='admin' AND state='active'").bind(actor.id).first();
   },
   mailSender, clientIp: budgetedClientIp(env),
-  hooks: { beforeMagicLink: ownerOnlySignIn(env) },
+  hooks: { beforeMagicLink: ownerOnlySignIn(env), afterConfirm: async ({ operator }) => {
+   if (operator.role === 'owner') await checkpointOwnerMailbox(env.DB);
+  } },
   deferredEmailSignIn: mailSuppressed(env) || env.MAIL_RECIPIENTS === 'owner' ? undefined : rosterEmailSignIn(env.DB),
  });
  // MAIL_RECIPIENTS=owner mails sign-in links to OWNER_EMAIL alone, so the owner keeps that address: moving it would end
@@ -88,7 +85,10 @@ export async function authResponse(request: Request, env: Bindings) {
  const linked = firstLink
   ? await finishProjectAtClaim(request,env,() => dependencies.handle(request))
   : await dependencies.handle(request);
- if (linked) return linked;
+ if (linked) {
+  if (firstLink && linked.ok) await checkpointOwnerMailbox(env.DB);
+  return linked;
+ }
  const path = new URL(request.url).pathname;
  if (['/auth/confirm', '/auth/owner-signin'].includes(path) && ['GET', 'HEAD'].includes(request.method)) {
   const name = await savedInstallationName(env.DB);

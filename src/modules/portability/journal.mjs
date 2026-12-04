@@ -1,3 +1,4 @@
+import { purgeTransferJobs } from '../../auth/mail-restore-state.mjs';
 import { all, statement, state, insist, quote } from './storage.mjs';
 import { canonicalJson, sha256 } from './hash.mjs';
 import { sidecar } from './copies.mjs';
@@ -16,7 +17,7 @@ export async function redactionStatements(db) {
 export async function invalidateTransfersStatements(db) {
   const tables=await all(db,"SELECT name FROM sqlite_master WHERE type='table' AND (name GLOB 'rer_portability_snap_*' OR name GLOB 'rer_portability_stage_*')");
   return [...tables.map(x=>db.prepare(`DROP TABLE ${quote(x.name)}`)),db.prepare('DELETE FROM rer_portability_segments'),db.prepare('DELETE FROM rer_portability_parts'),
-    db.prepare('DELETE FROM rer_portability_jobs'),db.prepare('UPDATE rer_portability_state SET import_job=NULL,applying=0 WHERE id=1')];
+    ...await purgeTransferJobs(db),db.prepare('UPDATE rer_portability_state SET applying=0 WHERE id=1'),db.prepare('UPDATE rer_portability_state SET import_job=NULL WHERE id=1')];
 }
 export async function journal(db,source) {
   return (await all(db,'SELECT tombstone FROM rer_portability_journal WHERE source=? ORDER BY tombstone',source)).map(x=>x.tombstone);

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {providerClaimFixture} from './agent-door/first-project-idp.mjs';
 import {testOwner} from './auth.mjs';
 import {archive, restore} from './owner-erasure/helpers.mjs';
-import {ownerMailInstallation} from './owner-mail-runtime.mjs';
+import {ownerMailInstallation, restoreWithLostAcknowledgement} from './owner-mail-runtime.mjs';
 
 async function projects(app) {
  const response = await app.request('/api/projects');
@@ -44,7 +44,10 @@ try {
 } finally {await source.app.close();}
 
 for (const provider of ['rer', 'cloudflare']) {
- const target = await ownerMailInstallation(provider);
+ const losePublishAcknowledgement = provider === 'cloudflare';
+ const target = await ownerMailInstallation(provider, undefined, {
+  loseAcknowledgementAt: losePublishAcknowledgement ? 'complete' : undefined,
+ });
  try {
   await target.bootstrap();
   const original = await owner(target.app);
@@ -58,8 +61,9 @@ for (const provider of ['rer', 'cloudflare']) {
   assert.ok(damaged.status >= 400, 'a damaged archive is refused');
   assert.deepEqual(await projects(target.app), [], 'a refused restore brings nothing');
   await target.accepted(`${provider} refused restore leaves delivery authorization in place`);
-  const restored = await restore(target.app, saved);
+  const restored = await (losePublishAcknowledgement ? restoreWithLostAcknowledgement : restore)(target.app, saved);
   assert.equal(restored.status, 200, restored.body?.error);
+  assert.equal(restored.body.restored, true);
   assert.deepEqual(await projects(target.app), ['synthetic-restored']);
   assert.deepEqual(await owner(target.app), original, 'restore preserves the destination owner');
   assert.deepEqual(await history(target.app), originalHistory, 'restore preserves the destination claim ledger');
@@ -73,6 +77,19 @@ for (const provider of ['rer', 'cloudflare']) {
   await target.accepted(`${provider} ordinary retention preserves the fresh confirmation`);
  } finally {await target.app.close();}
 }
+
+const interrupted = await ownerMailInstallation('rer', undefined, {loseAcknowledgementAt: 'applying'});
+try {
+ await interrupted.bootstrap();
+ await interrupted.confirm();
+ await interrupted.accepted('the owner confirms their mailbox before the interrupted restore');
+ const restored = await restoreWithLostAcknowledgement(interrupted.app, saved);
+ assert.ok(restored.status >= 400, 'the unpublished restore returns a failure');
+ const job = await interrupted.app.DB.prepare("SELECT phase FROM rer_portability_jobs WHERE kind='import' ORDER BY rowid DESC LIMIT 1").first();
+ assert.equal(job?.phase, 'aborted', 'the driver aborts the unpublished restore');
+ assert.deepEqual(await projects(interrupted.app), [], 'the aborted restore publishes no projects');
+ await interrupted.accepted('the unpublished abort preserves the verified mailbox');
+} finally {await interrupted.app.close();}
 
 const identityProvider = await providerClaimFixture();
 const linked = await ownerMailInstallation('cloudflare', identityProvider);
@@ -100,4 +117,4 @@ try {
  await linked.accepted('the occupied-destination refusal preserves the native provider claim and mail proof');
 } finally {await linked.app.close();}
 
-console.log('Owner mail proof passed for the managed relay, Cloudflare mail and a native provider claim.');
+console.log('Owner mail proof passed for the managed relay, Cloudflare mail, a native provider claim and both restore acknowledgement losses.');

@@ -11,18 +11,56 @@ const accountId = randomBytes(16).toString('hex');
 const cloudflareEndpoint = `https://api.cloudflare.com/client/v4/accounts/${accountId}/email/sending/send`;
 const ip = {'CF-Connecting-IP': '192.0.2.1'};
 
-export async function ownerMailInstallation(mailProvider, identityProvider) {
+// Run inside the emitted Worker's D1 wrapper. The real batch commits before
+// the fixture drops its reply. A later batch in the same phase keeps its reply.
+function restoreAcknowledgementMeter(db, phase) {
+ const metrics = {lostRestoreAcknowledgements: 0};
+ const precedingPhase = phase === 'applying' ? 'staging' : 'applying';
+ const currentPhase = async () => (await db.prepare(
+  "SELECT phase FROM rer_portability_jobs WHERE kind='import' ORDER BY rowid DESC LIMIT 1",
+ ).first())?.phase;
+ const database = new Proxy(db, {get(target, key) {
+  if (key !== 'batch') return typeof target[key] === 'function' ? target[key].bind(target) : target[key];
+  return async statements => {
+   const before = await currentPhase();
+   const result = await target.batch(statements);
+   if (!metrics.lostRestoreAcknowledgements && before === precedingPhase && await currentPhase() === phase) {
+    metrics.lostRestoreAcknowledgements++;
+    throw new Error('Synthetic D1 restore acknowledgement lost');
+   }
+   return result;
+  };
+ }});
+ return {database, metrics};
+}
+
+export async function restoreWithLostAcknowledgement(app, text) {
+ const response = await fetch(app.origin + '/api/restore', {
+  method: 'POST', headers: {Origin: app.origin, Cookie: app.cookie, Connection: 'close',
+   'Content-Type': 'application/x-ndjson', 'X-Confirm-Restore': 'yes'}, body: text,
+ });
+ const body = await response.json();
+ const metrics = JSON.parse(response.headers.get('X-Fixture-D1') ?? '{}');
+ assert.equal(metrics.lostRestoreAcknowledgements, 1, 'the real restore batch committed and its reply was dropped');
+ return {status: response.status, body};
+}
+
+export async function ownerMailInstallation(mailProvider, identityProvider, {loseAcknowledgementAt} = {}) {
  const cloudflare = mailProvider === 'cloudflare';
  const mailEndpoint = cloudflare ? cloudflareEndpoint : relay;
  const fingerprint = randomBytes(32).toString('hex');
  const versionId = randomUUID();
  const sent = [];
+ // admissionRuntime writes this source into the local Worker fixture.
+ const meterDatabase = loseAcknowledgementAt && {
+  toString: () => `db => (${restoreAcknowledgementMeter.toString()})(db, ${JSON.stringify(loseAcknowledgementAt)})`,
+ };
  const app = await admissionRuntime({
   MAIL_RECIPIENTS: 'owner', MAIL_FROM: 'noreply@relay.example.test',
   ...(cloudflare ? {MAIL_ACCOUNT_ID: accountId} : {MAIL_RELAY_URL: relay}),
   RER_DEPLOY_FINGERPRINT: fingerprint, RER_VERSION: {id: versionId, tag: '', timestamp: ''},
   ...identityProvider?.bindings,
- }, {hostedMail: true, mailProvider, async networkEdge(request) {
+ }, {hostedMail: true, mailProvider, meterDatabase, async networkEdge(request) {
   if (identityProvider && request.url !== mailEndpoint) return identityProvider.networkEdge(request);
   assert.equal(request.url, mailEndpoint);
   assert.equal(request.method, 'POST');

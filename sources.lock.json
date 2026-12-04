@@ -2654,7 +2654,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "bb88ab43cc35277b6eddbc335c6dcfaf3fce4fced5c5087ff50a9ba0c631c4d6",
+      "sha256": "54a2a7f597c411907baedab0f5812133d460cce1cb75fcbb64537b0c8080b008",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2902,7 +2902,7 @@
       "executable": false
     },
     "DIVERGENCE.md": {
-      "sha256": "ad27dae9e86ad8fca5cf0e2edfd90005124d8b0cfc4ec447dc675638ff946766",
+      "sha256": "8823d6b0d04878ba8b11969690ecdd89c6d1b89a43dca6a70e5a47d4c9731210",
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
@@ -4630,7 +4630,7 @@
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "7c4e73c1ead3d569410b886d63aff8223e74ba9a1c0d19ba33070c48b1cb3230",
+      "sha256": "a660b8a61fc2058b447c66e8dd05ced8b66ddb2f46a7bec4450f756c2cf447b3",
       "executable": false
     },
     "rer-project.json": {
@@ -5561,6 +5561,10 @@
       "sha256": "e20bd36a0ae966774c9c5b2c9a9850c3c934f17532be988adb667ee557c4dfa6",
       "executable": false
     },
+    "src/auth/mail-restore-state.mjs": {
+      "sha256": "b14b1ce88f59522a3bbda1f4ab5240edd28b7e6f22d7b820eb79bc4cc2b66984",
+      "executable": false
+    },
     "src/auth/mail.server.mjs": {
       "sha256": "4ae7f57802bfd6a6586d7563ac6ea86d09e940e8ad873c0c64a38fc79217ee38",
       "executable": false
@@ -5586,7 +5590,7 @@
       "executable": false
     },
     "src/auth/session.server.ts": {
-      "sha256": "ee23a91df7102743a1f883adaec356a23ccf9ce89d0bef3dd0122079895d165a",
+      "sha256": "a804cb29de6cbd9125e083374e453cedfbe942032021205a7acd5d328e137cec",
       "executable": false
     },
     "src/auth/sign-in-budget.server.ts": {
@@ -10446,7 +10450,7 @@
       "executable": false
     },
     "src/modules/portability/import.mjs": {
-      "sha256": "5f1c75665d447c72c1b3889aab71ca23d522e97f4853f1d5704f4adb855dde43",
+      "sha256": "d37215d9e815da9d159b288d352a69cc81064147cc5cada5ecc6696b9b4b80b6",
       "executable": false
     },
     "src/modules/portability/index.d.mts": {
@@ -10458,7 +10462,7 @@
       "executable": false
     },
     "src/modules/portability/journal.mjs": {
-      "sha256": "cfd1ddc8547c8c7411420e410ebaac3caf55b24988892e4a473dcc1b4bfdfcc9",
+      "sha256": "bcf6fdbaf32ddc14e43aec3e6f67ae54194ae9c2a66428c643ef400d04664a53",
       "executable": false
     },
     "src/modules/portability/ledgers.mjs": {
@@ -12086,11 +12090,11 @@
       "executable": false
     },
     "tests/owner-mail-proof.mjs": {
-      "sha256": "c4a239020e6bb26e99ab58b9a7a907df9c14ec47b14f9d6f24665b049f1a4e39",
+      "sha256": "16e81112b12b9027315033418a224e940f3b2175608dc3a0a6fb0872d5389447",
       "executable": false
     },
     "tests/owner-mail-runtime.mjs": {
-      "sha256": "1a4a03b511a5eb5d8ee7f51fc9a5b1e2bd4eefc10184ce62695cbe664f42b142",
+      "sha256": "1194da523e26246de8e776a8df49a933b523d153816e891e3361c7ca957cd461",
       "executable": false
     },
     "tests/owner-setup-browser.mjs": {

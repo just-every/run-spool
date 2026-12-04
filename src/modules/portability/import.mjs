@@ -284,7 +284,11 @@ export async function abortImport(context,id,options={}) {
 async function abortLeasedImport(context,row) {
   const id=row.id;
   await removeOwned(context,id);row.phase='aborted';
-  await context.db.batch([...cleanCopyStatements(context.db,row),save(context.db,row),statement(context.db,'UPDATE rer_portability_state SET import_job=NULL,applying=0 WHERE id=1 AND import_job=?',id)]);
+  await context.db.batch([...cleanCopyStatements(context.db,row),save(context.db,row),
+    // The installation's restore triggers distinguish publication from cleanup
+    // using OLD.applying when the job pointer clears. Abort never publishes.
+    statement(context.db,'UPDATE rer_portability_state SET applying=0 WHERE id=1 AND import_job=?',id),
+    statement(context.db,'UPDATE rer_portability_state SET import_job=NULL WHERE id=1 AND import_job=?',id)]);
   return importStatus(context,id);
 }
 // A restore's staging outlives a worker that died mid-restore (a crashed process or workerd) and refuses

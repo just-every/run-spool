@@ -16,7 +16,7 @@ On the first reads after upgrading, Spool verifies large pre-0.7.56 import snaps
 
 ### Rollback
 
-Keep migration 0128_import_record_verification.sql in place when rolling back to 0.7.55 or 0.7.56. Redeploy the earlier version with the same database. Version 0.7.56 resumes its earlier owner-mail rules, including acceptance of a completed provider claim. Keep mail off on that version if fresh confirmation is required, and use `rer signin` from the deploying checkout for access. Before returning to 0.7.55, undo new imports newest first as described in the 0.7.56 changelog.
+Keep migration 0128_import_record_verification.sql in place when rolling back to 0.7.55 or 0.7.56. Redeploy the earlier version with the same database. Version 0.7.56 resumes its earlier owner-mail rules, including acceptance of a completed provider claim. Keep mail off on that version if fresh confirmation is required, and use `rer signin` from the deploying checkout for access. On return to .57, a retained unpublished .56 import keeps the previous confirmation. If .56 also purged its transfer history, an interrupted restore can look identical to a committed one. The owner must confirm a fresh native email link or a verified linked sign-in in that case. Before returning to 0.7.55, undo new imports newest first as described in the 0.7.56 changelog.
 
 ### Known limits
 

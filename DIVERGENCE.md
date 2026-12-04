@@ -59,3 +59,20 @@ The fact survives routine retention and transfer cleanup. Consumed claims and id
 keep their original sign-in and replay duties. The reviewed 0129 adoption
 replaces this representation after a signed 0.7.57 establishes the migration
 directory for the next upgrade.
+
+Signed .56 also clears an applying job on abort. Migration 0077 can then emit
+a successful-looking audit fact for an unpublished restore. Spool marks abort
+and transfer cleanup as nonpublication before clearing the job pointer inside
+the same D1 transaction. The publication batch retains its normal transition.
+The two portability adaptations are recorded against their Base copies.
+
+A private transfer checkpoint in `rer_portability_jobs` records the resolved
+audit generation and last completed import ID for an already-confirmed
+mailbox. Signed .56 purges all import jobs together. While the checkpoint
+survives, a matching last completed job proves there was no intervening
+publication. The .57 purge resolves that state before removing the jobs and
+retains only the generation. After a .56 purge, the audit fact and the
+serving source’s epoch fence determine whether a publication could have
+occurred. A genuinely ambiguous predecessor state requires a fresh owner
+confirmation. The checkpoint contains no owner identity and is excluded from
+archives with all transfer bookkeeping.
