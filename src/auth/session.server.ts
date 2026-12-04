@@ -1,7 +1,7 @@
 import { finishProjectAtClaim } from '../domain/first-project-claim.server';
 import { rosterEmailSignIn } from '../domain/members/first-sign-in';
 import { invitationPage } from './invitation.server';
-import { AuthError, createOperatorAuth, createAuthHandler, securityHeaders } from '../modules/operator-auth/index.mjs';
+import { AuthError, createOperatorAuth, createAuthHandler, createOwnerMailProofHandler, securityHeaders } from '../modules/operator-auth/index.mjs';
 import { readInput } from '../modules/operator-auth/input.mjs';
 import { CALLBACK, createDependencies } from '../modules/dependencies/index.mjs';
 import { createIdpOwnerClaimHandler } from '../modules/owner-claim/idp.mjs';
@@ -12,7 +12,7 @@ import type { MailSender } from '../modules/operator-auth/index.mjs';
 import type { Session } from '../modules/operator-auth/index.mjs';
 import type { TeamSession } from '../domain/members/model';
 import { budgetedClientIp } from './sign-in-budget.server';
-import { checkpointOwnerMailbox, mailRestoreGenerationSql } from './mail-restore-state.mjs';
+import { checkpointOwnerMailbox, mailRestoreGenerationSql, proofGenerationSql } from './mail-restore-state.mjs';
 import { savedInstallationName } from '../installation-name.ts';
 import branding from '../branding.json' with { type: 'json' };
 export function authConfig(env: Bindings) {
@@ -23,7 +23,7 @@ export function authConfig(env: Bindings) {
   branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };
 }
 export function operatorAuth(env: Bindings, teamInvites = false, mailSender: MailSender | undefined = operatorMail(env)) {
- const auth = createOperatorAuth({ db: env.DB, config: authConfig(env), mailProofDeployment: env,
+ const auth = createOperatorAuth({ db: env.DB, config: authConfig(env),
   rolePolicy: async ({ actor, action, role }) => {
    if (actor.role==='owner' && ['operators:list','sessions:list','sessions:revoke'].includes(action)) return true;
    if (!teamInvites || action!=='operators:invite' || role!=='member') return false;
@@ -53,7 +53,13 @@ export async function ownerSession(request: Request, env: Bindings, resolver?: (
  if (!session) return null;
  return session.operator.role === 'owner' ? session : resolver ? resolver(request,env,session) : null;
 }
+const ownerMailProof = createOwnerMailProofHandler<Bindings>(env => ({
+ db: env.DB, mailSender: operatorMail(env), mailProofDeployment: env,
+ config: { ...authConfig(env), ownerMailRestoreGenerationSql: proofGenerationSql },
+}));
 export async function authResponse(request: Request, env: Bindings) {
+ const proof = await ownerMailProof(request, env);
+ if (proof) return proof;
  const successor = await successorConfirmation(request, env); if (successor) return successor;
  // Spool renders its own form feedback from the structured auth result. Parse
  // native forms with Base's bounded input reader, then use its JSON transport.

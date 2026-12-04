@@ -2902,7 +2902,7 @@
       "executable": false
     },
     "DIVERGENCE.md": {
-      "sha256": "8823d6b0d04878ba8b11969690ecdd89c6d1b89a43dca6a70e5a47d4c9731210",
+      "sha256": "f255d784ef82e09cb0cd965d8bd4b7be6688bf4f942ac054a59312506c19aced",
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
@@ -5562,7 +5562,7 @@
       "executable": false
     },
     "src/auth/mail-restore-state.mjs": {
-      "sha256": "b14b1ce88f59522a3bbda1f4ab5240edd28b7e6f22d7b820eb79bc4cc2b66984",
+      "sha256": "a1059b8abba9cc9616d8d8d97ebab5666ef3f80b6cf4dd300fa96f82dabeaa18",
       "executable": false
     },
     "src/auth/mail.server.mjs": {
@@ -5590,7 +5590,7 @@
       "executable": false
     },
     "src/auth/session.server.ts": {
-      "sha256": "a804cb29de6cbd9125e083374e453cedfbe942032021205a7acd5d328e137cec",
+      "sha256": "a1fd16f38a34188e5b3522bc1b3de6dfc4b878315acac3ca9a8073b70855726f",
       "executable": false
     },
     "src/auth/sign-in-budget.server.ts": {

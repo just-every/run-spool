@@ -76,3 +76,12 @@ serving source’s epoch fence determine whether a publication could have
 occurred. A genuinely ambiguous predecessor state requires a fresh owner
 confirmation. The checkpoint contains no owner identity and is excluded from
 archives with all transfer bookkeeping.
+
+Spool supplies two static generation selections to the same Base bridge.
+The verified sign-in and first-grant transactions write the latest durable
+restore audit sequence directly into Base’s installation-local mailbox.
+The dedicated Base proof handler first recognizes that exact receipt. For
+an older receipt its reservation also checks the predecessor continuity
+described above. This read-side adaptation preserves a provable abort while
+keeping a freshly consumed link or verified provider grant independent of
+transfer-job retention. The edition never writes a Base mailbox itself.
