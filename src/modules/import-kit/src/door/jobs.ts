@@ -107,6 +107,7 @@ export async function status(request: DoorRequest, input: Record<string,unknown>
     caption:approval?approvalCaption(approval,row.fingerprint,failureCode):null};
 }
 export async function reconcile(request: DoorRequest, input: Record<string,unknown>) {
+  requireReportPages(request,input.cursor!==undefined);
   const row = await associated(request,await planRow(request,text(input.planId,'plan_id')));
   const paged=request.options.indexedLineage;
   let snapshot:DoorSnapshot|undefined;
@@ -123,10 +124,10 @@ export async function reconcile(request: DoorRequest, input: Record<string,unkno
   }
   const current = await lineage(request);
   if (current.head_id!==row.id) throw new DoorError('import_superseded',409);
-  const {records,next}=paged?await reportPage(request,row,input.cursor):{records:snapshot!.records,next:undefined};
+  const {records,total,next}=paged?await reportPage(request,row,input.cursor):{records:snapshot!.records,total:snapshot!.records.length,next:undefined};
   requireReportPages(request,next!==undefined);
-  const recordTotal=paged && snapshot ? snapshot.indexed?.records ?? snapshot.records.length : undefined;
-  if (recordTotal!==undefined && !next && recordTotal!==records.length) throw new DoorError('import_lineage_incomplete',409);
+  const recordTotal=paged && snapshot ? total : undefined;
+  if (snapshot && total<(snapshot.indexed?.records??snapshot.records.length)) throw new DoorError('import_lineage_incomplete',409);
   const report = await inspectRecords(request,records);
   await authorized(request);
   return {planId:row.id,fingerprint:row.fingerprint,bundleSha256:row.bundle_sha256,...report,...next?{cursor:next,...recordTotal!==undefined?{recordTotal}:{}}:{}};

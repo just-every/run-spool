@@ -66,9 +66,9 @@ export async function lineage(request: DoorRequest): Promise<{ head_id: string |
     if (next === current) return current;
     const scope = sql('installation_id=? AND namespace=? AND head_id IS ? AND pending_id IS ?', installation, namespace, current.head_id,current.pending_id);
     const move = request.options.indexedLineage && next.head_id !== current.head_id;
-    const indexWrites = move ? recordHeadMove(request,current.head_id,next.head_id,!!current.pending_id,
-      row?.record_delta===1 && current.record_head===current.head_id) : [];
     try {
+      const indexWrites = move ? await recordHeadMove(request,candidate,next.head_id,!!current.pending_id,
+        row?.record_delta===1 && current.record_head===current.head_id) : [];
       await transact(db, request.authority, [
         ...(move ? [assertion(sql(`EXISTS(SELECT 1 FROM ik_door_namespaces WHERE ${scope.sql} AND record_head IS ?)`, ...scope.params!,current.record_head)),...indexWrites] : []),
         sql(`UPDATE ik_door_namespaces SET head_id=?,pending_id=? WHERE ${scope.sql}`, next.head_id,next.pending_id,...scope.params!),

@@ -368,9 +368,12 @@ grant byte/record quotas instead. The 1,024-chunk bound limits one bundle to
 
 A strict-undo adapter can install `importDoorRecordSchema`, enable `indexedLineage` and
 implement `D1TargetAdapter.listSelected` to keep plans and reports bounded.
-The index keeps the current record per source key and the previous pointers
-needed for undo. A legacy head seeds the index from its verified snapshot on
-first use. Snapshot withdrawal removes the indexed records with the chunks.
+Reports use the newest version of each source key across the plan’s predecessors,
+including legacy snapshots written after indexed catch-ups. History can read
+unindexed legacy records from verified snapshots. Undo checks the lineage before
+reversing the current job and restores the predecessor’s live index with both
+head references. Incomplete lineage returns `409 import_lineage_incomplete`.
+Snapshot withdrawal removes the indexed records with the chunks.
 
 With indexed lineage, the plan summary counts all omitted source keys.
 Send `X-Import-Report-Pages: 1` on each request when the client can read every

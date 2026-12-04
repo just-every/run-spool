@@ -140,11 +140,21 @@ export async function readOwnerPlan(request:DoorRequest, planId:string, inventor
  const comparison=snapshot?rollbarComparison(snapshot,live):undefined;
  const sentry=snapshot?await sentryAccounting(db,snapshot,live,job):undefined;
  if(sentry&&lineage)sentry.nativeBytes=lineage.nativeBytes;
+ const undo=await undoAvailability(request,job,snapshot,live);
+ if (request.options.indexedLineage && job && ['completed','undoing'].includes(job.state)) {
+  const head=await request.options.database.prepare(`SELECT 1 FROM ik_door_namespaces n
+   JOIN ik_door_plans p ON p.id=n.head_id WHERE n.installation_id=? AND n.namespace=? AND p.job_id=? AND n.pending_id IS NULL`)
+   .bind(request.access.installationId,request.access.namespace,job.id).first();
+  if (!head && undo.available) {
+   undo.available=false;
+   undo.blockers.push({reasonCode:'import_superseded',kind:'import',label:null,labelReasonCode:null});
+  }
+ }
  const details = {...(sentry?{sentry}:{}),...(comparison?{comparison}:{}),...snapshot?{bugsnag:bugsnagReport(snapshot)}:{},organization, organizationReasonCode:organization === null ? (snapshot ? 'organization_unavailable' : 'snapshot_withdrawn') : null,
   projectIds, projectIdsReasonCode:snapshot ? null : 'snapshot_withdrawn',
   counts:snapshot?.plan.counts ?? null, countsReasonCode:snapshot ? null : 'snapshot_withdrawn',
   rejected, rejectedReasonCode:snapshot ? null : 'snapshot_withdrawn',
-  undo:await undoAvailability(request,job,snapshot,live),
+  undo,
   ...unknownJobTimes()};
  await finishOwnerRead(request);
  return details;

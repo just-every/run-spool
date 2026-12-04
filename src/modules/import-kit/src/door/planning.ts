@@ -27,6 +27,7 @@ export function preview(snapshot: DoorSnapshot, created: boolean) {
 }
 export async function plan(request: DoorRequest, input: Record<string, unknown>) {
   if (request.options.indexedLineage && input.goneCursor !== undefined) {
+    requireReportPages(request,true);
     if (Object.keys(input).some(key=>key!=='planId'&&key!=='goneCursor')) throw new DoorError('invalid_plan_input',400);
     const row=await planRow(request,text(input.planId,'plan_id'));
     if (row.record_delta!==1) throw new DoorError('invalid_plan_input',400);

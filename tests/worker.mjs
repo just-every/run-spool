@@ -9,7 +9,7 @@ import {authBindings} from './auth.mjs';
 import {finishProductRun,migrationFailure,workerOutput} from './product-diagnostics.mjs';
 import {emittedWorkerOptions} from './worker-options.mjs';
 
-export async function startTestWorker(port, bindings={}, {beforeMigration,deferMigration}={}) {
+export async function startTestWorker(port, bindings={}, {beforeMigration,deferMigration,initialBuild}={}) {
  let temporary,native,stopping,migrate;
  const origin=`http://127.0.0.1:${port}`,summary=workerOutput();
  const artifactDirectory=resolve('.artifacts'),runId=Date.now();
@@ -33,21 +33,25 @@ export async function startTestWorker(port, bindings={}, {beforeMigration,deferM
   const require=createRequire(import.meta.url);
   const miniflare=require(require.resolve('miniflare',{paths:[require.resolve('wrangler/package.json')]}));
   const {Miniflare,convertV4MiniflareOptions,Log,LogLevel}=miniflare;
-  const {worker,database,triggers}=await emittedWorkerOptions(resolve('dist/server/wrangler.json'),miniflare);
   const log=new Log(LogLevel.INFO);log.log=message=>output.add(message+'\n');
-  // One native listener owns the actual emitted app, disk assets and migrated D1.
-  // Wrangler dev's additional proxy hop is deliberately absent; no HTTP replay.
-  const options=convertV4MiniflareOptions({
-   ...worker,bindings:{...worker.bindings,...authBindings(origin),...bindings},
-   log,handleStructuredLogs:({message})=>output.add(message+'\n'),
-   resourcePersistencePath:resolve(temporary,'state/v3'),host:'127.0.0.1',port,
-   unsafeTriggerHandlers:triggers.length>0
-  });
-  // V4 conversion omits cron declarations. Preserve them in Miniflare's native
-  // scheduled trigger schema; Wrangler's local scheduling is explicitly manual.
-  if(triggers.length)options.workers[0].config.triggers=triggers;
-  native=new Miniflare(options);
-  await native.ready;
+  const start=async (configPath='dist/server/wrangler.json')=>{
+   const {worker,database,triggers}=await emittedWorkerOptions(resolve(configPath),miniflare);
+   // One native listener owns the actual emitted app, disk assets and migrated D1.
+   // Wrangler dev's additional proxy hop is deliberately absent; no HTTP replay.
+   const options=convertV4MiniflareOptions({
+    ...worker,bindings:{...worker.bindings,...authBindings(origin),...bindings},
+    log,handleStructuredLogs:({message})=>output.add(message+'\n'),
+    resourcePersistencePath:resolve(temporary,'state/v3'),host:'127.0.0.1',port,
+    unsafeTriggerHandlers:triggers.length>0
+   });
+   // V4 conversion omits cron declarations. Preserve them in Miniflare's native
+   // scheduled trigger schema; Wrangler's local scheduling is explicitly manual.
+   if(triggers.length)options.workers[0].config.triggers=triggers;
+   native=new Miniflare(options);
+   await native.ready;
+   return database;
+  };
+  let database=await start(initialBuild);
   try {
    const db=await native.getD1Database(database.binding);registerLegacyMail(origin,db);
    assert.equal((await db.prepare('PRAGMA foreign_keys').first()).foreign_keys,1,'D1 enforces foreign keys');
@@ -84,7 +88,7 @@ export async function startTestWorker(port, bindings={}, {beforeMigration,deferM
    }
    assert.equal(health.status,200,'Emitted Worker health succeeds');
   } finally { await health.body?.cancel(); }
-  return {origin,stop,migrate,scheduled:time=>fetch(origin+'/cdn-cgi/local/scheduled?time='+time+'&cron=*+*+*+*+*&format=json',{headers:{Connection:'close'}}),db:()=>native.getD1Database(database.binding),restart:async()=>{await native.dispose();native=new Miniflare(options);await native.ready;},diagnostic:()=>output.summary()};
+  return {origin,stop,migrate,scheduled:time=>fetch(origin+'/cdn-cgi/local/scheduled?time='+time+'&cron=*+*+*+*+*&format=json',{headers:{Connection:'close'}}),db:()=>native.getD1Database(database.binding),restart:async build=>{await native.dispose();database=await start(build);},diagnostic:()=>output.summary()};
  }catch(failure){
   output.add(String(failure));
   const result=await finishProductRun({failure,output,artifactDirectory,runId,cleanup:[['test-worker',stop]]});

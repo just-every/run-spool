@@ -37,8 +37,11 @@ continuations. Without that opt-in, the door refuses a partial report with
 
 `undo.available` describes the current job's reversal, including rollback of a
 failed apply. `undo.blockers[]` names records by kind and safe label with either
-`import_superseded` or `native_edit_conflict`. Supersession reads the kit's
-history layers; native conflicts compare current native revision, value and
+`import_superseded` or `native_edit_conflict`. For indexed imports, Undo is available only at the current head, including
+when newer catch-ups wrote disjoint records. The history and status reads
+include projects and bytes retained across mixed v0.7.56 snapshots. A gap in
+that lineage returns `409 import_lineage_incomplete` and blocks Undo.
+Native conflicts compare current native revision, value and
 attachment hashes with validated provenance, using the same strict comparison
 as undo. This read grants no write authority. Undo rechecks its existing guards
 when invoked, and a future edit can change availability.
