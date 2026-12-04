@@ -1566,6 +1566,20 @@
       ]
     },
     {
+      "path": "src/base/owner-claim-status.ts",
+      "originPath": "foundation/runtime/owner-claim-status.ts",
+      "revision": "2b7e96eb292c8e73f3dc4d08a6fb2b62df7ad81a",
+      "files": {
+        "src/base/owner-claim-status.ts": "c4cecefeb05b1e3d9f329a51a676b3fbedf0258ccbb6398e81100f43a0234b26"
+      },
+      "modes": {
+        "src/base/owner-claim-status.ts": "100644"
+      },
+      "originFiles": [
+        "foundation/runtime/owner-claim-status.ts"
+      ]
+    },
+    {
       "path": "src/base/page-style.ts",
       "originPath": "foundation/runtime/page-style.ts",
       "revision": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",

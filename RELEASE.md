@@ -1,12 +1,14 @@
 # Spool 0.7.57
 
+On a paired installation, a manager can verify the active native owner and read the stored import setting with a signed request to `POST /api/rer/owner-claim-status`.
+
 Sentry status reads the selected job’s custody and summarizes inherited projects and native bytes in D1. Catch-up apply uses smaller batches, resumes use the existing job, and plan responses reuse the checked snapshot.
 
 Project erasure clears the retained Sentry CSV and door snapshot. The CLI completes interrupted rollback. The import door can replan from sanitized records after it withdraws a credential-bearing original. Use the 0.7.57 CLI for paged owner and Business import reports.
 
 ### Updating
 
-Save a private native archive before updating. Apply the additive migration migrations/core/0128_import_record_verification.sql before starting Spool 0.7.57. Use rer 0.2.190 with the existing installation settings and deployment receipt.
+Save a private native archive before updating. Apply the additive migration migrations/core/0128_import_record_verification.sql before starting Spool 0.7.57. Use rer 0.2.194 with the existing installation settings and deployment receipt.
 
 On the first reads after upgrading, Spool verifies large pre-0.7.56 import snapshots a few layers per request. Use the Spool 0.7.57 CLI to retry “verification pending” (import_lineage_verification_pending) responses until verification finishes. The 0.7.56 CLI stops at the first such response.
 

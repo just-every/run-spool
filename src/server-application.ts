@@ -4,6 +4,7 @@ import { resolveMembership } from './domain/members/resolver';
 import { reportDialogResponse } from './domain/report-dialog/public.server';
 import { loaderResponse } from './domain/loader/public.server';
 import { dispatch } from './base/dispatch';
+import { OWNER_CLAIM_STATUS_PATH } from './base/owner-claim-status';
 import { authenticationResponse } from './auth/dispatch.server';
 import { ownerSession } from './auth/session.server';
 import { agentProject, agentReadPath } from './domain/agent-access';
@@ -48,8 +49,9 @@ export async function handle(request: Request, env: Bindings & AlertEnvironment,
   return afterOwnerPath(env,await finishProjectAtClaim(request,env,nativeClaim));
  }
  if (path === '/api/editor/config') return editorConfigResponse(request, env);
- // Run Edit Run's signed cutover read and the import door (owner session and
+ // Run Edit Run's signed reads and the import door (owner session and
  // Business grants) run before ordinary routing.
+ if (path === OWNER_CLAIM_STATUS_PATH) return (await import('./domain/rer-owner-claim-status.server')).rerOwnerClaimStatus(request, env);
  if (path === '/api/rer/cutover-status') return (await import('./domain/rer-cutover-status.server')).rerCutoverStatus(request, env);
  if (path.startsWith('/api/rer/import/')||path.startsWith('/api/operator/import/')) {
   const importDoor=await (await import('./domain/sentry-import/door.server')).importDoorResponse(request,env);if(importDoor)return importDoor;
