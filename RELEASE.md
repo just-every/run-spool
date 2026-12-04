@@ -6,6 +6,8 @@ Sentry status reads the selected job’s custody and summarizes inherited projec
 
 Project erasure clears the retained Sentry CSV and door snapshot. The CLI completes interrupted rollback. The import door can replan from sanitized records after it withdraws a credential-bearing original. Use the 0.7.57 CLI for paged owner and Business import reports.
 
+A restore clears the installation's record of the owner's confirmed mailbox. With managed email, the owner mail check then reports unverified and sends nothing until the owner signs in again by emailed link.
+
 ### Updating
 
 Save a private native archive before updating. Apply the additive migration migrations/core/0128_import_record_verification.sql before starting Spool 0.7.57. Use rer 0.2.194 with the existing installation settings and deployment receipt.
@@ -18,6 +20,8 @@ Keep migration 0128_import_record_verification.sql in place when rolling back to
 
 ### Known limits
 
+- `rer signin --mail` is not available in 0.7.57: the installation answers the request with 404 and sends nothing. To sign in without receiving mail, run `rer signin` from the deploying checkout.
+- The restore reset covers the mailbox the owner confirmed by emailed link. An installation whose owner was first claimed through a linked identity provider keeps passing the owner mail check after a restore without a new sign-in.
 - Alert bursts are paced: six emails a minute per installation. Webhook alert delivery is not batched yet; once the run's allowance is used, one webhook attempt runs per minute. Cold split proposals can still exceed a single Workers Free invocation’s CPU budget.
 - Native error intake, Sentry transactions, feedback and located logs can still return HTTP 403 on a project’s first identity-key collision when scrubbing rules are active.
 - Transaction measurements retain bounded observations. Spool does not store spans, transaction tags or request data.

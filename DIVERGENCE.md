@@ -25,3 +25,17 @@ the declared toolchain. A later Base refresh must reconcile these adaptations
 while retaining a patched rustls version.
 
 — Run Edit Run fleet, 2026-11-17.
+
+## Restore resets the owner mailbox proof (2026-12-04)
+
+Spool applies the portability part of Base commit 38aa60e2 (released in rer
+0.2.194) to its copy of `modules/portability` at dd98c098. `bookkeeping.mjs`
+lists the installation's local mail tables as platform tables, and `import.mjs`
+deletes each one that exists inside the guarded restore commit. A successful
+restore leaves the destination's managed owner-mail check unverified until its
+owner confirms a fresh emailed link; a refused restore changes nothing. Both
+files keep their upstream comparison baselines in `base-copies.json`. The rest
+of that Base commit, the local authority table and its reader, is not adopted
+in this release.
+
+— Run Edit Run fleet, 2026-12-04.

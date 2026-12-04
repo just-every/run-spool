@@ -4352,7 +4352,9 @@
         "src/modules/portability/export.mjs": "8fa76d1ceef21535d0c1fa31298326d971bd8520",
         "src/modules/portability/index.d.mts": "8fa76d1ceef21535d0c1fa31298326d971bd8520",
         "src/modules/portability/index.mjs": "8fa76d1ceef21535d0c1fa31298326d971bd8520",
-        "src/modules/portability/migration-history.mjs": "8fa76d1ceef21535d0c1fa31298326d971bd8520"
+        "src/modules/portability/migration-history.mjs": "8fa76d1ceef21535d0c1fa31298326d971bd8520",
+        "src/modules/portability/import.mjs": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+        "src/modules/portability/bookkeeping.mjs": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd"
       },
       "acknowledged": {
         "src/modules/portability/cli-options.mjs": {
@@ -4381,6 +4383,14 @@
         },
         "src/modules/portability/migration-history.mjs": {
           "sha256": "116999086dba6db77195631a6f922649366e7f511e9475531b0bfa7f2a9745fa",
+          "mode": "100644"
+        },
+        "src/modules/portability/import.mjs": {
+          "sha256": "5f1c75665d447c72c1b3889aab71ca23d522e97f4853f1d5704f4adb855dde43",
+          "mode": "100644"
+        },
+        "src/modules/portability/bookkeeping.mjs": {
+          "sha256": "4ac7dc1c5a819c704b5a588f54b57c35662b16b333d7e820c8a80a9d711f7588",
           "mode": "100644"
         }
       }

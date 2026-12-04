@@ -2654,7 +2654,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "e50827acebcf68fceda0eb3dbcc83f95eb41151af9be6f4f7493ae989fb07771",
+      "sha256": "56883623c731fb0fe7cd7abf849068eb2690abe20cda8af7ba63720551a9f531",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "b82081f6295bfc4615a17427710a412c30a1e138ca72d8b9fd0560df18e9133d",
+      "sha256": "0598c69973d3d02f27402086ad07662f9996db1fa03b57a81cc1eccbfb363d1e",
       "executable": false
     },
     "CLAUDE.md": {
@@ -2902,7 +2902,7 @@
       "executable": false
     },
     "DIVERGENCE.md": {
-      "sha256": "688b74a3c574c4128cd7b3480fdeda2973fec1e9858584d2d814418e8b0975fa",
+      "sha256": "7584b294fa0718f18fb9d7613c26e4c7b5007806b282790848b0c25f658d8b0c",
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
@@ -4298,7 +4298,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "2fc9c1fb11aa2fc6423cf43e3a6be2e9e671e2c39a46cd283a50f8aac43a5e99",
+      "sha256": "3f507625bf7a44f4030534c3f5d804ad42aa9a09d2e11b5c45e065501fc62c63",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4626,11 +4626,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "cee2ddb6562979e1256d77575f50d74bb8e9eb21a230231d02ad7bd5b603d3a2",
+      "sha256": "d9e7e579d088514436c542bec407906c7b95779494de77aa6e69dce0587b8db9",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "cddf827aa974069df687a15f019bfb861af51aa74984f525488c5a8e5ad45c5f",
+      "sha256": "6d55d2d18c5a5d456d78005520dad8643013b1c6b06ddf4e2cdbe2a40099333b",
       "executable": false
     },
     "rer-project.json": {
@@ -10350,7 +10350,7 @@
       "executable": false
     },
     "src/modules/portability/bookkeeping.mjs": {
-      "sha256": "61f835ee6cd2bdc41df3b410ffa1f08ef1b58d62d59a02c979d5ec99514c825c",
+      "sha256": "4ac7dc1c5a819c704b5a588f54b57c35662b16b333d7e820c8a80a9d711f7588",
       "executable": false
     },
     "src/modules/portability/bridge.mjs": {
@@ -10434,7 +10434,7 @@
       "executable": false
     },
     "src/modules/portability/import.mjs": {
-      "sha256": "016794dc7ce7e4e706e7c92eaac8a0f3c176245da0f1d64e350f961b662c9cf1",
+      "sha256": "5f1c75665d447c72c1b3889aab71ca23d522e97f4853f1d5704f4adb855dde43",
       "executable": false
     },
     "src/modules/portability/index.d.mts": {
@@ -12071,6 +12071,10 @@
     },
     "tests/owner-erasure/helpers.mjs": {
       "sha256": "2f2c0b43c7b8a33bb7d7fc8c3f6826f77769a101da6465e40d7f0f292fc8a684",
+      "executable": false
+    },
+    "tests/owner-mail-proof.mjs": {
+      "sha256": "ba2c65bde87ff546210c61a89a886bd0decb3bba89d2bbfe313abf351eb9fc67",
       "executable": false
     },
     "tests/owner-setup-browser.mjs": {

@@ -4,10 +4,12 @@ import { insist } from './storage.mjs';
 // Installation authority and transient working state, never product data.
 // Keep exact names except for SQLite/Cloudflare internals and portability's
 // own dynamic copies. Durable erasure receipts and dependency bindings travel.
+export const localMailTables = Object.freeze(['oa_local_mail_authority','oa_owner_mailboxes']);
 export const platformTables=Object.freeze([
   'sqlite_%','_cf_%','d1_migrations','rer_migrations','ik_d1_assertions',
   '_rer_deploy_migrations','_rer_portability_migrations','rer_portability_%',
   'rer_mail_development_outbox','rer_ai_development_outbox',
+  ...localMailTables,
   'rer_dependency_keys','rer_dependency_pending','rer_dependency_codes',
   'rer_command_receipts','rer_erasure_blobs','rer_erasure_guard',
   'rer_erasure_scope','rer_erasure_rates','rer_demo','agent_door_replay_aliases',
