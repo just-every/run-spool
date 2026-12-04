@@ -34,8 +34,26 @@ lists the installation's local mail tables as platform tables, and `import.mjs`
 deletes each one that exists inside the guarded restore commit. A successful
 restore leaves the destination's managed owner-mail check unverified until its
 owner confirms a fresh emailed link; a refused restore changes nothing. Both
-files keep their upstream comparison baselines in `base-copies.json`. The rest
-of that Base commit, the local authority table and its reader, is not adopted
-in this release.
+files keep their upstream comparison baselines in `base-copies.json`. The separate local authority table is held for 0.7.58.
 
 — Run Edit Run fleet, 2026-12-04.
+
+## Confirmed owner delivery on 0.7.57 (2026-12-04)
+
+Base d5c68e00049cc8ca07ca20a87090f28cf1bb45cc, shipped in rer 0.2.194,
+requires the same fresh local mailbox confirmation for managed relay and
+Cloudflare proof. It records a verified installation grant in the same
+transaction that admits the owner. Spool adapts that rule in `mail-proof.mjs`,
+`accounts/owner-mailbox.mjs` and `owner-claim/transaction.mjs`. Their upstream
+baselines remain in `base-copies.json`.
+
+Spool 0.7.57 uses the existing 0125 mailbox row. Its email field holds a JSON
+tuple of format, verified address and most recent completed local restore job
+ID (null before the first restore). Both the writer and the reservation check
+the original active owner and operator revision in their D1 transaction.
+The tagged value distinguishes fresh confirmation from a bare address written
+by a predecessor. The restore ID also fences a restore performed by the
+predecessor while serving the same D1. Consumed claims and identity bindings
+keep their original sign-in and replay duties. The reviewed 0129 adoption
+replaces this representation after a signed 0.7.57 establishes the migration
+directory for the next upgrade.

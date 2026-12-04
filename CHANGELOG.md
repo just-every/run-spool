@@ -3,15 +3,14 @@
 - On a paired installation, a manager can verify the active native owner and read the stored import setting with a signed request to `POST /api/rer/owner-claim-status`.
 - Sentry status reads the selected job’s custody and summarizes inherited projects and native bytes in D1. Catch-up apply uses smaller batches, resumes use the existing job, and plan responses reuse the checked snapshot.
 - Project erasure clears the retained Sentry CSV and door snapshot. The CLI completes interrupted rollback. The import door can replan from sanitized records after it withdraws a credential-bearing original. Use the 0.7.57 CLI for paged owner and Business import reports.
-- A restore clears the installation's record of the owner's confirmed mailbox. With managed email, the owner mail check then reports unverified and sends nothing until the owner signs in again by emailed link.
+- After upgrading or restoring, the owner mail check reports unverified and sends nothing until the owner confirms their mailbox on this installation. Sign in through an emailed link or a linked identity provider that verifies the owner's address. Managed relay and Cloudflare mail use the same check.
 - `rer signin --mail` is not available in 0.7.57: the installation answers the request with 404 and sends nothing. To sign in without receiving mail, run `rer signin` from the deploying checkout.
-- The restore reset covers the mailbox the owner confirmed by emailed link. An installation whose owner was first claimed through a linked identity provider keeps passing the owner mail check after a restore without a new sign-in.
 
 Save a private native archive before updating. Apply the additive migration migrations/core/0128_import_record_verification.sql before starting Spool 0.7.57. Use rer 0.2.194 with the existing installation settings and deployment receipt.
 
 On the first reads after upgrading, Spool verifies large pre-0.7.56 import snapshots a few layers per request. Use the Spool 0.7.57 CLI to retry “verification pending” (import_lineage_verification_pending) responses until verification finishes. The 0.7.56 CLI stops at the first such response.
 
-Keep migration 0128_import_record_verification.sql in place when rolling back to 0.7.55 or 0.7.56. Redeploy the earlier version with the same database. Before returning to 0.7.55, undo new imports newest first as described in the 0.7.56 changelog.
+Keep migration 0128_import_record_verification.sql in place when rolling back to 0.7.55 or 0.7.56. Redeploy the earlier version with the same database. Version 0.7.56 resumes its earlier owner-mail rules, including acceptance of a completed provider claim. Keep mail off on that version if fresh confirmation is required, and use `rer signin` from the deploying checkout for access. Before returning to 0.7.55, undo new imports newest first as described in the 0.7.56 changelog.
 
 ## 0.7.56 — 2026-12-04
 

@@ -1,4 +1,7 @@
 import { providerPinFence } from '../operator-auth/accounts/provider-pin.mjs';
+import { recordOwnerMailbox } from '../operator-auth/accounts/owner-mailbox.mjs';
+import { AuthStore } from '../operator-auth/accounts/store.mjs';
+import { demoEffectsEnabled } from '../demo/effects.mjs';
 import { OwnerClaimError } from './verify.mjs';
 
 // The existing bootstrap performs its limit batch before its admission batch.
@@ -74,7 +77,12 @@ export function bootstrapTransaction(db, claim, config, clock) {
           db.prepare("INSERT INTO oa_provider_session_pins(session_id,provider_id,issuer,client_id,linked_at) SELECT ?,provider_id,issuer,client_id,linked_at FROM oa_identity_providers WHERE provider_id='auth' AND status='linked'").bind(session),
           db.prepare('INSERT INTO oa_provider_sessions(session_id,issuer,subject,sid,generation) SELECT ?,?,?,?,generation FROM oa_auth_settings WHERE singleton=1').bind(session,claim.identity.issuer,claim.identity.subject,claim.identity.sid),
         ] : [];
-        const results = await db.batch([start, ...[...limits, ...statements].map(s => db.prepare(s.sql).bind(...s.args)), ...identity, finish]);
+        // Base d5c68e00: a verified installation grant confirms the mailbox in
+        // the admission batch. A managed claim supplies no verified identity.
+        const mail = claim.identity && !config.local && !demoEffectsEnabled()
+          ? await recordOwnerMailbox(new AuthStore(db), session, claim.email) : [];
+        const results = await db.batch([start, ...[...limits, ...statements].map(s => db.prepare(s.sql).bind(...s.args)), ...identity, finish,
+          ...mail.map(([sql, args]) => db.prepare(sql).bind(...args))]);
         committed = true;
         return results.slice(1 + limits.length, 1 + limits.length + statements.length);
       } catch {

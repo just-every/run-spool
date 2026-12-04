@@ -5,7 +5,7 @@ import {hashToken} from '../../src/modules/operator-auth/crypto.mjs';
 import {admissionRuntime} from '../admission-runtime.mjs';
 import {authBindings,testOwner,testSetupToken} from '../auth.mjs';
 
-export async function providerProject(bindings,{invalidAnswers=false}={}) {
+export async function providerClaimFixture() {
  const issuer='https://auth.company.invalid',client='spool',kid=randomUUID(),sub=randomUUID();
  const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
  const publicKey={...await webcrypto.subtle.exportKey('jwk',pair.publicKey),kid,alg:'ES256',use:'sig'};
@@ -31,10 +31,21 @@ export async function providerProject(bindings,{invalidAnswers=false}={}) {
    default: throw Error('Unexpected provider fixture route');
   }
  }
- const app=await admissionRuntime({...bindings,OWNER_NAME:'Cedar Lane Owner',IDENTITY_PROVIDER:issuer,INSTALLATION_KEY:randomBytes(32).toString('hex')},{hostedMail:true,networkEdge});
+ return {
+  bindings: {IDENTITY_PROVIDER:issuer,INSTALLATION_KEY:randomBytes(32).toString('hex')},
+  networkEdge,
+  async link(app) {
+   assert.equal((await app.call('/auth/dependencies/setup',{issuer,token:testSetupToken})).status,200);
+   return app.call('/.well-known/rer-link/callback',{issuer,code:randomUUID()});
+  },
+ };
+}
+
+export async function providerProject(bindings,{invalidAnswers=false}={}) {
+ const provider=await providerClaimFixture();
+ const app=await admissionRuntime({...bindings,OWNER_NAME:'Cedar Lane Owner',...provider.bindings},{hostedMail:true,networkEdge:provider.networkEdge});
  try {
-  assert.equal((await app.call('/auth/dependencies/setup',{issuer,token:testSetupToken})).status,200);
-  const linked=await app.call('/.well-known/rer-link/callback',{issuer,code:randomUUID()});
+  const linked=await provider.link(app);
   if(invalidAnswers){
    assert.equal(linked.status,400);
    assert.ok(await app.DB.prepare('SELECT 1 FROM rer_dependency_pending').first(),'invalid project answers must preserve pending provider approval');
