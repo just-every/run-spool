@@ -6,6 +6,7 @@ import {mkdir,mkdtemp,rm,writeFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {resolve} from 'node:path';
 import {archiveProjection} from './archive.mjs';
+import {archiveViews} from './execution/archive.mjs';
 import {launchBrowser} from './browser-launch.mjs';
 import {executionRuntime} from './execution/runtime.mjs';
 import {githubDouble} from './execution/github-double.mjs';
@@ -69,7 +70,7 @@ try{
  const pending=await app.json(`${p}/reproducers/${reproduced.reproducer.id}/runs`,'POST',{});
  const archive=await (await app.request('/api/archive')).text();
  assert.ok(/"kind":"fix_advanced"/.test(archive),'owner-triggered advances leave an audit row');
- const views=async runtime=>({reproducers:(await runtime.json(`${p}/reproducers?issue=${reproduced.issue}`)).reproducers,workflows:(await runtime.json(`${p}/fixes?issue=${reproduced.issue}`)).workflows.map(({connection,proofReference,...row})=>row)});
+ const views=runtime=>archiveViews(runtime,p,reproduced.issue);
  const before=await views(app);
  restored=await executionRuntime(restoredState,15477,{GITHUB_CONNECTION:github.connection});await restored.json('/api/restore','POST',archive,{'X-Confirm-Restore':'yes'});
  const historical={reproducers:before.reproducers.map(row=>({...row,runs:row.runs.map(run=>({...run,historical:true}))})),workflows:before.workflows.map(row=>({...row,historical:true,status:'historical'}))};
