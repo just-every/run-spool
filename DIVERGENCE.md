@@ -40,12 +40,13 @@ files keep their upstream comparison baselines in `base-copies.json`. The separa
 
 ## Confirmed owner delivery on 0.7.57 (2026-12-04)
 
-Base d5c68e00049cc8ca07ca20a87090f28cf1bb45cc, shipped in rer 0.2.194,
-requires the same fresh local mailbox confirmation for managed relay and
-Cloudflare proof. It records a verified installation grant in the same
-transaction that admits the owner. Spool adapts that rule in `mail-proof.mjs`,
-`accounts/owner-mailbox.mjs` and `owner-claim/transaction.mjs`. Their upstream
-baselines remain in `base-copies.json`.
+Base 322009c305c05b22a168667a1d99770b2b3fff57 extends the shared two-provider
+rule from d5c68e00049cc8ca07ca20a87090f28cf1bb45cc with a restore-generation
+query. Spool supplies that static query in `src/auth/session.server.ts`.
+The copied operator-auth runtime and the verified first-grant transaction and
+helper are byte-exact Base sources recorded in `base-copies.json`. The other
+owner-claim files retain their earlier pin, including Spool’s managed claim
+confirmation page. Numbered migrations retain their historical provenance.
 
 Spool 0.7.57 uses the existing 0125 mailbox row. Its email field holds a JSON
 tuple of format, verified address and sequence of the last committed installation

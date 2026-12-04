@@ -16,6 +16,13 @@ import { savedInstallationName } from '../installation-name.ts';
 import branding from '../branding.json' with { type: 'json' };
 export function authConfig(env: Bindings) {
  return { origin: env.AUTH_ORIGIN, OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET,
+  // Migration 0077 records the committed restore after imported audit events.
+  // The predecessor writes the same fact and retention keeps its sequence.
+  ownerMailRestoreGenerationSql: `SELECT COALESCE((
+    SELECT sequence FROM spool_audit_events WHERE project_label IS NULL
+      AND action='archive.restore' AND subject_kind='installation' AND outcome='succeeded'
+      AND source IN ('transaction','service') ORDER BY sequence DESC LIMIT 1
+  ), 0) AS generation`,
   INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS,
   SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_PROVIDER === 'none' ? undefined : env.MAIL_FROM, local: env.AUTH_LOCAL === 'true', dependencies: true,
   branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };

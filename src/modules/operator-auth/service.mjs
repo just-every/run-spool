@@ -27,7 +27,7 @@ import { devAdmitted } from './dev-admission.mjs';
 import { oneClickAccounts } from './accounts/one-click.mjs';
 import { delegatedAdministration } from './accounts/delegated.mjs';
 import { ownerMailProof } from './mail-proof.mjs';
-import { demoEffectsEnabled } from '../demo/effects.mjs';
+import { verifiedLinkMailbox } from './accounts/owner-mailbox.mjs';
 
 export { STEP_UP_ACTIONS, STEP_UP_SECONDS } from './identity/email-link/index.mjs';
 export function createOperatorAuth(options) {
@@ -36,7 +36,7 @@ export function createOperatorAuth(options) {
   if (typeof clientIp !== 'function') throw new AuthError('client_ip_required', 503);
   if (!hooks || typeof hooks !== 'object' || ['beforeMagicLink', 'afterConfirm', 'audit'].some(name => hooks[name] !== undefined && typeof hooks[name] !== 'function')) throw new AuthError('invalid_configuration', 503);
   if (Object.hasOwn(options, 'accounts') || Object.hasOwn(options, 'proofs')) return createNativeAuth({ db, config, accounts: nativeAccounts, proofs, mailSender, clientIp, clock, hooks, fetch, waitUntil, businessSettings: options.businessSettings });
-  const store = new AuthStore(db);
+  const store = new AuthStore(db, config.ownerMailRestoreGenerationSql);
   const sessions = oaSessions({ config, store, clock });
   const { hash, newSession, completed, authenticate } = sessions;
   const accounts = createOaAccounts({ config, store, clock, sessions, rolePolicy });
@@ -84,8 +84,7 @@ export function createOperatorAuth(options) {
         const { link } = approval;
         await requireRoute({ email: link.email, role: link.role, status: link.kind === 'invite' ? 'invited' : 'active' });
         const session = await newSession();
-        const verifiedOwnerEmail = !config.local && !demoEffectsEnabled() && link.kind === 'magic' && !link.dev &&
-          link.role === 'owner' && link.email === config.OWNER_EMAIL ? link.email : undefined;
+        const verifiedOwnerEmail = verifiedLinkMailbox(config, link, link.role === 'owner');
         const record = await store.consume(digest, now, session, config.allowList, approval.issuer, null, verifiedOwnerEmail);
         return completed(session, record, record?.returnTo);
       },

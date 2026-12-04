@@ -1,6 +1,7 @@
 import { businessSettingsControls } from '../business-settings.mjs';
 // Native composition never constructs an OA account/session store. The seed
 // selects its tenant in these adapters, before any request is handled.
+import { verifiedLinkMailbox, verifiedPrincipalMailbox } from './owner-mailbox.mjs';
 import { AuthError, deny } from '../errors.mjs';
 import { accountsAdapter, person } from './adapter.mjs';
 import { emailAllowed } from './roles.mjs';
@@ -38,7 +39,11 @@ export function createNativeAuth({ businessSettings, accounts, proofs, db, confi
   };
   // Filtering is shared; the adapter must repeat these authority conditions in
   // every mutation transaction (a read here alone cannot fence a racing change).
-  const admittedAccounts = Object.fromEntries(['findByEmail', 'findBinding', 'bind', 'issueSession', 'revokeSession', 'owner', 'bindAndIssueSession', 'acceptInvitation', 'requiredProvider', 'currentBoundSubject', 'identityEnabled'].filter(key => typeof accounts[key] === 'function').map(key => [key, (...args) => accounts[key](...args)]));
+  const admittedAccounts = Object.fromEntries(['findByEmail', 'findBinding', 'bind', 'revokeSession', 'owner', 'acceptInvitation', 'requiredProvider', 'currentBoundSubject', 'identityEnabled'].filter(key => typeof accounts[key] === 'function').map(key => [key, (...args) => accounts[key](...args)]));
+  for (const method of ['bindAndIssueSession', 'issueSession']) {
+    admittedAccounts[method] = input => accounts[method]({ ...input,
+      verifiedOwnerEmail: verifiedPrincipalMailbox(config, input.person, input.principal, clock) });
+  }
   admittedAccounts.identityEnabled = async () => await accounts.identityEnabled() === true;
   admittedAccounts.findByEmail = async email => visible(await accounts.findByEmail(email));
   admittedAccounts.findBinding = async principal => visible(await accounts.findBinding(principal));
@@ -71,7 +76,7 @@ export function createNativeAuth({ businessSettings, accounts, proofs, db, confi
     },
     async consumeLink({ request, digest, approval, now }) {
       await admission.requireRoute(approval.person);
-      return proofs.consumeLink({ request, digest, person: approval.person, now, returnTo: safeReturnTo(approval.link.returnTo) });
+      return proofs.consumeLink({ request, digest, person: approval.person, now, verifiedOwnerEmail: verifiedLinkMailbox(config, approval.link, approval.person.owner), returnTo: safeReturnTo(approval.link.returnTo) });
     },
     stepUpPreview: (...a) => proofs.stepUpPreview(...a), stepUpChallenge: (...a) => proofs.stepUpChallenge(...a),
     consumeStepUp: (...a) => proofs.consumeStepUp(...a), revokeStepUp: (...a) => proofs.revokeStepUp(...a), steppedUp: (...a) => proofs.steppedUp(...a),

@@ -45,6 +45,8 @@ export interface IdentityProviderConfig {
 }
 export interface AuthConfig {
   dependencies?: boolean;
+  /** Trusted edition SQL selecting one nonnegative INTEGER named generation on this D1. */
+  ownerMailRestoreGenerationSql?: string;
   /** Name: 1-80 characters; accent: #rrggbb; signInPath: same-origin absolute path. */
   branding?: AuthBranding;
   origin: string; OWNER_EMAIL: string; SESSION_SECRET: string; INSTALLATION_KEY?: string; INSTALLATION_KEY_PREVIOUS?: string; SETUP_TOKEN?: string; MAIL_FROM?: string;
@@ -166,8 +168,8 @@ export interface AccountsAdapter<R extends string = Role> {
   findBinding(principal: { issuer: string; subject: string }): Promise<AccountPerson | null>;
   /** Never rebinds a principal bound to someone else; binds only proven emails or explicit associations; revokes earlier passwords. */
   bind(input: { issuer: string; subject: string; person: AccountPerson; associated: boolean }): Promise<boolean>;
-  issueSession(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request }): Promise<CompletedSession<R> | null>;
-  bindAndIssueSession?(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request }): Promise<CompletedSession<R> | null>;
+  issueSession(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request; verifiedOwnerEmail?: string }): Promise<CompletedSession<R> | null>;
+  bindAndIssueSession?(input: { person: AccountPerson; principal: Principal; method: 'oidc'; returnTo?: string; request: Request; verifiedOwnerEmail?: string }): Promise<CompletedSession<R> | null>;
   revokeSession(sessionId: string): Promise<void>;
   owner(): Promise<AccountPerson | null>;
   currentBoundSubject?(input: {personId:string;issuer:string}):Promise<string|null>;
@@ -283,6 +285,12 @@ export type { NativeAccountsAdapter, NativeAuthOptions, NativePerson, NativeOper
 export type { NativeProofPersistence } from './identity/email-link/index.mjs';
 export function createOperatorAuth<R extends string>(options: import('./accounts/native.mjs').NativeAuthOptions<R>): import('./accounts/native.mjs').NativeOperatorAuth<R>;
 export function createOperatorAuth(options: AuthOptions): OperatorAuth;
+/** Append both local proof writes to an already verified, guarded native session transaction. */
+export function verifiedOwnerMailboxStatements<S>(db: { prepare(sql: string): { bind(...values: (string | number | null)[]): S } }, person: Pick<Operator, 'id' | 'version'>, verifiedOwnerEmail?: string, ownerMailRestoreGenerationSql?: string): S[];
+/** Mount the packaged owner-mail route ahead of an edition's own auth dispatcher. */
+export function createOwnerMailProofHandler<Env>(optionsFor: (env: Env) =>
+  Pick<AuthOptions, 'db' | 'config' | 'mailSender'> & { mailProofDeployment: NonNullable<AuthOptions['mailProofDeployment']> }
+): (request: Request, env: Env) => Promise<Response | null>;
 export function createAuthHandler<R extends string>(auth: OperatorAuth<R>): (request: Request) => Promise<Response | null>;
 export { createSignInHandler } from './signin/index.mjs';
 export type { SignInPageOptions } from './signin/index.mjs';

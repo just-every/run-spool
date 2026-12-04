@@ -10,7 +10,7 @@ export interface NativeProofPersistence<R extends string = string> {
   limits(keys: string[], now: number, windowMs: number): Promise<number[]>;
   token(record: LinkRecord): Promise<boolean>;
   preview(digest: string, now: number): Promise<NativeLinkPreview | null>;
-  consumeLink(input: {request: Request; digest: string; person: NativePerson<R>; now: number; returnTo: string}): Promise<CompletedSession<R> | null>;
+  consumeLink(input: {request: Request; digest: string; person: NativePerson<R>; now: number; verifiedOwnerEmail?: string; returnTo: string}): Promise<CompletedSession<R> | null>;
   revokeLink(id: string, now: number): Promise<unknown>;
   stepUpPreview(digest: string, now: number): Promise<{expiresAt: number} | null>;
   stepUpChallenge(record: StepUpChallenge, actor: Session<R>): Promise<boolean>;

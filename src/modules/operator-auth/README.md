@@ -347,6 +347,22 @@ sent. An owner's invitation is the one exception to revocation: its link stays l
 (see `/auth/invite`). Explicit development results are
 accepted only in local mode. Auth never claims mailbox receipt.
 
+Editions that keep a nonportable `oa_owner_mailboxes` row and a durable local
+restore sequence can set `AuthConfig.ownerMailRestoreGenerationSql`. Supply a
+static, parameter-free SELECT from edition source that returns one nonnegative
+SQLite INTEGER named `generation` on the auth database. Every committed
+restore, including one by a supported predecessor, must advance the sequence
+in the restore transaction. It must survive retention. Return no rows or NULL
+when the edition cannot determine the generation. Use zero for a known fresh
+installation only.
+
+Use the same config for `createOperatorAuth`, `createIdpOwnerClaimHandler`
+and a separately mounted `createOwnerMailProofHandler`. Native account
+adapters using `verifiedOwnerMailboxStatements` pass the query as its fourth
+argument. Base evaluates the query in the verified session or grant batch and
+again in the nonce reservation. Missing or ambiguous generations authorize
+zero deliveries. Without this option Base uses its local mail authority table.
+
 Identity providers verify the whole protocol and hand the admission a verified
 principal; [identity/oidc/README.md](identity/oidc/README.md) describes them. The
 original server seams remain for existing callers:
