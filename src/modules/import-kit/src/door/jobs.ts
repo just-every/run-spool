@@ -6,6 +6,7 @@ import { loadPlans } from '../d1/plans.ts';
 import type { DoorPlanRow, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext, reserveApply } from './authority.ts';
 import { reportPage, requireReportPages } from './record-reads.ts';
+import { indexedUndoGuard } from './record-custody.ts';
 import { inspectRecords } from './inventory.ts';
 import { DoorError } from './protocol.ts';
 import { assertion, authorized, fenced, lineage, loadSnapshot, planRow, snapshotHeld, sql, transact } from './store.ts';
@@ -187,9 +188,18 @@ export async function undo(request: DoorRequest, input: Record<string,unknown>) 
     return {planId:id,state:'cancelled'};
   }
   const context = await jobContext(request,{...row,job_id:row.job_id}), job = await readD1ImportJob(row.job_id,context);
-  const result = await (['completed','undoing','undone'].includes(job.state)?undoD1Import(job.id,context):rollbackD1Import(job.id,context)).catch(error=>{throw undoRefusal(error) ?? error;});
+  const undoContext = request.options.indexedLineage && ['completed','undoing'].includes(job.state)
+    ? await indexedUndoContext(request,row,context) : context;
+  const result = await (['completed','undoing','undone'].includes(job.state)?undoD1Import(job.id,undoContext):rollbackD1Import(job.id,context)).catch(error=>{throw undoRefusal(error) ?? error;});
   await lineage(request);
   return {planId:id,job:result};
+}
+async function indexedUndoContext(request:DoorRequest,row:DoorPlanRow,context:Awaited<ReturnType<typeof jobContext>>) {
+  const head=await indexedUndoGuard(request,row);
+  return {...context,authorization:{...context.authorization,predicate(...args:Parameters<typeof context.authorization.predicate>) {
+    const admitted=context.authorization.predicate(...args);
+    return sql(`(${admitted.sql}) AND (${head.sql})`,...admitted.params??[],...head.params!);
+  }}};
 }
 /** The kit's undo refusals an owner can act on, by name, never a bare conflict. */
 const undoRefusals: Record<string,[string,string]> = {

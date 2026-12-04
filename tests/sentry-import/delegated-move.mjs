@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { agentRuntime } from '../agent-door/runtime.mjs';
-import { sentryImportCli } from '../../scripts/sentry-import.mjs';
+import { sentryDoorClient, sentryImportCli } from '../../scripts/sentry-import.mjs';
 import { exportCapture } from '../../scripts/sentry-export.mjs';
 import { signJws } from '../../src/modules/agent-door/conformance/crypto.mjs';
 import { checkScreens } from './move-in-screens.mjs';
@@ -116,7 +116,10 @@ export async function delegatedMove({before=false, browser=false}={}) {
   const completed=await finish(app,'apply',fixture,body,'completed');
   const applied=performance.now();
   console.log('Delegated Sentry apply completed');
-  const reconciled=await json(app,'reconcile',fixture,{planId:body.planId});
+  const reportClient=sentryDoorClient({organization:bundle.organization.slug,
+   transport:async(action,input,namespace,headers)=>app.request('/api/rer/import/'+action,'POST',input,
+    {...headers,Cookie:'',Authorization:'Bearer '+await app.token({scope:'spool:import'}),'X-Import-Source':namespace})});
+  const reconciled=await reportClient.reconcile(body.planId);
   assert.equal(reconciled.ok,true);
   const state=await snapshot(app);
   assert.equal(state.spool_members.length-original.spool_members.length,44);

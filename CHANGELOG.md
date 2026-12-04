@@ -1,7 +1,7 @@
 ## 0.7.57 — 2026-12-04
 
 - Sentry status reads the selected job’s custody and summarizes inherited projects and native bytes in D1. Catch-up apply uses smaller batches, resumes use the existing job, and plan responses reuse the checked snapshot.
-- Project erasure clears the retained Sentry CSV and door snapshot. The CLI completes interrupted rollback. The import door can replan from sanitized records after it withdraws a credential-bearing original. Use the 0.7.57 CLI for paged owner-session import reports.
+- Project erasure clears the retained Sentry CSV and door snapshot. The CLI completes interrupted rollback. The import door can replan from sanitized records after it withdraws a credential-bearing original. Use the 0.7.57 CLI for paged owner and Business import reports.
 
 Save a private native archive before updating from 0.7.56. Use rer 0.2.190 and the existing installation settings and deployment receipt. To roll back, redeploy v0.7.56 with the same database.
 

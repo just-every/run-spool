@@ -30,7 +30,7 @@ empty before apply or when those projects no longer exist. It is not a count
 of projects newly created by this job. The organization comes from the retained
 manifest, including for Business's `sentry` namespace.
 
-For owner-session plan and reconcile reports with more than one page, use the
+For owner-session and Business plan or reconcile reports with more than one page, use the
 Spool 0.7.57 CLI or send `X-Import-Report-Pages: 1` and follow the returned
 continuations. Without that opt-in, the door refuses a partial report with
 `import_report_client_upgrade_required`. Single-page reports work without it.

@@ -228,7 +228,6 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  }
  const response = await createImportOperatorHandler({ database: env.DB, targets: sentryTargets, installationId: key, appOrigin: env.AUTH_ORIGIN,
   ownerEmail: owner.email, ownerPrincipalId: owner.id, namespace: name, destination: doorDestination, format: 'json', limits:read.options.limits, ...source,
-  reportPages: request.headers.get('X-Import-Report-Pages')==='1',
   observeReportRows: rows=>{if(source.indexedLineage)reportRows=rows},
   observePlanSnapshot: snapshot=>{witnessed=snapshot},
   authorize: async () => undoFence?{sql:`(${predicate.sql}) AND (${undoFence.sql})`,params:[...predicate.params??[],...undoFence.params??[]]}:predicate })(request);

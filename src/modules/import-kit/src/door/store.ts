@@ -115,9 +115,12 @@ function packRows(rows: unknown[]): {json: string; count: number}[] {
  * instead of the upload's chunks. */
 export async function saveSnapshot(request: DoorRequest, snapshot: DoorSnapshot, upload: {id: string}, retainedFrom?: string): Promise<void> {
   const db = request.options.database, g = request.access, body = canonicalJson(snapshot);
+  const stableHead = snapshot.indexed && snapshot.previous ? assertion(sql(`EXISTS(SELECT 1 FROM ik_door_plans p
+    JOIN ik_jobs j ON j.id=p.job_id WHERE p.id=? AND j.state='completed')`,snapshot.previous)) : null;
   await transact(db, request.authority, [
     sql('INSERT OR IGNORE INTO ik_door_namespaces(installation_id,namespace) VALUES(?,?)', g.installationId, g.namespace),
     assertion(sql('EXISTS(SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id IS ? AND pending_id IS NULL)', g.installationId, g.namespace, snapshot.previous)),
+    ...stableHead ? [stableHead] : [],
     sql('INSERT INTO ik_door_plans(id,installation_id,namespace,bundle_sha256,fingerprint,previous_id,snapshot_hash) VALUES(?,?,?,?,?,?,?)', snapshot.id, g.installationId, g.namespace, snapshot.bundleSha256, snapshot.plan.fingerprint, snapshot.previous, sha256(body)),
     sql('UPDATE ik_door_namespaces SET pending_id=? WHERE installation_id=? AND namespace=?', snapshot.id, g.installationId, g.namespace),
   ]);

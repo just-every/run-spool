@@ -2,6 +2,7 @@ import { jsonChunks } from '../d1/sets.ts';
 import { DoorError } from './protocol.ts';
 import { loadSnapshot, snapshotHeld } from './store.ts';
 import { recordScope, seedLegacyRecords } from './record-writes.ts';
+import { incompleteRecordPlan, recordChain } from './record-custody.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot, DoorTarget } from './types.ts';
 
 const retained = 'Absent from source snapshot; retained in the seed. No deletion proposed.';
@@ -120,12 +121,7 @@ export function requireReportPages(request:DoorRequest, more:boolean) {
 export async function historicalTargets(request: DoorRequest, snapshot: Readonly<DoorSnapshot>): Promise<Pick<DoorTarget,'kind'|'id'>[]> {
   if (!snapshot.indexed) return snapshot.records.flatMap(record=>record.targets);
   const {results}=await request.options.database.prepare(`
-    WITH RECURSIVE chain(id,previous_id,rank) AS (
-      SELECT id,previous_id,0 FROM ik_door_plans WHERE id=? AND installation_id=? AND namespace=?
-      UNION ALL
-      SELECT p.id,p.previous_id,c.rank+1 FROM chain c JOIN ik_door_plans p ON p.id=c.previous_id
-      WHERE (SELECT record_delta FROM ik_door_plans WHERE id=c.id)=1
-    ), ordered AS (
+    ${recordChain}, ordered AS (
       SELECT r.plan_id,r.record_key,c.rank,ROW_NUMBER() OVER(PARTITION BY r.record_key ORDER BY c.rank) AS winner
       FROM chain c JOIN ik_door_records r ON r.plan_id=c.id
     ), winners AS (
@@ -135,11 +131,12 @@ export async function historicalTargets(request: DoorRequest, snapshot: Readonly
       FROM winners w JOIN ik_door_records r ON r.plan_id=w.plan_id AND r.record_key=w.record_key
       CROSS JOIN json_each(r.body,'$.targets') t
     )
-    SELECT NULL AS kind,NULL AS id,COUNT(*) AS records,COUNT(CASE WHEN rank=0 THEN 1 END) AS own_records FROM winners
-    UNION ALL SELECT kind,id,NULL,NULL FROM targets`)
-    .bind(snapshot.id,...recordScope(request)).all<Pick<DoorTarget,'kind'|'id'> | {kind:null;id:null;records:number;own_records:number}>();
+    SELECT NULL AS kind,NULL AS id,COUNT(*) AS records,COUNT(CASE WHEN rank=0 THEN 1 END) AS own_records,
+      NOT EXISTS(${incompleteRecordPlan}) AS complete FROM winners
+    UNION ALL SELECT kind,id,NULL,NULL,NULL FROM targets`)
+    .bind(snapshot.id,...recordScope(request)).all<Pick<DoorTarget,'kind'|'id'> | {kind:null;id:null;records:number;own_records:number;complete:number}>();
   const counts=results.find(row=>row.kind===null);
-  if (!counts || !('records' in counts) || counts.records!==snapshot.indexed.records || counts.own_records!==snapshot.records.length) {
+  if (!counts || !('records' in counts) || counts.complete!==1 || counts.records!==snapshot.indexed.records || counts.own_records!==snapshot.records.length) {
     throw new DoorError('import_lineage_incomplete',409);
   }
   return results.filter(row=>row.kind!==null);

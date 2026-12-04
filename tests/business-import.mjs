@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { startTestWorker } from './worker.mjs';
 import { signIn, testOwner } from './auth.mjs';
 import { archiveProjection } from './archive.mjs';
+import { sentryDoorClient } from '../scripts/sentry-import.mjs';
 
 // Base import-kit door conformance (modules/import-kit/src/door/ADOPTING.md,
 // rer 0.2.61; unchanged through rer 0.2.72), copied unchanged and run against both of Spool's door mounts.
@@ -117,8 +118,8 @@ try {
   const signature=await webcrypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},keys.privateKey,Buffer.from(message));
   return message+'.'+Buffer.from(signature).toString('base64url');
  }
- const doorRequest=async(action,grantNamespace,body,extra={})=>localFetch(`${origin}/api/rer/import/${action}`,{
-  method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${await grant(action,grantNamespace,extra)}`},
+ const doorRequest=async(action,grantNamespace,body,extra={},headers={})=>localFetch(`${origin}/api/rer/import/${action}`,{
+  method:'POST',headers:{...headers,'Content-Type':'application/json',Authorization:`Bearer ${await grant(action,grantNamespace,extra)}`},
   body:JSON.stringify(body),
  });
  const doorJson=async(action,grantNamespace,body,extra)=>json(await doorRequest(action,grantNamespace,body,extra));
@@ -508,8 +509,10 @@ try {
  const reviewed=plan=>({fingerprint:plan.fingerprint,approvalRecordId:randomUUID(),approvedAt:new Date().toISOString()});
  const applyPlan=(plan,review)=>untilState(()=>doorJson('apply',catchupNamespace,
   {planId:plan.planId,reviewedFingerprint:plan.fingerprint},review),'completed',100);
+ const reportClient=sentryDoorClient({organization:catchupOrg,
+  transport:(action,body,namespace,headers)=>doorRequest(action,namespace,body,{},headers)});
  const reconcilePlan=async(plan,byKind)=>{
-  const report=await doorJson('reconcile',catchupNamespace,{planId:plan.planId});
+  const report=await reportClient.reconcile(plan.planId);
   assert.equal(report.ok,true);
   assert.equal(report.fingerprint,plan.fingerprint);
   assert.equal(report.bundleSha256,plan.bundleSha256);
@@ -602,7 +605,7 @@ try {
  await ownerJson(issuePath,'PATCH',{state:'acknowledged',revision:editedIssue.revision});
  const editedLayer=await nativeSnapshot();
  await refusedPlan(nextBundle,'native_or_mapping_conflict');
- const editedReport=await doorJson('reconcile',catchupNamespace,{planId:editedPlan.planId});
+ const editedReport=await reportClient.reconcile(editedPlan.planId);
  assert.equal(editedReport.ok,false);
  assert.ok(editedReport.sourceIds.some(row=>row.kind==='issues'&&row.status==='mismatched'));
  assert.deepEqual(await nativeSnapshot(),editedLayer,'reconciliation reports the edit without changing it');
