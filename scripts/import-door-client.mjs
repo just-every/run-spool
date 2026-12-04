@@ -21,7 +21,7 @@ export function importConnection(options) {
 
 /** Shared owner-session transport. Vendor adapters supply identity extraction;
  * uploaded bytes are never translated into another vendor's export format. */
-export function importDoorClient({ endpoint, cookie, organization, transport, namespaceOf, organizationOf, uploadName }) {
+export function importDoorClient({ endpoint, cookie, organization, transport, namespaceOf, organizationOf, uploadName, maxJobRequests = 100 }) {
   transport ??= (action, body, namespace) => {
     const url = new URL(endpoint), origin = url.origin;
     // Local Workers can retire an idle socket during a bounded apply. Use a
@@ -40,12 +40,12 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
     return result;
   }
   async function until(action, body, state) {
-    for (let batch = 0; batch < 100; batch++) {
+    for (let batch = 0; batch < maxJobRequests; batch++) {
       const result = await call(action, body);
       if (result.job?.state === state) return result;
       if (!['queued', 'applying', 'undoing'].includes(result.job?.state)) throw new Error(`Import ${action} stopped before completion; inspect authenticated status`);
     }
-    throw new Error(`Import ${action} did not finish within 100 bounded requests`);
+    throw new Error(`Import ${action} did not finish within ${maxJobRequests} bounded requests`);
   }
   async function reconcile(planId) {
     const result = await call('reconcile', { planId });

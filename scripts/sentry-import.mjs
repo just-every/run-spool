@@ -26,7 +26,7 @@ export function sentryDoorClient({ endpoint, cookie, organization, transport, to
       headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Import-Source':namespace},body:JSON.stringify(body)});
   }
   return importDoorClient({endpoint,cookie,organization,transport,namespaceOf:csv?slug=>'sentry-csv:'+slug:sentryNamespace,
-    organizationOf,uploadName:csv?'sentry-errors.csv':'sentry-organization.json'});
+    organizationOf,uploadName:csv?'sentry-errors.csv':'sentry-organization.json',maxJobRequests:200});
 }
 
 export async function sentryImportCli(args) {

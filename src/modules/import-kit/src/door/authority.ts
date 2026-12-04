@@ -23,7 +23,9 @@ export function kitContext(request: DoorRequest, snapshot: Pick<DoorSnapshot, 'k
     mappingVersion: snapshot.plan.mappingVersion,
     operationKey: 'door:' + snapshot.id,
     ...(grant.action === 'apply' ? {reviewedFingerprint: grant.fingerprint} : {}),
-    batchSize: 20, maxBatches: 1,
+    // Indexed catch-ups replace existing targets. A replacement checks past
+    // custody and reads the native row before it can publish or reverse.
+    batchSize: options.indexedLineage ? 12 : 20, maxBatches: 1,
     storage: {database: options.database, targets: options.targets},
     authorization: {
       principalId: options.ownerPrincipalId,

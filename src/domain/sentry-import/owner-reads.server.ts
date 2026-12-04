@@ -52,9 +52,10 @@ async function undoAvailability(request:DoorRequest, job:{id:string;state:string
   blockers.push(blocker('import_superseded',entry?.source.kind ?? row.target_kind,row.source_identity,snapshot));
  }
  const native = new Map(inventory.rows.map(row => [canonicalJson([row.targetKind,row.targetId]),row]));
- const projectEdits = new Set(job.state==='completed'
+ const active = inventory.provenance.filter(p=>p.jobId===job.id&&!p.reversed);
+ const projectEdits = new Set(job.state==='completed' && active.some(p=>p.targetKind==='project'&&p.before===null)
   ? await (projectCheck ?? await projectUndoCheck(request.options.database,job.id)).blocked() : []);
- for (const p of inventory.provenance.filter(p => p.jobId === job.id && !p.reversed)) {
+ for (const p of active) {
   const current = native.get(canonicalJson([p.targetKind,p.targetId]));
   if (!current || p.targetKind==='project'&&projectEdits.has(p.targetId) ||
     current.revision !== p.appliedRevision || sha256(canonicalJson(current.value)) !== p.valueHash || attachmentHash(current.attachment) !== p.attachmentHash) {
@@ -91,28 +92,29 @@ export async function undoPreflight(request:DoorRequest,planId:string) {
 
 /** Read the immutable reviewed snapshot with Base's custody checks; never
  * reconstruct erased labels or counts from a different copy of the export. */
-export async function readOwnerPlan(request:DoorRequest, planId:string, inventory?:PersistedImport) {
+export async function readOwnerPlan(request:DoorRequest, planId:string, inventory?:PersistedImport, witnessed?:Readonly<DoorSnapshot>) {
  await authorized(request);
  const row = await planRow(request,planId), db = request.options.database;
  let snapshot:DoorSnapshot|null;
- try { snapshot = await loadSnapshot(request,row); }
+ try { snapshot = witnessed?.id===row.id && witnessed.plan.fingerprint===row.fingerprint ? witnessed : await loadSnapshot(request,row); }
  catch (error) {
   if (!(error instanceof DoorError && error.code === 'snapshot_withdrawn')) throw error;
   snapshot = null;
  }
  const job = row.job_id ? await db.prepare('SELECT id,state,total,checkpoint FROM ik_jobs WHERE id=?').bind(row.job_id).first<{id:string;state:string;total:number;checkpoint:number}>() : null;
  let live = inventory ?? {rows:[],provenance:[]};
- // Status, plan and reconcile read this part's own records and the job's own custody, never the whole
- // lineage: on D1 a lineage-wide read of ~1,700 records spent 3.8 s of one 10 s window and refused every call after it.
+ // Indexed Sentry reads use this part's own records and the job's custody.
+ // Reconcile still verifies the entire lineage through its report pages.
  if (job && !inventory) {
-  if (snapshot) {
+  if (snapshot && request.options.indexedLineage) {
    const records=new Set(snapshot.plan.entries.map(e=>recordKey(e.source)));
    const targets=snapshot.records.filter(r=>records.has(recordKey(r))).flatMap(r=>r.targets);
    const owned=await readOwnerInventory(request,job.id);
-   const listed=await request.options.targets.listSelected!(db,request.options.destination,targets);
-   live={rows:[...new Map([...listed.rows,...owned.rows].map(row=>[canonicalJson([row.targetKind,row.targetId]),row])).values()],
-    provenance:owned.provenance};
-  } else live=await readOwnerInventory(request,job.id);
+   const ownedKeys=new Set(owned.rows.map(row=>canonicalJson([row.targetKind,row.targetId])));
+   const retained=targets.filter(target=>!ownedKeys.has(canonicalJson([target.kind,target.id])));
+   const listed=await request.options.targets.listSelected!(db,request.options.destination,retained);
+   live={rows:[...owned.rows,...listed.rows],provenance:owned.provenance};
+  } else live=snapshot ? await readOwnerInventory(request) : await readOwnerInventory(request,job.id);
  }
  const representedProjects = new Set(snapshot?.records.flatMap(r => r.targets.filter(t => t.kind === 'project').map(t => t.id)) ?? []);
  const projectIds = snapshot ? live.rows.filter(r => r.targetKind === 'project' && representedProjects.has(r.targetId)).map(r => r.targetId).sort() : null;
@@ -133,7 +135,7 @@ export async function readOwnerPlan(request:DoorRequest, planId:string, inventor
 
 /** Enrich only owner-facing responses. Business grants retain their existing
  * transport. No mapping, fingerprint, job or journal is changed here. */
-export async function ownerReadResponse(request:DoorRequest,response:Response,action:string,reportRows?:TargetRow[],continuation=false) {
+export async function ownerReadResponse(request:DoorRequest,response:Response,action:string,reportRows?:TargetRow[],continuation=false,witnessed?:Readonly<DoorSnapshot>) {
  if (!response.ok || !['plan','status','reconcile','apply','undo'].includes(action)) return response;
  const body = await response.json() as Record<string,any>;
  if (action==='plan' && Array.isArray(body.gone)) return Response.json(body,{headers:response.headers});
@@ -147,7 +149,7 @@ export async function ownerReadResponse(request:DoorRequest,response:Response,ac
  }
  if (body.job) body.job = {...body.job,...unknownJobTimes()};
  if (['plan','status','reconcile'].includes(action) && typeof body.planId === 'string') {
-  const details = await readOwnerPlan(request,body.planId);
+  const details = await readOwnerPlan(request,body.planId,undefined,witnessed);
   // Preserve every original field, including reconcile's native by-kind counts.
   const {counts,rejected,...facts} = details;
   Object.assign(body,facts,{recordCounts:counts,recordCountsReasonCode:details.countsReasonCode});

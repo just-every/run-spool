@@ -36,9 +36,11 @@ export async function loadSnapshot(request: DoorRequest, row: DoorPlanRow): Prom
   }
   if (!chunks.length) throw new DoorError('snapshot_withdrawn', 410, {planId: row.id});
   // A torn read across pages fails the ordinals or the snapshot hash below.
-  if (chunks.some((c, i) => c.ordinal !== i)) throw new DoorError('plan_custody_mismatch', 409);
-  const snapshot = JSON.parse(chunks.map(c => c.body).join('')) as DoorSnapshot;
-  if (sha256(canonicalJson(snapshot)) !== row.snapshot_hash || snapshot.id !== row.id || snapshot.namespace !== row.namespace || snapshot.bundleSha256 !== row.bundle_sha256
+  const body = chunks.map(c => c.body).join('');
+  // The writer hashes these exact canonical bytes before splitting the body.
+  if (chunks.some((c, i) => c.ordinal !== i) || sha256(body) !== row.snapshot_hash) throw new DoorError('plan_custody_mismatch', 409);
+  const snapshot = JSON.parse(body) as DoorSnapshot;
+  if (snapshot.id !== row.id || snapshot.namespace !== row.namespace || snapshot.bundleSha256 !== row.bundle_sha256
     || snapshot.previous !== row.previous_id || snapshot.plan.fingerprint !== row.fingerprint
     || planFingerprint(snapshot.plan) !== row.fingerprint
     || snapshot.plan.namespace !== snapshot.kitNamespace || snapshot.plan.destination !== request.options.destination

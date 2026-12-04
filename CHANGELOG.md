@@ -1,3 +1,9 @@
+## 0.7.57 — 2026-12-04
+
+- Sentry import status reads the selected part and its job. Catch-up apply and undo use smaller batches, resumed applies use the existing job, and plan responses reuse the snapshot already checked by the request.
+
+Save a private native archive before updating from 0.7.56. Use rer 0.2.190 and the existing installation settings and deployment receipt. To roll back, redeploy v0.7.56 with the same database.
+
 ## 0.7.56 — 2026-12-04
 
 - Sentry catch-up plans look up the incoming records directly. Reconcile checks the complete lineage in pages, which the CLI collects into one report.

@@ -50,6 +50,8 @@ export interface ImportDoorRuntimeOptions extends ImportDoorSource {
   reversalPolicy?: D1ReversalPolicy;
   /** Native rows witnessed for this report page, for a seed's own read facts. */
   observeReportRows?(rows: TargetRow[]): void;
+  /** The saved snapshot this request already verified, for response enrichment. */
+  observePlanSnapshot?(snapshot: Readonly<DoorSnapshot>): void;
 }
 export type ImportDoorRawRuntimeOptions = Omit<ImportDoorRuntimeOptions, 'format' | 'parse' | 'intake'> & ImportDoorRawSource;
 export type ImportDoorRuntime = ImportDoorRuntimeOptions | ImportDoorRawRuntimeOptions;

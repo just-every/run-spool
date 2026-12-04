@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { canonicalJson, sha256 } from '../provenance/identity.ts';
 import { readFileSource } from '../readers/file.ts';
 import { planD1Import } from '../d1/jobs.ts';
+import { buildImportPlan } from '../plan/index.ts';
 import { jsonChunks } from '../d1/sets.ts';
 import { erasedSourcePredicates } from '../d1/erasure-claims.ts';
 import type { ImportPlan, MappingResult, SourceBundle } from '../types.ts';
@@ -164,6 +165,7 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
 }
 async function planPreview(request: DoorRequest, row: DoorPlanRow | undefined, snapshot: DoorSnapshot, created: boolean) {
   const base=preview(snapshot,created);
+  request.options.observePlanSnapshot?.(snapshot);
   if (!row || !snapshot.indexed?.gone) return base;
   const {gone,next}=await gonePage(request,row);
   return {...base,differences:{...base.differences,gone},...next?{goneCursor:next}:{}};
@@ -254,8 +256,12 @@ const forget = (request: DoorRequest, upload: UploadRow) => transact(request.opt
 /** The upload planned on its own with the plain mapping: one holding an erased
  * record is refused and goes. Answers whether the reader removed credential values. */
 async function screen(request: DoorRequest, upload: UploadRow, decoded?: Awaited<ReturnType<typeof readUpload>>): Promise<boolean> {
-  const id = randomUUID(), {kitNamespace,source} = decoded ?? await readUpload(request,upload,id), mapping = request.options.mapping;
-  await refuseErased(request,upload,await planD1Import(source,mapping,kitContext(request,{id,kitNamespace,plan:{mappingVersion:mapping.version} as ImportPlan})));
+  const {kitNamespace,source} = decoded ?? await readUpload(request,upload,randomUUID());
+  const {mapping,destination,ownerPrincipalId}=request.options;
+  // This provisional mapping only checks tombstones. The reviewed plan sizes
+  // and admits D1 job creation after comparing the incoming records.
+  await refuseErased(request,upload,buildImportPlan(source,mapping,{destination,namespace:kitNamespace,
+    mappingVersion:mapping.version,authorization:{principalId:ownerPrincipalId}}));
   return withheldCredentials(source);
 }
 export function assertBounded(snapshot: DoorSnapshot, previous: Pick<DoorSnapshot,'sourceCount'>, fullSizeCatchup = false): void {

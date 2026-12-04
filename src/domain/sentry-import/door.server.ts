@@ -2,7 +2,7 @@ import { DoorError, enableDoorAtFirstClaim } from '../../modules/import-kit/src/
 import { admit, enabled } from '../../modules/import-kit/src/door/admission.ts';
 import { createDoorHandler } from '../../modules/import-kit/src/door/handler.ts';
 import { createImportOperatorHandler } from '../../modules/import-kit/src/door/operator.ts';
-import type { DoorRequest, ImportDoorOptions, ImportDoorRawSource, ImportDoorResolvedSource, ImportDoorSource } from '../../modules/import-kit/src/door/types.ts';
+import type { DoorRequest, DoorSnapshot, ImportDoorOptions, ImportDoorRawSource, ImportDoorResolvedSource, ImportDoorSource } from '../../modules/import-kit/src/door/types.ts';
 import { doorFence, erasures } from '../../modules/import-kit/src/door/store.ts';
 import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 import type { ImportMapping, ParsedRecord, SourceBundle, TargetRow } from '../../modules/import-kit/src/types.ts';
@@ -195,6 +195,7 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  const read = await ownerReadRequest(env,session!,key,name,source);
  let undoFence: D1Sql | null = null;
  let reportRows: TargetRow[]|undefined;
+ let witnessed: Readonly<DoorSnapshot>|undefined;
  const continuation=action==='reconcile' && (await request.clone().json<{cursor?:string}>().catch(()=>null))?.cursor !== undefined;
  if (action==='undo' && (name.startsWith('rollbar-project:')||sentryNamespace(name))) {
   const input=await request.clone().json().catch(()=>null) as any;
@@ -209,9 +210,10 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  const response = await createImportOperatorHandler({ database: env.DB, targets: sentryTargets, installationId: key, appOrigin: env.AUTH_ORIGIN,
   ownerEmail: owner.email, ownerPrincipalId: owner.id, namespace: name, destination: doorDestination, format: 'json', limits:read.options.limits, ...source,
   observeReportRows: rows=>{if(source.indexedLineage)reportRows=rows},
+  observePlanSnapshot: snapshot=>{witnessed=snapshot},
   authorize: async () => undoFence?{sql:`(${predicate.sql}) AND (${undoFence.sql})`,params:[...predicate.params??[],...undoFence.params??[]]}:predicate })(request);
  if (!response) return response;
- try { return await ownerReadResponse(read,response,action,reportRows,continuation); }
+ try { return await ownerReadResponse(read,response,action,reportRows,continuation,witnessed); }
  catch (error) {
   return Response.json({error:error instanceof DoorError ? error.code : 'import_door_conflict'},
    {status:error instanceof DoorError ? error.status : 409,headers:{'Cache-Control':'no-store'}});

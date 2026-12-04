@@ -17,7 +17,7 @@ import { readOriginals } from './originals.ts';
 import { changed, putRow, updateRows } from './expected-state.ts';
 import { applyReads, readEnd, targetReadKey, type ApplyReads } from './apply-reads.ts';
 
-export async function applyD1ImportBatches(jobOrId: ImportJob | string, context: D1ImportContext): Promise<ImportJob> {
+export async function applyD1ImportBatches(jobOrId: ImportJob | string, context: D1ImportContext, beforeBatch?: (job: ImportJob) => void): Promise<ImportJob> {
   context = requestContext(context);
   const id = typeof jobOrId === 'string' ? jobOrId : jobOrId.id, { batchSize, maxBatches } = limits(context);
   await authorize(context, 'apply');
@@ -28,6 +28,7 @@ export async function applyD1ImportBatches(jobOrId: ImportJob | string, context:
     for (let count = 0; count < maxBatches; count++) {
       const { job, plan } = current;
       if (typeof jobOrId !== 'string' && jobOrId.fingerprint !== job.fingerprint) throw new Error('JOB_FINGERPRINT_MISMATCH');
+      beforeBatch?.(job);
       await readOriginals(plan, id, context);
       if (job.state === 'completed') { await atomic(context, 'apply', [...boundary(job, plan, 'apply'), ...custodyGuards(plan, id), ...await inventoryGuards(job, plan, context)], 0, nativeStagingScope(job, plan)); return job; }
       if (!['queued', 'applying', 'failed'].includes(job.state)) throw new Error('IMPORT_ALREADY_REVERSING');
