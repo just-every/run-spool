@@ -6,7 +6,6 @@ import type { PersistedImport, TargetRow } from '../../modules/import-kit/src/ty
 import { DoorError } from '../../modules/import-kit/src/door/protocol.ts';
 import { authorized, erasedSince, loadSnapshot, planRow } from '../../modules/import-kit/src/door/store.ts';
 import { readD1PersistedImport, readD1SelectedImport } from '../../modules/import-kit/src/d1/index.ts';
-import { historicalRecords } from '../../modules/import-kit/src/door/record-reads.ts';
 import { recordKey } from '../../modules/import-kit/src/door/record-writes.ts';
 import { attachmentHash, canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { bugsnagReport } from '../bugsnag-import/report';
@@ -92,7 +91,7 @@ export async function undoPreflight(request:DoorRequest,planId:string) {
 
 /** Read the immutable reviewed snapshot with Base's custody checks; never
  * reconstruct erased labels or counts from a different copy of the export. */
-export async function readOwnerPlan(request:DoorRequest, planId:string, inventory?:PersistedImport, reportRows?:TargetRow[]) {
+export async function readOwnerPlan(request:DoorRequest, planId:string, inventory?:PersistedImport) {
  await authorized(request);
  const row = await planRow(request,planId), db = request.options.database;
  let snapshot:DoorSnapshot|null;
@@ -103,16 +102,17 @@ export async function readOwnerPlan(request:DoorRequest, planId:string, inventor
  }
  const job = row.job_id ? await db.prepare('SELECT id,state,total,checkpoint FROM ik_jobs WHERE id=?').bind(row.job_id).first<{id:string;state:string;total:number;checkpoint:number}>() : null;
  let live = inventory ?? {rows:[],provenance:[]};
- if (job && snapshot?.indexed && !reportRows) snapshot={...snapshot,records:await historicalRecords(request,snapshot)};
+ // Status, plan and reconcile read this part's own records and the job's own custody, never the whole
+ // lineage: on D1 a lineage-wide read of ~1,700 records spent 3.8 s of one 10 s window and refused every call after it.
  if (job && !inventory) {
-  if (snapshot && reportRows) {
+  if (snapshot) {
    const records=new Set(snapshot.plan.entries.map(e=>recordKey(e.source)));
    const targets=snapshot.records.filter(r=>records.has(recordKey(r))).flatMap(r=>r.targets);
    const owned=await readOwnerInventory(request,job.id);
    const listed=await request.options.targets.listSelected!(db,request.options.destination,targets);
    live={rows:[...new Map([...listed.rows,...owned.rows].map(row=>[canonicalJson([row.targetKind,row.targetId]),row])).values()],
     provenance:owned.provenance};
-  } else live=snapshot ? await readOwnerInventory(request) : await readOwnerInventory(request,job.id);
+  } else live=await readOwnerInventory(request,job.id);
  }
  const representedProjects = new Set(snapshot?.records.flatMap(r => r.targets.filter(t => t.kind === 'project').map(t => t.id)) ?? []);
  const projectIds = snapshot ? live.rows.filter(r => r.targetKind === 'project' && representedProjects.has(r.targetId)).map(r => r.targetId).sort() : null;
@@ -147,7 +147,7 @@ export async function ownerReadResponse(request:DoorRequest,response:Response,ac
  }
  if (body.job) body.job = {...body.job,...unknownJobTimes()};
  if (['plan','status','reconcile'].includes(action) && typeof body.planId === 'string') {
-  const details = await readOwnerPlan(request,body.planId,undefined,reportRows);
+  const details = await readOwnerPlan(request,body.planId);
   // Preserve every original field, including reconcile's native by-kind counts.
   const {counts,rejected,...facts} = details;
   Object.assign(body,facts,{recordCounts:counts,recordCountsReasonCode:details.countsReasonCode});
