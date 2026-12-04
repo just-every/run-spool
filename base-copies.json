@@ -2725,7 +2725,7 @@
     {
       "path": "src/modules/import-kit/schema/importer-verification-receipt.schema.json",
       "originPath": "modules/import-kit/schema/importer-verification-receipt.schema.json",
-      "revision": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+      "revision": "c5465e589bb47049348c34dec42a7daa4c410800",
       "files": {
         "src/modules/import-kit/schema/importer-verification-receipt.schema.json": "710740a418fbd1fda5dd7a9017c247040c2bef98a6eadbec2a59220a5afa0ae7"
       },
@@ -2739,7 +2739,7 @@
     {
       "path": "src/modules/import-kit/schema/importers.schema.json",
       "originPath": "modules/import-kit/schema/importers.schema.json",
-      "revision": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+      "revision": "c5465e589bb47049348c34dec42a7daa4c410800",
       "files": {
         "src/modules/import-kit/schema/importers.schema.json": "a7d33bc0cbec8f95eb415fee3bc23b6b5ef07e880a9585c9cca5e995b229622e"
       },
@@ -2753,7 +2753,7 @@
     {
       "path": "src/modules/import-kit/src",
       "originPath": "modules/import-kit/src",
-      "revision": "d01883494b8bf4581ecb044c73a9013b65044e1e",
+      "revision": "c5465e589bb47049348c34dec42a7daa4c410800",
       "files": {
         "src/modules/import-kit/src/d1/apply-effects.ts": "4d384011459557e64530728be72fc309e1c6f8e2419ae04b9cb1af29923dd553",
         "src/modules/import-kit/src/d1/apply-reads.ts": "0d1a10552f2c1dd6a3b079969c60ca3050c52314262ff93ded0d2735a6733d51",

@@ -1,14 +1,18 @@
-# Spool 0.7.53
+# Spool 0.7.57
 
-A private archive no longer leaves a copy of the installation's data in its database. `HEAD /api/archive` answers without starting an export, and any export idle for 30 minutes, such as a download nobody read, is removed by the next archive request or the quarter-hour scheduled run. The owner can drop one export at once with `DELETE /api/archive/exports/<job id>`; it is recorded in the action history.
+Sentry status reads the selected job’s custody and summarizes inherited projects and native bytes in D1. Catch-up apply uses smaller batches, resumes use the existing job, and plan responses reuse the checked snapshot.
+
+Project erasure clears the retained Sentry CSV and door snapshot. The CLI completes interrupted rollback. The import door can replan from sanitized records after it withdraws a credential-bearing original. Use the 0.7.57 CLI for paged owner and Business import reports.
 
 ### Updating
 
-Before updating from 0.7.52, save a private native archive. Fetch tags in the original checkout, check out `v0.7.53`, install dependencies and restart. On hosted installations, follow docs/HOSTED.md with the existing database, private settings and deployment receipt. This update adds no migration. Use rer 0.2.188.
+Save a private native archive before updating. Apply the additive migration migrations/core/0128_import_record_verification.sql before starting Spool 0.7.57. Use rer 0.2.190 with the existing installation settings and deployment receipt.
+
+On the first reads after upgrading, Spool verifies large pre-0.7.56 import snapshots a few layers per request. Use the Spool 0.7.57 CLI to retry “verification pending” (import_lineage_verification_pending) responses until verification finishes. The 0.7.56 CLI stops at the first such response.
 
 ### Rollback
 
-Check out `v0.7.52` and deploy it again; this update changes no schema, so no database restore is needed.
+Keep migration 0128_import_record_verification.sql in place when rolling back to 0.7.55 or 0.7.56. Redeploy the earlier version with the same database. Before returning to 0.7.55, undo new imports newest first as described in the 0.7.56 changelog.
 
 ### Known limits
 
@@ -24,9 +28,9 @@ Check out `v0.7.52` and deploy it again; this update changes no schema, so no da
 - Erasing the owner is held while other stored agent text contains a different address that ends with the owner's address. The erasure match is case-sensitive.
 - Before the first project is created, opening a missing project URL as the owner redirects to setup instead of showing a not-found page.
 - Retained hosted archives still require separate Managed-to-native release qualification. If an archive is refused with `schema_mismatch`, restore into the release you exported from. Retrying a cut-off hosted restore can be refused until its five-minute lease expires; wait before retrying.
-- Bugsnag and Rollbar imports remain bounded to 2 MiB and 500 records. One Sentry organization upload accepts up to 1,000 parsed records within 2 MiB; the exporter cuts a larger export into parts, imported one after another as catch-ups. A catch-up reads the organization's whole imported set in one 2 MiB read (an event's payload counts through its digest), so a much larger imported history still meets `import_door_too_large`. The full text of a shortened title stays in the import's private source record and is not shown in Spool. Real-account migration and live provider delivery remain unqualified.
+- Bugsnag and Rollbar imports remain bounded to 2 MiB and 500 records. One Sentry organization upload accepts up to 1,000 parsed records within 2 MiB; the exporter cuts a larger export into parts, imported one after another as catch-ups. The full text of a shortened title stays in the import's private source record and is not shown in Spool. Real-account migration and live provider delivery remain unqualified.
 - End-user erasure matches supported retained identities and attributable captured copies. Unknown aliases, partial identifiers, grouping-sensitive text, exception/stack/context copies, anonymous aggregates and external copies remain outside its matcher. Consented feedback contact, screenshots and replies are not matched by that contact; the owner must withdraw the report in the feedback inbox. Deleting matching events also deletes feedback attached to those exact occurrences.
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-03 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-04 (UTC).
