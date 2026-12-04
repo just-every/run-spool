@@ -5,7 +5,7 @@ import { createImportOperatorHandler } from '../../modules/import-kit/src/door/o
 import type { DoorRequest, DoorSnapshot, ImportDoorOptions, ImportDoorRawSource, ImportDoorResolvedSource, ImportDoorSource } from '../../modules/import-kit/src/door/types.ts';
 import { doorFence, erasures } from '../../modules/import-kit/src/door/store.ts';
 import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
-import type { ImportMapping, ParsedRecord, SourceBundle, TargetRow } from '../../modules/import-kit/src/types.ts';
+import type { ImportMapping, Json, ParsedRecord, SourceBundle, TargetRow } from '../../modules/import-kit/src/types.ts';
 import { sha256, canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts';
 import { ownerSession, ownerWrite } from '../../auth/session.server';
 import { ownerClaimConfig } from '../../editor/owner-claim-config.server';
@@ -47,19 +47,38 @@ export async function doorKey(env: ManagedBindings): Promise<string> {
  * read of the upload parses it again from the start. */
 function sentryImport(held: (records:ParsedRecord[])=>Promise<Held>, organization: string|undefined, roster?: RosterDestination): ImportDoorSource {
  let mapping: ImportMapping | undefined;
+ const occurrences=new Map<string,string>();
+ async function prepare(records:ParsedRecord[], digest:string) {
+  if (organization !== undefined && (records[0].payload as any).organization.slug !== organization) throw new Error('Bundle organization differs from its import namespace');
+  mapping=organizationMapping({records} as SourceBundle,'business:'+digest,'sentry',undefined,await held(records),roster);
+ }
  return {
   indexedLineage:true,
   async parse(value, index) {
    if (index !== 0) throw new Error('One Sentry organization bundle required');
    const records = parseSentryOrganization(value);
-   if (organization !== undefined && (records[0].payload as any).organization.slug !== organization) throw new Error('Bundle organization differs from its import namespace');
    // The operation key Business imports have always used: one bundle, one set of occurrence ids.
-   mapping = organizationMapping({ records } as SourceBundle, 'business:' + sha256(canonicalJson(value)), 'sentry', undefined, await held(records), roster);
+   await prepare(records,sha256(canonicalJson(value)));
    return records;
+  },
+  async prepareRetainedSource(plan,bundleSha256) {
+   // The original JSON was intentionally withheld. Reuse occurrence IDs
+   // witnessed by its reviewed effects while rebuilding the mapper from safe records.
+   for(const entry of plan.entries)for(const effect of entry.effects)if(effect.targetKind==='event') {
+    const occurrence=(effect.value as {native?:{occurrence?:unknown}}).native?.occurrence;
+    if(typeof occurrence==='string')occurrences.set(entry.source.sourceId,occurrence);
+   }
+   await prepare(plan.source.records,bundleSha256);
   },
   mapping: { version: mappingVersion, map(record) {
    if (!mapping) throw new Error('Sentry bundle required');
-   return mapping.map(record);
+   const result=mapping.map(record), occurrence=occurrences.get(record.sourceId);
+   if(!occurrence)return result;
+   return {...result,effects:result.effects.map(effect=>{
+    if(effect.targetKind!=='event')return effect;
+    const value=effect.value as {native:Record<string,Json>};
+    return {...effect,value:{...value,native:{...value.native,occurrence}}};
+   })};
   } },
  };
 }
@@ -209,6 +228,7 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  }
  const response = await createImportOperatorHandler({ database: env.DB, targets: sentryTargets, installationId: key, appOrigin: env.AUTH_ORIGIN,
   ownerEmail: owner.email, ownerPrincipalId: owner.id, namespace: name, destination: doorDestination, format: 'json', limits:read.options.limits, ...source,
+  reportPages: request.headers.get('X-Import-Report-Pages')==='1',
   observeReportRows: rows=>{if(source.indexedLineage)reportRows=rows},
   observePlanSnapshot: snapshot=>{witnessed=snapshot},
   authorize: async () => undoFence?{sql:`(${predicate.sql}) AND (${undoFence.sql})`,params:[...predicate.params??[],...undoFence.params??[]]}:predicate })(request);

@@ -5,7 +5,7 @@ import { rollbackD1Import, undoD1Import } from '../d1/reverse.ts';
 import { loadPlans } from '../d1/plans.ts';
 import type { DoorPlanRow, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext, reserveApply } from './authority.ts';
-import { reportPage } from './record-reads.ts';
+import { reportPage, requireReportPages } from './record-reads.ts';
 import { inspectRecords } from './inventory.ts';
 import { DoorError } from './protocol.ts';
 import { assertion, authorized, fenced, lineage, loadSnapshot, planRow, snapshotHeld, sql, transact } from './store.ts';
@@ -123,6 +123,7 @@ export async function reconcile(request: DoorRequest, input: Record<string,unkno
   const current = await lineage(request);
   if (current.head_id!==row.id) throw new DoorError('import_superseded',409);
   const {records,next}=paged?await reportPage(request,row,input.cursor):{records:snapshot!.records,next:undefined};
+  requireReportPages(request,next!==undefined);
   const recordTotal=paged && snapshot ? snapshot.indexed?.records ?? snapshot.records.length : undefined;
   if (recordTotal!==undefined && !next && recordTotal!==records.length) throw new DoorError('import_lineage_incomplete',409);
   const report = await inspectRecords(request,records);

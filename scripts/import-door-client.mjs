@@ -21,18 +21,18 @@ export function importConnection(options) {
 
 /** Shared owner-session transport. Vendor adapters supply identity extraction;
  * uploaded bytes are never translated into another vendor's export format. */
-export function importDoorClient({ endpoint, cookie, organization, transport, namespaceOf, organizationOf, uploadName, maxJobRequests = 100 }) {
-  transport ??= (action, body, namespace) => {
+export function importDoorClient({ endpoint, cookie, organization, transport, namespaceOf, organizationOf, uploadName }) {
+  transport ??= (action, body, namespace, headers) => {
     const url = new URL(endpoint), origin = url.origin;
     // Local Workers can retire an idle socket during a bounded apply. Use a
     // fresh connection across local requests, without replaying a write.
     const connection = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) ? {Connection:'close'} : {};
     return fetch(`${origin}/api/operator/import/${action}`, { method: 'POST', redirect: 'error',
-      headers: { ...connection, Origin: origin, Cookie: cookie, 'Content-Type': 'application/json', 'X-Import-Source': namespace }, body: JSON.stringify(body) });
+      headers: { ...connection, ...headers, Origin: origin, Cookie: cookie, 'Content-Type': 'application/json', 'X-Import-Source': namespace }, body: JSON.stringify(body) });
   };
   async function call(action, body, namespace = namespaceOf(organization)) {
     let response;
-    try { response = await transport(action, body, namespace); } catch { throw new Error('Spool import transport failed'); }
+    try { response = await transport(action, body, namespace, { 'X-Import-Report-Pages': '1' }); } catch { throw new Error('Spool import transport failed'); }
     const result = await response.json().catch(() => ({}));
     // A remote body is not a safe diagnostic: expose only bounded error codes.
     const code = typeof result?.error === 'string' && /^[a-z0-9_]{1,80}$/i.test(result.error) ? result.error : undefined;
@@ -40,12 +40,18 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
     return result;
   }
   async function until(action, body, state) {
-    for (let batch = 0; batch < maxJobRequests; batch++) {
+    let previous;
+    for (;;) {
       const result = await call(action, body);
-      if (result.job?.state === state) return result;
-      if (!['queued', 'applying', 'undoing'].includes(result.job?.state)) throw new Error(`Import ${action} stopped before completion; inspect authenticated status`);
+      const job=result.job;
+      if (job?.state === state || action==='undo' && (job?.state==='rolled_back' || result.state==='cancelled')) return result;
+      const pending = action==='undo' ? ['undoing','rolling_back'] : ['queued','applying'];
+      if (!pending.includes(job?.state)) throw new Error(`Import ${action} stopped before completion; inspect authenticated status`);
+      if (!Number.isSafeInteger(job.fence) || previous && (previous.id!==job.id || job.fence<=previous.fence)) {
+        throw new Error(`Import ${action} made no progress; inspect authenticated status`);
+      }
+      previous=job;
     }
-    throw new Error(`Import ${action} did not finish within ${maxJobRequests} bounded requests`);
   }
   async function reconcile(planId) {
     const result = await call('reconcile', { planId });

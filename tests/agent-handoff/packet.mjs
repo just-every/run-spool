@@ -40,7 +40,7 @@ export async function importGap(app){
  // this is a supported export shape, not simulated application data.
  fixture.collections=fixture.collections.filter(row=>row.kind!=='events');
  const {sentryDoorClient}=await import('../../scripts/sentry-import.mjs');
- const door=sentryDoorClient({transport:(action,body,namespace)=>app.request(`/api/operator/import/${action}`,'POST',body,{headers:{'X-Import-Source':namespace}})});
+ const door=sentryDoorClient({transport:(action,body,namespace,headers)=>app.request(`/api/operator/import/${action}`,'POST',body,{headers:{...headers,'X-Import-Source':namespace}})});
  const plan=await door.plan(Buffer.from(JSON.stringify(fixture)));const {job}=await door.apply(plan.planId,plan.fingerprint);assert.equal(job.state,'completed');
  const projects=await app.json('/api/projects'),imported=projects.find(row=>row.id.startsWith('sentry-'));assert.ok(imported,'the import created its project');
  const issue=(await app.json(`/api/projects/${imported.id}/issues`))[0];

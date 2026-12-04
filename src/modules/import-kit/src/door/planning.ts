@@ -11,7 +11,7 @@ import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot } from './types
 import { kitContext } from './authority.ts';
 import { importedTargets } from './inventory.ts';
 import { recordKey } from './record-writes.ts';
-import { gonePage, previousRecords } from './record-reads.ts';
+import { gonePage, previousRecords, recordPageSize, requireReportPages } from './record-reads.ts';
 import { DoorError } from './protocol.ts';
 import { assertion, lineage, loadSnapshot, planRow, saveSnapshot, snapshotHeld, sql, statement, transact } from './store.ts';
 import { bundleBytes, text, uploadRow, type UploadRow } from './uploads.ts';
@@ -82,6 +82,8 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
     if (snapshot.sourceCount > request.access.maxRecords) throw new DoorError('plan_exceeds_grant_quota');
     if (snapshot.plan.mappingVersion !== request.options.mapping.version) throw new DoorError('snapshot_mapping_changed_use_new_namespace',409);
     if (request.access.catchup === 'bounded' && (!snapshot.standingApproval || snapshot.standingApproval.id !== request.access.approvalRecordId || snapshot.standingApproval.at !== request.access.approvedAt)) throw new DoorError('standing_approval_mismatch');
+    await refuseErased(request,upload,snapshot.plan);
+    requireReportPages(request,(snapshot.indexed?.gone ?? 0)>recordPageSize);
     await dropCredentialBytes(request,snapshot,upload);
     return planPreview(request,existing,snapshot,false);
   }
@@ -158,6 +160,7 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
     assertBounded(snapshot, index ?? previous!, options.fullSizeCatchupNamespaces?.includes(request.access.namespace));
   }
   await refuseErased(request,upload,snapshot.plan);
+  requireReportPages(request,(snapshot.indexed?.gone ?? 0)>recordPageSize);
   if (retired) await retire(request,retired,snapshot.plan);
   await saveSnapshot(request,snapshot,upload,retainedFrom);
   await dropCredentialBytes(request,snapshot,upload);
@@ -210,7 +213,11 @@ async function readUpload(request: DoorRequest, upload: UploadRow, planId: strin
   const intake = intakeState(upload.intake_json)?.custody;
   const kitNamespace = 'door:' + sha256(canonicalJson([request.access.namespace,upload.bundle_sha256,planId]));
   const retained = await retainedSource(request,upload);
-  if (retained) return {kitNamespace,retainedFrom:retained.planId,source:{...retained.source,records:retained.source.records.map(record=>({...record,namespace:kitNamespace}))}};
+  if (retained) {
+    await options.prepareRetainedSource?.(retained.plan,upload.bundle_sha256);
+    const source=retained.plan.source;
+    return {kitNamespace,retainedFrom:retained.planId,source:{...source,records:source.records.map(record=>({...record,namespace:kitNamespace}))}};
+  }
   // Credential values are removed per record, never imported, and never refuse a record.
   const bytes = await bundleBytes(request,upload);
   const limits = {...options.limits,maxBytes:Math.min(options.limits?.maxBytes ?? request.access.maxBytes,request.access.maxBytes),maxRecords:Math.min(options.limits?.maxRecords ?? request.access.maxRecords,request.access.maxRecords)};
@@ -226,7 +233,7 @@ async function readUpload(request: DoorRequest, upload: UploadRow, planId: strin
  * holds under the current mapping version (one whose apply failed, or that was
  * undone), which read them without those values. With none left, Business
  * uploads the bundle again. */
-async function retainedSource(request: DoorRequest, upload: UploadRow): Promise<{planId: string; source: SourceBundle} | null> {
+async function retainedSource(request: DoorRequest, upload: UploadRow): Promise<{planId: string; plan: ImportPlan} | null> {
   const db = request.options.database;
   if (upload.total_bytes === 0 && intakeState(upload.intake_json)) return null;
   if ((await db.prepare('SELECT 1 FROM ik_door_chunks WHERE upload_id=? LIMIT 1').bind(upload.id).first()) !== null) return null;
@@ -238,7 +245,7 @@ async function retainedSource(request: DoorRequest, upload: UploadRow): Promise<
     if (!snapshot || !withheldCredentials(snapshot.plan.source) || snapshot.plan.mappingVersion !== request.options.mapping.version
       || canonicalJson(snapshot.plan.source.intake ?? null) !== canonicalJson(intakeState(upload.intake_json)?.custody ?? null)) continue;
     if (snapshot.plan.source.records.length > request.access.maxRecords) throw new DoorError('plan_exceeds_grant_quota');
-    return {planId:row.id,source:snapshot.plan.source};
+    return {planId:row.id,plan:snapshot.plan};
   }
   throw new DoorError('upload_credentials_withheld',410,{reason:'The upload held credential values, so its bytes were not kept after its plan was refused or withdrawn. Upload the bundle again.'});
 }

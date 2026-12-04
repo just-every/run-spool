@@ -31,7 +31,7 @@ export async function plantCap(app){
 // capture, a private source map, alert routing, delivery history and a repair.
 export async function plantCanary(app){
  // Spool's Sentry importer, through the import door as the owner.
- const door=sentryDoorClient({organization,transport:(action,body,namespace)=>app.request(`/api/operator/import/${action}`,'POST',body,{headers:{'X-Import-Source':namespace}})});
+ const door=sentryDoorClient({organization,transport:(action,body,namespace,headers)=>app.request(`/api/operator/import/${action}`,'POST',body,{headers:{...headers,'X-Import-Source':namespace}})});
  const planned=await door.plan(Buffer.from(JSON.stringify(sentryExport())));assert.equal(planned.counts.rejected,0);
  const {job}=await door.apply(planned.planId,planned.fingerprint);
  assert.equal(job.state,'completed');

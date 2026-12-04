@@ -5,6 +5,7 @@ import type { Edge } from '../../modules/erasure/index.mjs';
 import { nativeProject } from '../sentry-import/mapping';
 import { parseBugsnagOrganization } from '../bugsnag-import/source';
 import { parseSentryOrganization, sourceText } from '../sentry-import/source';
+import { parseSentryExploreCsv } from '../sentry-import/explore-csv';
 import { sha256 } from '../../modules/import-kit/src/provenance/identity';
 
 /** The door retains a second private copy of the raw bundle and plan. Withdraw
@@ -31,7 +32,9 @@ export async function businessCustodyEdges(db: D1Database): Promise<Edge[]> {
    });
    const bytes=Buffer.concat(parts);
    if(bytes.length!==held.total_bytes||sha256(bytes)!==held.bundle_sha256)throw new Error('Unverified bundle');
-   const bundle=JSON.parse(bytes.toString('utf8'));
+   const text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+   const csvPrefix='sentry-csv:', csv=held.namespace.startsWith(csvPrefix);
+   const bundle=csv ? parseSentryExploreCsv(text,held.namespace.slice(csvPrefix.length)) : JSON.parse(text);
    if(bundle.format==='spool-bugsnag-org-export'){
     const records=parseBugsnagOrganization(bundle);
     for(const record of records.filter(r=>r.kind==='projects'))remember(nativeProject(bundle.organization.id,(record.payload as any).data.id,'bugsnag'));
@@ -42,7 +45,7 @@ export async function businessCustodyEdges(db: D1Database): Promise<Edge[]> {
     remember(rollbarProject((records[0].payload as any).project));
     return;
    }
-   const records=parseSentryOrganization(bundle);
+   const records=parseSentryOrganization(bundle,csv);
    const organization=(records[0].payload as any).organization.slug,projects=new Set<string>();
    let uncertain=false;
    for(const record of records) {

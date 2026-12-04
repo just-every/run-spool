@@ -22,11 +22,11 @@ export function sentryDoorClient({ endpoint, cookie, organization, transport, to
   if(csv&&!organization)throw new Error('The CSV requires its Sentry organization slug');
   if(token&&!transport) {
     const origin=importEndpoint(endpoint);
-    transport=(action,body,namespace)=>fetch(origin+'/api/rer/import/'+action,{method:'POST',redirect:'error',
-      headers:{Authorization:'Bearer '+token,'Content-Type':'application/json','X-Import-Source':namespace},body:JSON.stringify(body)});
+    transport=(action,body,namespace,headers)=>fetch(origin+'/api/rer/import/'+action,{method:'POST',redirect:'error',
+      headers:{...headers,Authorization:'Bearer '+token,'Content-Type':'application/json','X-Import-Source':namespace},body:JSON.stringify(body)});
   }
   return importDoorClient({endpoint,cookie,organization,transport,namespaceOf:csv?slug=>'sentry-csv:'+slug:sentryNamespace,
-    organizationOf,uploadName:csv?'sentry-errors.csv':'sentry-organization.json',maxJobRequests:200});
+    organizationOf,uploadName:csv?'sentry-errors.csv':'sentry-organization.json'});
 }
 
 export async function sentryImportCli(args) {

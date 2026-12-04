@@ -7,7 +7,7 @@ import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot, DoorTarget } f
 const retained = 'Absent from source snapshot; retained in the seed. No deletion proposed.';
 const scoped = 'l.installation_id=? AND l.namespace=?';
 const head = 'SELECT record_head FROM ik_door_namespaces WHERE installation_id=? AND namespace=? AND head_id=?';
-const pageSize = 80;
+export const recordPageSize = 80;
 type Position = { plan_order: number; ordinal: number };
 type Item = Position & { plan_id: string; body: string; record_key:string };
 const order = (row: Position) => `${row.plan_order}:${row.ordinal}`;
@@ -66,10 +66,10 @@ async function livePage(request: DoorRequest, planId: string, cursor:unknown, ex
     JOIN ik_door_records r ON r.plan_id=l.plan_id AND r.record_key=l.record_key
     WHERE ${scoped} AND l.plan_order<=? AND (l.plan_order<? OR l.ordinal>?)
     AND (? IS NULL OR NOT EXISTS(SELECT 1 FROM ik_door_records current WHERE current.plan_id=? AND current.record_key=l.record_key))
-    ORDER BY l.plan_order DESC,l.ordinal LIMIT ?`).bind(...scope,...after(cursor),excludePlan??null,excludePlan??null,pageSize+1).all<Item>();
+    ORDER BY l.plan_order DESC,l.ordinal LIMIT ?`).bind(...scope,...after(cursor),excludePlan??null,excludePlan??null,recordPageSize+1).all<Item>();
   if (!await currentRecords(request,planId)) throw new DoorError('import_superseded',409);
-  const page=found.results.slice(0,pageSize);
-  return {page,next:found.results.length>pageSize?order(page[page.length-1]):undefined};
+  const page=found.results.slice(0,recordPageSize);
+  return {page,next:found.results.length>recordPageSize?order(page[page.length-1]):undefined};
 }
 
 export async function reportPage(request: DoorRequest, plan:DoorPlanRow, cursor?:unknown) {
@@ -105,10 +105,14 @@ export async function gonePage(request: DoorRequest, row:DoorPlanRow, cursor?:un
     )
     SELECT plan_order,ordinal,record_key FROM ordered o WHERE winner=1 AND plan_order<=? AND (plan_order<? OR ordinal>?)
     AND NOT EXISTS(SELECT 1 FROM ik_door_records current WHERE current.plan_id=? AND current.record_key=o.record_key)
-    ORDER BY plan_order DESC,ordinal LIMIT ?`).bind(row.previous_id,...recordScope(request),...after(cursor),row.id,pageSize+1)
+    ORDER BY plan_order DESC,ordinal LIMIT ?`).bind(row.previous_id,...recordScope(request),...after(cursor),row.id,recordPageSize+1)
     .all<Position & {record_key:string}>();
-  const page=results.slice(0,pageSize);
-  return {gone:page.map(item=>item.record_key),next:results.length>pageSize?order(page[page.length-1]):undefined};
+  const page=results.slice(0,recordPageSize);
+  return {gone:page.map(item=>item.record_key),next:results.length>recordPageSize?order(page[page.length-1]):undefined};
+}
+
+export function requireReportPages(request:DoorRequest, more:boolean) {
+  if (more && request.options.reportPages===false) throw new DoorError('import_report_client_upgrade_required',409,{reason:'Use a client that reads all import report pages.'});
 }
 
 /** Owner history can open a superseded snapshot. Read its target identities

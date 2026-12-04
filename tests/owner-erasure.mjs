@@ -190,7 +190,7 @@ try {
  evidence.checks.push('native self/other mixed canaries; real successor sign-in and sole-owner handoff; count-only plan and receipt; transport denials and stale plan nonmutation; full stored-cell scan; claim and predecessor credential fences; successor management; same/fresh archive fences');
  await app.close();app=null;
  app=await runtime();await successor(app);
- const door=sentryDoorClient({transport:(action,body,namespace)=>app.request(`/api/operator/import/${action}`,body,{'X-Import-Source':namespace})});
+ const door=sentryDoorClient({transport:(action,body,namespace,headers)=>app.request(`/api/operator/import/${action}`,body,{...headers,'X-Import-Source':namespace})});
  const planned=await door.plan(Buffer.from(JSON.stringify(sentryExport())));
  assert.equal((await door.apply(planned.planId,planned.fingerprint)).job.state,'completed');
  const held=await app.json('/api/owner/erasure');assert.equal(held.hold,'shared_import_custody');
