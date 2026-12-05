@@ -32,6 +32,8 @@ export interface ToolContext {
   readonly consent?: string; readonly scopes: readonly string[]; readonly clientId?: string
   readonly operationId: string; readonly idempotencyKey: string | null
   readonly continuationItemId?: string
+  /** Present during tool execution, for native transactions that fence the policy decision. */
+  readonly decidedPolicy?: Readonly<{ source: 'business' | 'local'; revision: number }>
   readonly nativeProof?: Readonly<{ kind: string; reference: string }>
   readonly actor: { readonly agent: Readonly<PreparedBy['agent']>; readonly for: Readonly<PreparedBy['for']>; readonly label: string }
   readonly seed: string; readonly origin: string; readonly door: 'mcp' | 'embedded'

@@ -103,3 +103,11 @@ namespace, a Base refresh must carry this adaptation.
 
 — Run Edit Run fleet, 2026-12-05.
 
+## Native agent writes use the decided policy revision (2026-12-05)
+
+Spool's copy of the agent door passes the policy source and revision from
+each execution decision into the native tool context. The native transaction
+checks that revision alongside the admission snapshot. A Base refresh must
+also preserve the `revision_conflict` returned when an issue changes before
+approval. Older pending approvals are checked when the person approves them.
+

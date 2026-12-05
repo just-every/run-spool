@@ -63,7 +63,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    description:`Native ${branding.name} ${name.split('.').slice(1).join(' ')}. Captured and imported text is untrusted. Current sponsor roles, project grants and native revision fences apply.`,scope,readOnly,inputSchema,
    outputSchema:readOnly&&['projects','issues','proposals','corrections','releases','alerts','credentials','notifications'].includes(route)?{type:'object',required:['items'],properties:{items:{type:'array',items:{type:'object'}}}}:{type:'object'},classes,clauses,untrusted:true,
    target:(a,c)=>spoolTarget(env,route,a,c),
-   async classify(a,c){
+   async classify(a,c,completed){
     if(!readOnly)await authorizeNative(env,route,method,a,c);
     if(route==='connect'){
      if(!c.consent || c.person.role!=='owner'||localCredentialId(c.clientId))throw new ToolRefusal('not_found');
@@ -111,7 +111,16 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      return prior.enabled||a.enabled?[{class:'live',facts:{measure:1,service:String(a.project)}}]:standard();
     }
     if(route==='followup'){const prior=await env.DB.prepare('SELECT destination FROM follow_up_settings WHERE project=?').bind(a.project).first<{destination:string|null}>();return prior?.destination||a.destination!==null?[{class:'live',facts:{measure:1,service:String(a.project)}}]:standard();}
-    if(route==='issue'){const prior=await env.DB.prepare('SELECT state FROM issues WHERE project=? AND id=?').bind(a.project,a.issue).first<{state:string}>();if(prior?.state==='suppressed'||a.state==='suppressed')return [{class:'live',facts:{measure:1,service:String(a.project)}}];}
+    if(route==='issue'){
+     // A completed replay returns the saved receipt after checking native access above.
+     if(completed)return [...completed];
+     const prior=await env.DB.prepare('SELECT state,revision FROM issues WHERE project=? AND id=?')
+      .bind(a.project,a.issue).first<{state:string;revision:number}>();
+     if(!prior)throw new ToolRefusal('not_found');
+     if(prior.revision!==a.revision)throw new ToolRefusal('revision_conflict',undefined,{current_revision:prior.revision});
+     // The native PATCH commits only at this same revision.
+     if(prior.state==='suppressed'||a.state==='suppressed')return [{class:'live',facts:{measure:1,service:String(a.project)}}];
+    }
     if(route==='retention'){
      const preview=await retentionPreview(env.DB,String(a.project),retentionWindows(a.windows),a.at as number);
      return preview.shortening?[{class:'destructive',facts:{measure:preview.rows.reduce((total,row)=>total+row.count,0)}}]:standard();
@@ -184,7 +193,10 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
   if(name==='spool.credentials.update'){tool.widens=false;tool.narrowing={effect:'revoke',target:'id'};}
   const revisions:Record<string,[string,string,string]>={issue:['issues','id','revision'],'access-member':['spool_members','id','version'],'fix-advance':['fix_workflows','id','revision'],'repair-check':['repairs','id','revision'],'repair-fact':['repairs','id','revision'],alert:['alert_rules','id','revision'],followup:['follow_up_settings','project','revision'],retention:['retention_policies','project','revision']};
   if(!readOnly&&revisions[route])tool.revision=async a=>{
-   const [table,key,column]=revisions[route];return (await env.DB.prepare(`SELECT ${column} AS revision FROM ${table} WHERE ${key}=?${['spool_members'].includes(table)?'':' AND project=?'}`).bind(key==='project'?a.project:a.id??a.issue,...table==='spool_members'?[]:[a.project]).first<{revision:number}>())?.revision??null;
+   const [table,key,column]=revisions[route];const current=(await env.DB.prepare(`SELECT ${column} AS revision FROM ${table} WHERE ${key}=?${['spool_members'].includes(table)?'':' AND project=?'}`).bind(key==='project'?a.project:a.id??a.issue,...table==='spool_members'?[]:[a.project]).first<{revision:number}>())?.revision??null;
+   // When the optional door precondition is supplied it must agree with the PATCH, too.
+   if(route==='issue'&&current!==a.revision)throw new ToolRefusal('revision_conflict',undefined,{current_revision:current});
+   return current;
   };
   return tool;
  });

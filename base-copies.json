@@ -2194,7 +2194,8 @@
         "src/modules/agent-door/pipeline.ts": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
         "src/modules/agent-door/subscriptions.ts": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
         "src/modules/agent-door/transport.ts": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
-        "src/modules/agent-door/types.ts": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd"
+        "src/modules/agent-door/types.ts": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+        "src/modules/agent-door/execution.ts": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd"
       },
       "acknowledged": {
         "src/modules/agent-door/audit.ts": {
@@ -2214,7 +2215,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/approval-execution.ts": {
-          "sha256": "68eb425a03f272ea25b361548bbd9176c1eec7dc6e602cc8cb2498ac9280f3b7",
+          "sha256": "5904d1c69130d679e6dcf02a3581377e0acbfb7515f1e6666c07cafb72927960",
           "mode": "100644"
         },
         "src/modules/agent-door/continuation-audit.ts": {
@@ -2234,7 +2235,11 @@
           "mode": "100644"
         },
         "src/modules/agent-door/types.ts": {
-          "sha256": "752ce0cf2b2657d1a62a29dcf3d649633148d8da8e3095c02e6847754e3e70c2",
+          "sha256": "42b2fab90211c8d60a8eb26951a57e3885c6e844b13d80b8e882edcfd0ab7a43",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/execution.ts": {
+          "sha256": "9caa385eea3d010707f6ed4b7110e87bac2897ad1135e3a407824e4a896c4035",
           "mode": "100644"
         }
       }

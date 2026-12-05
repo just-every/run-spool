@@ -73,6 +73,7 @@ export const nativeWrite = (request: Request, env: Bindings) => actors.has(reque
  * and current grants instead of manufacturing an oa_sessions row. */
 export function agentGuard(db: D1Database, actor: AgentAuthority) {
  const m=actor.membership;
+ const decision=actor.context.decidedPolicy;
  return db.prepare(`INSERT INTO spool_authority_guards(ok) SELECT CASE WHEN EXISTS(
  SELECT 1 FROM oa_operators o WHERE o.id=? AND o.status='active' AND o.version=? AND o.role=?
  ${m ? `AND EXISTS(SELECT 1 FROM spool_members m WHERE m.id=? AND m.operator_id=o.id AND m.version=? AND m.role=? AND m.organization=? AND m.state='active'
@@ -80,6 +81,7 @@ export function agentGuard(db: D1Database, actor: AgentAuthority) {
  ${m.role==='admin'?'':`AND EXISTS(SELECT 1 FROM spool_project_grants g WHERE g.member=m.id AND g.project=? AND g.role=?)`}`:''})` : "AND o.role='owner'"}
  ${localCredentialId(actor.context.clientId) ? `AND EXISTS(SELECT 1 FROM credentials WHERE hash=? AND project=? AND kind='agent' AND revoked IS NULL AND ${mintedByCurrentPerson})`:''}
  AND EXISTS(SELECT 1 FROM agent_door_state policy WHERE policy.id=1 AND policy.local_paused=0 AND policy.envelope IS ? AND policy.local_revision=?
+ ${decision ? `AND ${decision.source==='business'?"json_extract(policy.envelope,'$.revision')":'policy.local_revision'}=?` : ''}
  AND (policy.envelope IS NULL OR (json_extract(policy.envelope,'$.paused')=0 AND json_extract(policy.envelope,'$.exp')*1000>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)
  AND NOT EXISTS(SELECT 1 FROM json_each(policy.envelope,'$.revoked.agents') WHERE value=?)
  AND NOT EXISTS(SELECT 1 FROM json_each(policy.envelope,'$.revoked.consents') WHERE value=?))))
@@ -88,7 +90,7 @@ export function agentGuard(db: D1Database, actor: AgentAuthority) {
  ) THEN 1 ELSE 0 END`).bind(actor.operator.id,actor.operator.version,actor.operator.role,
  ...m?[m.id,m.version,m.role,m.organization,...m.project?[m.project,...m.role==='admin'?[]:[m.project,m.projectRole]]:[]]:[],
  ...localCredentialId(actor.context.clientId)?[localCredentialId(actor.context.clientId),actor.operation.project]:[],
- actor.policy.envelope,actor.policy.local_revision,actor.context.agent.id,actor.context.consent??'',actor.context.consent??null,actor.context.agent.id);
+ actor.policy.envelope,actor.policy.local_revision,...decision?[decision.revision]:[],actor.context.agent.id,actor.context.consent??'',actor.context.consent??null,actor.context.agent.id);
 }
 
 export function nativeAttribution(db: D1Database, actor: AgentAuthority) {

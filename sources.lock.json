@@ -2654,7 +2654,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "2e71eb1ae77f240b8d4f76fbf26242fd20f1aa81dcc989b52d69a01c2bd4d4b0",
+      "sha256": "20939d7b9e6f365777bf86387897e8d08275c92ac1fd98d4bcbd9cc0889cb38c",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2902,7 +2902,7 @@
       "executable": false
     },
     "DIVERGENCE.md": {
-      "sha256": "55c94e76b4a885267575e3690ea17c8f59ca54bd093bde1fabdfd752375af5bf",
+      "sha256": "8d3838a7898bc91863b41550ed8cbbe68b5b0a47896c89f3417e8b3cde8952a2",
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
@@ -5814,7 +5814,7 @@
       "executable": false
     },
     "src/domain/agent-door/native-authority.ts": {
-      "sha256": "6df8732399a3e61d368bb8ba64b5d903e796e57991604ddd149b5309055df32d",
+      "sha256": "a92545574398f27a8f8c66b24c3a347a882f7f5f5373d84bc4b73c1dfc1e851f",
       "executable": false
     },
     "src/domain/agent-door/native.ts": {
@@ -5842,7 +5842,7 @@
       "executable": false
     },
     "src/domain/agent-door/tools.ts": {
-      "sha256": "3676eb1a85ef8f4d726040aeb73be93409877d76900b92b50dcd934f8385a38c",
+      "sha256": "1fb75fe382d50e3433aef096b57d41e9e9aa5cfa0343923045d2dbc8b6092990",
       "executable": false
     },
     "src/domain/agent-projection.ts": {
@@ -7810,7 +7810,7 @@
       "executable": false
     },
     "src/modules/agent-door/approval-execution.ts": {
-      "sha256": "68eb425a03f272ea25b361548bbd9176c1eec7dc6e602cc8cb2498ac9280f3b7",
+      "sha256": "5904d1c69130d679e6dcf02a3581377e0acbfb7515f1e6666c07cafb72927960",
       "executable": false
     },
     "src/modules/agent-door/approvals.ts": {
@@ -8006,7 +8006,7 @@
       "executable": false
     },
     "src/modules/agent-door/execution.ts": {
-      "sha256": "b68735fa1578402812bbd31173d722a463b0b244191ba345e44598f53579aca7",
+      "sha256": "9caa385eea3d010707f6ed4b7110e87bac2897ad1135e3a407824e4a896c4035",
       "executable": false
     },
     "src/modules/agent-door/index.ts": {
@@ -8134,7 +8134,7 @@
       "executable": false
     },
     "src/modules/agent-door/types.ts": {
-      "sha256": "752ce0cf2b2657d1a62a29dcf3d649633148d8da8e3095c02e6847754e3e70c2",
+      "sha256": "42b2fab90211c8d60a8eb26951a57e3885c6e844b13d80b8e882edcfd0ab7a43",
       "executable": false
     },
     "src/modules/agent-door/wire.ts": {
@@ -11406,7 +11406,7 @@
       "executable": false
     },
     "tests/agent-door/classification-audit-contract.mjs": {
-      "sha256": "d1ea7b018b711860d3c9f6a5514fc2663f3ed35174adba0cf75eed5de3e53780",
+      "sha256": "f0df7af13d21d2e9069614df03ffbe1bf3734ce347e69cbc6489a435020fcfed",
       "executable": false
     },
     "tests/agent-door/continuation.mjs": {
