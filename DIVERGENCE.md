@@ -111,3 +111,11 @@ checks that revision alongside the admission snapshot. A Base refresh must
 also preserve the `revision_conflict` returned when an issue changes before
 approval. Older pending approvals are checked when the person approves them.
 
+
+## Installer project grants (2026-12-05)
+
+Spool adopts the public rer 0.2.199 installer receiver from Base commit
+`977b80bc5c4a75966e7c185b6a2bc2545e3c9b88`. Its recorded copy resolves the
+agent-door types, crypto and errors from Spool’s existing modules. The Spool
+adapter binds each signed issuance to a native project and its active owner,
+and applies that binding to MCP discovery, reads, writes and revocation.

@@ -2,6 +2,7 @@ import { ToolRefusal, type NativeTarget, type ToolContext } from '../../modules/
 import type { Bindings } from '../../auth/bindings';
 import { authorizeNative, nativeCall } from './native';
 import { localCredentialId } from './native-authority';
+import { installerGrantId } from './installer/authority';
 import { resolveIssue } from '../short-ids/lookup';
 
 /** Resolve audit identities from visible native records. A proposed identifier
@@ -37,7 +38,17 @@ export async function spoolTarget(env: Bindings, route: string, args: Record<str
   if(!found||(!found.requested&&!await env.DB.prepare('SELECT 1 FROM issues WHERE project=? AND id=?').bind(args.project,found.issue).first()))throw new ToolRefusal('not_found');
   return {kind:'issue',id:found.issue};
  }
- await nativeCall(env,'issues','GET',{project:args.project},ctx,'target');
+ const triage=installerGrantId(ctx.clientId);
+ if(triage){
+  // Bind policy and replay to the exact project before looking up an issue.
+  // Target resolution needs the retained id, not the issue list or event packet.
+  await authorizeNative(env,'issues','GET',args,ctx);
+  if(args.issue){
+   const issue=await resolveIssue(env.DB,args.project,args.issue);
+   if(!issue||!await env.DB.prepare('SELECT 1 FROM issues WHERE project=? AND id=?').bind(args.project,issue.issue).first())throw new ToolRefusal('not_found');
+   return {kind:'issue',id:issue.issue};
+  }
+ }else await nativeCall(env,'issues','GET',{project:args.project},ctx,'target');
  if(args.issue||(route==='grouping-preview'&&args.source)){
   const packet=await nativeCall(env,'packet','GET',{project:args.project,issue:args.issue??args.source},ctx,'target');
   return {kind:'issue',id:packet.issue.id};

@@ -42,9 +42,10 @@ export async function policyIntegrityContract(){
    const storedPolicy=async()=>JSON.parse((await app.DB.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first()).envelope);
    const pending=async()=>(await app.DB.prepare('SELECT * FROM agent_door_approvals ORDER BY id').all()).results;
    const tables=(await app.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND name NOT GLOB 'agent_door_*' AND name<>'spool_audit_events' ORDER BY name").all()).results;
-   const native=async()=>Object.fromEntries(await Promise.all(tables.map(async({name})=>[
-    name,(await app.DB.prepare('SELECT * FROM "'+name.replaceAll('"','""')+'"').all()).results.map(row=>JSON.stringify(row)).sort(),
-   ])));
+   const native=async()=>{
+    const snapshot=await app.DB.batch(tables.map(({name})=>app.DB.prepare('SELECT * FROM "'+name.replaceAll('"','""')+'"')));
+    return Object.fromEntries(tables.map(({name},index)=>[name,snapshot[index].results.map(row=>JSON.stringify(row)).sort()]));
+   };
    const policyBefore=await storedPolicy(),pendingBefore=await pending(),stateBefore=await app.json('/agents/api/state');
    assert.equal(policyBefore.seq,1);assert.equal(policyBefore.revision,1);
    assert.deepEqual(policyBefore.document,document);

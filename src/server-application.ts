@@ -1,5 +1,5 @@
 import { finishProjectAtClaim } from './domain/first-project-claim.server';
-import { agentDoorRoute } from './domain/agent-door/paths';
+import { agentDoorRoute, hasInstallerBearer } from './domain/agent-door/paths';
 import { resolveMembership } from './domain/members/resolver';
 import { reportDialogResponse } from './domain/report-dialog/public.server';
 import { loaderResponse } from './domain/loader/public.server';
@@ -26,6 +26,10 @@ async function afterOwnerPath(env: Bindings, response: Response): Promise<Respon
  return response;
 }
 export async function handle(request: Request, env: Bindings & AlertEnvironment, execution: Context['executionCtx'], path: string): Promise<Response> {
+ // Installer credentials enter through MCP alone, including when a browser
+ // also supplied a session cookie for a different transport.
+ if(path!=='/mcp' && path!=='/api/rer/agent-grants' && hasInstallerBearer(request))
+  return Response.json({code:'agent_door_required'},{status:403,headers:{'cache-control':'no-store'}});
  const route=agentDoorRoute(path);
  if(route){const response=await (await import('./domain/agent-door/index.server')).agentDoorResponse(request,env,route);if(response)return response;}
  if(path.startsWith('/api/projects/')&&request.headers.has('authorization')){

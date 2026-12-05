@@ -8,6 +8,12 @@ const currentAgent = `hash=? AND kind='agent' AND revoked IS NULL AND ${mintedBy
 /** Only a current, admitted bearer whose minting person is unfenced counts; query parameters are never credentials. */
 export async function agentProject(request: Request, db: D1Database): Promise<string | null> {
  const native=agentAuthority(request),clientId=localCredentialId(native?.context.clientId);
+ // Evidence routes use their native agent projection. Writes must instead
+ // enter with the attached principal and its transactional authority fence.
+ if(native?.installer && request.method==='GET' && agentReadPath(request,native.installer.project)){
+  const allowed=await db.prepare(`SELECT 1 WHERE ${native.installer.sql}`).bind(...native.installer.values).first();
+  return allowed?native.installer.project:null;
+ }
  if(!clientId)return isNonAgentCapture(request)?null:(await bearerAgentGrant(request,db))?.project??null;
  const project=agentPathProject(request);
  if(project===null)return null;

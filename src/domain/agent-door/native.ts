@@ -1,4 +1,6 @@
 import api from '../api';
+import { installerGrantId } from './installer/authority';
+import { triageListing } from './issue-triage';
 import { standingDatabase } from './standing';
 import type { Bindings } from '../../auth/bindings';
 import { ToolRefusal, type ToolContext,type UndoContext } from '../../modules/agent-door/index.ts';
@@ -66,6 +68,12 @@ export async function authorizeNative(env: Bindings, route:string,method:string,
 }
 export async function nativeCall(env: Bindings, route:string,method:string,args:Args,ctx:ToolContext|UndoContext,tool:string):Promise<any> {
  const a={...args};
+ if(ctx.agent && installerGrantId(ctx.clientId) && method==='GET'){
+  if(route==='projects'||route==='credentials')return triageListing(env,route,a.project,ctx);
+  // Resolve the exact native issue even when it falls outside the first list page.
+  if(route==='issue')return (await nativeCall(env,'packet','GET',a,ctx,tool)).issue;
+ }
+
  if(route==='credential'){
   const row=await env.DB.prepare('SELECT project FROM credentials WHERE hash=?').bind(a.id).first<{project:string}>();
   if(!row)throw new ToolRefusal('not_found');a.project=row.project;

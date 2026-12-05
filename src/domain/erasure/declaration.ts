@@ -1,6 +1,7 @@
 import { defineErasure } from '../../modules/erasure/index.mjs';
 import { erasureCompletionFact } from './audit-fact';
 import { retainedAgentArtifacts } from '../agent-door/artifacts';
+import { installerGrantBindings, installerGrantTable, installerIssueTarget, installerReplayRetention } from '../agent-door/artifact-map.mjs';
 
 // ERASE-001 (Base BASE-DATA-003) project erasure. The selected project and every row that
 // depends on it are deleted through Base erasure, so each deleted row also gets
@@ -33,6 +34,10 @@ export const projectErasure = defineErasure({
   {table:'spool_team_snoozes',from:'issues',where:"scope='issue' AND target=?",params:['id']},
   {table:'spool_team_snoozes',from:'alert_rules',where:"scope='rule' AND target=?",params:['id']},
   ...['spool_native_audit_actors','spool_native_approvals','spool_agent_custody','spool_agent_operations','spool_project_grants','spool_project_teams','spool_service_scopes'].map(fromProject),
+  {table:installerGrantTable,from:'projects',where:`id IN (SELECT id FROM ${installerGrantBindings} WHERE project=?)`,params:['id']},
+  fromProject(installerGrantBindings),
+  {table:installerGrantBindings,from:installerGrantTable,on:{id:'id'}},
+  fromProject(installerIssueTarget),
   { table: 'spool_service_credentials', from: 'credentials', on: { hash: 'hash' } },
   ...['key_rate_limits','key_rate_usage','source_map_builds','source_map_build_files','artifact_storage_settings','native_symbols','native_debug_files'].map(fromProject),
   // TEAM-004 short IDs and commit citations, including commit author and message.
@@ -65,6 +70,7 @@ export const projectErasure = defineErasure({
   {table:'spool_pending_roster_members',reason:'The native organization keeps its admitted members. Each erased project loses its pending scopes.'},
   {table:'spool_local_owner_passkeys',reason:'Local owner passkeys belong to the installation owner and are excluded from private archives.'},
   {table:'spool_local_invite_links',reason:'Encrypted local invitation custody belongs to the organization, not a project. Native expiry and revocation remain authoritative; owner erasure deletes this custody and private archives exclude it.'},
+  installerReplayRetention,
   ...retainedAgentArtifacts,
   {table:'spool_audit_events',reason:'Safe chronology retains random actor and subject labels, action, time and outcome only; private attribution links are erased.'},
   { table: 'oa_operators', reason: 'The installation owner stays: project erasure preserves installation authority.' },

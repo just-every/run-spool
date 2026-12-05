@@ -91,7 +91,8 @@
         "ALERT_DESTINATIONS",
         "SENDGRID_EVENT_PUBLIC_KEY",
         "INSTALLATION_KEY",
-        "INSTALLATION_KEY_PREVIOUS"
+        "INSTALLATION_KEY_PREVIOUS",
+        "SPOOL_INSTALLER_PROJECT_ID"
       ],
       "providerEffects": [
         "outbound-mail",

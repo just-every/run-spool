@@ -2,6 +2,7 @@ import branding from '../../branding.json' with { type: 'json' };
 import { ToolRefusal, type ToolDefinition, type ToolContext, type ClassAndFacts } from '../../modules/agent-door/index.ts';
 import type { Bindings } from '../../auth/bindings';
 import { localCredentialId } from './native-authority';
+import { installerGrantId } from './installer/authority';
 import { catalogue } from './catalogue.mjs';
 import { nativeCall,authorizeNative } from './native';
 import { spoolTarget } from './targets';
@@ -90,7 +91,9 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     }
     if(readOnly){await nativeCall(env,route,method,a,c,name);return standard();}
     // Classification is derived from native targets before any effect.
-    await nativeCall(env,route==='projects'?'projects':route==='access'?'access':'issues','GET',{project:a.project},c,name);
+    // Installer triage already checked the live issue-route grant above.
+    if(route!=='issue'||!installerGrantId(c.clientId))
+     await nativeCall(env,route==='projects'?'projects':route==='access'?'access':'issues','GET',{project:a.project},c,name);
     if(route==='fix-advance'){
      const row=await env.DB.prepare('SELECT grant_spec FROM fix_workflows WHERE project=? AND id=?').bind(a.project,a.id).first<any>();
      if(!row)throw new ToolRefusal('not_found');

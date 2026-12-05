@@ -20,6 +20,7 @@ import {classificationAuditContract} from './agent-door/classification-audit-con
 import {auditContract} from './agent-door/audit-contract.mjs';
 import {auditRetirementContract} from './agent-door/audit-retirement-contract.mjs';
 import {agentRuntime} from './agent-door/runtime.mjs';
+import {installerTriage} from './agent-door/installer-triage.mjs';
 import {firstProject} from './agent-door/first-project.mjs';
 import {nativeSetup} from './agent-door/setup.mjs';
 import {externalInjectionContract} from './agent-door/external-injection-contract.mjs';
@@ -29,6 +30,7 @@ import {policyIntegrityContract} from './agent-door/policy-integrity-contract.mj
 import {listingIdentityContract} from './agent-door/listing-identity-contract.mjs';
 import {heldPolicy,autonomousPolicy} from '../src/modules/agent-door/conformance/crypto.mjs';
 
+await installerTriage();
 await firstProject();
 await externalInjectionContract();
 await protocolContract();

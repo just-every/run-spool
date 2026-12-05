@@ -31,9 +31,11 @@ routes.use('*',async(c,next)=>{
 });
 routes.get('/',async c=>{
  const db=c.env.DB,project=c.req.param('project')!,rows=(await s(db,'SELECT * FROM grouping_proposals WHERE project=? ORDER BY created DESC,id',project).all<any>()).results;
+ const actor=agentAuthority(c.req.raw);
+ const projectRow=c.get('proposalOwner')&&!actor?.installer&&!localCredentialId(actor?.context.clientId)?parsed:summary;
  return c.json(await Promise.all(rows.map(async row=>{
   if(['proposed','approved'].includes(row.state)&&await proposalStale(db,row))row={...row,state:'stale'};
-  return c.get('proposalOwner')&&!localCredentialId(agentAuthority(c.req.raw)?.context.clientId)?parsed(row):summary(row);
+  return projectRow(row);
  })));
 });
 routes.post('/',async c=>{
@@ -68,7 +70,10 @@ routes.get('/:id',async c=>{
  if(!c.get('proposalOwner'))return c.json({error:'Owner-only proposal explanation'},403);
  const db=c.env.DB,row=await s(db,'SELECT * FROM grouping_proposals WHERE project=? AND id=?',c.req.param('project')!,c.req.param('id')).first<any>();
  if(!row)return c.json({error:'Proposal not found'},404);
- if(['proposed','approved'].includes(row.state)&&await proposalStale(db,row))return c.json({...parsed(row),state:'stale'});
+ const installer=agentAuthority(c.req.raw)?.installer;
+ const projectRow=installer?summary:parsed;
+ if(['proposed','approved'].includes(row.state)&&await proposalStale(db,row))return c.json({...projectRow(row),state:'stale'});
+ if(installer)return c.json(projectRow(row));
  if(!['proposed','approved'].includes(row.state))return c.json(parsed(row));
  const preview=await proposalPreview(db,row.project,JSON.parse(row.input),row.id);
  return c.json({...parsed(row),...(row.state==='approved'?{preview}:{})});

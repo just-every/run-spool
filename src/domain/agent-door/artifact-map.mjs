@@ -58,6 +58,11 @@ const reviews=mentions('agent_door_reviews',['saved','marked_by']);
 const audits=mentions('agent_door_audit',['row','evidence']);
 const decisions=`SELECT decision_id FROM agent_door_calls WHERE ${calls} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE ${approvals} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews WHERE ${reviews} UNION SELECT id FROM agent_door_audit WHERE ${audits}`;
 const match=(sql)=>({sql,params:['values']});
+export const installerGrantTable='agent_door_installer_grants';
+export const installerGrantBindings='spool_installer_grant_bindings';
+export const installerIssueTarget='spool_installer_issue_target';
+export const installerReplayRetention={table:'spool_installer_request_receipts',reason:'One-way request digests and expiry times preserve the signed-request replay window. Later issuance prunes expired digests. They contain no project or personal values.'};
+export const installerGrantTables=[installerGrantTable,installerGrantBindings,installerIssueTarget,installerReplayRetention.table];
 export function nativeAgentArtifacts(operator=false) {return {artifacts:[
  {table:'agent_door_retired_refs',columns:['digest','marker'],unrelated:'Value-free suppression digests and erasure markers; they hold no personal value.'},
  {table:'agent_door_state',columns:['id','envelope','local_document','local_revision','local_paused','decision_lock','decision_until'],...operator?{retire:{refs:'policyRefs'}}:{unrelated:'Installation policy without selected-subject references is retained. The native hook retires matching references in the same transaction; revision, Pause and admission-lease metadata remain.'}},
@@ -70,8 +75,9 @@ export function nativeAgentArtifacts(operator=false) {return {artifacts:[
  {table:'agent_door_usage',columns:['decision_id','at','seed','specialist','agent','classes'],match:match(`decision_id IN (${decisions})`)},
  {table:'agent_door_replay_aliases',columns:['agent','alias','call_id','tombstone'],unrelated:'Installation-private HMAC aliases and value-free tombstones only; native exports and restore exclude this custody.'},
  {table:'agent_door_relay',columns:['sequence','decision_id','business'],unrelated:'Value-free decision IDs and installation Business ID; projections are read from the erasure-aware audit. Business custody is external and retires through tombstone pulls, stop, authority and unreachable rules.'},
+ {table:installerGrantTable,columns:['id','token_hash','request_jti','kid','agent','agent_name','job','scopes','sponsor','issued_at','expires_at','revoked_at','revoked_by','revoked_person'],unrelated:'The native erasure graph deletes installer authority with its project and when its sponsor or revoker is erased.'},
 ]};}
 export const projectAgentArtifacts=nativeAgentArtifacts();
 export const operatorAgentArtifacts=nativeAgentArtifacts(true);
-export const retainedAgentArtifacts=projectAgentArtifacts.artifacts.filter(({table})=>!['agent_door_calls','agent_door_replay_aliases','agent_door_relay','agent_door_retired_refs'].includes(table)).map(({table})=>({table,reason:'Selected native subject payloads are redacted in place under the erasure transaction. Unrelated native people and peer records remain unchanged; value-free chronology and policy accounting remain without the selected subject payload, confirming digest or execution authority.'}));
+export const retainedAgentArtifacts=projectAgentArtifacts.artifacts.filter(({table})=>!['agent_door_calls','agent_door_replay_aliases','agent_door_relay','agent_door_retired_refs',installerGrantTable].includes(table)).map(({table})=>({table,reason:'Selected native subject payloads are redacted in place under the erasure transaction. Unrelated native people and peer records remain unchanged; value-free chronology and policy accounting remain without the selected subject payload, confirming digest or execution authority.'}));
 

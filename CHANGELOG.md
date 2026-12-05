@@ -1,3 +1,17 @@
+## 0.7.58 — 2026-12-05
+
+A Business-authorized installer can issue its errors specialist a credential for one existing Spool project. The specialist can read issues, acknowledge and resolve them, and leave grouping proposals for staff to review under **Settings → Agent grouping proposals**. Acknowledgment, resolution and proposals stay inside Spool. Entering or leaving suppression requires a live-class policy decision.
+
+The specialist can inspect its own grant through MCP. Staff can revoke it under **Settings → Project keys**. Grant use requires a current signed company policy and the active native owner who sponsored issuance.
+
+Save a private native archive before updating. Use public rer 0.2.199 with the existing deployment receipt, Worker and D1. The deployer applies the additive migration `migrations/core/0129_installer_triage_grants.sql`. Keep the installation's existing import setting.
+
+For installer custody, first verify the native owner on the Business-paired origin. Set the private deployment input `SPOOL_INSTALLER_PROJECT_ID` to the exact existing project ID. Run the ordinary Business-granted deploy. Keep the resulting `.rer/deploy/<environment>.json` and its sibling private key together. The state records the job, key ID and key filename. Use the signed grant command and scope list in [Spool’s agent door](docs/AGENT-DOOR.md#installer-grants).
+
+Pause agents, let in-flight actions finish, and save the policy revision, audit export, D1 identity and recovery bookmark. Use the retained signed 0.7.57 Worker and its deployment inputs against the same D1. Retain the migration ledger, manager state and private key. Existing issues, triage decisions and proposals remain available. An older Worker refuses installer issuance and bearer access. Use 0.7.58 for subsequent archives and project or owner erasure.
+
+For a return to 0.7.55, undo newer imports newest first. Before resuming agents on that version, verify the earlier release’s listing-policy, daily usage and owner-mail requirements in the [0.7.57 changelog](CHANGELOG.md). On return to 0.7.58, verify the serving source, the signed policy, local pause and the credential listing before resuming.
+
 ## 0.7.57 — 2026-12-04
 
 - On a paired installation, a manager can verify the active native owner and read the stored import setting with a signed request to `POST /api/rer/owner-claim-status`.

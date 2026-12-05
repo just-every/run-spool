@@ -1,4 +1,5 @@
 import { eraseNativeAgentArtifacts, retainedAgentArtifacts } from '../agent-door/artifacts';
+import { installerGrantBindings, installerGrantTable, installerIssueTarget, installerReplayRetention } from '../agent-door/artifact-map.mjs';
 import { defineErasure, ErasureError } from '../../modules/erasure/index.mjs';
 import { capturePlan, captureStatements, ownerIdentifiers, ownerCaptureColumns, sqlQuote } from './owner-capture';
 import { importCustodyRoots, unsupportedOwnerSurface } from './owner-scope';
@@ -39,6 +40,11 @@ export async function ownerDeclaration(db: D1Database,secret:string) {
   {table:'spool_project_grants',from:'spool_members',on:{member:'id'}},
   {table:'spool_member_invites',from:'spool_members',on:{member:'id'}},
   child('spool_service_accounts','sponsor'),
+  {table:installerGrantTable,from:'oa_operators',where:'sponsor=? OR revoked_person=?',params:['id','id']},
+  child(installerGrantBindings,'sponsor'),
+  {table:installerGrantBindings,from:installerGrantTable,on:{id:'id'}},
+  {table:'credentials',from:installerGrantTable,where:"hash='installer:'||?",params:['id']},
+  {table:installerIssueTarget,from:'oa_operators',where:'? IS NOT NULL',params:['id']},
   {table:'spool_service_scopes',from:'spool_service_accounts',on:{service:'id'}},
   {table:'credentials',from:'spool_service_accounts',where:'hash IN (SELECT hash FROM spool_service_credentials WHERE service=?)',params:['id']},
   {table:'spool_service_credentials',from:'spool_service_accounts',on:{service:'id'}},
@@ -66,7 +72,7 @@ export async function ownerDeclaration(db: D1Database,secret:string) {
   {table:'oc_owner_claims',from:'oa_operators',on:{operator_id:'id'},set:{email:'',operator_id:'',session_id:'',jti:'retired-owner-claim'},reason:'Managed claim is irreversibly retired; initialization never reopens.'},
  ],
  audit:[{table:'oa_auth_audit',column:'actor_id',of:'oa_operators',clear:{value:''}}],
- retain:[...retainedAgentArtifacts,{table:'bs_retired',reason:'Value-free digests of the roster address and Business member id with an invite number; they keep an erased person from being listed again.'},{table:'restored_work',reason:'Destination custody keeps only project and work identifiers, with no person attribution; retaining it prevents historical authority from becoming live after owner erasure.'},{table:'issue_activity',reason:'Project history retains safe actor aliases; personal text is covered by capture redaction.'},{table:'spool_audit_events',reason:'Permanent safe facts remain under random labels; the former owner bindings are deleted.'},{table:'oa_domain_rules',reason:'Domain policy with personal creator attribution causes a hold until it can be transferred safely.'},
+ retain:[installerReplayRetention,...retainedAgentArtifacts,{table:'bs_retired',reason:'Value-free digests of the roster address and Business member id with an invite number; they keep an erased person from being listed again.'},{table:'restored_work',reason:'Destination custody keeps only project and work identifiers, with no person attribution; retaining it prevents historical authority from becoming live after owner erasure.'},{table:'issue_activity',reason:'Project history retains safe actor aliases; personal text is covered by capture redaction.'},{table:'spool_audit_events',reason:'Permanent safe facts remain under random labels; the former owner bindings are deleted.'},{table:'oa_domain_rules',reason:'Domain policy with personal creator attribution causes a hold until it can be transferred safely.'},
   {table:'oc_idp_grants',reason:'Provider claim uniqueness remains with personal claim values retired.'},
   {table:'rer_erasure_operations',reason:'Completed receipts contain only counts and times.'}],
  hold:async ({db,subject}: any) => {

@@ -219,3 +219,28 @@ archive service, so legacy ledgers through the Worker restore route remain
 unqualified. The automatic Node library restore and the Worker route are separate
 proof boundaries. No Worker legacy-restore acceptance follows from the library
 archive regression.
+
+## Installer grants
+
+A manager with a standing Business grant for the installation’s Cloudflare account and `workers:write` can deploy a project-bound specialist. First pair the reported Spool app with Business and verify its active native owner at the serving origin. The catalogue listing is `errors-workbench`. The deployment receipt, serving Worker and pairing must agree on origin, installation and issuer. Preserve the installation’s saved import choice.
+
+Use Spool’s pinned rer 0.2.199 and pass `SPOOL_INSTALLER_PROJECT_ID` through the ordinary deploy’s private environment file. Use the exact native ID of an existing project. The deployment declares `installerJob` as `issue-triage`. The controller records `installerKey.job`, `installerKey.kid` and `installerKey.keyFile` in `.rer/deploy/<environment>.json`. Resolve the filename beside that state file. The private key is mode 0600. The deployed `RER_AGENT_INSTALLER_KEYS` ring and the deployment receipt contain the public half.
+
+From the manager’s private working directory, issue the grant to a private file. Supply the canonical HTTPS origin and the key path resolved from state.
+
+```sh
+rer agent-grant issue --origin "$SPOOL_ORIGIN" --key "$INSTALLER_KEY_FILE" \
+  --job issue-triage --scope 'spool:evidence spool:issues spool:propose' \
+  --agent-id "$SPECIALIST_ID" --agent-name 'Errors specialist' \
+  --expires-in 3600 --out "$PRIVATE_GRANT_FILE"
+```
+
+The grant receipt includes the installation, source commit, release version, agent, native sponsoring owner and project. The project is selected at issuance. The signed request provides the agent identity and the three scopes. An adopted, unexpired signed company policy is required to use the bearer. A local pause, company Stop or revocation takes effect on later calls.
+
+| Scope | What the specialist can do | Policy class |
+| --- | --- | --- |
+| `spool:evidence` | Discover its project and credential, list or read issues, inspect proposal and project evidence | Standard |
+| `spool:issues` | Acknowledge or resolve an issue with its current revision | Standard for these changes. Entering or leaving suppression is live. |
+| `spool:propose` | Submit a grouping proposal and its rationale for staff review | Standard |
+
+With that same bearer, call `spool.projects.list` and then `spool.credentials.list` with the returned project ID. The credential lists `projectId`, `scopes`, the Business `issuer`, the native `issuerId`, the release and the expiry. Staff with project configuration access review pending advice under **Settings → Agent grouping proposals**. An owner can withdraw the grant under **Settings → Project keys → Details → Revoke key**. Reissuing for the same agent and job supersedes its previous grant. Private archives exclude installer authority.

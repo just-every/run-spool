@@ -32,7 +32,7 @@ import {inboundFilterTables} from './filters/archive';
 import { feedbackTables, beforeFeedbackReview } from './feedback/archive';
 import { bundleTables } from './bundle-grouping';
 import { operatorTables } from './operators/archive';
-import { projectAgentArtifacts } from './agent-door/artifact-map.mjs';
+import { installerGrantTables, projectAgentArtifacts } from './agent-door/artifact-map.mjs';
 import { rosterArtifacts } from '../modules/business-settings/retire.ts';
 import { createPortability, readArchive, makePart, canonicalJson, sha256, PortabilityError } from '../modules/portability/index.mjs';
 import { catalogue, policy } from '../modules/portability/catalogue.mjs';
@@ -83,7 +83,7 @@ function stagedValidation(later: string[] = []) {
 // Door and Business custody stay on the installation, except the two value-free erasure tombstone tables: an erased
 // person's retired policy references and roster digests travel, so a restore never makes them eligible again.
 const tombstoneTables=Object.keys(tombstoneArchiveTables);
-const custodyExcluded=[...projectAgentArtifacts.artifacts.map(item=>item.table),...rosterArtifacts.map(item=>item.table)].filter(table=>!tombstoneTables.includes(table));
+const custodyExcluded=[...new Set([...projectAgentArtifacts.artifacts.map(item=>item.table),...rosterArtifacts.map(item=>item.table),...installerGrantTables])].filter(table=>!tombstoneTables.includes(table));
 export const portabilityPolicy = {
  product: 'runeditrun/errors-workbench', excludeTables: ['capture_sources',...keyRateTables,...custodyExcluded,'spool_agent_operations','spool_agent_custody','spool_native_approvals','spool_erasure_agents','spool_native_audit_actors','restored_work','scrubbing_previews','spool_follow_up_alternates','spool_service_credentials','spool_local_owner_passkeys','spool_local_invite_links','spool_pending_roster_members','spool_pending_roster_scopes','spool_roster_sign_in_links','retention_runs','credentials', 'sessions', 'login_budget', 'browser_origin_guards','spool_authority_guards','operator_guards',...safeAuditExcludedTables,...followUpExcludedTables,'deployment_actors','release_order_keys','checkin_routes','checkin_links','ik_%', ...alertExcludedTables, ...erasureExcludedTables, ...executionExcludedTables, ...sentryCliExcludedTables, ...boundedReadTables],
  exportRow: (table: string, row: any) => scrubExportRow(table, notificationPreferenceExportRow(table, reportingExportRow(table, suppressionExportRow(table, discussionExportRow(table, memberExportRow(table, proposalExportRow(table, deploymentExportRow(table, alertExportRow(table, row))))))))),
@@ -298,6 +298,18 @@ laterTables.unshift({tables:[],migrations:[sealMigration]});
 const sealObjects=new Set(['ik_seal_target_records','ik_seal_chain_revision','ik_seal_chain_scope','ik_seal_chain_delete','ik_seal_heads','ik_seal_plan_update',
  ...['ik_door_plan_chunks','ik_door_records','live'].flatMap(table=>['insert','delete','update'].map(op=>'ik_seal_'+table+'_'+op))]);
 
+const installerGrantMigration='0129_installer_triage_grants.sql';
+for(const later of laterTables)later.migrations.push(installerGrantMigration);
+laterTables.unshift({tables:[],migrations:[installerGrantMigration]});
+const sameTableMigrations=[...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration,sealMigration,installerGrantMigration];
+// Grant rows stay local. Previous archives also lack the behaviors added to the shared tables.
+const installerGrantObjects=new Set(['spool_installer_native_ended','spool_installer_agent_ended','spool_installer_archive_authority_guard']);
+function beforeInstallerGrantObjects(objects:any[],manifest:any) {
+ const isInstallerGrant=(object:any)=>installerGrantTables.includes(object.table) || installerGrantObjects.has(object.name);
+ const present=Array.isArray(manifest.migrations)?manifest.migrations.includes(installerGrantMigration):manifest.schemaObjects?.some(isInstallerGrant);
+ return present?objects:objects.filter(object=>!isInstallerGrant(object));
+}
+
 // These indexes and the custody trigger are part of the exact archive identity.
 function beforeImportLineageObjects(objects:any[],manifest:any) {
  const isLineage=(object:any)=>importLineageObjects.has(object.name);
@@ -367,21 +379,23 @@ async function earlierManifest(db: D1Database, manifest: any) {
   beforeOwnerMailboxObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
  const previousLineageInventory=Array.isArray(product.schemaObjects) &&
   beforeImportLineageObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
+ const previousInstallerGrantInventory=Array.isArray(product.schemaObjects) &&
+  beforeInstallerGrantObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
  const tableless = [...new Set(compatibleSets.filter(later => !later.tables.length).flatMap(later => later.migrations))];
  for (const later of compatibleSets) {
   // A set that adds no archived table matches today's schema, so it applies only to an archive missing its migrations.
   const reviewOnly=later.tables.length===0 && later.migrations.includes('0109_feedback_review.sql')
-    && later.migrations.every(name => ['0109_feedback_review.sql', ...afterRosterMigrations,...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration,sealMigration].includes(name));
+    && later.migrations.every(name => ['0109_feedback_review.sql',...afterRosterMigrations,...sameTableMigrations].includes(name));
   const recordedUpgrade = Array.isArray(manifest.migrations) && later.migrations.some(name => !manifest.migrations.includes(name))
     && tableless.every(name => manifest.migrations.includes(name) || later.migrations.includes(name));
   const stampIndexOnly = previousStampInventory && !later.tables.length && later.migrations[0] === stampGroupingMigration;
-  const alertWorkOnly=later.migrations.every(name=>name===sealedKeysMigration || name===ownerMailboxMigration || name===importLineageMigration || name===sealMigration || alertWorkMigrations.includes(name));
-  if (!later.tables.length && !recordedUpgrade && !(!manifest.migrations?.length && (reviewOnly || stampIndexOnly || alertWorkOnly && (previousAlertInventory || earlierDependency || previousMailboxInventory || previousLineageInventory)))) continue;
+  const sameTables=later.migrations.every(name=>sameTableMigrations.includes(name));
+  if (!later.tables.length && !recordedUpgrade && !(!manifest.migrations?.length && (reviewOnly || stampIndexOnly || sameTables && (previousAlertInventory || earlierDependency || previousMailboxInventory || previousLineageInventory || previousInstallerGrantInventory)))) continue;
   const missing=later.tables.filter(name=>!carriedReporting||!reportingNames.includes(name));
   if(later.tables.length&&!missing.length)continue;
   // An archive that records no migration list is either older than 0054 (issue_resolutions in its first form) or a current
   // format that carries none: try the recorded reading first, then today's form of that table.
-  const earlierWith = (before0054: boolean) => reviewOnly || alertWorkOnly ? sourceTables.map((table:any)=>beforeSentryRosterTable(beforeFeedbackReview(table,manifest),manifest)) : sourceTables.filter((table: any) => !missing.includes(table.name)).map((table:any)=>beforeSentryRosterTable(beforeFeedbackReview(beforeProjectMetrics(beforeAgentAttribution(table,manifest),manifest),manifest),manifest)).map((table:any)=>table.name==='issue_resolutions'&&before0054?{...table,sql:table.sql.replace('CREATE TABLE \"issue_resolutions\"','CREATE TABLE issue_resolutions').replace("('plain','current','next','named')","('plain','current')")}:table);
+  const earlierWith = (before0054: boolean) => reviewOnly || sameTables ? sourceTables.map((table:any)=>beforeSentryRosterTable(beforeFeedbackReview(table,manifest),manifest)) : sourceTables.filter((table: any) => !missing.includes(table.name)).map((table:any)=>beforeSentryRosterTable(beforeFeedbackReview(beforeProjectMetrics(beforeAgentAttribution(table,manifest),manifest),manifest),manifest)).map((table:any)=>table.name==='issue_resolutions'&&before0054?{...table,sql:table.sql.replace('CREATE TABLE \"issue_resolutions\"','CREATE TABLE issue_resolutions').replace("('plain','current','next','named')","('plain','current')")}:table);
   let earlier: any[] | undefined;
   for (const before0054 of new Set([!manifest.migrations?.includes('0054_release_resolution_dist.sql'), false])) {
    const candidate = earlierWith(before0054);
@@ -392,9 +406,9 @@ async function earlierManifest(db: D1Database, manifest: any) {
   // A recognized native table upgrade must retain a complete, known object
   // inventory. An unrecorded index/trigger is never installed or acknowledged.
   // Archives without an object inventory still require Base's legacy replay.
-  const previousObjects = reviewOnly || alertWorkOnly ? current.schemaObjects : beforeSentryRosterObjects(beforeProjectMetricObjects(previousRelayPrivacyObjects(previousNativeSymbolObjects(current.schemaObjects,manifest),manifest),manifest),manifest);
-  const earlierObjects=beforeImportLineageObjects(beforeOwnerMailboxObjects(beforeAlertWorkObjects(previousStampGroupingObjects(previousKeyMetadataObjects(
-   previousMemberIdentityObjects(previousObjects,manifest),manifest),manifest),manifest),manifest),manifest);
+  const previousObjects = reviewOnly || sameTables ? current.schemaObjects : beforeSentryRosterObjects(beforeProjectMetricObjects(previousRelayPrivacyObjects(previousNativeSymbolObjects(current.schemaObjects,manifest),manifest),manifest),manifest);
+  const earlierObjects=beforeInstallerGrantObjects(beforeImportLineageObjects(beforeOwnerMailboxObjects(beforeAlertWorkObjects(previousStampGroupingObjects(previousKeyMetadataObjects(
+   previousMemberIdentityObjects(previousObjects,manifest),manifest),manifest),manifest),manifest),manifest),manifest);
   const earlierSchema = await schemaIdentityOf(earlier, earlierObjects);
   // The CLI and native test runtime can preserve different SQL comments.
   // Compare complete object identities with Base's SQLite token normalization.

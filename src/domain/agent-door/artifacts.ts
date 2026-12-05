@@ -3,7 +3,7 @@ import { portability } from '../portability';
 import { catalogue } from './catalogue.mjs';
 import { ownerIdentifiers } from '../erasure/owner-capture';
 
-import { mentions, projectAgentArtifacts, operatorAgentArtifacts } from './artifact-map.mjs';
+import { installerGrantBindings, mentions, projectAgentArtifacts, operatorAgentArtifacts } from './artifact-map.mjs';
 export { retainedAgentArtifacts } from './artifact-map.mjs';
 
 export async function eraseNativeAgentArtifacts(db:D1Database,secret:string,kind:'project'|'operator',id:string,operation?:{id:string;at:string}) {
@@ -15,6 +15,8 @@ export async function eraseNativeAgentArtifacts(db:D1Database,secret:string,kind
   for(const table of ['issues','grouping_proposals','grouping_corrections','reproducers','reproducer_runs','repairs','fix_workflows','alert_rules','alert_destinations']){
    const rows=(await db.prepare(`SELECT id FROM ${table} WHERE project=?`).bind(id).all<{id:string}>()).results;values.push(...rows.map(row=>row.id));
   }
+  const grants=(await db.prepare(`SELECT id FROM ${installerGrantBindings} WHERE project=?`).bind(id).all<{id:string}>()).results;
+  values.push(...grants.flatMap(grant=>[grant.id,`installer-grant:${grant.id}`]));
  }else{
   const owner=await db.prepare('SELECT display_name FROM oa_operators WHERE id=?').bind(id).first<{display_name:string}>();
   if(owner?.display_name)values.push({name:owner.display_name});

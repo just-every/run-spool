@@ -1776,6 +1776,29 @@
       ]
     },
     {
+      "path": "src/domain/agent-door/installer/installer-grants.ts",
+      "originPath": "modules/agent-door/installer-grants.ts",
+      "revision": "977b80bc5c4a75966e7c185b6a2bc2545e3c9b88",
+      "files": {
+        "src/domain/agent-door/installer/installer-grants.ts": "a61b3438c551ca7611c159eb3e271d5b77de04356af810c94b3dc72bb02abe27"
+      },
+      "modes": {
+        "src/domain/agent-door/installer/installer-grants.ts": "100644"
+      },
+      "originFiles": [
+        "modules/agent-door/installer-grants.ts"
+      ],
+      "adapted": {
+        "src/domain/agent-door/installer/installer-grants.ts": "977b80bc5c4a75966e7c185b6a2bc2545e3c9b88"
+      },
+      "acknowledged": {
+        "src/domain/agent-door/installer/installer-grants.ts": {
+          "sha256": "53271ff2137e37584f407eeca0ff0798923751479b5bbef012c18d3f8c35434c",
+          "mode": "100644"
+        }
+      }
+    },
+    {
       "path": "src/foundation/runtime",
       "originPath": "foundation/runtime",
       "revision": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
