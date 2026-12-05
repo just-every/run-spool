@@ -10,7 +10,7 @@ import {finishProductRun,migrationFailure,workerOutput} from './product-diagnost
 import {emittedWorkerOptions} from './worker-options.mjs';
 
 export async function startTestWorker(port, bindings={}, {beforeMigration,deferMigration,initialBuild}={}) {
- let temporary,native,stopping,migrate;
+ let temporary,native,stopping,migrate,minuteCron;
  const origin=`http://127.0.0.1:${port}`,summary=workerOutput();
  const artifactDirectory=resolve('.artifacts'),runId=Date.now();
  // The redacted summary above goes into test errors; the Worker's own text, from synthetic
@@ -36,6 +36,7 @@ export async function startTestWorker(port, bindings={}, {beforeMigration,deferM
   const log=new Log(LogLevel.INFO);log.log=message=>output.add(message+'\n');
   const start=async (configPath='dist/server/wrangler.json')=>{
    const {worker,database,triggers}=await emittedWorkerOptions(resolve(configPath),miniflare);
+   minuteCron=triggers.find(({schedule})=>schedule==='* * * * *')?.schedule;
    // One native listener owns the actual emitted app, disk assets and migrated D1.
    // Wrangler dev's additional proxy hop is deliberately absent; no HTTP replay.
    const options=convertV4MiniflareOptions({
@@ -88,7 +89,14 @@ export async function startTestWorker(port, bindings={}, {beforeMigration,deferM
    }
    assert.equal(health.status,200,'Emitted Worker health succeeds');
   } finally { await health.body?.cancel(); }
-  return {origin,stop,migrate,scheduled:time=>fetch(origin+'/cdn-cgi/local/scheduled?time='+time+'&cron=*+*+*+*+*&format=json',{headers:{Connection:'close'}}),db:()=>native.getD1Database(database.binding),restart:async build=>{await native.dispose();database=await start(build);},diagnostic:()=>output.summary()};
+  const scheduled=async time=>{
+   assert.ok(minuteCron,'Emitted Worker declares the minute cron');
+   // Dispatch to the current Worker generation without the public HTTP trigger proxy.
+   const worker=await native.getWorker();
+   const result=await worker.scheduled({scheduledTime:new Date(time),cron:minuteCron});
+   return Response.json(result,{status:result.outcome==='ok'?200:500});
+  };
+  return {origin,stop,migrate,scheduled,db:()=>native.getD1Database(database.binding),restart:async build=>{await native.dispose();database=await start(build);},diagnostic:()=>output.summary()};
  }catch(failure){
   output.add(String(failure));
   const result=await finishProductRun({failure,output,artifactDirectory,runId,cleanup:[['test-worker',stop]]});

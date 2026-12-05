@@ -12738,7 +12738,7 @@
       "executable": false
     },
     "tests/worker.mjs": {
-      "sha256": "e7b37ff2a5b8e203e384e0358165f0836bd9de65c67a7eca525809d6ae367336",
+      "sha256": "f52daab4e33dd9eb28475759267dabb632133ef1bc83a0f8ccf0eb13eed78d69",
       "executable": false
     },
     "tools/sentry-move-in.md": {
