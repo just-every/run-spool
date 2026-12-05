@@ -3,7 +3,8 @@ import {performance} from 'node:perf_hooks';
 import {serverResources} from '@runeditrun/rer/server-resources';
 
 // Base words the load refusal with the measured load and threshold, so it is matched by its exact shape.
-export const loadRefusal=/^Not started: this computer is busy\. Its 1-minute load is (?:[0-9]+\.[0-9]|unknown) and a server starts only at [0-9.]+ or below\.\nTry again in a few minutes, or start it anyway with a higher threshold, for example RER_SERVERS_LOAD_THRESHOLD=[0-9]+ rer dev\.$/;
+// rer names itself as it was invoked: the installed bin, or its pinned npx form.
+export const loadRefusal=/^Not started: this computer is busy\. Its 1-minute load is (?:[0-9]+\.[0-9]|unknown) and a server starts only at [0-9.]+ or below\.(?: It waited [0-9.]+ minutes for the load to drop\.)?\nTry again in a few minutes, or start it anyway with a higher threshold, for example RER_SERVERS_LOAD_THRESHOLD=[0-9]+ (?:rer|npx -y -- @runeditrun\/rer@[0-9]+\.[0-9]+\.[0-9]+) dev\.$/;
 const refusals=new Map([
  ['Server startup requires 15 GiB free on checkout and temporary volumes. Recover owned space before retrying.','resource-disk'],
 ]);

@@ -11550,7 +11550,7 @@
       "executable": false
     },
     "tests/agent-handoff/runtime.mjs": {
-      "sha256": "fd9aa240afb15de3ce45973be865ff02daeb1a5a5eff8e03cf16bd626d8721b6",
+      "sha256": "a7dce8d3e0fdd1c8ef1c360cb97caf3ee1d907fcee720f2b3284bf854fab3fe3",
       "executable": false
     },
     "tests/agent-handoff/scope.mjs": {
@@ -11742,7 +11742,7 @@
       "executable": false
     },
     "tests/command-resources.mjs": {
-      "sha256": "b1039792118144e4827576ea778568b2839dd2c58e638454c6e94e6f7e2774c4",
+      "sha256": "b35f44a6b88db531f7b7b740e44a8e553fed2e881af3125cc4f8be693ce8aca5",
       "executable": false
     },
     "tests/command-runner.mjs": {
