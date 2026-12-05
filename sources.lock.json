@@ -2654,7 +2654,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "07d7b6fd470985ca293c673d123fcf258c4c6af6ccb394a9ea1f7b5d4dd808b6",
+      "sha256": "2e71eb1ae77f240b8d4f76fbf26242fd20f1aa81dcc989b52d69a01c2bd4d4b0",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "1157b424ce53bd2922daa0a38600bd690a5decd74319a7174f9b95a8e071b2a8",
+      "sha256": "cbd5447e05d436dc5d0006cb5284d834d28d9bde6fe3cde192484a83144b135f",
       "executable": false
     },
     "CLAUDE.md": {
@@ -2902,7 +2902,7 @@
       "executable": false
     },
     "DIVERGENCE.md": {
-      "sha256": "15ac1aa3e9c241234ba8792a13bde97374453b5d066ebe53f620f343b9cbbf33",
+      "sha256": "55c94e76b4a885267575e3690ea17c8f59ca54bd093bde1fabdfd752375af5bf",
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
@@ -4626,11 +4626,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "8db10dc89117d0813db7fce3d637d8d9f526d9cba6fccaae41fb31b6e489ad4a",
+      "sha256": "61be5076704d79d689b12fc6a50fdf3e36d2dce9086740eec5fcb8a06f9ab143",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "f5368393195747430936b1aba98db8fc106c7959a29a4f28338665d55660d897",
+      "sha256": "5cd39fdcc9fb96d08ca481b25336e202b46cf3d07276ca8da2f8555320583a1a",
       "executable": false
     },
     "rer-project.json": {
@@ -7986,7 +7986,7 @@
       "executable": false
     },
     "src/modules/agent-door/counting.ts": {
-      "sha256": "cd67344af3441ebdc38b344ffc9385c87d59b25ddbe3beaeafdb527810f3904d",
+      "sha256": "5e16fcc366488fd14d90363bfed618d682c6974f8810734cb03780772c77317a",
       "executable": false
     },
     "src/modules/agent-door/credentials.ts": {
@@ -11398,7 +11398,7 @@
       "executable": false
     },
     "tests/agent-door/audit-contract.mjs": {
-      "sha256": "08831eac4f73f024eeb81975657d875968d258f2f95df5cb7a059d6e4bbb1114",
+      "sha256": "60661ce56a061239688f9238c915a3f09caa12d1f309e3134c90deddac7374aa",
       "executable": false
     },
     "tests/agent-door/audit-retirement-contract.mjs": {
@@ -11438,7 +11438,7 @@
       "executable": false
     },
     "tests/agent-door/listing-identity-contract.mjs": {
-      "sha256": "4b1c8de933a1845d835955fb1e9c377404754ade707cdfeb916dddc979dba1c7",
+      "sha256": "c5baa68c934ef4d37441d6823a3d00fe8935535f89bd640ab8466464e4bdd7ff",
       "executable": false
     },
     "tests/agent-door/local-policy.mjs": {

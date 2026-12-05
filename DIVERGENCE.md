@@ -93,8 +93,9 @@ the `id` in seed.json. Spool's agent door evaluates them under that identity
 through a new `policySeed` option. Spool's copy of Base `modules/agent-door`
 passes it to every evaluator call and to usage counting and audit replay.
 Tool names and scopes keep the `spool` namespace, which is still the door's
-`seed`. A rule that names `spool` keeps applying to this installation. Usage
-recorded under `spool` counts toward the same daily limits. Earlier audit
+`seed`. A rule that names `spool` keeps applying to this installation. Each admitted decision reserves usage once under `spool`, so earlier Workers
+can count it. The listing-aware reader counts usage stored under either name
+toward the same UTC-day limit. Earlier audit
 decisions replay under the identity they were made with; new decisions record
 it in their evidence. The adapted files keep their upstream baselines in
 `base-copies.json`. Until Base separates the policy identity from the tool

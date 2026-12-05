@@ -109,7 +109,12 @@ export async function auditContract(app,screens,{agents=[]}={}){
    const displayed=await page.locator('[data-agents-count]').evaluateAll(nodes=>nodes.map(node=>[node.dataset.class+':'+node.dataset.decision,Number(node.textContent)]));
    assert.deepEqual(displayed.sort(),[...counts].sort(),'Fixture-week counts reconcile with public audit, including refusals and approvals');
    console.log('PROBE BASE-AGENT-009 acceptance-3 '+policy+': Agents fixture-week counts -> exact class and decision totals; earlier week excluded');
-   assert.ok(audit.length);await page.getByLabel('Class',{exact:true}).focus();await page.keyboard.press('Home');await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');assert.equal(await page.getByLabel('Class',{exact:true}).inputValue(),'standard');await page.getByRole('button',{name:'Filter activity'}).click();await page.waitForLoadState('networkidle');
+   assert.ok(audit.length);
+   const classFilter=page.getByLabel('Class',{exact:true});
+   await classFilter.focus();
+   await classFilter.pressSequentially(await classFilter.locator('option[value="standard"]').innerText());
+   assert.equal(await classFilter.inputValue(),'standard');
+   await page.getByRole('button',{name:'Filter activity'}).click();await page.waitForLoadState('networkidle');
    const filtered=audit.filter(row=>row.classes.some(item=>item.class==='standard'));
    const filteredReviews=(await app.json('/agents/api/reviews?'+select+'&class=standard')).reviews;
    assert.deepEqual(await page.locator('[data-review-id]').evaluateAll(nodes=>nodes.map(node=>node.dataset.reviewId)),filteredReviews.filter(row=>['open','flagged'].includes(row.state)).map(row=>row.id),'Agent and Class filters also constrain the visible review feed');

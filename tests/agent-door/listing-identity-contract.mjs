@@ -42,7 +42,7 @@ export async function listingIdentityContract(){
   assert.equal(legacy._meta['com.runeditrun/error'].rule,'legacy-destructive');
 
   const usage=(await app.DB.prepare('SELECT DISTINCT seed FROM agent_door_usage').all()).results.map(row=>row.seed);
-  assert.deepEqual(usage,[listing],'Usage is counted under the listing identity');
+  assert.deepEqual(usage,['spool'],'New reservations remain visible to predecessor daily limits');
   const audit=await app.json('/agents/api/audit?after=0');
   assert.equal(audit.differs_from_policy,0,'Retained decisions replay under the identity they were made with');
  }finally{await app.stop();}
