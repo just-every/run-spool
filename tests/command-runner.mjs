@@ -66,9 +66,9 @@ export async function commandCheckout(diagnostics=journeyDiagnostics()) {
   const cloned=spawnSync('git',['clone','--no-local','--depth','1','--quiet',process.cwd(),root],{encoding:'utf8'});assert.equal(cloned.status,0,'isolated command checkout succeeds');
   legacyCheckout(root);
   const env={...process.env,CI:'true',WRANGLER_SEND_METRICS:'false',RER_SERVERS_DIR:resolve(directory,'servers'),RER_SERVER_JOURNEY:'1'};delete env.RER_LOCAL_OPERATION;
-  function start(args,diagnostic=diagnostics.started(args[0])){
+  function start(args,diagnostic=diagnostics.started(args[0]),execution={}){
    const scope=createProcessScope();let child;
-   try{child=spawn(process.execPath,[rerBin,...args,'--cwd',root,'--non-interactive','--json'],{cwd:root,env:processScopeEnvironment(scope,env),stdio:['ignore','pipe','pipe'],detached:true});}catch(error){diagnostic.spawnFailed=true;throw error;}
+   try{child=spawn(process.execPath,[rerBin,...args,'--cwd',root,'--non-interactive','--json'],{cwd:execution.cwd ?? root,env:processScopeEnvironment(scope,execution.env ?? env),stdio:['ignore','pipe','pipe'],detached:true});}catch(error){diagnostic.spawnFailed=true;throw error;}
    diagnostic.spawned=true;
    let output='';const item={child,settled:false,spawnError:null,custody:commandCustody(child,scope)};owned.add(item);
    const capture=b=>{output=(output+b).slice(-100000);Object.assign(diagnostic,classifyCommandOutput(output,args[0]));};
@@ -80,8 +80,8 @@ export async function commandCheckout(diagnostics=journeyDiagnostics()) {
    }));
    return {child,closed,output:()=>output,item,diagnostic};
   }
-  async function command(args,expected=0){
-   const item=start(args);let timeout;
+  async function command(args,expected=0,execution){
+   const item=start(args,undefined,execution);let timeout;
    const expired=new Promise((_,reject)=>{timeout=setTimeout(()=>{item.diagnostic.timedOut=true;reject(new Error('Command deadline exceeded'));},commandDeadlineMilliseconds);});
    try{
     const result=await Promise.race([item.closed,expired]);if(item.item.spawnError)throw item.item.spawnError;

@@ -2662,7 +2662,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "43fa709b6d69a02303d4b88f43b9ad5df33cf8b5c40cb0af4349245bcf8a6f6b",
+      "sha256": "3579ee18a7fde8dc521ca956316f8a616e75e83ae8d9b1fbd78122b0fbc4dc28",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4298,11 +4298,11 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "11333696bfb3b1074ab843955957586f5ea73883c7232d3bc335d4257922ffb6",
+      "sha256": "ef32aff76945ddcdb9e45a6c041f8b76fe483a5ce281742f141dfd401ef7a3c2",
       "executable": false
     },
     "package.json": {
-      "sha256": "40f525d70783c80a140ff3e7eed1ce4c23ae99a573dea5b9b8ad773b5df6f713",
+      "sha256": "033bc66e5594dc7b0d4b983aded8105fca080e6da8c9f4c976a1aabb2d707ca5",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4594,7 +4594,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "0a67a58683c424d76fcef521941747d3b880976d194a00576d2dcd9dda104c07",
+      "sha256": "f9f1ab93163bff2083d291e387f9f91977a8059532804ba250189946a7483619",
       "executable": false
     },
     "release-history/0.6.0.json": {
@@ -4630,11 +4630,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "711fb900ae44a9c904178e02c6556b914e1f0965df6546b20d012154e8bf617f",
+      "sha256": "88cf7afb09bd0f9382ed84935996d22fefc1ab5593f7702ab3db2d980d29dd04",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "77affe5a637876270944df570fb27cc8a6aeeb1a308dd0c2956826321e643741",
+      "sha256": "c25b0f3c39d33ccbc5dd740fa7c4f7c65cce1e9e0df6f5e3b75c9a3c29b2d300",
       "executable": false
     },
     "rer-project.json": {
@@ -4650,7 +4650,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "6ce6eddb795f7e0d4b75365bef1ac945e0d0f0b2c67ec2a7c7c5004a0672b3e5",
+      "sha256": "33ec946c02a4d90949b36b1c1e473a80e93b06414979f5f089411fbfc7636c01",
       "executable": false
     },
     "scripts/agent-door/surface.mjs": {
@@ -5410,7 +5410,7 @@
       "executable": false
     },
     "scripts/installer/local.mjs": {
-      "sha256": "bc6b379b0dcaf7bda5ba825edb8f6efc4863b2634fdd580a388614098972d213",
+      "sha256": "a59f0f3c0e63e540b3b8b3e9e8162e3f664d411c9d79d8a202c24cb23353dbe7",
       "executable": false
     },
     "scripts/installer/portability-worker.mjs": {
@@ -5514,7 +5514,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "0832ea4a74782623b30c6f159f763a5855d9f4603bc58a90ca8aea9eb261ec39",
+      "sha256": "cef19cb579c1d22595e41ba91add080b81f19c7e05fc3022df3971ef57e11f27",
       "executable": false
     },
     "src/archive-evidence.d.ts": {
@@ -11773,8 +11773,16 @@
       "sha256": "0aca043a1c49ab0ed19a5f4fae920b7bd58f6150a43d79c70f21bbc7080da1db",
       "executable": false
     },
+    "tests/command-deploy.mjs": {
+      "sha256": "5258105ee7350afccc4713fc21724400d60d71dc0e53166a73e36496115159a8",
+      "executable": false
+    },
     "tests/command-diagnostics.mjs": {
       "sha256": "1b89c545e8952f047fcba2cc44b972261386cc60324b68d80d68c32adebb0267",
+      "executable": false
+    },
+    "tests/command-no-provider.cjs": {
+      "sha256": "28905df85b67fe74f497714d1437cf0e4ccff2fc43c96afbeda305a24e15f272",
       "executable": false
     },
     "tests/command-resources.mjs": {
@@ -11782,11 +11790,11 @@
       "executable": false
     },
     "tests/command-runner.mjs": {
-      "sha256": "890be9d6ed02f8e967e6b9affb01ab65c5932897530d903a5ac6b1a9bb9707d0",
+      "sha256": "4c427e28ddcd97d13d4666a9a179c28242ca74e09e1ac31f765a33a1ad75426f",
       "executable": false
     },
     "tests/commands.mjs": {
-      "sha256": "d30396ab10c88673a2b2d3e28e0d2926e86de98533f504173e548b91530fe3f8",
+      "sha256": "c6cce5a7f7d0457d67ef85bfa7d4ab097140391dc6211547a77c3b2132c3c495",
       "executable": false
     },
     "tests/cron-d1-budget.mjs": {

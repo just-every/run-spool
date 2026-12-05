@@ -179,13 +179,21 @@ After import, run setup to establish the owner and local configuration. Auth,
 all project grants, outbox, private settings and transient runtime state are
 excluded. Remote transfer is unsupported by the maintained references and fails visibly.
 
-Real deployment uses the owner-account procedure and its private credentials.
-`rer deploy --dry-run` validates and builds locally without deploying or
-contacting Cloudflare. A successful dry run exits 0 even without credentials
-and names the inputs a real deploy still needs. It does not check the target’s
-secret bindings or remote readiness. The default environment is `production`; select another with
-`--environment NAME`. Local validation does not establish provider acceptance,
-hosted health or mail delivery.
+### Offline deployment plan
+
+Use a separately installed rer 0.2.199 and a running local Docker Engine. From a trusted directory, set `source` to the absolute path of the clean Spool checkout and `approved` to the operator’s reviewed copy of the release declarations. Run the following in a shell without provider credentials or a deploy trust override.
+
+```sh
+control=$(mktemp -d)
+chmod 700 "$control"
+cp "$approved/deploy.json" "$approved/rer-setup.json" "$control/"
+cat > "$control/target.json" <<'JSON'
+{"project":"just-every/spool","environment":"check","worker":"spool-check","ownerPath":"/auth/bootstrap","returnTo":"/","limits":{"cpu_ms":30000},"localOnlyKeys":["RER_DEV_ORIGIN","RER_DEV_IDENTITY"],"mailOffSignIn":"rer signin"}
+JSON
+RER_DEPLOY_CONTROL="$control" rer deploy --cwd "$source" --environment check --dry-run --non-interactive --json
+```
+
+Choose a private directory outside the checkout. Docker fetches the pinned build image and public dependencies, then builds committed source with networking disabled. The controller returns the planned Worker, bindings, migrations and missing production inputs without contacting Cloudflare. To plan a mail-off installation, put `MAIL_PROVIDER=none` in a private file in the control directory and append `--env-file "$control/mail-off.env"` to the command. Without a control directory the isolated command exits 4.
 
 `rer describe` reads the current checkout's actual verbs,
 flags, aliases, pins, effects and local state without installing or running

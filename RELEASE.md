@@ -1,20 +1,16 @@
-# Spool 0.7.58
+# Spool 0.7.59
 
-A Business-authorized installer can issue its errors specialist a credential for one existing Spool project. The specialist can read issues, acknowledge and resolve them, and leave grouping proposals for staff to review under **Settings → Agent grouping proposals**. Acknowledgment, resolution and proposals stay inside Spool. Entering or leaving suppression requires a live-class policy decision.
-
-The specialist can inspect its own grant through MCP. Staff can revoke it under **Settings → Project keys**. Grant use requires a current signed company policy and the active native owner who sponsored issuance.
+Spool’s command journey now builds an offline deployment plan with rer 0.2.199’s isolated controller. The operator supplies the approved target and deployment declarations in a private control directory outside the checkout. The plan reports missing production inputs and supports mail-off installations.
 
 ### Updating
 
-Save a private native archive before updating. Use public rer 0.2.199 with the existing deployment receipt, Worker and D1. The deployer applies the additive migration `migrations/core/0129_installer_triage_grants.sql`. Keep the installation's existing import setting.
+Use rer 0.2.199 with the existing Worker, bindings and D1. For an upgrade from 0.7.57, retain the private deployment state, signer and original branding companion, record the serving Worker version and immediate pre-upgrade D1 Time Travel bookmark, and apply the additive migration `0129_installer_triage_grants.sql`. Preserve the installation’s import setting. Version 0.7.59 adds no migration over 0.7.58.
 
 For installer custody, first verify the native owner on the Business-paired origin. Set the private deployment input `SPOOL_INSTALLER_PROJECT_ID` to the exact existing project ID. Run the ordinary Business-granted deploy. Keep the resulting `.rer/deploy/<environment>.json` and its sibling private key together. The state records the job, key ID and key filename. Use the signed grant command and scope list in [Spool’s agent door](docs/AGENT-DOOR.md#installer-grants).
 
 ### Rollback
 
-Pause agents, let in-flight actions finish, and save the policy revision, audit export, D1 identity and recovery bookmark. Use the retained signed 0.7.57 Worker and its deployment inputs against the same D1. Retain the migration ledger, manager state and private key. Existing issues, triage decisions and proposals remain available. An older Worker refuses installer issuance and bearer access. Use 0.7.58 for subsequent archives and project or owner erasure.
-
-For a return to 0.7.55, undo newer imports newest first. Before resuming agents on that version, verify the earlier release’s listing-policy, daily usage and owner-mail requirements in the [0.7.57 changelog](CHANGELOG.md). On return to 0.7.58, verify the serving source, the signed policy, local pause and the credential listing before resuming.
+To put back 0.7.57, pause agents, let in-flight actions finish, and save the policy revision and audit export. Redeploy the retained signed 0.7.57 Worker to the same D1 and bindings with the forward migration ledger intact. The older Worker refuses installer grants. Keep the manager state and signer for forward recovery. Use 0.7.59 for archives and erasure on the upgraded schema.
 
 ### Known limits
 

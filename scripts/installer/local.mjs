@@ -28,6 +28,8 @@ const lifecycle = localInstaller({ ...base.hooks,
 export const adapter = { ...lifecycle, localPrerequisites: base.localPrerequisites };
 export const install = (root, input, store, onApp, signal) => installOperator(root, input, store, onApp, signal, lifecycle.hooks);
 export const commandAdapter = createCommandAdapter(adapter, {
+ // The external controller approves this route. Local setup resolves display names inside its lifecycle.
+ hooks: { ...lifecycle.hooks, owner: { path: '/auth/bootstrap', returnTo: '/', existingOwnerViaSignIn: true } },
  dev: developmentTarget, preview: previewTarget, verify: ['pnpm', ['run', 'verify:app']],
  deploy: ownerDeploy('deploy.json', lifecycle), portability: spoolPortability(),
  site: { entry: 'src/site/pages.tsx', output: 'dist/site', declaration: 'deploy-site.json', config: 'vite.site.config.ts' },

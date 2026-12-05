@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFile,writeFile,mkdir,lstat,access,rm,symlink,readdir} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {parseEnv} from 'node:util';
+import {offlineDeployJourney} from './command-deploy.mjs';
 import {commandCheckout} from './command-runner.mjs';
 import {journeyDiagnostics,finishJourney} from './command-diagnostics.mjs';
 import {launchBrowser} from './browser-launch.mjs';
@@ -115,27 +116,7 @@ const put=(path,value)=>writeFile(resolve(root,path),value,{mode:0o600});
  assert.deepEqual(kept.slice(carried.length).map(fact=>[fact.action,fact.outcome]),[['archive.restore','succeeded']],'restore appends one attributed fact');
  await command(['setup','--owner-email',testOwner,'--port','15530']);
  diagnostics.stage('deploy-dry-run');
- await put('.test-no-provider.cjs',`const fs=require('node:fs');const loopback=value=>{try{const host=typeof value==='string'||value instanceof URL?new URL(value).hostname:value?.url?new URL(value.url).hostname:value?.hostname??value?.host;return ['localhost','127.0.0.1','::1','[::1]'].includes(host)}catch{return false}};const reject=()=>{fs.appendFileSync(process.env.SPOOL_PROVIDER_ATTEMPTS,'attempt\\n');throw Error('Provider transport forbidden in dry-run')};const originalFetch=globalThis.fetch;globalThis.fetch=(url,...rest)=>loopback(url)?originalFetch(url,...rest):reject();for(const name of ['node:http','node:https']){const module=require(name);for(const key of ['request','get']){const original=module[key];module[key]=function(input,...rest){return loopback(input)?original.call(this,input,...rest):reject()};}}`);
- const previousNodeOptions=checkout.env.NODE_OPTIONS;checkout.env.NODE_OPTIONS=(previousNodeOptions??'')+' --require='+resolve(root,'.test-no-provider.cjs');checkout.env.SPOOL_PROVIDER_ATTEMPTS=resolve(root,'.test-provider-attempts');
- // A credential-free dry run builds and plans locally, makes no provider request (providerChecked false, nothing deployed), and
- // exits 0 reporting everything a real deploy still needs: the Cloudflare inputs and the sign-in mail.
- const dryResult=output=>{const events=output.split('\n').flatMap(line=>{try{const event=JSON.parse(line);return event.event==='result'&&event.verb==='deploy'?[event]:[]}catch{return []}});assert.equal(events.length,1,'dry run reports one deploy result');return events[0];};
- const unconfigured=await command(['deploy','--dry-run'],0);assert.match(unconfigured.output,/Your application is built/,'dry run builds');
- const unconfiguredResult=dryResult(unconfigured.output);assert.equal(unconfiguredResult.dryRun,true);assert.equal(unconfiguredResult.deployed,false);assert.equal(unconfiguredResult.providerChecked,false);
- assert.ok(unconfiguredResult.neededForRealDeploy.some(item=>/^CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN/.test(item)),'dry run names the Cloudflare inputs');assert.ok(unconfiguredResult.neededForRealDeploy.some(item=>/^production sign-in mail: [^\n]*MAIL_API_KEY/.test(item)),'dry run names the sign-in mail a real deploy needs');
- const localSettings=await get('.dev.vars');
- // rer 0.2.80 refuses reserved/placeholder senders (exit 4) before building; use a real-shaped synthetic sender.
- await put('.test-deploy.env','MAIL_PROVIDER=sendgrid\nMAIL_FROM=synthetic-spool-1@mail.runeditrun.com\nMAIL_API_KEY=synthetic-dry-run-provider-key\n');
- try { const mailed=await command(['deploy','--dry-run','--env-file','.test-deploy.env'],0);const mailedResult=dryResult(mailed.output);assert.equal(mailedResult.deployed,false);assert.equal(mailedResult.providerChecked,false);assert.ok(mailedResult.neededForRealDeploy.some(item=>/^CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN/.test(item)),'mail settings alone do not reach the target');assert.ok(!mailedResult.neededForRealDeploy.some(item=>/^production sign-in mail:/.test(item)),'supplied sign-in mail is no longer named as missing'); } finally {await rm(resolve(root,'.test-deploy.env'));}
- await put('.test-mail-off.env','MAIL_PROVIDER=none\n');
- try {
-  const off=await command(['deploy','--dry-run','--env-file','.test-mail-off.env'],0),result=dryResult(off.output);
-  assert.equal(result.deployed,false);assert.equal(result.providerChecked,false);
-  assert.ok(!result.neededForRealDeploy.some(item=>/^production sign-in mail:/.test(item)),'deliberate mail-off needs no sender or mail credential');
- } finally {await rm(resolve(root,'.test-mail-off.env'));}
- if(previousNodeOptions===undefined)delete checkout.env.NODE_OPTIONS;else checkout.env.NODE_OPTIONS=previousNodeOptions;delete checkout.env.SPOOL_PROVIDER_ATTEMPTS;
- assert.equal(await get('.dev.vars'),localSettings,'production dry-run preserves local settings');
- assert.equal(await exists('.test-provider-attempts'),false,'deploy dry-run performs no provider HTTP calls');await rm(resolve(root,'.test-no-provider.cjs'));
+ await offlineDeployJourney(checkout);
  assert.equal(await get('.rer/deploy/owner-kept.txt'),'owner custody');
  diagnostics.stage('fresh-owner');
  await command(['reset','--yes']);await command(['setup','--owner-email',testOwner,'--port','15530']);await useCheckoutKey();
