@@ -9,7 +9,7 @@ export type SourcePrincipal = {business:string;installation:string};
 export type ReadAccount = SourcePrincipal & {organization:string;organizationId:string;region:'us'|'de'};
 const record = (value:unknown):value is ObjectValue => !!value && typeof value==='object' && !Array.isArray(value);
 
-export function readAccount(env:ManagedBindings, principal:SourcePrincipal):ReadAccount {
+export function readAccount(env:Pick<ManagedBindings,'SPOOL_SENTRY_READ_SOURCE'|'SPOOL_SENTRY_READ_TOKEN'>, principal:SourcePrincipal):ReadAccount {
  let account;
  try { account=JSON.parse(env.SPOOL_SENTRY_READ_SOURCE??'null'); } catch { unavailable(); }
  if (!account || !principal.business || !principal.installation || account.business!==principal.business ||

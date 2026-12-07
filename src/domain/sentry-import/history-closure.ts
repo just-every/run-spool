@@ -3,7 +3,7 @@ import type { D1Sql } from '../../modules/import-kit/src/d1/types';
 import { DoorError } from '../../modules/import-kit/src/door/protocol.ts';
 import type { DoorPlanRow, DoorRequest, DoorSnapshot } from '../../modules/import-kit/src/door/types';
 import { canonicalJson } from '../../modules/import-kit/src/provenance/identity';
-import { historicalRule } from './history-rules';
+import { historicalRule, historicalRuleConflicts } from './history-rules';
 import { proposalConflicts, proposalKinds } from './history-proposals';
 import type { Json } from '../../modules/import-kit/src/types';
 
@@ -150,6 +150,7 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
     AND p.manual IS json_extract(stable.value,'$.manual') AND p.automatic>=coalesce(w.highest,1))) OR
    (w.prior IS NULL AND (${issueChildren.map(table=>`EXISTS(SELECT 1 FROM ${table} c WHERE c.issue=w.id)`).join(' OR ')}))
   ${effects.some(e=>e.kind==='import-proposal')?'UNION ALL '+proposalConflicts:''}
+  ${effects.some(e=>e.kind==='import-proposal' && e.native.kind==='alert')?'UNION ALL '+historicalRuleConflicts:''}
   ${action==='apply' && effects.some(e=>e.rule)?`UNION ALL SELECT 1 FROM current x WHERE x.rule IS NOT NULL
     GROUP BY x.project HAVING sum(1-x.applied)+(SELECT count(*) FROM alert_rules r WHERE r.project=x.project)>20`:''}
   UNION ALL

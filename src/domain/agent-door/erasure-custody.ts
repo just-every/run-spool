@@ -66,7 +66,7 @@ export function erasureAnswerOptions(options: AgentDoorOptions, approval: string
   });
   if (projection?.state !== 'pending') return null;
   const guard = current.guard;
-  return {owner:current.owner, guard:{
+  return {...current, guard:{
    sql:`(${guard.sql}) AND EXISTS (SELECT 1 FROM agent_door_approvals a
     JOIN agent_door_audit d ON d.id=json_extract(a.saved,'$.decision_id')
     JOIN agent_door_calls c ON c.decision_id=d.id AND c.agent=d.agent

@@ -1,4 +1,3 @@
-import { historicalRuleConflict } from './history-rules';
 import { rosterEdit } from './roster-targets';
 
 export const proposalKinds:Readonly<Record<string,string>>={
@@ -21,7 +20,6 @@ export const proposalConflicts=`
   (x.applied AND (NOT (${proposalColumns.map(c=>`p.${c} IS json_extract(x.native,'$.${c}')`).join(' AND ')})
    OR (SELECT m.source FROM sentry_import_targets m WHERE m.kind=x.kind AND m.id=x.id) IS NOT x.source
    OR coalesce(${rosterEdit('import-proposal','p','NULL')},0))) OR
-  (json_extract(x.native,'$.kind')='alert' AND ${historicalRuleConflict}) OR
   (json_extract(x.native,'$.kind')='member' AND (
    EXISTS(SELECT 1 FROM spool_members m WHERE m.id=x.id) <>
     (x.applied AND json_extract(json_extract(x.native,'$.payload'),'$.directory.state') IS 'active')

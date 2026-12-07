@@ -5815,7 +5815,7 @@
       "executable": false
     },
     "src/domain/agent-door/erasure-custody.ts": {
-      "sha256": "ca1ec17d1503f5d2c6dc667285c67d4d7132b2b64e75bc7fd5ab48213eec7a45",
+      "sha256": "b0f0e73e7c8282a26644ebd0014c344a947b977fe7ef5553b79271dd01df23e4",
       "executable": false
     },
     "src/domain/agent-door/erasure-effects.ts": {
@@ -5831,7 +5831,7 @@
       "executable": false
     },
     "src/domain/agent-door/index.server.ts": {
-      "sha256": "00ea2eed93d54c73ed2549f218a0ead4f4b57e644388239c89da576f7fcba848",
+      "sha256": "cce263b9a29e93db654c7ecbd6ec7494edb610a0ef64e4332f056bb91912adfd",
       "executable": false
     },
     "src/domain/agent-door/installer/authority.ts": {
@@ -7435,15 +7435,15 @@
       "executable": false
     },
     "src/domain/sentry-import/history-closure.ts": {
-      "sha256": "7071da1889e554094e0026e864c07335bce1036e3e8fd2f3149bb85250b88416",
+      "sha256": "aa06559c11a153274e7ecf4fcbbf678872f0c0ea0c0bd9de832afdd775529c91",
       "executable": false
     },
     "src/domain/sentry-import/history-proposals.ts": {
-      "sha256": "517478cb7d595c405eac99c2cb01d954a8914645be0fce2180f0d00b90483538",
+      "sha256": "95f03b82c54a21e3c813653d1598bf57a2002ee6b460a47579645e2b662ce78b",
       "executable": false
     },
     "src/domain/sentry-import/history-rules.ts": {
-      "sha256": "bbdb3d0ea185e4586d249225499afb8af5449537ab9da7bdf1ce5faf153eec6f",
+      "sha256": "266d0ac785b0b78ba321bed45484aaab9d477818b1b862940215629ed815eab6",
       "executable": false
     },
     "src/domain/sentry-import/import-short-ids.ts": {
@@ -7499,7 +7499,7 @@
       "executable": false
     },
     "src/domain/sentry-import/retained-sentry.ts": {
-      "sha256": "9efdf453151335050c793a17e379d7d0d744cb7106ebedca7556c47e9697f23c",
+      "sha256": "1c5e8b1fa46ff61965de4b4da88ea0bd771bb818a59e9652eb257c5c0bcc3c49",
       "executable": false
     },
     "src/domain/sentry-import/retained-source.ts": {

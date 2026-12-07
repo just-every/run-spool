@@ -16,6 +16,7 @@ import { installerGrantId, installerScopes, liveInstallerProject } from './insta
 import { erasureAnswerOptions } from './erasure-custody';
 import { spoolAgentHistory } from './legacy-history';
 import { spoolAgentPage } from './legacy-pages';
+import { readAccount } from '../sentry-import/retained-sentry';
 import { historySurfaces } from '../sentry-import/delegated-effects';
 import { triageEffects } from './triage-effects';
 import { hasInstallerBearer } from './paths';
@@ -76,6 +77,15 @@ export function spoolAgentDoor(env:Bindings,name=branding.name,now?:()=>number):
   installer,localCredentials:undefined});
  return {...door,async handle(request:Request) {
   const path=new URL(request.url).pathname;
+  if (path==='/api/rer/agent-policy' && request.method==='POST' && options.trust && options.receiverQualification) {
+   const row=await env.DB.prepare("SELECT json_extract(document,'$.business') AS business FROM bs_settings WHERE singleton=1 AND stopped=0").first<{business:string}>();
+   let nativeSurfaces:readonly string[]=[];
+   if (row?.business) {
+    try { readAccount(env,{business:row.business,installation:options.trust.installationId}); nativeSurfaces=historySurfaces; }
+    catch { /* An absent or mismatched Sentry connection leaves its import surfaces closed. */ }
+   }
+   return createAgentDoor({...options,receiverQualification:{...options.receiverQualification,nativeSurfaces}}).handle(request);
+  }
   if(path===INSTALLER_GRANT_PATH)return issueTriageGrant(env,request,options);
   if(path==='/mcp'&&hasInstallerBearer(request))return triageDoor(await admitTriageInstaller(env,request,options)).handle(request);
   const answer=request.method==='POST' && /^\/agents\/api\/approvals\/([^/]+)\/(approve|reject)$/.exec(path);
