@@ -1,3 +1,4 @@
+import { snapshotOrder } from '../snapshot-order.mjs';
 export { assertAuditAppendOnly } from '../audit-state.mjs';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID, sign, createHash } from 'node:crypto';
@@ -49,7 +50,7 @@ export async function successor(app) {
 }
 export async function snapshot(app) {
  const tables=(await app.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all()).results;
- const data={};for(const {name} of tables)data[name]=(await app.DB.prepare(`SELECT * FROM "${name}" ORDER BY rowid`).all()).results;
+ const data={};for(const {name} of tables)data[name]=(await app.DB.prepare(`SELECT * FROM "${name}" ORDER BY ${snapshotOrder(name)}`).all()).results;
  return data;
 }
 export async function archive(app) {

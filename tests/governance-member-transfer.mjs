@@ -1,3 +1,4 @@
+import { snapshotOrder } from './snapshot-order.mjs';
 import assert from 'node:assert/strict';
 import {admissionRuntime} from './admission-runtime.mjs';
 import {confirmEmailLink,emailSignIn,testOwner,testSetupToken} from './auth.mjs';
@@ -8,7 +9,7 @@ const organization='/api/organization',transfer=organization+'/transfer';
 async function snapshot(app,{confirmation=false}={}) {
  const tables=(await app.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all()).results;
  const selected=tables.filter(({name})=>!confirmation||name!=='oa_limits');
- const rows=await app.DB.batch(selected.map(({name})=>app.DB.prepare(`SELECT * FROM "${name}" ORDER BY rowid`)));
+ const rows=await app.DB.batch(selected.map(({name})=>app.DB.prepare(`SELECT * FROM "${name}" ORDER BY ${snapshotOrder(name)}`)));
  return Object.fromEntries(selected.map(({name},index)=>[name,rows[index].results]));
 }
 

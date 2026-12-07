@@ -6,7 +6,7 @@ import { approvalDoor, type approvalView } from '../../modules/agent-door/approv
 import { businessRole } from '../../modules/agent-door/people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from '../../modules/agent-door/policy-store.ts'
 import { CATALOGUE, classDefinition, type ClassId } from '../../modules/agent-door/policy/catalogue.ts'
-import { SCHEMA } from '../../modules/agent-door/policy/document.ts'
+import { SCHEMA, scopeFields, type PolicyDocument } from '../../modules/agent-door/policy/document.ts'
 import type { reviewView } from '../../modules/agent-door/reviews.ts'
 import type { Person, PolicyState, Runtime } from '../../modules/agent-door/types.ts'
 import { action, actionSummary, attribution, empty, escape, pretty, segment, shell, time, uriOf, zone } from './legacy-view'
@@ -18,6 +18,14 @@ interface Count { class: string; decision: string; count: number }
 const choice = (cls: ClassId) => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classDefinition(cls).when)}</p><select id="choice-${cls}" data-policy-class="${cls}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${(['autonomous', 'review', 'approval', 'blocked'] as const).map(value => `<option value="${value}">${answers[value]}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
 const paidAI = '<fieldset class="field" data-paid-ai aria-describedby="error-paid-ai"><legend>Can agents use paid AI?</legend><label class="choice"><input type="radio" name="paidAI" value="no"> No</label><label class="choice"><input type="radio" name="paidAI" value="yes"> Yes</label><p id="error-paid-ai" class="field-error" hidden></p></fieldset>'
 
+function displayedAnswer(document: PolicyDocument, cls: ClassId, adopted: boolean) {
+  if (!adopted) return policyAnswer(document, cls)
+  const unscoped = (rule: PolicyDocument['rules'][number]) => scopeFields.every(field => rule[field] === undefined)
+  const hasClassDefault = document.rules.some(rule => rule.class === cls && unscoped(rule))
+  const rules = hasClassDefault ? document.rules.filter(rule => rule.class !== '*' || !unscoped(rule)) : document.rules
+  return policyAnswer({...document, rules}, cls)
+}
+
 function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
   const missing = unanswered(rt, state), current = publicState(rt, state)
   const classes = state.effectAdoption && state.document
@@ -27,7 +35,7 @@ function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
   let content = '<h2 id="policy-title">Agent policy</h2>'
   if (quick) content += '<p>Choose what agents may do. They wait until every answer is set.</p>'
   else {
-    content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(missing.includes(cls) || !state.document ? 'Not answered' : policyAnswer(state.document, cls))}</dd></div>`).join('')}</dl>`
+    content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(missing.includes(cls) || !state.document ? 'Not answered' : displayedAnswer(state.document, cls, !!state.effectAdoption))}</dd></div>`).join('')}</dl>`
     if (missing.length) content += '<p>Agents wait on anything not answered.</p>'
   }
   if (current.policy.spend_caps === 'not_enforced') content += '<p class="notice" data-spend-caps="not-enforced">Paid AI spend caps are not enforced by this app. A saved cap does not limit provider charges.</p>'
@@ -56,12 +64,12 @@ function approvalFeed(rt: Runtime, items: Approval[]): string {
   return `<section aria-labelledby="approvals-title"><h2 id="approvals-title">Waiting for approval</h2><ul class="stack">${pending.map(item => `<li><a class="row-title" href="/agents/approvals/${segment(item.id)}" data-approval-id="${escape(item.id)}">${escape(actionName(rt, item.tool, uriOf(item.summary)))}</a><p class="meta">${escape(attribution(item))} · expires ${time(item.expires_at)}</p>${actionSummary(item.summary)}</li>`).join('')}</ul></section>`
 }
 
-function activity(rt: Runtime, rows: AuditRow[], url: URL, agents: Array<{ id: string; name: string }>): string {
+function activity(rt: Runtime, rows: AuditRow[], url: URL, agents: Array<{ id: string; name: string }>, classes: readonly ClassId[]): string {
   const agent = url.searchParams.get('agent') ?? '', cls = url.searchParams.get('class') ?? ''
   const query = new URLSearchParams()
   if (agent) query.set('agent', agent)
   if (cls) query.set('class', cls)
-  const filters = `<form method="get" action="/agents"><label for="audit-agent">Agent</label><select id="audit-agent" name="agent"><option value="">All agents</option>${agents.map(item => `<option value="${escape(item.id)}"${item.id === agent ? ' selected' : ''}>${escape(item.name)}</option>`).join('')}</select><label for="audit-class">Class</label><select id="audit-class" name="class"><option value="">All classes</option>${declaredClasses(rt).map(item => `<option value="${escape(item)}"${item === cls ? ' selected' : ''}>${escape(className(item))}</option>`).join('')}</select><div class="actions"><button type="submit">Filter activity</button><a href="/agents/api/audit/export?${escape(query.toString())}">Export JSON</a><a href="/agents">Clear filters</a></div></form>`
+  const filters = `<form method="get" action="/agents"><label for="audit-agent">Agent</label><select id="audit-agent" name="agent"><option value="">All agents</option>${agents.map(item => `<option value="${escape(item.id)}"${item.id === agent ? ' selected' : ''}>${escape(item.name)}</option>`).join('')}</select><label for="audit-class">Class</label><select id="audit-class" name="class"><option value="">All classes</option>${classes.map(item => `<option value="${escape(item)}"${item === cls ? ' selected' : ''}>${escape(className(item))}</option>`).join('')}</select><div class="actions"><button type="submit">Filter activity</button><a href="/agents/api/audit/export?${escape(query.toString())}">Export JSON</a><a href="/agents">Clear filters</a></div></form>`
   return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${filters}${rows.length ? `<ul class="stack">${rows.map(row => {
     const name = escape(actionName(rt, row.tool, row.resource))
     return `<li data-audit-id="${escape(row.id)}" data-audit-agent="${escape(row.agent.id)}"><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(row.tombstone ? 'Erased record' : row.agent.name)}${row.tombstone ? '' : ' for ' + escape(row.sponsor.name)} · ${escape(activityOutcome(row.decision, row.outcome, row.code))} · ${time(row.at)}</p></li>`
@@ -98,7 +106,7 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
     const next = new URLSearchParams(url.searchParams); next.set('reviews_after', reviews.cursor)
     content += `<p><a href="/agents?${escape(next.toString())}">Earlier reviews</a></p>`
   }
-  if (recent) content += activity(rt, recent.results.map(record => JSON.parse(record.row) as AuditRow), url, agents?.results ?? [])
+  if (recent) content += activity(rt, recent.results.map(record => JSON.parse(record.row) as AuditRow), url, agents?.results ?? [], [...new Set([...declaredClasses(rt), ...(state.document?.rules.flatMap(rule => rule.class === '*' ? [] : [rule.class]) ?? [])])])
   if (counts) content += countTable(counts.results, weekStart)
   if (complete) content += policy
   return shell(rt, 'Agents', content + zone, 200, true)

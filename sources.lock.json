@@ -2903,7 +2903,7 @@
       "executable": false
     },
     "DIVERGENCE.md": {
-      "sha256": "dc1d572685c5bce334ad0d1c435943366cc75682f848d08756488a699eb49ef8",
+      "sha256": "a9923bd2c4d5be40fd202765314d5ee9ad43adcef65ce7e61c3a7b8c03a65d7c",
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
@@ -3715,7 +3715,7 @@
       "executable": false
     },
     "docs/SENTRY-MOVE-IN.md": {
-      "sha256": "94399d8186fcc08e4e90975dbd8c0c3137c022e81b7f05fa41221738e05f1562",
+      "sha256": "b66b399d66f1838f0fd06adbb4ffd8429ca7e0d2e4e997d837836ad67a4dac19",
       "executable": false
     },
     "docs/SENTRY-RELEASES.md": {
@@ -5863,7 +5863,7 @@
       "executable": false
     },
     "src/domain/agent-door/legacy-pages.ts": {
-      "sha256": "f3a44657c35eb5b5cdf0c2d0da6851c7155e29a08dab3a50f5e84a0a895af099",
+      "sha256": "36104c06bdc820875705aa1d9d8b5b1a9ce9bf39397b389249b56f518d917b04",
       "executable": false
     },
     "src/domain/agent-door/legacy-view.ts": {
@@ -12167,11 +12167,11 @@
       "executable": false
     },
     "tests/governance-member-transfer.mjs": {
-      "sha256": "a56551af4359730b9db8849af1a0097e658363ace7ed601849f4f075704b02bc",
+      "sha256": "d494285da6a6fea10b346372003bc3a80107b1e4a0c9283c7999489200c44b2b",
       "executable": false
     },
     "tests/governance-step-up.mjs": {
-      "sha256": "2d0528692658fe3270a43bf543927312be3c6d69960d44de0872d68db5ec89fe",
+      "sha256": "72e1601299f0feae7aee242f39593ec7099173d6334598cf15af5713c6af1975",
       "executable": false
     },
     "tests/grouping-rules-flow.mjs": {
@@ -12287,7 +12287,7 @@
       "executable": false
     },
     "tests/owner-claim.mjs": {
-      "sha256": "d48ee9fe17e0273d33ef602ba0b1f30ee36ce7b59fcec22b643d57b1a9bfd730",
+      "sha256": "9436c1e68bb9cd25bab5ceacda68bc720041f07baa9afa7fe61c4ba89c66805d",
       "executable": false
     },
     "tests/owner-editor.mjs": {
@@ -12319,7 +12319,7 @@
       "executable": false
     },
     "tests/owner-erasure/helpers.mjs": {
-      "sha256": "2f2c0b43c7b8a33bb7d7fc8c3f6826f77769a101da6465e40d7f0f292fc8a684",
+      "sha256": "03bad7af8ffb62d040b3a85080bb4914347d73014f4ff43c3414981bfe8605fe",
       "executable": false
     },
     "tests/owner-mail-proof.mjs": {
@@ -12912,6 +12912,10 @@
     },
     "tests/slack-ui.mjs": {
       "sha256": "5f9c5f16396f4e030031eedbff0a7219eef73546790787676c3942311de3dacc",
+      "executable": false
+    },
+    "tests/snapshot-order.mjs": {
+      "sha256": "8daadebdc4bb870c189b65b0f42089e47dd7c4a0019dcf170074b0fb57ed17f4",
       "executable": false
     },
     "tests/source-import.mjs": {

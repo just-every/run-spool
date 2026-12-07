@@ -30,3 +30,22 @@ node scripts/sentry-import.mjs reconcile --endpoint "$SPOOL" --agent-token-env S
 ```
 
 To undo, call the same script with `undo`, the same origin, source format, organization and plan, and a current agent token. Undo checks native data before removing imported rows. Changes to live data or membership can prevent reversal. For the organization API capture, use the same commands with `--format json`. A completed roster appears in **Settings → Members**. Active directory members use normal Spool sign-in on their next visit. Pending, expired, inactive, suspended and identity-restricted people are visible under **Imported roster and ownership**. The company’s existing owner stays in place.
+
+## Delegated history under a lasting Business policy
+
+For a qualified installation, configure the read-only Sentry credential in
+`SPOOL_SENTRY_READ_TOKEN`. Set the private `SPOOL_SENTRY_READ_SOURCE` binding
+to a JSON object with the Business ID (`business`), installation ID
+(`installation`), Sentry organization slug (`organization`), organization
+ID string (`organizationId`) and Sentry region (`region`, `us` or `de`).
+
+Preserve each uploaded part through the separate signed archive action before
+planning. Keep the original Business grant, source namespace, plan ID and
+reviewed fingerprint for Apply, reconcile and Undo. Spool re-reads the
+incumbent source and checks the installation archive on Apply, Undo and resume.
+Changing the source, editing native records, withdrawing the grant or losing
+the independent copy holds recovery.
+
+Eligible people enter the native directory. Representable alert definitions
+are created disabled, with their delivery actions preserved in the proposal.
+Unsupported conditions and held memberships remain available for review.

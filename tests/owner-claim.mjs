@@ -1,3 +1,4 @@
+import { snapshotOrder } from './snapshot-order.mjs';
 import assert from 'node:assert/strict';
 import {assertAuditAppendOnly} from './audit-state.mjs';
 import {createHash, generateKeyPairSync, randomUUID, sign} from 'node:crypto';
@@ -44,7 +45,7 @@ const doorEnabled = async (app, cookie) => {
 async function snapshot(app, excludeClaim = false) {
  const {results: tables} = await app.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
  const selected=tables.filter(({name}) => !excludeClaim || name !== 'oc_owner_claims');
- const rows = await app.DB.batch(selected.map(({name}) => app.DB.prepare(`SELECT * FROM "${name}" ORDER BY rowid`)));
+ const rows = await app.DB.batch(selected.map(({name}) => app.DB.prepare(`SELECT * FROM "${name}" ORDER BY ${snapshotOrder(name)}`)));
  return Object.fromEntries(selected.map(({name},index)=>[name,rows[index].results]));
 }
 const unchangedClaim=(actual,expected,message)=>assertAuditAppendOnly(actual,expected,message,['spool_audit_events','audit_actor_links']);

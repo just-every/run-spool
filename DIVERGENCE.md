@@ -97,15 +97,13 @@ Tool names and scopes keep the `spool` namespace, which is still the door's
 can count it. The listing-aware reader counts usage stored under either name
 toward the same UTC-day limit. Earlier audit
 decisions replay under the identity they were made with; new decisions record
-it in their evidence. The adapted files keep their upstream baselines in
-`base-copies.json`. Until Base separates the policy identity from the tool
-namespace, a Base refresh must carry this adaptation.
+it in their evidence. The shared receiver now implements this listing identity. `base-copies.json` records its exact upstream bytes.
 
 — Run Edit Run fleet, 2026-12-05.
 
 ## Native agent writes use the decided policy revision (2026-12-05)
 
-Spool's copy of the agent door passes the policy source and revision from
+The shared agent door passes the policy source and revision from
 each execution decision into the native tool context. The native transaction
 checks that revision alongside the admission snapshot. A Base refresh must
 also preserve the `revision_conflict` returned when an issue changes before
@@ -115,7 +113,6 @@ approval. Older pending approvals are checked when the person approves them.
 ## Installer project grants (2026-12-05)
 
 Spool adopts the public rer 0.2.199 installer receiver from Base commit
-`977b80bc5c4a75966e7c185b6a2bc2545e3c9b88`. Its recorded copy resolves the
-agent-door types, crypto and errors from Spool’s existing modules. The Spool
+`977b80bc5c4a75966e7c185b6a2bc2545e3c9b88`. The shared agent-door module now supplies the same installer interface. The Spool
 adapter binds each signed issuance to a native project and its active owner,
 and applies that binding to MCP discovery, reads, writes and revocation.

@@ -1,3 +1,4 @@
+import { snapshotOrder } from './snapshot-order.mjs';
 import assert from 'node:assert/strict';
 import {admissionRuntime} from './admission-runtime.mjs';
 import {emailSignIn, testOwner, testSetupToken} from './auth.mjs';
@@ -17,7 +18,7 @@ export async function governanceStepUp() {
  const snapshot = async ({authAttempts = false} = {}) => {
   const {results: tables} = await app.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%' ORDER BY name").all();
   const selected = tables.filter(({name}) => !authAttempts || name !== 'oa_limits');
-  const rows = await app.DB.batch(selected.map(({name}) => app.DB.prepare(`SELECT * FROM "${name}" ORDER BY rowid`)));
+  const rows = await app.DB.batch(selected.map(({name}) => app.DB.prepare(`SELECT * FROM "${name}" ORDER BY ${snapshotOrder(name)}`)));
   return Object.fromEntries(selected.map(({name}, index) => [name, rows[index].results]));
  };
  const refuse = async (path, value, cookie, status, error, options) => {
