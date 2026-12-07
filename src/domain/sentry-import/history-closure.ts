@@ -58,7 +58,8 @@ function historyEffects(snapshot: Readonly<DoorSnapshot>) {
 
 const issueColumns=['id','project','fingerprint','algorithm','title','state','revision','first_seen','resolved_seq','latest_release_seq'];
 const eventColumns=['id','project','issue','release','release_seq','build','environment','payload','digest','diagnostic','received','occurrence','historical'];
-const equals=(columns:string[], row:string, value:string)=>columns.map(column=>`${row}.${column} IS json_extract(${value},'$.${column}')`).join(' AND ');
+const equals=(columns:string[],row:string,value:string)=>
+ `(${columns.map(column=>row+'.'+column).join(',')}) IS (${columns.map(column=>`json_extract(${value},'$.${column}')`).join(',')})`;
 const issueChildren=['issue_activity','issue_client_drops','issue_comments','issue_subscriptions','issue_suppressions',
  'issue_recurrence_boundaries','issue_assignments','issue_resolutions','repairs','reproducers','fix_workflows',
  'grouping_routes','alerts','follow_up_alert_work'];
@@ -77,6 +78,8 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
   JOIN issue_priorities p ON p.issue=ids.value`).bind(JSON.stringify(existing)).all();
  if (priorities.results.length!==existing.length) conflict();
 
+ // D1 bounds compound SELECT terms and expression depth, including the
+ // surrounding commit fence. Each conflict family gets its own CASE arm.
  const sql=`(
   WITH expected AS MATERIALIZED (
    SELECT json_extract(value,'$.kind') AS kind,json_extract(value,'$.id') AS id,
@@ -148,7 +151,7 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
    (w.prior IS NOT NULL AND NOT EXISTS(SELECT 1 FROM json_each(?) stable JOIN issue_priorities p ON p.issue=w.id AND p.project=w.project
     WHERE json_extract(stable.value,'$.issue')=w.id AND p.automatic IS json_extract(stable.value,'$.automatic')
     AND p.manual IS json_extract(stable.value,'$.manual') AND p.automatic>=coalesce(w.highest,1))) OR
-   (w.prior IS NULL AND (${issueChildren.map(table=>`EXISTS(SELECT 1 FROM ${table} c WHERE c.issue=w.id)`).join(' OR ')}))
+   (w.prior IS NULL AND CASE ${issueChildren.map(table=>`WHEN EXISTS(SELECT 1 FROM ${table} c WHERE c.issue=w.id) THEN 1`).join(' ')} ELSE 0 END)
   ) THEN 0
   ${effects.some(e=>e.kind==='import-proposal')?`WHEN EXISTS(${proposalConflicts}) THEN 0`:''}
   ${effects.some(e=>e.kind==='import-proposal' && e.native.kind==='alert')?`WHEN EXISTS(${historicalRuleConflicts}) THEN 0`:''}

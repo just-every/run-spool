@@ -16,17 +16,19 @@ export function rosterEdit(kind: string, native: string, source: string): string
  const payload = `${native}.payload`;
  return `(${native}.kind='member' AND ${proposalActive(payload)} AND NOT EXISTS(
    SELECT 1 FROM spool_members m JOIN spool_pending_roster_members p ON p.member=m.id
-    WHERE m.id=${native}.id
-      AND m.operator_id IS NULL
-      AND json_array(m.organization,m.state,m.version,m.email,m.name,m.role,m.created)
-          =json_array(json_extract(${payload},'$.directory.workspace'),'active',1,
-             json_extract(${payload},'$.email'),json_extract(${payload},'$.name'),json_extract(${payload},'$.role'),${native}.created)
-      AND NOT EXISTS(SELECT 1 FROM spool_member_invites i WHERE i.member=m.id)
-      AND NOT EXISTS(SELECT 1 FROM spool_project_grants g WHERE g.member=m.id)
-      AND (SELECT COUNT(*) FROM spool_pending_roster_scopes s WHERE s.member=m.id)=json_array_length(${payload},'$.grants')
-      AND NOT EXISTS(SELECT 1 FROM json_each(${payload},'$.grants') g WHERE NOT EXISTS(
-        SELECT 1 FROM spool_pending_roster_scopes s WHERE s.member=m.id
-          AND s.project=json_extract(g.value,'$.project') AND s.role=json_extract(g.value,'$.role')))))`;
+    WHERE m.id=${native}.id AND CASE
+      WHEN m.operator_id IS NOT NULL THEN 0
+      WHEN json_array(m.organization,m.state,m.version,m.email,m.name,m.role,m.created)
+          <>json_array(json_extract(${payload},'$.directory.workspace'),'active',1,
+             json_extract(${payload},'$.email'),json_extract(${payload},'$.name'),json_extract(${payload},'$.role'),${native}.created) THEN 0
+      WHEN EXISTS(SELECT 1 FROM spool_member_invites i WHERE i.member=m.id) THEN 0
+      WHEN EXISTS(SELECT 1 FROM spool_project_grants g WHERE g.member=m.id) THEN 0
+      WHEN (SELECT count(*) FROM spool_pending_roster_scopes s WHERE s.member=m.id)
+        IS NOT json_array_length(${payload},'$.grants') THEN 0
+      WHEN EXISTS(SELECT 1 FROM json_each(${payload},'$.grants') g
+        LEFT JOIN spool_pending_roster_scopes s ON s.member=m.id AND s.project=json_extract(g.value,'$.project')
+           AND s.role=json_extract(g.value,'$.role') WHERE s.member IS NULL) THEN 0
+      ELSE 1 END))`;
 }
 
 export function beforeRosterWrite(row: TargetRow): D1Sql[] {

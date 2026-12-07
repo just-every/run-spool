@@ -7435,11 +7435,11 @@
       "executable": false
     },
     "src/domain/sentry-import/history-closure.ts": {
-      "sha256": "64bc346e871d7ec1017042afc2bc92e422d647ce700afae88edae8aec8b4fdb9",
+      "sha256": "1b124c37637be6ac7d66c43b92b671c56d7c563bdfc7d41bf04a3dbc23eb3dbd",
       "executable": false
     },
     "src/domain/sentry-import/history-proposals.ts": {
-      "sha256": "95f03b82c54a21e3c813653d1598bf57a2002ee6b460a47579645e2b662ce78b",
+      "sha256": "d2d910d46f1b5173177d5226e2a849c9a0222b0b629a271b1d6de55e636b36fc",
       "executable": false
     },
     "src/domain/sentry-import/history-rules.ts": {
@@ -7511,7 +7511,7 @@
       "executable": false
     },
     "src/domain/sentry-import/roster-targets.ts": {
-      "sha256": "f33545c121a27eb4d0fc8f14cc9c1c7d0d0125273d76ff5ebd5cf308a733e278",
+      "sha256": "3dc5e5aa0ecebe656b02b6ffd675d29b6c510d262ba70fe0ddd34cf611299509",
       "executable": false
     },
     "src/domain/sentry-import/roster-team.ts": {
