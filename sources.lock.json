@@ -5907,7 +5907,7 @@
       "executable": false
     },
     "src/domain/agent-door/tools.ts": {
-      "sha256": "e988ec0d514034df445d09e3fda1ca1dffa3249adb2996ac71d65b4c33d76535",
+      "sha256": "eca35f962fc1cddc6b8a613f64cccc9c2a4be9f88c73a814edcb2de905471dd2",
       "executable": false
     },
     "src/domain/agent-door/triage-effects.ts": {
@@ -7435,7 +7435,7 @@
       "executable": false
     },
     "src/domain/sentry-import/history-closure.ts": {
-      "sha256": "aa06559c11a153274e7ecf4fcbbf678872f0c0ea0c0bd9de832afdd775529c91",
+      "sha256": "64bc346e871d7ec1017042afc2bc92e422d647ce700afae88edae8aec8b4fdb9",
       "executable": false
     },
     "src/domain/sentry-import/history-proposals.ts": {

@@ -159,7 +159,8 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
   if(route==='privacy')erasureEffectProducer(env,tool);
   if(route==='grouping-apply')tool.undo=async(saved:any,c)=>{const result=await nativeCall(env,'grouping-undo','POST',saved,c,name);for(const move of result.moves??[])for(const issue of new Set([move.from,move.to]))c.emit('issues.changed',`spool://projects/${encodeURIComponent(saved.project)}/issues/${encodeURIComponent(String(issue))}`);};
   if(!readOnly)tool.summary=async(a,c)=>{
-   const summary:{target:{id:string;name:string};items:string[];recipients?:string[];role?:string}={target:{id:String(a.id??a.issue??a.project),name:String(a.name??a.project??a.id)},items:[name]};
+   const targetId=a.id??a.issue??a.project;
+   const summary:{target:{id?:string;name:string};items:string[];recipients?:string[];role?:string}={target:{...(targetId==null?{}:{id:String(targetId)}),name:String(a.name??a.project??a.id)},items:[name]};
    if(route==='fix-advance'){
     const row=await env.DB.prepare('SELECT grant_spec FROM fix_workflows WHERE project=? AND id=?').bind(a.project,a.id).first<any>();if(!row)throw new ToolRefusal('not_found');
     const grant=JSON.parse(row.grant_spec);summary.target={id:String(a.id),name:grant.repository};summary.items=[grant.branch,grant.file.path,grant.file.sha256,grant.pullRequest.body,'GitHub draft data PR only; no merge or deploy'];

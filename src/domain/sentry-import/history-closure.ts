@@ -77,7 +77,7 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
   JOIN issue_priorities p ON p.issue=ids.value`).bind(JSON.stringify(existing)).all();
  if (priorities.results.length!==existing.length) conflict();
 
- const sql=`NOT EXISTS(
+ const sql=`(
   WITH expected AS MATERIALIZED (
    SELECT json_extract(value,'$.kind') AS kind,json_extract(value,'$.id') AS id,
     json_extract(value,'$.before') AS prior,json_extract(value,'$.project') AS project,
@@ -108,7 +108,7 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
     coalesce(s.added,0) AS added,s.latest,s.highest,s.published_peak
    FROM current x LEFT JOIN issues i ON i.id=x.id LEFT JOIN event_stats s ON s.issue=x.id WHERE x.kind='issue'
   )
-  SELECT 1 FROM current x WHERE
+  SELECT CASE WHEN EXISTS(SELECT 1 FROM current x WHERE
    (x.reversed IS NOT NULL AND (x.prior IS NOT x.original_revision OR
     x.original_type IS NOT (CASE WHEN x.prior IS NULL THEN 'null' ELSE 'object' END)))
    OR (SELECT m.revision FROM sentry_import_targets m WHERE m.kind=x.kind AND m.id=x.id)
@@ -132,8 +132,8 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
     (x.applied AND (
      EXISTS(SELECT 1 FROM feedback f WHERE f.project=x.project AND f.event_id=json_extract(x.native,'$.id') AND f.occurrence IS NOT NULL)
      OR ${['event_identities','event_grouping','event_suppressions'].map(table=>`EXISTS(SELECT 1 FROM ${table} c WHERE c.project=x.project AND c.event=json_extract(x.native,'$.id'))`).join(' OR ')}))))
-  UNION ALL
-  SELECT 1 FROM issue_witness w LEFT JOIN issues i ON i.id=w.id WHERE
+  ) THEN 0
+  WHEN EXISTS(SELECT 1 FROM issue_witness w LEFT JOIN issues i ON i.id=w.id WHERE
    (w.prior IS NULL AND NOT w.applied AND i.id IS NOT NULL) OR
    ((w.prior IS NOT NULL OR w.applied) AND NOT coalesce((${equals(issueColumns,'i','w.native')}),0)) OR
    (w.applied AND (w.now_count IS NOT json_extract(w.native,'$.count') OR w.now_seen IS NOT json_extract(w.native,'$.last_seen'))) OR
@@ -149,13 +149,14 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
     WHERE json_extract(stable.value,'$.issue')=w.id AND p.automatic IS json_extract(stable.value,'$.automatic')
     AND p.manual IS json_extract(stable.value,'$.manual') AND p.automatic>=coalesce(w.highest,1))) OR
    (w.prior IS NULL AND (${issueChildren.map(table=>`EXISTS(SELECT 1 FROM ${table} c WHERE c.issue=w.id)`).join(' OR ')}))
-  ${effects.some(e=>e.kind==='import-proposal')?'UNION ALL '+proposalConflicts:''}
-  ${effects.some(e=>e.kind==='import-proposal' && e.native.kind==='alert')?'UNION ALL '+historicalRuleConflicts:''}
-  ${action==='apply' && effects.some(e=>e.rule)?`UNION ALL SELECT 1 FROM current x WHERE x.rule IS NOT NULL
-    GROUP BY x.project HAVING sum(1-x.applied)+(SELECT count(*) FROM alert_rules r WHERE r.project=x.project)>20`:''}
-  UNION ALL
-  SELECT 1 FROM audit_context WHERE action IN ('capture.native','capture.sentry','capture.otlp')
-  ${action==='undo'?'UNION ALL SELECT 1 FROM owned o WHERE NOT EXISTS(SELECT 1 FROM expected e WHERE e.kind=o.kind AND e.id=o.id)':''}
+  ) THEN 0
+  ${effects.some(e=>e.kind==='import-proposal')?`WHEN EXISTS(${proposalConflicts}) THEN 0`:''}
+  ${effects.some(e=>e.kind==='import-proposal' && e.native.kind==='alert')?`WHEN EXISTS(${historicalRuleConflicts}) THEN 0`:''}
+  ${action==='apply' && effects.some(e=>e.rule)?`WHEN EXISTS(SELECT 1 FROM current x WHERE x.rule IS NOT NULL
+    GROUP BY x.project HAVING sum(1-x.applied)+(SELECT count(*) FROM alert_rules r WHERE r.project=x.project)>20) THEN 0`:''}
+  WHEN EXISTS(SELECT 1 FROM audit_context WHERE action IN ('capture.native','capture.sentry','capture.otlp')) THEN 0
+  ${action==='undo'?'WHEN EXISTS(SELECT 1 FROM owned o WHERE NOT EXISTS(SELECT 1 FROM expected e WHERE e.kind=o.kind AND e.id=o.id)) THEN 0':''}
+  ELSE 1 END
  )`;
  const params=[encoded,'door:'+row.id,request.options.ownerPrincipalId,request.options.destination,JSON.stringify(priorities.results)];
  if (!await db.prepare('SELECT 1 WHERE '+sql).bind(...params).first()) conflict();
