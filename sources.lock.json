@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "just-every/spool",
-  "manifest": "554ad3dafc5293b5539975fba97ef2a14e4e451c4ec09e7a53c11d00614c5914",
+  "manifest": "feb018734f7c9d1826d188f0f51e87319d75ac4f9163ee9b803a4d9846a98ec3",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -22,6 +22,7 @@
           "tests",
           "package.json",
           "pnpm-lock.yaml",
+          "patches/miniflare@5.20260907.0-alpha.patch",
           "wrangler.jsonc",
           "src/ui",
           "src/branding.json",
@@ -3774,7 +3775,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "554ad3dafc5293b5539975fba97ef2a14e4e451c4ec09e7a53c11d00614c5914",
+      "sha256": "feb018734f7c9d1826d188f0f51e87319d75ac4f9163ee9b803a4d9846a98ec3",
       "executable": false
     },
     "HANDOVER.md": {
@@ -4302,7 +4303,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "033bc66e5594dc7b0d4b983aded8105fca080e6da8c9f4c976a1aabb2d707ca5",
+      "sha256": "fe9036dd5e8d6188852abe59a350e827bc299ce9668a5831dbbe256018377700",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4473,8 +4474,12 @@
       "sha256": "0dc42ef3ea5b26d9f78b07be4de7dd463eb20c0da40dbcb3a687f8c982f8a846",
       "executable": false
     },
+    "patches/miniflare@5.20260907.0-alpha.patch": {
+      "sha256": "9751f9c5ed79171ed70eb94667e6bb26ba08a0d5392f86d09a6ae7ad4819ddeb",
+      "executable": false
+    },
     "pnpm-lock.yaml": {
-      "sha256": "042b0e9d6572e354ea267e92d15084b8d9ced47725e13d1e1e97b37f7c1d9fb4",
+      "sha256": "52fef1cf41214776a53faedcaeb367dac70eeb6b2d0f8106fbdb00ae62cc175b",
       "executable": false
     },
     "pnpm-workspace.yaml": {

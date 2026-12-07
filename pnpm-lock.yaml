@@ -12,6 +12,11 @@ overrides:
   glob@13>minimatch: 11.0.1
   picomatch: npm:@ryotsu/picomatch@4.0.7-a
 
+patchedDependencies:
+  miniflare@5.20260907.0-alpha:
+    hash: 9751f9c5ed79171ed70eb94667e6bb26ba08a0d5392f86d09a6ae7ad4819ddeb
+    path: patches/miniflare@5.20260907.0-alpha.patch
+
 importers:
 
   .:
@@ -97,7 +102,7 @@ importers:
         version: 0.28.2
       miniflare:
         specifier: 5.20260907.0-alpha
-        version: 5.20260907.0-alpha(@types/node@22.20.5)
+        version: 5.20260907.0-alpha(patch_hash=9751f9c5ed79171ed70eb94667e6bb26ba08a0d5392f86d09a6ae7ad4819ddeb)(@types/node@22.20.5)
       rollup:
         specifier: 4.64.12
         version: 4.64.12
@@ -2814,7 +2819,7 @@ snapshots:
   '@cloudflare/vite-plugin@1.54.5(@types/node@22.20.5)(vite@8.2.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2))(wrangler@4.129.1(@cloudflare/workers-types@5.20260908.1)(@types/node@22.20.5))':
     dependencies:
       '@cloudflare/unenv-preset': 2.16.1(unenv@2.0.0-rc.24)(workerd@1.20260907.1)
-      miniflare: 5.20260907.0-alpha(@types/node@22.20.5)
+      miniflare: 5.20260907.0-alpha(patch_hash=9751f9c5ed79171ed70eb94667e6bb26ba08a0d5392f86d09a6ae7ad4819ddeb)(@types/node@22.20.5)
       unenv: 2.0.0-rc.24
       vite: 8.2.4(@types/node@22.20.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)
       workerd: 1.20260907.1
@@ -4543,7 +4548,7 @@ snapshots:
     dependencies:
       mime-db: 1.54.0
 
-  miniflare@5.20260907.0-alpha(@types/node@22.20.5):
+  miniflare@5.20260907.0-alpha(patch_hash=9751f9c5ed79171ed70eb94667e6bb26ba08a0d5392f86d09a6ae7ad4819ddeb)(@types/node@22.20.5):
     dependencies:
       '@cspotcode/source-map-support': 0.8.1
       sharp: 0.35.5(@types/node@22.20.5)
@@ -5056,7 +5061,7 @@ snapshots:
       '@cloudflare/unenv-preset': 2.16.1(unenv@2.0.0-rc.24)(workerd@1.20260907.1)
       blake3-wasm: 2.1.5
       esbuild: 0.28.1
-      miniflare: 5.20260907.0-alpha(@types/node@22.20.5)
+      miniflare: 5.20260907.0-alpha(patch_hash=9751f9c5ed79171ed70eb94667e6bb26ba08a0d5392f86d09a6ae7ad4819ddeb)(@types/node@22.20.5)
       path-to-regexp: 6.3.0
       unenv: 2.0.0-rc.24
       workerd: 1.20260907.1
