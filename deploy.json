@@ -150,6 +150,16 @@
       "binding": "SPOOL_INSTALLER_PROJECT_ID",
       "environment": "SPOOL_INSTALLER_PROJECT_ID",
       "optional": true
+    },
+    {
+      "binding": "SPOOL_SENTRY_READ_SOURCE",
+      "environment": "SPOOL_SENTRY_READ_SOURCE",
+      "optional": true
+    },
+    {
+      "binding": "SPOOL_SENTRY_READ_TOKEN",
+      "environment": "SPOOL_SENTRY_READ_TOKEN",
+      "optional": true
     }
   ],
   "crons": [

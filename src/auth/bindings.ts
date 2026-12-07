@@ -13,6 +13,8 @@ export type Bindings = {
  RER_DEV_KEY?: string; RER_DEV_IDENTITY?: string; RER_INSTALLATION_ID?: string; RER_MANAGEMENT_ORIGIN?: string;
  // The owner's GitHub App connection for fix branches (src/domain/fixes/connection.ts); absent means awaiting connection.
  GITHUB_CONNECTION?: string;
+ // Deployment-owned Sentry account binding and read token for verified historical imports.
+ SPOOL_SENTRY_READ_SOURCE?: string; SPOOL_SENTRY_READ_TOKEN?: string;
  RER_BUSINESS_TRUST?: string; RER_OWNER_CLAIM_ISSUER?: string; RER_OWNER_CLAIM_INSTALLATION_ID?: string; RER_OWNER_CLAIM_APP_ORIGIN?: string; RER_OWNER_CLAIM_PUBLIC_KEYS?: string;
  RER_AGENT_INSTALLER_KEYS?: string; SPOOL_INSTALLER_PROJECT_ID?: string;
  RER_DEPLOY_SOURCE?: string; RER_DEPLOY_FINGERPRINT?: string; RER_DEPLOY_VERSION?: string; RER_VERSION?: { id: string };

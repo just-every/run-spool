@@ -6,6 +6,7 @@ import { installerGrantId } from './installer/authority';
 import { catalogue } from './catalogue.mjs';
 import { nativeCall,authorizeNative } from './native';
 import { spoolTarget } from './targets';
+import { erasureApprovalItems, erasureEffectProducer } from './erasure-effects';
 import { repairLink,boundedText } from '../repairs/input';
 import { scrub } from '../privacy';
 import { retentionPreview, retentionWindows } from '../retention-policy';
@@ -155,6 +156,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     return {result:Array.isArray(result)?{items:result}:result,...route==='grouping-apply'?{undo:{project:a.project,id:a.id}}:{},...resource?{resources:[{uri:resource,name:`${area} ${id}`}]}:{}};
    },
   };
+  if(route==='privacy')erasureEffectProducer(env,tool);
   if(route==='grouping-apply')tool.undo=async(saved:any,c)=>{const result=await nativeCall(env,'grouping-undo','POST',saved,c,name);for(const move of result.moves??[])for(const issue of new Set([move.from,move.to]))c.emit('issues.changed',`spool://projects/${encodeURIComponent(saved.project)}/issues/${encodeURIComponent(String(issue))}`);};
   if(!readOnly)tool.summary=async(a,c)=>{
    const summary:{target:{id:string;name:string};items:string[];recipients?:string[];role?:string}={target:{id:String(a.id??a.issue??a.project),name:String(a.name??a.project??a.id)},items:[name]};
@@ -185,7 +187,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='reproducer-claim')summary.items=['Admit this queued run to its existing single-use native runner'];
    else if(route==='credential')summary.items=['Permanently retire this project credential','Later widening cannot revive it'];
    else if(route==='retention')summary.items=Object.entries(a.windows as object).map(([type,days])=>`${type}: ${days} days`);
-   else if(route==='privacy')summary.items=['Permanently erase the selected project',`Saved native plan ${String(a.planHash).slice(0,16)}`];
+   else if(route==='privacy')summary.items=erasureApprovalItems(c)??['Permanently erase the selected project',`Saved native plan ${String(a.planHash).slice(0,16)}`];
    else if(route==='erasure-resume')summary.items=['Continue one bounded step of the accepted native erasure','Current sponsor, consent and policy are checked again'];
    else if(route==='alert')summary.items=[`${a.enabled?'Enable':'Disable'} “${scrub(String(a.name))}”`,`Destination ${a.destination}`,`Events: ${(a.kinds as string[]).join(', ')}`];
    else if(route==='followup')summary.items=[a.destination===null?'Remove the alternate follow-up destination':`Use native destination ${a.destination} for follow-up notices`];

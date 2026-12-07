@@ -166,3 +166,6 @@ await alertRulesImport();
 
 const { delegatedMove } = await import('./sentry-import/delegated-move.mjs');
 await delegatedMove();
+
+const { policyEffects } = await import('./sentry-import/policy-effects.mjs');
+await policyEffects();

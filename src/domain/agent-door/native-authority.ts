@@ -1,5 +1,6 @@
 import { AuthError, type Operator } from '../../modules/operator-auth/index.mjs';
 import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts';
+import type { EffectFence } from '../../modules/agent-door/effect-types.ts';
 import { ownerSession, ownerWrite } from '../../auth/session.server';
 import type { Bindings } from '../../auth/bindings';
 import type { Membership, TeamSession } from '../members/model';
@@ -19,6 +20,23 @@ export interface AgentAuthority {
  operation: { id: string; tool: string; project: string | null; target: string };
 }
 export type NativeAuthority = TeamSession | AgentAuthority | ReviewerAuthority;
+const triageFences = new WeakMap<ToolContext, EffectFence>();
+
+export function hasNativeEffect(session: NativeAuthority, tool: string): boolean {
+ return session.kind === 'agent' && session.operation.tool === tool && triageFences.get(session.context)?.plan.surfaceId === tool;
+}
+
+/** Base supplies a fresh server-owned context for each native execution. */
+export async function withTriageEffect<T>(ctx: ToolContext, fence: EffectFence, run: () => Promise<T>, readOnly = false): Promise<T> {
+ if (triageFences.has(ctx)) throw new ToolRefusal('operation_mismatch');
+ triageFences.set(ctx, fence);
+ try {
+  const value = await run();
+  if (readOnly && !await ctx.db.prepare(`SELECT 1 WHERE (${fence.sql})`).bind(...fence.values).first()) throw new ToolRefusal('approval_evidence_changed');
+  return value;
+ } finally { triageFences.delete(ctx); }
+}
+
 type InstallerFence = AgentAuthority['installer'] | null;
 const operatorById = (db: D1Database, id: string, fence?: InstallerFence) =>
  db.prepare(`SELECT id,email,display_name AS displayName,role,status,version,created_at AS createdAt FROM oa_operators WHERE id=?
@@ -87,6 +105,7 @@ export const nativeWrite = (request: Request, env: Bindings) => actors.has(reque
 export function agentGuard(db: D1Database, actor: AgentAuthority) {
  const m=actor.membership;
  const decision=actor.context.decidedPolicy;
+ const fence=triageFences.get(actor.context);
  return db.prepare(`INSERT INTO spool_authority_guards(ok) SELECT CASE WHEN EXISTS(
  SELECT 1 FROM oa_operators o WHERE o.id=? AND o.status='active' AND o.version=? AND o.role=?
  ${m ? `AND EXISTS(SELECT 1 FROM spool_members m WHERE m.id=? AND m.operator_id=o.id AND m.version=? AND m.role=? AND m.organization=? AND m.state='active'
@@ -94,6 +113,7 @@ export function agentGuard(db: D1Database, actor: AgentAuthority) {
  ${m.role==='admin'?'':`AND EXISTS(SELECT 1 FROM spool_project_grants g WHERE g.member=m.id AND g.project=? AND g.role=?)`}`:''})` : "AND o.role='owner'"}
  ${localCredentialId(actor.context.clientId) ? `AND EXISTS(SELECT 1 FROM credentials WHERE hash=? AND project=? AND kind='agent' AND revoked IS NULL AND ${mintedByCurrentPerson})`:''}
  ${actor.installer ? `AND ${actor.installer.sql}` : ''}
+ ${fence ? `AND (${fence.sql})` : ''}
  AND EXISTS(SELECT 1 FROM agent_door_state policy WHERE policy.id=1 AND policy.local_paused=0 AND policy.envelope IS ? AND policy.local_revision=?
  ${decision ? `AND ${decision.source==='business'?"json_extract(policy.envelope,'$.revision')":'policy.local_revision'}=?` : ''}
  AND (policy.envelope IS NULL OR (json_extract(policy.envelope,'$.paused')=0 AND json_extract(policy.envelope,'$.exp')*1000>CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)
@@ -105,6 +125,7 @@ export function agentGuard(db: D1Database, actor: AgentAuthority) {
  ...m?[m.id,m.version,m.role,m.organization,...m.project?[m.project,...m.role==='admin'?[]:[m.project,m.projectRole]]:[]]:[],
  ...localCredentialId(actor.context.clientId)?[localCredentialId(actor.context.clientId),actor.operation.project]:[],
  ...actor.installer?.values??[],
+ ...fence?.values??[],
  actor.policy.envelope,actor.policy.local_revision,...decision?[decision.revision]:[],actor.context.agent.id,actor.context.consent??'',actor.context.consent??null,actor.context.agent.id);
 }
 

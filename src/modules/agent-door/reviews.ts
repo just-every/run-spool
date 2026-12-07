@@ -1,3 +1,4 @@
+import { retire } from './retired-refs.ts'
 import type { Evidence } from './audit.ts'
 import type { ClassAndFacts, Principal, Runtime, Person, ToolContext, ApprovalDisplaySummary } from './types.ts'
 import { undoContext, type Effect } from './execution.ts'
@@ -7,10 +8,16 @@ import { appendEvents } from './events.ts'
 
 interface SavedReview { decision_id: string; tool: string; classes: ClassAndFacts[]; principal: Principal; reviewers: string[]; undo?: unknown; door: ToolContext['door']; summary?: ApprovalDisplaySummary }
 interface ReviewRecord { id: string; state: string; saved: string; marked_by: string | null; marked_at: string | null }
-export async function openReview(rt: Runtime, tool: string, principal: Principal, decision_id: string, evidence: Evidence, undo: unknown, door: ToolContext['door'], summary?: ApprovalDisplaySummary) {
-  const id = crypto.randomUUID()
+export async function reviewInsert(rt: Runtime, id: string, saved: SavedReview, once: boolean, afterClaim = false) {
+  const stored = await retire(rt.options.db, saved)
+  return rt.options.db.prepare(`INSERT INTO agent_door_reviews(id,state,saved) SELECT ?,'open',${stored.sql}
+    WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.tombstone') IS NOT NULL)
+    ${afterClaim ? 'AND changes()=1' : ''}${once ? ' ON CONFLICT(id) DO NOTHING' : ''}`).bind(id, stored.value, saved.decision_id)
+}
+export async function openReview(rt: Runtime, tool: string, principal: Principal, decision_id: string, evidence: Evidence, undo: unknown, door: ToolContext['door'], summary?: ApprovalDisplaySummary, committedId?: string) {
+  const id = committedId ?? crypto.randomUUID()
   const saved: SavedReview = { decision_id, tool, classes: evidence.classes, principal, reviewers: evidence.document.reviewers ?? [], undo, door, summary }
-  await rt.options.db.prepare("INSERT INTO agent_door_reviews(id,state,saved) SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id=? AND json_extract(row,'$.tombstone') IS NOT NULL)").bind(id, 'open', JSON.stringify(saved), decision_id).run()
+  await (await reviewInsert(rt, id, saved, committedId !== undefined)).run()
   return { id }
 }
 export function reviewView(rt: Runtime, row: ReviewRecord) {
@@ -22,11 +29,9 @@ export function reviewView(rt: Runtime, row: ReviewRecord) {
 export async function reviewDoor(rt: Runtime, request: Request, person: Person, id?: string, action?: string) {
   if (!id) {
     if (request.method !== 'GET') return error('method_not_allowed', 405)
-    const url = new URL(request.url), after = Number(url.searchParams.get('after')) || Number.MAX_SAFE_INTEGER
-    const agent = url.searchParams.get('agent') ?? '', cls = url.searchParams.get('class') ?? ''
-    const rows = (await rt.options.db.prepare("SELECT rowid AS sequence,* FROM agent_door_reviews WHERE rowid<? AND (?='' OR json_extract(saved,'$.principal.agent.id')=?) AND (?='' OR EXISTS(SELECT 1 FROM json_each(saved,'$.classes') c WHERE json_extract(c.value,'$.class')=?)) ORDER BY rowid DESC LIMIT 200").bind(after, agent, agent, cls, cls).all<ReviewRecord & { sequence: number }>()).results
+    const rows = (await rt.options.db.prepare('SELECT * FROM agent_door_reviews ORDER BY rowid DESC LIMIT 200').all<ReviewRecord>()).results
     const visible = await Promise.all(rows.map(async row => { const saved: SavedReview = JSON.parse(row.saved); return ((saved as any).tombstone ? !!businessRole(rt.options.people, person) : (await matchingRefs(rt, person, saved.principal.person.id, saved.reviewers)).length) ? reviewView(rt, row) : null }))
-    return json({ reviews: visible.filter(row => row !== null), cursor: rows.length === 200 ? String(rows.at(-1)!.sequence) : null })
+    return json({ reviews: visible.filter(row => row !== null) })
   }
   const row = await rt.options.db.prepare('SELECT * FROM agent_door_reviews WHERE id=?').bind(id).first<ReviewRecord>()
   if (!row) return error('not_found', 404)

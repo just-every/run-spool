@@ -1,4 +1,6 @@
-import { auditFilter, type AuditRow } from './audit.ts'
+import { pendingRetirement } from './retired-refs.ts'
+import { retirementNotice } from './page-words.ts'
+import type { AuditRow } from './audit.ts'
 import { approvalDoor, type approvalView } from './approvals.ts'
 import { businessRole, matchingRefs } from './people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from './policy-store.ts'
@@ -7,6 +9,7 @@ import { SCHEMA } from './policy/document.ts'
 import { reviewDoor, type reviewView } from './reviews.ts'
 import type { ApprovalDisplaySummary, Person, PolicyState, Runtime } from './types.ts'
 import { pageScript, pageStyle } from './page-style.ts'
+import { installerGrants } from './installer-grants.ts'
 import { actionName, activityOutcome, answers, approvalStatus, approverNames, className, decisionName, factsSentence, isIdentifier, measureText, policyAnswer, words } from './page-words.ts'
 
 type Approval = ReturnType<typeof approvalView>
@@ -73,14 +76,14 @@ function shell(rt: Runtime, title: string, content: string, status = 200, curren
   })
 }
 
-const choice = (cls: ClassId) => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classDefinition(cls).when)}</p><select id="choice-${cls}" data-policy-class="${cls}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${(['autonomous', 'review', 'approval', 'blocked'] as const).map(value => `<option value="${value}">${answers[value]}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
-const paidAI = '<fieldset class="field" data-paid-ai aria-describedby="error-paid-ai"><legend>Can agents use paid AI?</legend><label class="choice"><input type="radio" name="paidAI" value="no"> No</label><label class="choice"><input type="radio" name="paidAI" value="yes"> Yes</label><p id="error-paid-ai" class="field-error" hidden></p></fieldset>'
+const choice = (cls: ClassId, current: string) => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classDefinition(cls).when)}</p><select id="choice-${cls}" data-policy-class="${cls}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${(['autonomous', 'review', 'approval', 'blocked'] as const).map(value => `<option value="${value}"${value === current ? ' selected' : ''}>${answers[value]}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
+const paidAI = '<fieldset class="field" data-paid-ai aria-describedby="error-paid-ai"><legend>Can agents use paid AI?</legend><label class="choice"><input type="radio" name="paidAI" value="no" checked> No</label><label class="choice"><input type="radio" name="paidAI" value="yes"> Yes</label><p id="error-paid-ai" class="field-error" hidden></p></fieldset>'
 
 function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
   const missing = unanswered(rt, state), current = publicState(rt, state), classes = declaredClasses(rt)
-  const quick = owner && !rt.options.trust && !state.document
+  const quick = owner && !rt.options.trust && state.revision === 0
   let content = '<h2 id="policy-title">Agent policy</h2>'
-  if (quick) content += '<p>Choose what agents may do. They wait until every answer is set.</p>'
+  if (quick) content += '<p>Your agent uses these defaults. Change any action your company wants to review.</p>'
   else {
     content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(missing.includes(cls) || !state.document ? 'Not answered' : policyAnswer(state.document, cls))}</dd></div>`).join('')}</dl>`
     if (missing.length) content += '<p>Agents wait on anything not answered.</p>'
@@ -89,7 +92,7 @@ function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
   if (rt.options.trust) content += `<p>Managed in Business.${state.expires !== null ? ` Valid until ${time(state.expires)}.` : ''}</p><a href="${escape(setupUrl(rt, state))}">Manage policy in Business</a>`
   else if (owner) {
     const draft = state.document ?? { schema: SCHEMA, catalogue: CATALOGUE, rules: [], reviewers: ['role:owner'], spend: { none: true } }
-    if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" novalidate>${classes.map(choice).join('')}${paidAI}<p><button type="submit">Save policy</button></p></form>`
+    if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" novalidate>${classes.map(cls => choice(cls, state.document?.rules.find(rule => rule.class === cls)?.do ?? 'autonomous')).join('')}${paidAI}<p><button type="submit">Save policy</button></p></form>`
     content += `<details data-policy-editor><summary>Edit policy document</summary><form action="/agents/api/policy" method="post" data-json-action data-method="PUT"><label for="policy-document">Policy document</label><p id="policy-help" class="meta">Each declared class needs an unscoped rule: autonomous, review, approval or blocked. Review rules need reviewers; approval rules need approvers and a wait such as P1D. For paid AI, set spend caps; they are not enforced here. Saving applies the policy at once.</p><textarea id="policy-document" name="document" rows="16" spellcheck="false" aria-describedby="policy-help" required>${pretty(draft)}</textarea><p class="meta">Example rules</p><pre>${pretty([
       { id: 'internal-work', class: 'standard', do: 'review' },
       { id: 'external-approval', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' },
@@ -111,15 +114,10 @@ function approvalFeed(rt: Runtime, items: Approval[]): string {
   return `<section aria-labelledby="approvals-title"><h2 id="approvals-title">Waiting for approval</h2><ul class="stack">${pending.map(item => `<li><a class="row-title" href="/agents/approvals/${segment(item.id)}" data-approval-id="${escape(item.id)}">${escape(actionName(rt, item.tool, uriOf(item.summary)))}</a><p class="meta">${escape(attribution(item))} · expires ${time(item.expires_at)}</p>${actionSummary(item.summary)}</li>`).join('')}</ul></section>`
 }
 
-function activity(rt: Runtime, rows: AuditRow[], url: URL, agents: Array<{ id: string; name: string }>): string {
-  const agent = url.searchParams.get('agent') ?? '', cls = url.searchParams.get('class') ?? ''
-  const query = new URLSearchParams()
-  if (agent) query.set('agent', agent)
-  if (cls) query.set('class', cls)
-  const filters = `<form method="get" action="/agents"><label for="audit-agent">Agent</label><select id="audit-agent" name="agent"><option value="">All agents</option>${agents.map(item => `<option value="${escape(item.id)}"${item.id === agent ? ' selected' : ''}>${escape(item.name)}</option>`).join('')}</select><label for="audit-class">Class</label><select id="audit-class" name="class"><option value="">All classes</option>${declaredClasses(rt).map(item => `<option value="${escape(item)}"${item === cls ? ' selected' : ''}>${escape(className(item))}</option>`).join('')}</select><div class="actions"><button type="submit">Filter activity</button><a href="/agents/api/audit/export?${escape(query.toString())}">Export JSON</a><a href="/agents">Clear filters</a></div></form>`
-  return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${filters}${rows.length ? `<ul class="stack">${rows.map(row => {
+function activity(rt: Runtime, rows: AuditRow[]): string {
+  return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${rows.length ? `<ul class="stack">${rows.map(row => {
     const name = escape(actionName(rt, row.tool, row.resource))
-    return `<li data-audit-id="${escape(row.id)}" data-audit-agent="${escape(row.agent.id)}"><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(row.tombstone ? 'Erased record' : row.agent.name)}${row.tombstone ? '' : ' for ' + escape(row.sponsor.name)} · ${escape(activityOutcome(row.decision, row.outcome, row.code))} · ${time(row.at)}</p></li>`
+    return `<li><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(row.tombstone ? 'Erased record' : row.agent.name)}${row.tombstone ? '' : ' for ' + escape(row.sponsor.name)} · ${escape(activityOutcome(row.decision, row.outcome, row.code))} · ${time(row.at)}</p></li>`
   }).join('')}</ul>` : empty('No agent activity yet.')}</section>`
 }
 
@@ -129,32 +127,35 @@ function countTable(counts: Count[], since: number): string {
   return `<section aria-labelledby="week-title"><h2 id="week-title">This week</h2><p class="meta">Since ${time(since)}</p><table aria-labelledby="week-title"><thead><tr><th scope="col">Kind of action</th><th scope="col">Handled</th><th scope="col">Calls</th></tr></thead><tbody>${rows.map(row => `<tr><th scope="row">${escape(className(row.class))}</th><td>${escape(decisionName(row.decision))}</td><td data-agents-count data-class="${escape(row.class)}" data-decision="${escape(row.decision)}">${row.count}</td></tr>`).join('')}</tbody></table></section>`
 }
 
+type GrantView = Awaited<ReturnType<typeof installerGrants>>[number]
+const grantState: Record<string, string> = { active: 'Active', revoked: 'Revoked', superseded: 'Replaced by a newer grant', expired: 'Expired', key_withdrawn: 'Ended: its install key was withdrawn', job_withdrawn: 'Ended: the job is no longer offered', sponsor_changed: 'Ended: the owner changed' }
+function grantList(grants: GrantView[]): string {
+  if (!grants.length) return ''
+  const live = new Set(grants.filter(grant => grant.state === 'active').map(grant => grant.agent.id))
+  return `<section aria-labelledby="grants-title"><h2 id="grants-title">Agent grants</h2><p class="meta">Grants the installing agent gave itself under install authority. Revoking an agent ends its grants and refuses new ones.</p><ul class="stack">${grants.map(grant => `<li data-agent-grant="${escape(grant.id)}" data-agent-grant-state="${escape(grant.state)}"><p class="row-title">${escape(grant.agent.name)}</p><p class="meta">${escape(grant.job)}: ${escape(grant.scopes.join(', '))}</p><p class="meta">${escape(grantState[grant.state])} · granted ${time(grant.issued_at)} · ends ${time(grant.expires_at)}</p>${grant.state === 'active' && live.delete(grant.agent.id) ? action(`/agents/api/agents/${encodeURIComponent(grant.agent.id)}/revoke`, 'Revoke', `data-agent-revoke="${escape(grant.agent.id)}"`) : ''}</li>`).join('')}</ul></section>`
+}
+
 async function dashboard(rt: Runtime, request: Request, person: Person): Promise<Response> {
   const role = businessRole(rt.options.people, person), canAudit = role === 'owner' || role === 'editor'
   const today = Math.floor(rt.now() / 86400000), weekStart = (today - (new Date(rt.now()).getUTCDay() + 6) % 7) * 86400000
-  const url = new URL(request.url), filter = auditFilter(url), reviewQuery = new URLSearchParams(url.searchParams)
-  reviewQuery.set('after', url.searchParams.get('reviews_after') ?? '')
-  const [state, approvalResponse, reviewResponse, counts, recent, agents] = await Promise.all([
-    policyState(rt), approvalDoor(rt, request, person), reviewDoor(rt, new Request(new URL('/agents/api/reviews?' + reviewQuery, url), { headers: request.headers }), person),
-    canAudit ? rt.options.db.prepare("SELECT c.value AS class,json_extract(a.row,'$.decision') AS decision,count(*) AS count FROM agent_door_audit a,json_each(a.classes) c WHERE a.at>=? AND a.at<=? AND " + filter.sql + " GROUP BY c.value,json_extract(a.row,'$.decision') ORDER BY c.value,decision")
-      .bind(new Date(weekStart).toISOString(), new Date(rt.now()).toISOString(), ...filter.values).all<Count>() : null,
-    canAudit ? rt.options.db.prepare('SELECT row FROM agent_door_audit a WHERE ' + filter.sql + ' ORDER BY sequence DESC LIMIT 20').bind(...filter.values).all<{ row: string }>() : null,
-    canAudit ? rt.options.db.prepare("SELECT DISTINCT json_extract(row,'$.agent.id') id,json_extract(row,'$.agent.name') name FROM agent_door_audit WHERE json_extract(row,'$.tombstone') IS NULL ORDER BY name,id").all<{ id: string; name: string }>() : null,
+  const [state, approvalResponse, reviewResponse, counts, recent] = await Promise.all([
+    policyState(rt), approvalDoor(rt, request, person), reviewDoor(rt, request, person),
+    canAudit ? rt.options.db.prepare("SELECT c.value AS class,json_extract(a.row,'$.decision') AS decision,count(*) AS count FROM agent_door_audit a,json_each(a.classes) c WHERE a.at>=? AND a.at<=? GROUP BY c.value,json_extract(a.row,'$.decision') ORDER BY c.value,decision")
+      .bind(new Date(weekStart).toISOString(), new Date(rt.now()).toISOString()).all<Count>() : null,
+    canAudit ? rt.options.db.prepare('SELECT row FROM agent_door_audit ORDER BY sequence DESC LIMIT 20').all<{ row: string }>() : null,
   ])
   if (!approvalResponse.ok || !reviewResponse.ok) return shell(rt, 'Agents', '<h1>Agents</h1><p>Agent work could not load. Reload to try again.</p>', 503, true)
   const approvals = await approvalResponse.json() as { approvals: Approval[] }
-  const reviews = await reviewResponse.json() as { reviews: Review[]; cursor: string | null }
+  const reviews = await reviewResponse.json() as { reviews: Review[] }
   const paused = state.paused || state.localPaused, complete = publicState(rt, state).policy.complete
   const policy = canAudit ? setup(rt, state, role === 'owner') : ''
   let content = `<div class="heading"><div><h1>Agents</h1><p data-agents-state>${paused ? 'Agents are paused.' : 'Agents are on.'}</p>${state.paused ? '<p>Paused in Business.</p>' : ''}</div>${role === 'owner' ? `<div class="actions">${action('/agents/api/pause', state.localPaused ? 'Resume agents' : 'Pause agents', 'data-agents-pause', `<input type="hidden" name="paused" value="${!state.localPaused}">`)}</div>` : ''}</div>`
+  if (canAudit && await pendingRetirement(rt.options.db, state.document)) content += `<p data-policy-retirement>${escape(retirementNotice)} <a href="${escape(rt.options.trust ? setupUrl(rt, state) : '#policy-title')}">${rt.options.trust ? 'Manage policy in Business' : 'Edit policy'}</a></p>`
   if (!complete) content += policy
   content += approvalFeed(rt, approvals.approvals) + reviewFeed(rt, reviews.reviews) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
-  if (reviews.cursor) {
-    const next = new URLSearchParams(url.searchParams); next.set('reviews_after', reviews.cursor)
-    content += `<p><a href="/agents?${escape(next.toString())}">Earlier reviews</a></p>`
-  }
-  if (recent) content += activity(rt, recent.results.map(record => JSON.parse(record.row) as AuditRow), url, agents?.results ?? [])
+  if (recent) content += activity(rt, recent.results.map(record => JSON.parse(record.row) as AuditRow))
   if (counts) content += countTable(counts.results, weekStart)
+  if (role === 'owner' && rt.options.installer) content += grantList(await installerGrants(rt))
   if (complete) content += policy
   return shell(rt, 'Agents', content + zone, 200, true)
 }

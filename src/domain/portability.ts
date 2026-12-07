@@ -1,6 +1,7 @@
 import { alertWorkMigrations,beforeAlertWorkObjects,boundedReadTables } from './alerts/archive-work-compat';
 import { predatesStampIndex, previousStampGroupingObjects, stampGroupingMigration } from './grouping/stamp';
 import { keyMetadataMigration, previousKeyMetadataObjects } from './key-metadata-compat';
+import { qualificationTable } from './erasure/receiver-qualification.mjs';
 import { restoreTranslatedProjection } from './alerts/archive-history';
 import { ledgerReader } from '../modules/portability/ledgers.mjs';
 import { nativeSymbolTables, nativeDebugFileTables } from './native-symbols/archive';
@@ -83,7 +84,7 @@ function stagedValidation(later: string[] = []) {
 // Door and Business custody stay on the installation, except the two value-free erasure tombstone tables: an erased
 // person's retired policy references and roster digests travel, so a restore never makes them eligible again.
 const tombstoneTables=Object.keys(tombstoneArchiveTables);
-const custodyExcluded=[...new Set([...projectAgentArtifacts.artifacts.map(item=>item.table),...rosterArtifacts.map(item=>item.table),...installerGrantTables])].filter(table=>!tombstoneTables.includes(table));
+const custodyExcluded=[...new Set([...projectAgentArtifacts.artifacts.map(item=>item.table),...rosterArtifacts.map(item=>item.table),...installerGrantTables,qualificationTable])].filter(table=>!tombstoneTables.includes(table));
 export const portabilityPolicy = {
  product: 'runeditrun/errors-workbench', excludeTables: ['capture_sources',...keyRateTables,...custodyExcluded,'spool_agent_operations','spool_agent_custody','spool_native_approvals','spool_erasure_agents','spool_native_audit_actors','restored_work','scrubbing_previews','spool_follow_up_alternates','spool_service_credentials','spool_local_owner_passkeys','spool_local_invite_links','spool_pending_roster_members','spool_pending_roster_scopes','spool_roster_sign_in_links','retention_runs','credentials', 'sessions', 'login_budget', 'browser_origin_guards','spool_authority_guards','operator_guards',...safeAuditExcludedTables,...followUpExcludedTables,'deployment_actors','release_order_keys','checkin_routes','checkin_links','ik_%', ...alertExcludedTables, ...erasureExcludedTables, ...executionExcludedTables, ...sentryCliExcludedTables, ...boundedReadTables],
  exportRow: (table: string, row: any) => scrubExportRow(table, notificationPreferenceExportRow(table, reportingExportRow(table, suppressionExportRow(table, discussionExportRow(table, memberExportRow(table, proposalExportRow(table, deploymentExportRow(table, alertExportRow(table, row))))))))),
@@ -301,13 +302,27 @@ const sealObjects=new Set(['ik_seal_target_records','ik_seal_chain_revision','ik
 const installerGrantMigration='0129_installer_triage_grants.sql';
 for(const later of laterTables)later.migrations.push(installerGrantMigration);
 laterTables.unshift({tables:[],migrations:[installerGrantMigration]});
-const sameTableMigrations=[...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration,sealMigration,installerGrantMigration];
+const effectHeadMigration='0130_agent_door_effect_head.sql';
+for(const later of laterTables)later.migrations.push(effectHeadMigration);
+laterTables.unshift({tables:[],migrations:[effectHeadMigration]});
+const qualificationMigration='0131_agent_door_receiver_qualification.sql';
+for(const later of laterTables)later.migrations.push(qualificationMigration);
+laterTables.unshift({tables:[],migrations:[qualificationMigration]});
+const sameTableMigrations=[...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration,sealMigration,installerGrantMigration,effectHeadMigration,qualificationMigration];
 // Grant rows stay local. Previous archives also lack the behaviors added to the shared tables.
 const installerGrantObjects=new Set(['spool_installer_native_ended','spool_installer_agent_ended','spool_installer_archive_authority_guard']);
 function beforeInstallerGrantObjects(objects:any[],manifest:any) {
  const isInstallerGrant=(object:any)=>installerGrantTables.includes(object.table) || installerGrantObjects.has(object.name);
  const present=Array.isArray(manifest.migrations)?manifest.migrations.includes(installerGrantMigration):manifest.schemaObjects?.some(isInstallerGrant);
  return present?objects:objects.filter(object=>!isInstallerGrant(object));
+}
+
+// Qualification rows are installation-private. Its index and triggers first
+// appeared with 0131, and are part of the archive's complete schema identity.
+function beforeReceiverQualificationObjects(objects:any[],manifest:any) {
+ const belongs=(object:any)=>object.table===qualificationTable;
+ const present=Array.isArray(manifest.migrations)?manifest.migrations.includes(qualificationMigration):manifest.schemaObjects?.some(belongs);
+ return present?objects:objects.filter(object=>!belongs(object));
 }
 
 // These indexes and the custody trigger are part of the exact archive identity.
@@ -381,6 +396,8 @@ async function earlierManifest(db: D1Database, manifest: any) {
   beforeImportLineageObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
  const previousInstallerGrantInventory=Array.isArray(product.schemaObjects) &&
   beforeInstallerGrantObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
+ const previousQualificationInventory=Array.isArray(product.schemaObjects) &&
+  beforeReceiverQualificationObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
  const tableless = [...new Set(compatibleSets.filter(later => !later.tables.length).flatMap(later => later.migrations))];
  for (const later of compatibleSets) {
   // A set that adds no archived table matches today's schema, so it applies only to an archive missing its migrations.
@@ -390,7 +407,7 @@ async function earlierManifest(db: D1Database, manifest: any) {
     && tableless.every(name => manifest.migrations.includes(name) || later.migrations.includes(name));
   const stampIndexOnly = previousStampInventory && !later.tables.length && later.migrations[0] === stampGroupingMigration;
   const sameTables=later.migrations.every(name=>sameTableMigrations.includes(name));
-  if (!later.tables.length && !recordedUpgrade && !(!manifest.migrations?.length && (reviewOnly || stampIndexOnly || sameTables && (previousAlertInventory || earlierDependency || previousMailboxInventory || previousLineageInventory || previousInstallerGrantInventory)))) continue;
+  if (!later.tables.length && !recordedUpgrade && !(!manifest.migrations?.length && (reviewOnly || stampIndexOnly || sameTables && (previousAlertInventory || earlierDependency || previousMailboxInventory || previousLineageInventory || previousInstallerGrantInventory || previousQualificationInventory)))) continue;
   const missing=later.tables.filter(name=>!carriedReporting||!reportingNames.includes(name));
   if(later.tables.length&&!missing.length)continue;
   // An archive that records no migration list is either older than 0054 (issue_resolutions in its first form) or a current
@@ -407,8 +424,9 @@ async function earlierManifest(db: D1Database, manifest: any) {
   // inventory. An unrecorded index/trigger is never installed or acknowledged.
   // Archives without an object inventory still require Base's legacy replay.
   const previousObjects = reviewOnly || sameTables ? current.schemaObjects : beforeSentryRosterObjects(beforeProjectMetricObjects(previousRelayPrivacyObjects(previousNativeSymbolObjects(current.schemaObjects,manifest),manifest),manifest),manifest);
-  const earlierObjects=beforeInstallerGrantObjects(beforeImportLineageObjects(beforeOwnerMailboxObjects(beforeAlertWorkObjects(previousStampGroupingObjects(previousKeyMetadataObjects(
+  const installerObjects=beforeInstallerGrantObjects(beforeImportLineageObjects(beforeOwnerMailboxObjects(beforeAlertWorkObjects(previousStampGroupingObjects(previousKeyMetadataObjects(
    previousMemberIdentityObjects(previousObjects,manifest),manifest),manifest),manifest),manifest),manifest),manifest);
+  const earlierObjects=beforeReceiverQualificationObjects(installerObjects,manifest);
   const earlierSchema = await schemaIdentityOf(earlier, earlierObjects);
   // The CLI and native test runtime can preserve different SQL comments.
   // Compare complete object identities with Base's SQLite token normalization.

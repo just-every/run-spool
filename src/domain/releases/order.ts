@@ -27,6 +27,16 @@ export const releaseOrderKeyStatement=(db:D1Database,project:string,name:string)
 export async function ensureReleaseOrderKeys(db:D1Database,project:string){
  const rows=(await db.prepare('SELECT r.name,k.release cached_release,k.version_key FROM releases r LEFT JOIN release_order_keys k ON k.project=r.project AND k.release=r.name WHERE r.project=?').bind(project).all<{name:string;cached_release:string|null;version_key:string|null}>()).results;
  const jobs=rows.flatMap(row=>row.cached_release!==null&&row.version_key===releaseVersionKey(row.name)?[]:[releaseOrderKeyStatement(db,project,row.name)]);
+ if (jobs.length) {
+  const {deferredAgentMaintenance}=await import('../agent-door/read-projection');
+  const projection=await deferredAgentMaintenance(db);
+  if (projection) {
+   // Existing keys are sufficient outside semantic-version order. A native
+   // writer also needs the observed resolution watermark rebuilt with them.
+   if (projection.write || await db.prepare("SELECT 1 FROM release_policies WHERE project=? AND json_extract(policy,'$.order')='semver'").bind(project).first()) throw new Error('release_order_maintenance_required');
+   return;
+  }
+ }
  for(let i=0;i<jobs.length;i+=100)await db.batch(jobs.slice(i,i+100));
  // Reindex the former pair-dependent observed watermark; resolved boundaries
  // keep their existing release identity.

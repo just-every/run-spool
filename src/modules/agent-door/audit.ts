@@ -1,9 +1,10 @@
+import { retire } from './retired-refs.ts'
 import { restrictDecision } from './company-policy.ts'
 import { canonical } from './policy/document.ts'
 import { decide, scopeMatches, type PolicyCall } from './policy/decide.ts'
 import type { Rule, PolicyDocument } from './policy/document.ts'
 import type { ClassId } from './policy/catalogue.ts'
-import type { ClassAndFacts, CompanyPolicyDecision, DecisionMeta, NativeTarget, Principal, Runtime } from './types.ts'
+import type { ApprovalDisplaySummary, ClassAndFacts, CompanyPolicyDecision, DecisionMeta, NativeTarget, Principal, Runtime } from './types.ts'
 import { preparedBy } from './people.ts'
 
 export interface AuditRow {
@@ -21,8 +22,7 @@ export interface AuditRow {
   resources?: string[]; resource_count?: number
   classification_refusal?: string
 }
-/** seed: the policy identity the decision used. Absent on decisions made under the tool namespace alone. */
-export interface Evidence { company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number>; classes: ClassAndFacts[]; result: string; rules: unknown; seed?: string }
+export interface Evidence { reviewSummary?: ApprovalDisplaySummary; seed?: string; effect?: import('./effect-types.ts').EffectBinding; company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number>; classes: ClassAndFacts[]; result: string; rules: unknown }
 /** Rules scope to the seed's catalogue listing identity. A rule naming the tool
  * namespace was written for this same seed, so it keeps its scope. */
 export const policySeed = (rt: Runtime) => rt.options.policySeed ?? rt.options.seed
@@ -46,13 +46,15 @@ export function recordDecision(row: AuditRow, decision: DecisionMeta) {
   row.classes = decision.classes.map(item => ({ class: item.class as ClassId, facts: item.facts as ClassAndFacts['facts'] }))
   row.rules = decision.classes.map(({ class: cls, rule, do: action }) => ({ class: cls, rule, do: action }))
 }
-export function auditInsert(rt: Runtime, row: AuditRow, evidence?: Evidence, guard?: string) {
-  return rt.options.db.prepare(`INSERT INTO agent_door_audit(id,at,agent,classes,row,evidence) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL)${guard ? ' AND EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)' : ''}`)
-    .bind(row.id, row.at, row.agent.id, JSON.stringify(row.classes.map(item => item.class)), JSON.stringify(row), evidence ? JSON.stringify(evidence) : null, row.operation_id, row.decision_id, ...(guard ? [guard] : []))
+export async function auditInsert(rt: Runtime, row: AuditRow, evidence?: Evidence, guard?: string) {
+  const [storedRow, storedEvidence] = await Promise.all([retire(rt.options.db, row), evidence ? retire(rt.options.db, evidence) : { sql: '?', value: null }])
+  return rt.options.db.prepare(`INSERT INTO agent_door_audit(id,at,agent,classes,row,evidence) SELECT ?,?,?,?,${storedRow.sql},${storedEvidence.sql} WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL)${guard ? ' AND EXISTS(SELECT 1 FROM agent_door_usage WHERE decision_id=?)' : ''}`)
+    .bind(row.id, row.at, row.agent.id, JSON.stringify(row.classes.map(item => item.class)), storedRow.value, storedEvidence.value, row.operation_id, row.decision_id, ...(guard ? [guard] : []))
 }
-export async function audit(rt: Runtime, row: AuditRow, evidence?: Evidence) {
-  await rt.options.db.prepare(`INSERT INTO agent_door_audit(id,at,agent,classes,row,evidence) SELECT ?,?,?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL) ON CONFLICT(id) DO UPDATE SET classes=excluded.classes,row=excluded.row,evidence=excluded.evidence WHERE json_extract(agent_door_audit.row,'$.tombstone') IS NULL`)
-    .bind(row.id, row.at, row.agent.id, JSON.stringify(row.classes.map(item => item.class)), JSON.stringify(row), evidence ? JSON.stringify(evidence) : null, row.operation_id, row.decision_id).run()
+export async function audit(rt: Runtime, row: AuditRow, evidence?: Evidence, preserveDone = false) {
+  const [storedRow, storedEvidence] = await Promise.all([retire(rt.options.db, row), evidence ? retire(rt.options.db, evidence) : { sql: '?', value: null }])
+  await rt.options.db.prepare(`INSERT INTO agent_door_audit(id,at,agent,classes,row,evidence) SELECT ?,?,?,?,${storedRow.sql},${storedEvidence.sql} WHERE NOT EXISTS(SELECT 1 FROM agent_door_audit WHERE id IN (?,?) AND json_extract(row,'$.tombstone') IS NOT NULL) ON CONFLICT(id) DO UPDATE SET classes=excluded.classes,row=excluded.row,evidence=excluded.evidence WHERE json_extract(agent_door_audit.row,'$.tombstone') IS NULL${preserveDone && row.outcome !== 'done' ? " AND json_extract(agent_door_audit.row,'$.outcome') IS NOT 'done'" : ''}`)
+    .bind(row.id, row.at, row.agent.id, JSON.stringify(row.classes.map(item => item.class)), storedRow.value, storedEvidence.value, row.operation_id, row.decision_id).run()
 }
 export function outcomeRow(row: AuditRow, result: import('./types.ts').CallResult) {
   if (result.decision) recordDecision(row, result.decision)
@@ -62,13 +64,14 @@ export function outcomeRow(row: AuditRow, result: import('./types.ts').CallResul
     row.resource_count = row.resources.length
   }
   row.code = result.code ?? null
-  row.approval = result.approval ? { id: result.approval.id, by: (result.receipt?.approved_by as string[]) ?? [] } : null
+  row.approval = result.approval ? { id: result.approval.id, by: (result.receipt?.approved_by as string[]) ?? [] } : typeof result.receipt?.approval_id === 'string' ? {id:result.receipt.approval_id, by:(result.receipt.approved_by as string[]) ?? []} : null
   row.review = result.review ? { id: result.review.id, by: null } : null
 }
-export async function recoverAudit(rt: Runtime, id: string, result: import('./types.ts').CallResult) {
+export async function recoverAudit(rt: Runtime, id: string, result: import('./types.ts').CallResult, committed = false) {
   const record = await rt.options.db.prepare('SELECT row,evidence FROM agent_door_audit WHERE id=?').bind(id).first<{ row: string; evidence: string | null }>()
   if (!record) throw new Error('audit_missing')
   const row: AuditRow = JSON.parse(record.row)
+  if (committed && result.outcome === 'done' && row.outcome === 'failed' && row.code === 'execution_failed') row.outcome = 'running'
   if (row.outcome !== 'running') return
   outcomeRow(row, result)
   await audit(rt, row, record.evidence ? JSON.parse(record.evidence) : undefined)
@@ -77,7 +80,6 @@ export async function usage(rt: Runtime, document: PolicyDocument, principal: Pr
   const day = Math.floor(rt.now() / 86400000) * 86400000
   const rows = (await rt.options.db.prepare('SELECT seed,specialist,agent,classes FROM agent_door_usage WHERE at>=? AND at<?').bind(day, day + 86400000).all<{ seed: string; specialist: string | null; agent: string; classes: string }>()).results
   const sums: Record<string, number> = {}, seed = policySeed(rt)
-  // Usage recorded under the tool namespace counts toward the listing identity.
   for (const row of rows) if (row.seed === rt.options.seed) row.seed = seed
   for (const rule of receiverRules(rt, document, seed).rules) for (const cls of [...new Set([...rt.tools.flatMap(tool => tool.classes), ...rt.options.resources?.flatMap(resource => resource.classes) ?? []])]) {
     const key = `${rule.id}:${cls}`
@@ -90,14 +92,8 @@ export async function usage(rt: Runtime, document: PolicyDocument, principal: Pr
   return sums
 }
 export const usageToday = (sums: Record<string, number>) => (rule: Rule, cls: ClassId) => sums[`${rule.id}:${cls}`] ?? 0
-/** Apply selectors before the page bound so sparse matches cannot truncate history. */
-export function auditFilter(url: URL, alias = 'a') {
-  const agent = url.searchParams.get('agent') ?? '', cls = url.searchParams.get('class') ?? ''
-  return { sql: `(?='' OR ${alias}.agent=?) AND (?='' OR EXISTS(SELECT 1 FROM json_each(${alias}.classes) c WHERE c.value=?))`, values: [agent, agent, cls, cls] }
-}
-export async function auditPage(rt: Runtime, url: URL, highWater = Number.MAX_SAFE_INTEGER) {
-  const filter = auditFilter(url)
-  const rows = (await rt.options.db.prepare(`SELECT sequence,row,evidence FROM agent_door_audit a WHERE sequence>? AND sequence<=? AND ${filter.sql} ORDER BY sequence LIMIT 200`).bind(Number(url.searchParams.get('after')) || 0, highWater, ...filter.values).all<{ sequence: number; row: string; evidence: string | null }>()).results
+export async function auditPage(rt: Runtime, url: URL) {
+  const rows = (await rt.options.db.prepare('SELECT sequence,row,evidence FROM agent_door_audit WHERE sequence>? ORDER BY sequence LIMIT 200').bind(Number(url.searchParams.get('after')) || 0).all<{ sequence: number; row: string; evidence: string | null }>()).results
   let differs = 0
   const visible = []
   for (const record of rows) {
@@ -106,38 +102,16 @@ export async function auditPage(rt: Runtime, url: URL, highWater = Number.MAX_SA
     if (url.searchParams.get('class') && !row.classes.some(item => item.class === url.searchParams.get('class'))) continue
     if (record.evidence) {
       const evidence: Evidence = JSON.parse(record.evidence)
-      const result = decidePolicy(rt, { document: evidence.document, revision: row.revision, call: { specialist: row.agent.specialist ?? null, agent: row.agent.id, classes: evidence.classes }, usageToday: usageToday(evidence.usage) }, evidence.seed ?? rt.options.seed)
+      const result = decidePolicy(rt,{ document: evidence.document, revision: row.revision, call: { specialist: row.agent.specialist ?? null, agent: row.agent.id, classes: evidence.classes }, usageToday: usageToday(evidence.usage) },evidence.seed ?? rt.options.seed)
       const effective = restrictDecision(result, evidence.company_policy)
       if (canonical(row.company_policy ?? null) !== canonical(evidence.company_policy ?? null) || effective.result !== row.decision || effective.result !== evidence.result || JSON.stringify(result.classes) !== JSON.stringify(evidence.rules) || JSON.stringify(result.classes) !== JSON.stringify(row.rules)) differs++
     }
     if (row.approval) {
       const item = await rt.options.db.prepare('SELECT approvals FROM agent_door_approvals WHERE id=?').bind(row.approval.id).first<{ approvals: string }>()
-      // Native project erasure may remove private custody after retaining named decisions.
-      if (item) row.approval.by = [...new Set((JSON.parse(item.approvals) as Array<{ person: string }>).map(item => item.person))]
+      row.approval.by = item ? [...new Set((JSON.parse(item.approvals) as Array<{ person: string }>).map(item => item.person))] : []
     }
     if (row.review) row.review.by = (await rt.options.db.prepare('SELECT marked_by FROM agent_door_reviews WHERE id=?').bind(row.review.id).first<{ marked_by: string | null }>())?.marked_by ?? null
     visible.push(row)
   }
   return { rows: visible, cursor: rows.length ? String(rows.at(-1)!.sequence) : url.searchParams.get('after') ?? null, differs_from_policy: differs }
-}
-
-/** A bounded-memory export of every visible field, fixed to the initial chronology. */
-export async function auditExport(rt: Runtime, url: URL): Promise<Response> {
-  const highWater = (await rt.options.db.prepare('SELECT coalesce(max(sequence),0) n FROM agent_door_audit').first<{ n: number }>())!.n
-  const cursor = new URL(url)
-  cursor.searchParams.delete('after')
-  const encoder = new TextEncoder()
-  let first = true
-  const body = new ReadableStream<Uint8Array>({
-    async pull(controller) {
-      try {
-        const page = await auditPage(rt, cursor, highWater)
-        if (!page.rows.length) { controller.enqueue(encoder.encode(first ? '[]\n' : ']\n')); controller.close(); return }
-        controller.enqueue(encoder.encode((first ? '[' : ',') + page.rows.map(row => JSON.stringify(row)).join(',')))
-        first = false
-        cursor.searchParams.set('after', page.cursor!)
-      } catch (cause) { controller.error(cause) }
-    },
-  })
-  return new Response(body, { headers: { 'content-type': 'application/json; charset=utf-8', 'content-disposition': 'attachment; filename="spool-agent-audit.json"', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } })
 }

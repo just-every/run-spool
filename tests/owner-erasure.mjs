@@ -20,7 +20,12 @@ const evidence={checks:[]};let app,fresh;
 try {
  app=await runtime();
  const owner=await app.DB.prepare("SELECT * FROM oa_operators WHERE role='owner'").first();
+ const qualificationId=randomUUID(),peerQualification=randomUUID();
+ const enroll=(id,nativeOwner)=>app.DB.prepare('INSERT INTO agent_door_receiver_qualifications VALUES(?,?,?,?,?,?,NULL)')
+  .bind(id,'business',randomUUID(),'errors-workbench','spool:import',JSON.stringify({native_owner_id:nativeOwner})).run();
  const other='Quinn Otherperson',otherId=randomUUID();
+ await enroll(qualificationId,owner.id);
+ await enroll(peerQualification,otherId);
  await app.DB.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES(?,?,?,'member','active',?)").bind(otherId,'quinn@spool.test',other,Date.now()).run();
  const sole=await app.json('/api/owner/erasure');assert.equal(sole.hold,'verified_successor_required');
  let before=await snapshot(app);
@@ -133,6 +138,10 @@ try {
  const receipt=await app.json('/api/owner/erasure',eraseInput(latest));assert.equal(receipt.phase,'complete');assert.equal((await app.DB.prepare('SELECT COUNT(*) count FROM suspect_decisions').first()).count,0,'REL-002 owner erasure removes authored judgments');assert.equal((await app.DB.prepare('SELECT COUNT(*) count FROM slack_destinations').first()).count,0,'ALERT-002 owner erasure removes Slack tokens');for(const table of ['scrubbing_policies','scrubbing_changes','scrubbing_previews','alert_rule_configs','alert_rule_previews','alert_decisions','alert_reactivation_markers','identity_policies','event_identities','health_sessions','health_aggregates','project_identity_keys'])assert.equal((await app.DB.prepare('SELECT COUNT(*) count FROM '+table).first()).count,0,'SDK-005 owner erasure removes session custody');
  for(const needle of needles)assert.ok(!JSON.stringify(receipt).includes(needle),'receipt contains no identifier');
  const after=await snapshot(app);
+ const erasedQualification=await app.DB.prepare('SELECT * FROM agent_door_receiver_qualifications WHERE id=?').bind(qualificationId).first();
+ assert.ok(erasedQualification.withdrawn_at);
+ assert.deepEqual([erasedQualification.business_id,erasedQualification.installation_id,erasedQualification.seed,erasedQualification.scope,erasedQualification.statement_json],['','','','','{}']);
+ assert.equal(await app.DB.prepare("SELECT json_extract(statement_json,'$.native_owner_id') AS owner FROM agent_door_receiver_qualifications WHERE id=? AND withdrawn_at IS NULL").bind(peerQualification).first('owner'),otherId);
  for(const table of alertCustodyTables)assert.equal(after[table].length,0,'owner erasure removes private alert custody: '+table);
  for(const table of ['follow_up_attention','follow_up_notices','follow_up_notice_meta','follow_up_attempts'])assert.equal(after[table].length,0,'owner erasure removes operational Slack custody: '+table);
  assert.equal(after.spool_reporting_items.find(row=>row.id===reporting.id).author,null,'Reporting author becomes erased without discarding the shared definition');

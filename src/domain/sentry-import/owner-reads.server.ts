@@ -1,7 +1,7 @@
 import branding from '../../branding.json' with { type: 'json' };
 import { sentryFieldAccounting, sourceLeaves } from './source.ts';
 import { rollbarComparison } from '../rollbar-import/comparison.ts';
-import type { DoorRequest, DoorSnapshot } from '../../modules/import-kit/src/door/types.ts';
+import type { DoorPlanRow, DoorRequest, DoorSnapshot } from '../../modules/import-kit/src/door/types.ts';
 import type { PersistedImport, TargetRow } from '../../modules/import-kit/src/types.ts';
 import { DoorError } from '../../modules/import-kit/src/door/protocol.ts';
 import { authorized, erasedSince, loadSnapshot, planRow } from '../../modules/import-kit/src/door/store.ts';
@@ -81,21 +81,26 @@ export async function undoPreflight(request:DoorRequest,planId:string) {
  const db=request.options.database,row=await planRow(request,planId);
  const job=row.job_id?await db.prepare('SELECT id,state FROM ik_jobs WHERE id=?').bind(row.job_id).first<{id:string;state:string}>():null;
  if (job?.state!=='completed') return null;
+ const project=await projectUndoCheck(db,job.id);
+ return completedUndoGuard(request,row,job,project,project.guard);
+}
+
+export async function completedUndoGuard(request:DoorRequest,row:DoorPlanRow,job:{id:string;state:string},
+ projectCheck:Awaited<ReturnType<typeof projectUndoCheck>>, projectFence:DoorRequest['authority']) {
  let snapshot:DoorSnapshot|null;
  try { snapshot=await loadSnapshot(request,row); }
  catch(error) {
   if (!(error instanceof DoorError&&error.code==='snapshot_withdrawn'))throw error;
   snapshot=null;
  }
- const projectCheck=await projectUndoCheck(db,job.id);
  const {blockers}=await undoAvailability(request,job,snapshot,await readOwnerInventory(request,job.id),projectCheck);
  if (blockers.length) throw new DoorError(blockers[0].reasonCode,409);
  await finishOwnerRead(request);
- return {sql:`(${projectCheck.guard.sql}) AND NOT EXISTS(SELECT 1 FROM ik_jobs j JOIN ik_provenance v ON v.job_id=j.id
+ return {sql:`(${projectFence.sql}) AND NOT EXISTS(SELECT 1 FROM ik_jobs j JOIN ik_provenance v ON v.job_id=j.id
   JOIN spool_import_proposals p ON p.id=v.target_id AND p.kind='member'
   JOIN spool_members m ON m.id=p.id
   WHERE j.id=? AND j.state='completed' AND v.target_kind='import-proposal' AND v.reversed=0
-   AND json_extract(p.payload,'$.directory.state')='active' AND m.version<>1)`,params:[...projectCheck.guard.params!,job.id]};
+   AND json_extract(p.payload,'$.directory.state')='active' AND m.version<>1)`,params:[...projectFence.params!,job.id]};
 }
 
 /** Read the immutable reviewed snapshot with Base's custody checks; never

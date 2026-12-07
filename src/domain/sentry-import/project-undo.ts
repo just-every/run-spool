@@ -48,15 +48,24 @@ export function projectColumns(tables:{name:string;sql:string}[]) {
   .map(match=>({tableName,columnName:match[1].toLowerCase()})));
 }
 
-export async function projectUndoCheck(db:D1Database,jobId:string) {
+export async function projectUndoCheck(db:D1Database,jobId:string, legacyAliases?:string[][], approvedRules?:'separate') {
  // Include relations added by later migrations. Only schema-owned names enter
  // SQL, and the job id remains a parameter. D1 serves the schema declarations
  // without permitting table-valued PRAGMAs.
  const {results} = await db.prepare("SELECT name,sql FROM sqlite_schema WHERE type='table' AND sql IS NOT NULL ORDER BY name")
   .all<{name:string;sql:string}>();
  const selects = projectColumns(results).filter(r=>!derived.has(r.tableName)).map(({tableName,columnName})=>{
-  const allowed = importOwned[tableName];
-  return `SELECT 1 FROM ${identifier(tableName)} t WHERE t.${identifier(columnName)}=p.id${allowed?` AND NOT coalesce((${allowed}),0)`:''}`;
+  const allowed = tableName==='issue_short_ids' && legacyAliases?.length
+   ? `(${importOwned.issue_short_ids}) OR (t.assigned=t.issue AND NOT EXISTS(SELECT 1 FROM issues WHERE id=t.issue)
+    AND NOT EXISTS(SELECT 1 FROM issue_short_id_moves WHERE short_id=t.short_id)
+    AND EXISTS(SELECT 1 FROM json_each(?) a WHERE json_extract(a.value,'$[0]')=t.project AND json_extract(a.value,'$[1]')=t.issue))`
+   : importOwned[tableName];
+  // The qualified path owns exactly the disabled definition and config.
+  // Its per-proposal closure checks every column and forbids native attachments.
+  const retainedRule=approvedRules==='separate' && ['alert_rules','alert_rule_configs'].includes(tableName)
+   ? `EXISTS(SELECT 1 FROM owned o JOIN spool_import_proposals a ON a.id=o.id AND a.kind='alert'
+      WHERE o.kind='import-proposal' AND a.project=p.id AND '${importedAlertPrefix}'||a.id=t.${tableName==='alert_rules'?'id':'rule_id'})` : undefined;
+  return `SELECT 1 FROM ${identifier(tableName)} t WHERE t.${identifier(columnName)}=p.id${allowed?` AND NOT coalesce((${retainedRule??allowed}),0)`:''}`;
  });
  for (const [table,condition] of Object.entries(namespaceLinks)) selects.push(`SELECT 1 FROM ${identifier(table)} t WHERE ${condition}`);
  selects.push(`SELECT 1 FROM spool_import_proposals t WHERE NOT ${owned('import-proposal','t.id')} AND (
@@ -74,15 +83,17 @@ export async function projectUndoCheck(db:D1Database,jobId:string) {
    WHERE job_id=? AND destination='spool-owner' AND reversed=0
  ), owned_alerts AS (
   SELECT '${importedAlertPrefix}'||a.id AS id,a.project FROM owned o JOIN spool_import_proposals a ON a.id=o.id
-   WHERE o.kind='import-proposal' AND a.kind='alert'
+   WHERE o.kind='import-proposal' AND a.kind='alert' ${approvedRules==='separate'?'AND 0':''}
  )
  SELECT p.id FROM owned p WHERE p.kind='project' AND coalesce(p.previous,'null')='null'
   AND (CASE ${chunks.join(' ')} ELSE 0 END)=1`;
+ const params=legacyAliases?.length?[jobId,JSON.stringify(legacyAliases)]:[jobId];
  return {
   async blocked() {
-   const rows=await db.prepare(query).bind(jobId).all<{id:string}>();
+   const rows=await db.prepare(query).bind(...params).all<{id:string}>();
    return rows.results.map(row=>row.id);
   },
-  guard:{sql:`CASE WHEN EXISTS(SELECT 1 FROM ik_jobs WHERE id=? AND state='completed') THEN NOT EXISTS(${query}) ELSE 1 END`,params:[jobId,jobId]} as D1Sql,
+  remaining:{sql:`NOT EXISTS(${query})`,params} as D1Sql,
+  guard:{sql:`CASE WHEN EXISTS(SELECT 1 FROM ik_jobs WHERE id=? AND state='completed') THEN NOT EXISTS(${query}) ELSE 1 END`,params:[jobId,...params]} as D1Sql,
  };
 }

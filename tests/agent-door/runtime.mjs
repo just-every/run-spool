@@ -7,11 +7,12 @@ import {catalogue} from '../../src/domain/agent-door/catalogue.mjs';
 import {signJws,accessToken,policyEnvelope,autonomousPolicy} from '../../src/modules/agent-door/conformance/crypto.mjs';
 
 // The OS picks the fixture port, so concurrent runs on one host never collide.
-export async function agentRuntime(bindings={},network,{deferAgentUpgrade=false,mailProvider='resend',initialBuild,meterDatabase,deferImportMigrations}={}){
+export async function agentRuntime(bindings={},network,{deferAgentUpgrade=false,mailProvider='resend',initialBuild,meterDatabase,deferImportMigrations,business='spool-fixture',ownerId=randomUUID(),installationId=randomUUID(),
+  origin='https://spool.example',issuer='https://spool-agent-fixture.invalid',ownerEmail=testOwner,publicKeys={},signedSettings,deliverSettings=true}={}){
  const port=await freePort();
- const origin='https://spool.example',issuer='https://spool-agent-fixture.invalid',installationId=randomUUID(),kid=randomUUID(),sub=randomUUID();
+ const kid=randomUUID(),sub=ownerId;
  const pair=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
- const {kty,crv,x,y}=await webcrypto.subtle.exportKey('jwk',pair.publicKey),keys={[kid]:{kty,crv,x,y,alg:'ES256',use:'sig'}};
+ const {kty,crv,x,y}=await webcrypto.subtle.exportKey('jwk',pair.publicKey),keys={...publicKeys,[kid]:{kty,crv,x,y,alg:'ES256',use:'sig'}};
  console.log('Native agent fixture: starting emitted Worker');
  const relay=[];
  const recordRelay=async request=>{
@@ -22,10 +23,10 @@ export async function agentRuntime(bindings={},network,{deferAgentUpgrade=false,
   if(network)return network(request);
   throw new Error('Unexpected test network destination');
  };
- const app=await admissionRuntime({...bindings,RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(keys),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,email:testOwner,keys})},{port,hostedMail:true,networkEdge:recordRelay,mailProvider,deferAgentUpgrade,initialBuild,meterDatabase,deferImportMigrations});
+ const app=await admissionRuntime({...bindings,OWNER_EMAIL:ownerEmail,RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(keys),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,email:ownerEmail,keys})},{port,hostedMail:true,networkEdge:recordRelay,mailProvider,deferAgentUpgrade,initialBuild,meterDatabase,deferImportMigrations});
  const mail=async()=>(await legacyMailRows(app.origin)).map(row=>JSON.parse(row.message));
  const now=Math.floor(Date.now()/1000);
- const claim=await signJws(pair.privateKey,kid,'rer-owner-claim+jwt',{v:1,iss:issuer,aud:origin,installationId,email:testOwner,jti:randomUUID(),iat:now,exp:now+300});
+ const claim=await signJws(pair.privateKey,kid,'rer-owner-claim+jwt',{v:1,iss:issuer,aud:origin,installationId,email:ownerEmail,jti:randomUUID(),iat:now,exp:now+300});
  let cookie='';
  const request=(path,method='GET',body,headers={})=>app.call(path,body,{...cookie?{Cookie:cookie}:{},...headers},method);
  const json=async(...args)=>{const r=await request(...args);const value=await r.json();assert.ok(r.ok,`${args[0]}: HTTP ${r.status} ${JSON.stringify(value).slice(0,200)}`);return value;};
@@ -33,14 +34,16 @@ export async function agentRuntime(bindings={},network,{deferAgentUpgrade=false,
   console.log('Native agent fixture: Worker and ledger ready');
   const entered=await request('/auth/owner-claim','POST',{token:claim,displayName:'Dana Engineer',returnTo:'/'});
   assert.equal(entered.status,303,'real signed owner claim');cookie=entered.headers.getSetCookie().map(row=>row.split(';')[0]).join('; ');await entered.body?.cancel();assert.ok(cookie);console.log('Native agent fixture: signed owner ready');
-  const settings=await signJws(pair.privateKey,kid,'rer-business-settings+jwt',{v:1,iss:issuer,aud:origin,sub:installationId,business:'spool-fixture',email:testOwner,owner_id:sub,jti:randomUUID(),iat:now,exp:now+300,rev:1,values:{display_name:'Spool'},logo:null,team:[]});
-  await json('/api/rer/business-settings','POST',{settings});console.log('Native agent fixture: durable Business mapping ready');
+  if(deliverSettings){
+   const settings=signedSettings?.jws ?? await signJws(pair.privateKey,kid,'rer-business-settings+jwt',{v:1,iss:issuer,aud:origin,sub:installationId,business,email:ownerEmail,owner_id:sub,jti:randomUUID(),iat:now,exp:now+300,rev:1,values:{display_name:'Spool'},logo:null,team:[]});
+   await json('/api/rer/business-settings','POST',{settings});console.log('Native agent fixture: durable Business mapping ready');
+  }
   const surface={seed:'spool',specialist:'triage engineer',tools:[...catalogue,{scope:'events:read'}]};
-  const c={origin,signer:{privateKey:pair.privateKey,kid,issuer,installationId},person:{sub,email:testOwner},surface,agentId:'spool-fixture-agent',consent:'spool-fixture-consent',business:'spool-fixture',seq:0,revision:0};
-  let settingsRevision=1;
+  const c={origin,signer:{privateKey:pair.privateKey,kid,issuer,installationId},person:{sub,email:ownerEmail},surface,agentId:'spool-fixture-agent',consent:'spool-fixture-consent',business,seq:0,revision:0};
+  let settingsRevision=signedSettings?.revision ?? 1;
   const syncSettings=async(team,detached=false)=>{
    const iat=Math.floor(Date.now()/1000);
-   const settings=await signJws(pair.privateKey,kid,'rer-business-settings+jwt',{v:1,iss:issuer,aud:origin,sub:installationId,business:'spool-fixture',email:testOwner,owner_id:sub,jti:randomUUID(),iat,exp:iat+300,rev:++settingsRevision,values:{display_name:'Spool'},logo:null,team,...detached?{detached:true}:{}});
+   const settings=await signJws(pair.privateKey,kid,'rer-business-settings+jwt',{v:1,iss:issuer,aud:origin,sub:installationId,business,email:ownerEmail,owner_id:sub,jti:randomUUID(),iat,exp:iat+300,rev:++settingsRevision,values:{display_name:'Spool'},logo:null,team,...detached?{detached:true}:{}});
    return json('/api/rer/business-settings','POST',{settings});
   };
   let rpcId=0;

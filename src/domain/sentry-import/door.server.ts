@@ -24,6 +24,7 @@ import { sourceId as rollbarId } from '../rollbar-import/identity.ts';
 import { rosterDestination, type RosterDestination } from './roster-plan';
 import { parseSentryExploreCsv } from './explore-csv';
 import { delegatedImport, delegatedToken } from './delegated-import.server';
+import { archiveAccess, noEffectHead } from './archive-authority';
 
 /** Spool's one import pipeline: the owner's Sentry importer (owner session,
  * `/api/operator/import/*`) and Business (signed grants, `/api/rer/import/*`)
@@ -165,14 +166,17 @@ export async function openDoorAtClaim(env: ManagedBindings): Promise<void> {
 /** Completing the approved Business pairing records the same visible switch
  * as provisioning. A previously recorded on or off choice has precedence. */
 export async function openDoorAtBusinessApproval(env: ManagedBindings, key?: string) {
+ const installation=key ?? await doorKey(env);
  const approved={sql:`EXISTS(SELECT 1 FROM bs_settings b JOIN agent_door_state a ON a.id=1
    JOIN oa_bootstrap c ON c.singleton=1 JOIN oa_operators o ON o.id=c.claim_id AND o.role='owner' AND o.status='active'
    WHERE b.singleton=1 AND b.stopped=0 AND b.owner_id IS NOT NULL
     AND json_extract(b.document,'$.business')=json_extract(a.envelope,'$.business')
-    AND json_type(a.envelope,'$.document')='object' AND json_extract(a.envelope,'$.exp')>unixepoch())`};
- const installation=key ?? await doorKey(env);
+    AND json_type(a.envelope,'$.document')='object' AND json_extract(a.envelope,'$.exp')>unixepoch()
+    AND (NOT EXISTS(SELECT 1 FROM agent_door_effect_head WHERE id=1) OR
+     (json_extract(a.envelope,'$.sub')=? AND json_extract(a.envelope,'$.paused')=0 AND a.local_paused=0
+      AND EXISTS(SELECT 1 FROM json_each(a.envelope,'$.effect_adoption.surfaces') WHERE value='spool.import.stage.sentry-history'))))`,params:[installation]};
  if (!(await env.DB.prepare(`SELECT 1 WHERE NOT EXISTS(
-  SELECT 1 FROM ik_door_settings WHERE installation_id=?) AND ${approved.sql}`).bind(installation).first())) return;
+  SELECT 1 FROM ik_door_settings WHERE installation_id=?) AND ${approved.sql}`).bind(installation,...approved.params).first())) return;
  try { await enableDoorAtFirstClaim(env.DB,installation,approved); }
  catch (error) { if (!(error instanceof DoorError && error.code==='owner_required')) throw error; }
 }
@@ -189,11 +193,24 @@ async function grantResponse(request: Request, env: ManagedBindings) {
  // Choose a bounded source quota only. Base still verifies the signature, owner, exact namespace and every action.
  let sentry=false;try{const payload=JSON.parse(Buffer.from(name?.split('.')[1]??'', 'base64url').toString());sentry=typeof payload.namespace==='string'&&sentryNamespace(payload.namespace)}catch{}
  const limits=sentry?sentryLimits:legacyLimits;
- const options:ImportDoorOptions={ database: env.DB, targets: sentryTargets, claim, installationId: key,
+ const action=new URL(request.url).pathname.slice(grantPrefix.length);
+ // An action-scoped token carries no /2 actor, consent or reviewed loss decision.
+ // With an effect head only a running pairing may retain or inspect archive bytes.
+ const archive=action==='archive' || action==='restore-check';
+ const access=archive?await archiveAccess(env,key):{guard:{sql:noEffectHead},namespace:undefined};
+ const options:ImportDoorOptions={ database: env.DB, targets: sentryTargets, claim, installationId: key,grantAllowedWhen:access.guard,
   ownerPrincipalId: owner.id, destination: doorDestination, format: 'json', limits,
-  source: namespace => importSource(env.DB, key, namespace, new URL(request.url).pathname.slice(grantPrefix.length),owner.email) };
+  source: namespace => access.namespace && access.namespace!==namespace ? null : importSource(env.DB,key,namespace,action,owner.email) };
  return createDoorHandler(grantPrefix,env.DB,(incoming,action,database)=>admit({...options,database},incoming,action),
   async(admitted,input)=>{
+   if (admitted.access.action==='archive') {
+    // The old archive reader normally discards a tombstoned upload. Its /2
+    // archive grant can only append a copy. Prove input custody after the batch.
+    return {...admitted,authority:{sql:`(${admitted.authority.sql}) AND (${noEffectHead} OR EXISTS(
+     SELECT 1 FROM ik_door_uploads u WHERE u.id=? AND u.installation_id=? AND u.namespace=?
+      AND u.total_chunks=(SELECT count(*) FROM ik_door_chunks c WHERE c.upload_id=u.id)))`,
+     params:[...admitted.authority.params??[],typeof input.uploadId==='string'?input.uploadId:'',key,admitted.access.namespace]}};
+   }
    if (admitted.access.action!=='undo' || !sentryNamespace(admitted.access.namespace) || typeof input.planId!=='string') return admitted;
    const fence=await undoPreflight(admitted,input.planId);
    return fence?{...admitted,authority:{sql:`(${admitted.authority.sql}) AND (${fence.sql})`,
@@ -245,6 +262,6 @@ export async function importDoorResponse(request: Request, env: ManagedBindings)
  const kid=path.startsWith(grantPrefix)?delegatedToken(request):null;
  const response = path.startsWith(grantPrefix) ? await (kid ? delegatedImport(request,env,kid) : grantResponse(request,env)) : path.startsWith(operatorPrefix) ? await operatorResponse(request, env) : null;
  // Imported issues take short IDs in first-seen order; issues an undo removed release theirs (TEAM-004).
- if (response?.ok && request.method === 'POST' && (action==='apply'||action==='undo')) await ensureShortIds(env.DB);
+ if (!kid && response?.ok && request.method === 'POST' && (action==='apply'||action==='undo')) await ensureShortIds(env.DB);
  return response;
 }

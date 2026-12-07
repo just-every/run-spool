@@ -1,7 +1,7 @@
 import branding from '../../branding.json' with { type: 'json' };
 import seed from '../../../seed.json' with { type: 'json' };
 import { nativeErasureFence } from './artifacts';
-import { createAgentDoor, type Trust, type Principal, type AgentDoor, type AgentDoorOptions } from '../../modules/agent-door/index.ts';
+import { createAgentDoor, settingsEffectAuthority, INSTALLER_GRANT_PATH, type Trust, type Principal, type AgentDoor, type AgentDoorOptions } from '../../modules/agent-door/index.ts';
 import type { Bindings } from '../../auth/bindings';
 import { localCredentialId } from './native-authority';
 import { spoolPeople, businessSettings } from './people';
@@ -11,9 +11,13 @@ import type { AlertEnvironment } from '../alerts/types';
 import { spoolResources } from './resources';
 import { localScopes, notTools } from './catalogue.mjs';
 import { bearerAgentGrant } from '../agent-access';
-import { installerAgent, issueTriageGrant } from './installer/receiver.server';
+import { admitTriageInstaller, issueTriageGrant, triageInstallerOptions } from './installer/receiver.server';
 import { installerGrantId, installerScopes, liveInstallerProject } from './installer/authority';
-import { INSTALLER_GRANT_PATH } from './installer/installer-grants';
+import { erasureAnswerOptions } from './erasure-custody';
+import { spoolAgentHistory } from './legacy-history';
+import { spoolAgentPage } from './legacy-pages';
+import { historySurfaces } from '../sentry-import/delegated-effects';
+import { triageEffects } from './triage-effects';
 import { hasInstallerBearer } from './paths';
 import { servesTriageTool } from './issue-triage';
 import { mintedByCurrentPerson } from '../credential-fence';
@@ -33,7 +37,13 @@ export async function localAgent(request:Request,env:Bindings) {
 }
 export function spoolAgentOptions(env:Bindings,name=branding.name,now?:()=>number):AgentDoorOptions {
  // Tools keep the spool namespace; policy rules scope to the catalogue listing ID in seed.json.
- return {seed:'spool',policySeed:seed.id,name,...now?{now}:{},specialist:'triage engineer',db:env.DB,origin:env.AUTH_ORIGIN,trust:agentTrust(env),people:spoolPeople(env),
+ const trust=agentTrust(env);
+ return {seed:'spool',policySeed:seed.id,requireLocalPolicy:true,presentPage:spoolAgentPage,nativeApprovalRead:['spool.privacy.erase'],name,...now?{now}:{},specialist:'triage engineer',db:env.DB,origin:env.AUTH_ORIGIN,trust,people:spoolPeople(env),
+  effectAuthority:trust ? settingsEffectAuthority(env.DB,trust) : undefined,
+  receiverQualification:{
+   deployment:{source_sha:env.RER_DEPLOY_SOURCE ?? '',fingerprint:env.RER_DEPLOY_FINGERPRINT ?? '',version_id:env.RER_VERSION?.id ?? ''},
+   nativeSurfaces:env.SPOOL_SENTRY_READ_SOURCE && env.SPOOL_SENTRY_READ_TOKEN ? historySurfaces : [],
+  },
   erasure:{secret:env.SESSION_SECRET,fenced:(name,args)=>nativeErasureFence(env.DB,name,args)},
   capabilities:['tools','policy','pause','audit','idempotency'],
   nativeProof:{handoff:()=>`${env.AUTH_ORIGIN}/projects`,async verify({kind,tool,args,principal,reference}){
@@ -44,7 +54,7 @@ export function spoolAgentOptions(env:Bindings,name=branding.name,now?:()=>numbe
     AND EXISTS(SELECT 1 FROM oa_operators o WHERE o.id=a.person AND o.status='active' AND (o.role='owner' OR EXISTS(SELECT 1 FROM spool_members m WHERE m.operator_id=o.id AND m.role='admin' AND m.state='active')))`)
     .bind(reference,args.id,args.project,Date.now(),principal.person.id,principal.agent.id,principal.consent??null).first();return !!row;
   }},
-  tools:[...spoolTools(env),...standingTools(env as Bindings & AlertEnvironment)],resources:spoolResources(env),notTools:notTools as AgentDoorOptions['notTools'],
+  tools:[...spoolTools(env).map(tool=>triageEffects(env,tool)),...standingTools(env as Bindings & AlertEnvironment)],resources:spoolResources(env),notTools:notTools as AgentDoorOptions['notTools'],
   localCredentials:request=>localAgent(request,env),
   async currentScopes(principal:Principal){
    if(installerGrantId(principal.clientId)) {
@@ -62,13 +72,15 @@ export function spoolAgentOptions(env:Bindings,name=branding.name,now?:()=>numbe
 export function spoolAgentDoor(env:Bindings,name=branding.name,now?:()=>number):AgentDoor {
  const options=spoolAgentOptions(env,name,now);
  const door=createAgentDoor(options);
- const triageDoor=()=>createAgentDoor({...options,tools:options.tools.filter(servesTriageTool),
-  localCredentials:request=>installerAgent(env,request,options)});
+ const triageDoor=(installer?:AgentDoorOptions['installer'])=>createAgentDoor({...options,tools:options.tools.filter(servesTriageTool),
+  installer,localCredentials:undefined});
  return {...door,async handle(request:Request) {
   const path=new URL(request.url).pathname;
   if(path===INSTALLER_GRANT_PATH)return issueTriageGrant(env,request,options);
-  if(path==='/mcp'&&hasInstallerBearer(request))return triageDoor().handle(request);
-  return door.handle(request);
+  if(path==='/mcp'&&hasInstallerBearer(request))return triageDoor(await admitTriageInstaller(env,request,options)).handle(request);
+  const answer=request.method==='POST' && /^\/agents\/api\/approvals\/([^/]+)\/(approve|reject)$/.exec(path);
+  if(answer)return createAgentDoor(erasureAnswerOptions({...options,installer:triageInstallerOptions(env,options)},answer[1])).handle(request);
+  return await spoolAgentHistory(options,request) ?? door.handle(request);
  },invoke(name,args,who,proof){
   return (installerGrantId(who.clientId)?triageDoor():door).invoke(name,args,who,proof);
  }};

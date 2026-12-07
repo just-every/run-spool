@@ -92,7 +92,9 @@
         "SENDGRID_EVENT_PUBLIC_KEY",
         "INSTALLATION_KEY",
         "INSTALLATION_KEY_PREVIOUS",
-        "SPOOL_INSTALLER_PROJECT_ID"
+        "SPOOL_INSTALLER_PROJECT_ID",
+        "SPOOL_SENTRY_READ_SOURCE",
+        "SPOOL_SENTRY_READ_TOKEN"
       ],
       "providerEffects": [
         "outbound-mail",

@@ -1,4 +1,5 @@
-import type { SourceBundle } from '../../modules/import-kit/src/types.ts';
+import type { D1Database } from '../../modules/import-kit/src/d1/types';
+import type { ParsedRecord, SourceBundle } from '../../modules/import-kit/src/types.ts';
 import { normalizeEmail } from '../../modules/operator-auth/policy.mjs';
 import { importedTeamName } from './roster-team';
 
@@ -10,13 +11,16 @@ export interface RosterDestination {
 export interface ImportedProjectTeam { workspace: string; team: string }
 export type RosterAdmission = { state: 'active'; workspace: string } | { state: 'existing' | 'held'; reason: string };
 
-export async function rosterDestination(db: D1Database, owner: string): Promise<RosterDestination | undefined> {
- const workspace = await db.prepare('SELECT id FROM spool_organizations LIMIT 1').first<string>('id');
+export async function rosterDestination(db: D1Database, owner: string, records?: ParsedRecord[]): Promise<RosterDestination | undefined> {
+ const workspace = (await db.prepare('SELECT id FROM spool_organizations LIMIT 1').first<{id:string}>())?.id;
  if (!workspace) return undefined;
- const { results } = await db.prepare(`SELECT m.email,CASE WHEN json_extract(p.payload,'$.directory.state')='active' THEN m.id END AS id
+ const emails=records?.filter(r=>r.kind==='members').map(r=>normalizeEmail((r.payload as any).data.email));
+ if (emails?.length===0) return {workspace,owner,occupied:new Map()};
+ const selected=emails!==undefined?' WHERE email IN (SELECT value FROM json_each(?))':'';
+ const query=db.prepare(`SELECT * FROM (SELECT m.email,CASE WHEN json_extract(p.payload,'$.directory.state')='active' THEN m.id END AS id
   FROM spool_members m LEFT JOIN spool_import_proposals p ON p.id=m.id AND p.kind='member'
-  UNION ALL SELECT email,NULL FROM oa_operators WHERE NOT EXISTS(SELECT 1 FROM spool_members WHERE spool_members.email=oa_operators.email)`)
-  .all<{ email: string; id: string | null }>();
+  UNION ALL SELECT email,NULL FROM oa_operators WHERE NOT EXISTS(SELECT 1 FROM spool_members WHERE spool_members.email=oa_operators.email))${selected}`);
+ const {results}=await (emails===undefined?query:query.bind(JSON.stringify(emails))).all<{email:string;id:string|null}>();
  return { workspace, owner, occupied: new Map(results.map(row => [row.email, row.id])) };
 }
 

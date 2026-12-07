@@ -1,106 +1,199 @@
 import { authenticate } from '../../modules/agent-door/credentials.ts';
 import { admit } from '../../modules/agent-door/admission.ts';
-import { audit, decidePolicy, newAudit, policySeed, recordDecision, usage, usageToday } from '../../modules/agent-door/audit.ts';
+import { audit, decidePolicy, newAudit, policySeed, recordDecision, usage, usageToday, type Evidence } from '../../modules/agent-door/audit.ts';
 import { acquireDecision, releaseDecision, removeUsage, startExecution } from '../../modules/agent-door/counting.ts';
+import { effectIdentity, usesEffects } from '../../modules/agent-door/effect-admission.ts';
+import type { EffectGuard } from '../../modules/agent-door/effect-types.ts';
+import { ToolRefusal } from '../../modules/agent-door/errors.ts';
 import { revoked } from '../../modules/agent-door/execution.ts';
+import { decisionDocument, grantMatchesPolicy } from '../../modules/agent-door/legacy-policy.ts';
+import { CATALOGUE, CATALOGUE_V2 } from '../../modules/agent-door/policy/catalogue.ts';
 import { policyRefusal, policyState } from '../../modules/agent-door/policy-store.ts';
+import { receiverFence } from '../../modules/agent-door/receiver-qualification.ts';
 import { openReview } from '../../modules/agent-door/reviews.ts';
-import type { ClassAndFacts, Runtime } from '../../modules/agent-door/types.ts';
-import type { DoorAction } from '../../modules/import-kit/src/door/protocol.ts';
-import { DoorError } from '../../modules/import-kit/src/door/protocol.ts';
+import type { ClassAndFacts, PolicyState, Principal, Runtime } from '../../modules/agent-door/types.ts';
+import { DoorError, type DoorAction } from '../../modules/import-kit/src/door/protocol.ts';
 import { canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts';
 import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 import type { ManagedBindings } from '../../editor/bindings';
 import { agentTrust, spoolAgentOptions } from '../agent-door/index.server';
 import { auditActor } from '../audit/identity';
 import { attributeAuditScope } from '../audit/context';
+import { historySurface, importScope, projectImport, requiredImportClasses, signedImportEnrollment, type EffectPrincipal, type ImportOperation } from './delegated-effects';
 import { openDoorAtBusinessApproval } from './door.server';
 
-export const importScope = 'spool:import';
+export type Authorize = (classes: ClassAndFacts[], operation?:ImportOperation|'source-read'|'legacy-preflight') => Promise<D1Sql>;
+const deploymentUnavailable=():never=>{throw new DoorError('deployment_authority_unavailable',409);};
 
-function moveClasses(action: DoorAction): ClassAndFacts[] {
- if (action === 'apply') return [{ class:'access', facts:{ measure:1, direction:'widens' } }];
- if (action === 'undo') return [{ class:'destructive', facts:{ measure:1 } }];
- return [{ class:'standard', facts:{ measure:1 } }];
+async function qualifiedImport(rt:Runtime, state:PolicyState, principal:Principal, key:string, action:DoorAction) {
+ const identity=await effectIdentity(rt,state,principal).catch(error=>{
+  if (error instanceof ToolRefusal && error.code==='receiver_unqualified') return deploymentUnavailable();
+  if (error instanceof ToolRefusal) throw new DoorError(error.code);
+  throw error;
+ });
+ const {adoption,grant}=identity;
+ const receiver=grant.receiver, epoch=adoption.binding_epoch, bindings=adoption.bindings;
+ const surface=historySurface(action);
+ const nativeOwner=identity.authority.receiverOwnerId??identity.nativeOwner;
+ if (!epoch || !bindings || key!==identity.installation || !adoption.surfaces.includes(surface) ||
+     grant.subject!==identity.authority.owner || !principal.clientId || action==='cancel') return deploymentUnavailable();
+ const required=requiredImportClasses(action);
+ const legacy=grant.catalogue===CATALOGUE
+  ? await signedImportEnrollment(rt.options,state,nativeOwner,surface,required) : null;
+ if (!(legacy || (receiver && principal.scopes.length===1 && principal.scopes[0]===importScope))) return deploymentUnavailable();
+ const fence=async (classes:ClassAndFacts['class'][])=>{
+  const local=legacy ? (classes.length && classes.every(cls=>legacy.classes.includes(cls)) ? legacy.guard : null)
+   : await receiverFence(rt.options,identity.business,key,receiver!,principal.scopes,{epoch,bindings},nativeOwner,surface,classes);
+  if (!local) return deploymentUnavailable();
+  return {sql:`(${identity.authority.guard.sql}) AND (${local.sql})`,
+   values:[...identity.authority.guard.values,...local.values]};
+ };
+ // Apply and Undo need both classes before either can observe the incumbent.
+ await fence(required);
+ const deployment={id:(legacy??receiver)!.id,epoch};
+ return {identity,deployment,surface,fence};
 }
 
-/** The Business bearer uses Spool's existing app audience and sponsored-agent
- * policy. The import scope is checked here and never granted to project keys. */
+/** Only the exact signed Business bearer can enter the delegated import door. */
 export async function runDelegatedImport(request: Request, env: ManagedBindings, action: DoorAction, key: string, kid: string,
- work: (owner: {id:string;email:string}, authority: D1Sql, approval: string) => Promise<Response>): Promise<Response> {
- const trust = agentTrust(env);
- if (!trust || new URL(request.url).origin !== trust.appOrigin) throw new DoorError('grant_binding_mismatch');
- const options = spoolAgentOptions(env);
- const rt: Runtime = { options, tools: options.tools, now:Date.now };
- const initial = await policyState(rt);
- const principal = await authenticate({ ...rt.options, localCredentials:undefined },request,initial.business);
- if (principal?.source !== 'business' || !principal.consent || revoked(initial,principal)) throw new DoorError('grant_required',401);
- if (principal.person.role !== 'owner' || !principal.scopes.includes(importScope)) throw new DoorError('insufficient_scope');
- // Existing pairings predate this import scope. Their established approval
- // can initialize the switch without a new policy delivery or owner visit.
- await openDoorAtBusinessApproval(env,key);
- const permission=await env.DB.prepare(`SELECT coalesce((SELECT enabled FROM ik_door_settings WHERE installation_id=?),0) AS enabled,
+ work: (owner: {id:string;email:string}, authorize: Authorize, approval: string, effectPrincipal:EffectPrincipal|null, sourceObserved:()=>void) => Promise<Response>): Promise<Response> {
+ const trust=agentTrust(env);
+ if (!trust || new URL(request.url).origin!==trust.appOrigin) throw new DoorError('grant_binding_mismatch');
+ const options=spoolAgentOptions(env), rt:Runtime={options,tools:options.tools,now:Date.now};
+ const initial=await policyState(rt), adopted=usesEffects(initial);
+ const principal=await authenticate({...options,localCredentials:undefined},request,initial.business);
+ if (principal?.source!=='business' || !principal.consent || revoked(initial,principal)) throw new DoorError('grant_required',401);
+ if (principal.person.role!=='owner' || !principal.scopes.includes(importScope)) throw new DoorError('insufficient_scope');
+ const effectMode=principal.grant?.catalogue===CATALOGUE_V2;
+ const legacyContinuation=adopted && !effectMode;
+ if (legacyContinuation && (principal.grant?.catalogue!==CATALOGUE || !grantMatchesPolicy(initial,principal))) {
+  throw new DoorError('grant_required',401);
+ }
+ const unavailable=policyRefusal(rt,{...initial,document:decisionDocument(initial,principal)},[]);
+ if (unavailable) throw new DoorError(unavailable.code);
+ const qualified=effectMode || (legacyContinuation && action!=='status' && action!=='reconcile')
+  ? await qualifiedImport(rt,initial,principal,key,action) : null;
+ const db=env.DB, owner=principal.person;
+ if (!adopted) await openDoorAtBusinessApproval(env,key);
+ const permission=await db.prepare(`SELECT coalesce((SELECT enabled FROM ik_door_settings WHERE installation_id=?),0) AS enabled,
   EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?) AS revoked`)
   .bind(key,key,kid).first<{enabled:number;revoked:number}>();
- if (permission?.enabled!==1||permission.revoked) throw new DoorError('grant_revoked_or_expired');
- const capacity = await admit(rt,principal);
- if (capacity === 'revoked') throw new DoorError('grant_revoked_or_expired');
- if (typeof capacity === 'number') throw new DoorError('rate_limited',429);
+ if (permission?.enabled!==1 || permission.revoked) throw new DoorError('grant_revoked_or_expired');
+ const capacity=await admit(rt,principal);
+ if (capacity==='revoked') throw new DoorError('grant_revoked_or_expired');
+ if (typeof capacity==='number') throw new DoorError('rate_limited',429);
 
- const db = env.DB, owner = principal.person, classes = moveClasses(action);
- const row = newAudit(rt,principal,'spool.import.'+action,'embedded',null);
- if (!await acquireDecision(rt,row.id)) throw new DoorError('decision_busy',409);
- let evidence: Parameters<typeof audit>[2], authority: D1Sql;
- try {
-  const state = await policyState(rt);
-  const policy = await db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first<string>('envelope');
-  if (!policy || state.business !== initial.business || JSON.parse(policy).seq !== state.seq || revoked(state,principal)) {
-   throw new DoorError('grant_revoked_or_expired');
+ const effectPrincipal:EffectPrincipal|null=qualified ? {
+  business:qualified.identity.business,installation:key,sponsor:qualified.identity.authority.owner,
+  actor:principal.agent.id,client:principal.clientId!,consent:principal.consent,scopes:[...principal.scopes].sort(),
+  seq:qualified.identity.seq,policyDigest:qualified.identity.adoption.document_sha256,
+  deployment:qualified.deployment,...(legacyContinuation ? {predecessor:principal.grant!.policyDigest} : {}),
+ } : null;
+ const namespace=request.headers.get('X-Import-Source')??'';
+ const operationRow=newAudit(rt,principal,'spool.import.'+action,'embedded',null);
+ let execution:Evidence|undefined;
+ let sourceExecution:{row:ReturnType<typeof newAudit>;evidence:Evidence}|undefined;
+ let observed=false;
+
+ const authorize:Authorize=async (native,operation)=>{
+  const reading=operation==='source-read';
+  const preflight=operation==='legacy-preflight';
+  const useLegacyDecision=legacyContinuation && !reading;
+  const row=reading ? newAudit(rt,principal,'spool.import.source-read','embedded',null) : operationRow;
+  const projected=effectPrincipal && !preflight ? await projectImport(effectPrincipal,action,namespace,native,operation) : null;
+  const classes=useLegacyDecision ? native : projected?.classes??native;
+  if (!await acquireDecision(rt,row.id)) throw new DoorError('decision_busy',409);
+  try {
+   const state=await policyState(rt);
+   const envelope=await db.prepare('SELECT envelope FROM agent_door_state WHERE id=1').first<string>('envelope');
+   const control=envelope && JSON.parse(envelope);
+   if (!control || state.business!==initial.business || control.seq!==state.seq || control.iat!==state.iat ||
+       control.revision!==state.revision || usesEffects(state)!==adopted || (adopted && state.seq!==initial.seq) ||
+       revoked(state,principal) || (adopted && !grantMatchesPolicy(state,principal))) {
+    throw new DoorError('grant_revoked_or_expired');
+   }
+   const document=useLegacyDecision ? decisionDocument(state,principal) : state.document;
+   const refusal=policyRefusal(rt,{...state,document},classes.map(item=>item.class));
+   if (!document || refusal) throw new DoorError(refusal?.code??'policy_unset');
+   const totals=await usage(rt,document,principal);
+   const revision=useLegacyDecision ? principal.grant!.revision : state.revision;
+   const seed=policySeed(rt);
+   const decision=decidePolicy(rt,{document,revision,call:{agent:principal.agent.id,
+    specialist:principal.agent.specialist??null,classes},usageToday:usageToday(totals)});
+   if (decision.result!=='autonomous' && (decision.result!=='review' || reading || effectMode)) {
+    throw new DoorError(decision.result==='approval'?'approval_required':decision.result==='unset'?'policy_unset':'policy_blocked');
+   }
+   // Reject a legacy policy denial before making a precautionary provider
+   // read. Only the final decision returns a write fence and reserves v1 usage.
+   if (preflight) return {sql:'0'};
+   if (useLegacyDecision && projected) {
+    const current=state.document;
+    const currentClasses=projected.classes;
+    if (!current || currentClasses.some(({class:cls})=>cls!=='own-tool-work' && cls!=='incumbent-read')) {
+     throw new DoorError('approval_required',409);
+    }
+    const currentUsage=await usage(rt,current,principal);
+    const currentDecision=decidePolicy(rt,{document:current,revision:state.revision,call:{agent:principal.agent.id,
+     specialist:principal.agent.specialist??null,classes:currentClasses},usageToday:usageToday(currentUsage)});
+    if (currentDecision.result!=='autonomous') throw new DoorError('policy_blocked',409);
+   }
+   const sponsor=await authenticate({...options,localCredentials:undefined},request,state.business);
+   const ownerRow=await db.prepare(`SELECT o.version,
+    (SELECT owner_id FROM bs_settings WHERE singleton=1 AND stopped=0) AS settings_owner
+    FROM oa_operators o WHERE o.id=? AND o.email=? AND o.role='owner' AND o.status='active'`)
+    .bind(owner.id,owner.email).first<{version:number;settings_owner:string|null}>();
+   if (!ownerRow?.settings_owner || sponsor?.person.id!==owner.id) throw new DoorError('grant_revoked_or_expired');
+   const enrollment=qualified && projected ? await qualified.fence(projected.classes.map(item=>item.class)) : null;
+   const pairing=enrollment??{sql:'EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0 AND owner_id=?)',
+    values:[ownerRow.settings_owner]};
+   const deadline=principal.grant?.expires??control.exp;
+   const authority:EffectGuard={sql:`EXISTS(SELECT 1 FROM oa_operators o
+    JOIN oa_bootstrap claimed ON claimed.singleton=1 AND claimed.claim_id=o.id
+    JOIN agent_door_agents agent ON agent.id=? AND agent.sponsor=o.id AND agent.revoked=0
+    JOIN agent_door_state policy ON policy.id=1 AND policy.local_paused=0 AND policy.envelope=?
+     AND json_extract(policy.envelope,'$.paused')=0 AND json_extract(policy.envelope,'$.exp')>unixepoch()
+    WHERE o.id=? AND o.email=? AND o.role='owner' AND o.status='active' AND o.version=?)
+    AND ?>unixepoch()
+    AND EXISTS(SELECT 1 FROM ik_door_settings WHERE installation_id=? AND enabled=1)
+    AND NOT EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?)
+    AND (${pairing.sql})`,
+    values:[principal.agent.id,envelope,owner.id,owner.email,ownerRow.version,deadline,key,key,kid,...pairing.values]};
+   const evidence={document,usage:totals,classes,result:decision.result,rules:decision.classes,seed,
+    ...(projected && qualified ? {effect:{fingerprint:projected.receipt.fingerprint,surface:qualified.surface,
+     seq:qualified.identity.seq,policyDigest:qualified.identity.adoption.document_sha256,
+     owner:qualified.identity.authority.owner,nativeOwner:qualified.identity.nativeOwner,leaseExpiresAt:state.expires!,
+     grant:qualified.identity.grant,continuations:[],nativeClasses:native}} : {})};
+   row.decision_id=row.id;
+   recordDecision(row,{id:row.id,disposition:decision.result,revision,
+    classes:decision.classes.map(item=>({...item,facts:classes.find(cls=>cls.class===item.class)!.facts}))});
+   if (!await startExecution(rt,row,principal,classes,state,evidence,undefined,authority)) throw new DoorError('grant_revoked_or_expired');
+   if (reading) sourceExecution={row,evidence};
+   else execution=evidence;
+   return {sql:authority.sql,params:authority.values};
+  } finally {
+   await releaseDecision(rt,row.id);
   }
-  const refusal = policyRefusal(rt,state,classes.map(item=>item.class));
-  if (refusal) throw new DoorError(refusal.code);
-  const totals = await usage(rt,state.document!,principal);
-  const decision = decidePolicy(rt,{document:state.document,revision:state.revision,call:{agent:principal.agent.id,
-   specialist:principal.agent.specialist??null,classes},usageToday:usageToday(totals)});
-  if (decision.result !== 'autonomous' && decision.result !== 'review') {
-   throw new DoorError(decision.result==='approval'?'approval_required':decision.result==='unset'?'policy_unset':'policy_blocked');
-  }
-  evidence={document:state.document!,usage:totals,classes,result:decision.result,rules:decision.classes,seed:policySeed(rt)};
-  row.decision_id=row.id;
-  recordDecision(row,{id:row.id,disposition:decision.result,revision:state.revision,
-   classes:decision.classes.map(item=>({...item,facts:classes.find(cls=>cls.class===item.class)!.facts}))});
-  const sponsor = await authenticate({...rt.options,localCredentials:undefined},request,state.business);
-  const ownerRow = await db.prepare(`SELECT o.version,b.owner_id FROM oa_operators o JOIN bs_settings b ON b.singleton=1
-   WHERE o.id=? AND o.email=? AND o.role='owner' AND o.status='active' AND b.stopped=0`)
-   .bind(owner.id,owner.email).first<{version:number;owner_id:string}>();
-  if (!ownerRow || sponsor?.person.id!==owner.id) throw new DoorError('grant_revoked_or_expired');
-  if (!await startExecution(rt,row,principal,classes,state,evidence)) throw new DoorError('grant_revoked_or_expired');
-  authority={sql:`EXISTS(SELECT 1 FROM oa_operators o
-   JOIN oa_bootstrap claimed ON claimed.singleton=1 AND claimed.claim_id=o.id
-   JOIN bs_settings business ON business.singleton=1 AND business.stopped=0 AND business.owner_id=?
-   JOIN agent_door_agents agent ON agent.id=? AND agent.sponsor=o.id AND agent.revoked=0
-   JOIN agent_door_state policy ON policy.id=1 AND policy.local_paused=0 AND policy.envelope=? AND json_extract(policy.envelope,'$.exp')>unixepoch()
-   WHERE o.id=? AND o.email=? AND o.role='owner' AND o.status='active' AND o.version=?)
-   AND (EXISTS(SELECT 1 FROM ik_door_settings WHERE installation_id=? AND enabled=1)
-    AND NOT EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?))`,
-   params:[ownerRow.owner_id,principal.agent.id,policy,owner.id,owner.email,ownerRow.version,key,key,kid]};
- } finally {
-  await releaseDecision(rt,row.id);
- }
- const actor = await auditActor(db,{kind:'agent',authority:principal.agent.id,owner:owner.id});
+ };
+
+ const actor=await auditActor(db,{kind:'agent',authority:principal.agent.id,owner:owner.id});
  attributeAuditScope(actor);
  try {
-  const response = await work(owner,authority,canonicalJson([initial.business,owner.id,principal.agent.id]));
-  if (response.ok && evidence?.result==='review') {
-   row.review={...await openReview(rt,row.tool,principal,row.id,evidence,undefined,'embedded'),by:null};
+  const response=await work(owner,authorize,canonicalJson([initial.business,owner.id,principal.agent.id]),effectPrincipal,()=>{observed=true});
+  if (!execution) return response;
+  if (response.ok && execution.result==='review') {
+   operationRow.review={...await openReview(rt,operationRow.tool,principal,operationRow.id,execution,undefined,'embedded'),by:null};
   }
-  row.outcome=response.ok?'done':'refused';
-  if (!response.ok) await removeUsage(rt,row.id);
+  operationRow.outcome=response.ok?'done':'refused';
+  if (!response.ok) await removeUsage(rt,operationRow.id);
   return response;
  } catch (error) {
-  row.outcome='failed';
+  operationRow.outcome='failed';
   throw error;
  } finally {
-  await audit(rt,row,evidence);
+  if (sourceExecution) {
+   sourceExecution.row.outcome=observed?'done':'refused';
+   await audit(rt,sourceExecution.row,sourceExecution.evidence);
+  }
+  if (execution) await audit(rt,operationRow,execution);
  }
 }

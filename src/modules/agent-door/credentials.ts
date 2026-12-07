@@ -1,5 +1,7 @@
-import { businessRunning } from './business-state.ts'
+import { parseReceiverClaim } from './receiver-qualification.ts'
+import { ownerAdmission } from './owner-sponsor.ts'
 import type { AgentDoorOptions, Principal } from './types.ts'
+import { INSTALLER_TOKEN, installerPrincipal } from './installer-grants.ts'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -73,8 +75,8 @@ export async function authenticate(
     const bearer = authorization?.match(/^Bearer[ \t]+([^\s]+)/i)?.[1]
     if (bearer && isBusinessCredential(bearer)) {
       if (!options.trust || !/^Bearer[ \t]+[^\s]+$/i.test(authorization!)) return null
-      // A stopped Business admits no token, whoever its subject is.
-      if (!await businessRunning(options.people)) return null
+      const stopped = await options.people.businessStopped()
+      if (typeof stopped !== 'boolean' || stopped && !options.ownerSponsor) return null
       const claims = await verifyJws(bearer, 'at+jwt', options.trust.publicKeys)
       const now = (options.now ?? Date.now)() / 1000
       if (!claims || claims.iss !== options.trust.issuer || claims.aud !== `${options.origin}/mcp` ||
@@ -90,15 +92,33 @@ export async function authenticate(
         typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.iat > now + 30 ||
         claims.exp <= now || claims.exp <= claims.iat || claims.exp - claims.iat > 900) return null
       if (!nonempty(claims.consent)) return null
-      const person = await options.people.sponsor({ sub: claims.sub })
+      const admission = stopped ? await ownerAdmission(options, claims.business, claims.sub, claims.email) : null
+      const person = stopped ? admission?.person : await options.people.sponsor({ sub: claims.sub })
       // A token outlives no change of address: its email must still be the subject's current native email.
       if (!person?.active || person.email.trim().toLowerCase() !== claims.email) return null
+      const policy = claims.policy
+      if (record(policy) && policy.catalogue != null && policy.catalogue !== 'rer-agent-classes/1' && policy.catalogue !== 'rer-agent-classes/2') return null
+      let grant: Principal['grant']
+      if (record(policy) && (policy.catalogue === 'rer-agent-classes/2' || policy.catalogue === 'rer-agent-classes/1' && policy.revision != null)) {
+        if (policy.installation_id !== options.trust.installationId || claims.seed !== (options.policySeed ?? options.seed) ||
+            !Number.isSafeInteger(policy.seq) || !Number.isSafeInteger(policy.revision) ||
+            typeof policy.document_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(policy.document_sha256)) return null
+        const receiver = Object.hasOwn(policy,'receiver') ? parseReceiverClaim(policy.receiver) : null
+        if (Object.hasOwn(policy,'receiver') && (!receiver || policy.catalogue !== 'rer-agent-classes/2')) return null
+        grant = {...(receiver ? {receiver} : {}),subject:claims.sub,email:claims.email,issuer:options.trust.issuer,audience:options.origin+'/mcp',
+          installation:options.trust.installationId,business:claims.business,expires:claims.exp,
+          seq:Number(policy.seq),revision:Number(policy.revision),policyDigest:policy.document_sha256,catalogue:policy.catalogue}
+      }
       return {
         person, source: 'business',
+        ...(grant ? {grant} : {}),
+        ...(admission ? { ownerSponsor: admission.ownerSponsor } : {}),
         agent: { id: claims.act.sub, name: claims.act.name, specialist: claims.act.specialist as string | null | undefined },
         scopes: claims.scope === '' ? [] : claims.scope.split(' '), clientId: claims.client_id, consent: claims.consent,
       }
     }
+    // An installer grant token is answered only by its own table, never by the seed's credentials.
+    if (bearer && INSTALLER_TOKEN.test(bearer) && (options.installer || !options.nativeInstallerTokenFormat)) return /^Bearer[ \t]+[^\s]+$/i.test(authorization!) ? await installerPrincipal(options, bearer) : null
     const local = await options.localCredentials?.(request)
     if (!local || !nonempty(local.sponsor.id) || !nonempty(local.agent.id) || !nonempty(local.agent.name) ||
       (local.agent.specialist !== undefined && local.agent.specialist !== null && !nonempty(local.agent.specialist)) ||
@@ -106,7 +126,7 @@ export async function authenticate(
       !Array.isArray(local.scopes) || !local.scopes.every(nonempty)) return null
     const person = await options.people.person(local.sponsor.id)
     if (!person?.active) return null
-    return { person, source: 'local', agent: local.agent, scopes: local.scopes, clientId: local.clientId }
+    return { person, source: 'local', ...(options.nativeInstaller && nonempty(local.installerGrantId) ? {installerGrantId:'native:'+local.installerGrantId} : {}), agent: local.agent, scopes: local.scopes, clientId: local.clientId }
   } catch {
     return null
   }

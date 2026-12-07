@@ -1,5 +1,6 @@
 import { defineErasure } from '../../modules/erasure/index.mjs';
 import { erasureCompletionFact } from './audit-fact';
+import { projectQualificationRetention } from './receiver-qualification.mjs';
 import { retainedAgentArtifacts } from '../agent-door/artifacts';
 import { installerGrantBindings, installerGrantTable, installerIssueTarget, installerReplayRetention } from '../agent-door/artifact-map.mjs';
 
@@ -71,6 +72,7 @@ export const projectErasure = defineErasure({
   {table:'spool_local_owner_passkeys',reason:'Local owner passkeys belong to the installation owner and are excluded from private archives.'},
   {table:'spool_local_invite_links',reason:'Encrypted local invitation custody belongs to the organization, not a project. Native expiry and revocation remain authoritative; owner erasure deletes this custody and private archives exclude it.'},
   installerReplayRetention,
+  projectQualificationRetention,
   ...retainedAgentArtifacts,
   {table:'spool_audit_events',reason:'Safe chronology retains random actor and subject labels, action, time and outcome only; private attribution links are erased.'},
   { table: 'oa_operators', reason: 'The installation owner stays: project erasure preserves installation authority.' },

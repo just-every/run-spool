@@ -40,6 +40,13 @@ function removeImportedAlert(id:string):D1Sql[] {
     sql(`DELETE FROM alert_rules WHERE id=? AND revision=1 AND ${approved}`,rule,id),
   ];
 }
+export function removeSentryTarget(destination:string,kind:string,id:string,removeAlert:(id:string)=>D1Sql[]=removeImportedAlert):D1Sql[] {
+    const a=address(destination,kind,id);
+    return [...kind==='import-proposal'?[...removeAlert(id),...removeRosterMember(id)]:[],sql(`DELETE FROM ${a.table} WHERE ${a.where}`,...a.values),sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',kind,id),
+      // Prefixes have no project FK. Remove only this deleted imported project's
+      // prefix, so undo restores its auxiliary graph as well as its four targets.
+      ...kind==='project'?[sql('DELETE FROM short_id_prefixes WHERE project=? AND NOT EXISTS(SELECT 1 FROM projects WHERE id=?)',id,id)]:[]];
+}
 function address(destination:string,kind:string,id:string){
   if(destination!=='spool-owner')throw new Error('Invalid import destination');
   const definition=definitions[kind];if(!definition)throw new Error('Invalid native target kind');
@@ -134,13 +141,7 @@ export const sentryTargets:D1TargetAdapter={
     return [...alertFence,...beforeRosterWrite(row),sql(`INSERT INTO ${a.table}(${a.columns.join(',')}) VALUES(${a.columns.map(()=>'?').join(',')}) ON CONFLICT(${a.keys.join(',')}) DO UPDATE SET ${a.columns.filter(key=>!a.keys.includes(key)).map(key=>`${key}=excluded.${key}`).join(',')}`,...a.columns.map(key=>native[key])),...afterRosterWrite(row),
       value.source===null?sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',row.targetKind,row.targetId):sql('INSERT INTO sentry_import_targets(kind,id,revision,source) VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET revision=excluded.revision,source=excluded.source',row.targetKind,row.targetId,row.revision,canonicalJson(value.source))];
   },
-  remove(destination,kind,id){
-    const a=address(destination,kind,id);
-    return [...kind==='import-proposal'?[...removeImportedAlert(id),...removeRosterMember(id)]:[],sql(`DELETE FROM ${a.table} WHERE ${a.where}`,...a.values),sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',kind,id),
-      // Prefixes have no project FK. Remove only this deleted imported project's
-      // prefix, so undo restores its auxiliary graph as well as its four targets.
-      ...kind==='project'?[sql('DELETE FROM short_id_prefixes WHERE project=? AND NOT EXISTS(SELECT 1 FROM projects WHERE id=?)',id,id)]:[]];
-  },
+  remove:removeSentryTarget,
   // The native set an import guards is its own imported targets, read in one
   // query per kind however many rows exist; ingested evidence stays outside it.
   async list(db,destination){

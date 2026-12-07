@@ -1,4 +1,6 @@
+import { deferredAgentMaintenance } from '../agent-door/read-projection';
 import { tombstone } from '../../modules/portability/journal.mjs';
+import type { D1Database as ImportDatabase } from '../../modules/import-kit/src/d1/types';
 import { base32Sql, prefixBase } from './format';
 
 const s = (db: D1Database, sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
@@ -12,11 +14,40 @@ export function assignShortId(db: D1Database, project: string, issue: string, ti
  ];
 }
 /** An erased project's prefix stays retired: its portability tombstone remains. */
+const prefixTombstone = (source: string, prefix: string) => tombstone(source, 'short_id_prefixes', { prefix });
 async function retired(db: D1Database, prefix: string) {
  const sources = (await db.prepare('SELECT DISTINCT source FROM rer_portability_journal').all<{ source: string }>()).results;
  if (!sources.length) return false;
- const hashes = await Promise.all(sources.map(({ source }) => tombstone(source, 'short_id_prefixes', { prefix })));
+ const hashes = await Promise.all(sources.map(({ source }) => prefixTombstone(source, prefix)));
  return !!await db.prepare('SELECT 1 FROM rer_portability_journal WHERE tombstone IN (SELECT value FROM json_each(?)) LIMIT 1').bind(JSON.stringify(hashes)).first();
+}
+
+/** Check a bounded set of candidates on the import door's metered database. */
+export async function retiredPrefixes(db: ImportDatabase, prefixes: string[]): Promise<Set<string>> {
+ const retired = new Set<string>();
+ if (!prefixes.length) return retired;
+ let after: string | null = null;
+ for (;;) {
+  // Seek the next source through the journal key, even when a single origin
+  // has many tombstones. Only the selected prefix/source pairs are hashed.
+  const {results: sources}: {results: {source: string}[]} = await db.prepare(`WITH RECURSIVE origins(source, n) AS (
+   SELECT (SELECT source FROM rer_portability_journal ${after === null ? '' : 'WHERE source>?'} ORDER BY source LIMIT 1),1
+   UNION ALL SELECT (SELECT source FROM rer_portability_journal WHERE source>origins.source ORDER BY source LIMIT 1),n+1
+   FROM origins WHERE source IS NOT NULL AND n<16
+  ) SELECT source FROM origins WHERE source IS NOT NULL ORDER BY source`).bind(...after === null ? [] : [after]).all<{source: string}>();
+  if (!sources.length) return retired;
+  const available = prefixes.filter(prefix => !retired.has(prefix));
+  for (let start = 0; start < available.length; start += 128) {
+   const pairs = await Promise.all(available.slice(start,start+128).flatMap(prefix => sources.map(async ({source}) =>
+    [prefix, source, await prefixTombstone(source, prefix)])));
+   const {results} = await db.prepare(`SELECT DISTINCT json_extract(p.value,'$[0]') AS prefix FROM json_each(?) p
+    CROSS JOIN rer_portability_journal j ON j.source=json_extract(p.value,'$[1]') AND j.tombstone=json_extract(p.value,'$[2]')`)
+    .bind(JSON.stringify(pairs)).all<{prefix:string}>();
+   for (const {prefix} of results) retired.add(prefix);
+  }
+  if (sources.length < 16 || retired.size === prefixes.length) return retired;
+  after = sources.at(-1)!.source;
+ }
 }
 /** A new project's prefix: its base, else `<base>_2`, `<base>_3`… never a live or retired one. */
 export async function projectPrefix(db: D1Database, project: string) {
@@ -43,6 +74,7 @@ export async function ensureShortIds(db: D1Database, project?: string) {
   db.prepare('SELECT 1 FROM issue_short_ids s WHERE NOT EXISTS(SELECT 1 FROM issues i WHERE i.id=s.assigned AND i.project=s.project) LIMIT 1'),
  ]);
  if (!projects.results.length && !missing.results.length && !dangling.results.length) return;
+ if (await deferredAgentMaintenance(db)) return;
  for (const row of projects.results) await prefixStatement(db, await projectPrefix(db, row.id), row.id, row.created).run();
  await db.batch([
   s(db, 'DELETE FROM issue_short_id_moves WHERE short_id IN (SELECT short_id FROM issue_short_ids s WHERE NOT EXISTS(SELECT 1 FROM issues i WHERE i.id=s.assigned AND i.project=s.project))'),

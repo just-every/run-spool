@@ -5,6 +5,7 @@ import { admissionBasis, type GroupingRoute } from '../bundle-grouping';
 import { authorize, body, s, guard, audit, write, conflict } from './common';
 import { correctionHeadlines } from './headlines';
 import { shortIdCorrection } from '../short-ids/corrections';
+import { hasNativeEffect } from '../agent-door/native-authority';
 const routes=new Hono<any>();
 type Move={event:string;occurrence:string;from:string;to:string};
 type Snapshot={id:string;revision:number;count:number;after:number};
@@ -44,7 +45,12 @@ routes.post('/:project/corrections/preview',async c=>{
  const db=c.env.DB,project=c.req.param('project'),b=await body(c);
  let preview;try{preview=await previewCorrection(db,project,b)}catch(e){if(/revision conflict/i.test(String(e)))return c.json({error:(e as Error).message},409);throw e}
  const {id,plan}=preview;
- try{await write(c,auth.session,[...plan.issues.map(i=>revision(db,project,i)),s(db,"UPDATE grouping_proposals SET state='stale',correction=NULL,updated=? WHERE project=? AND correction IN (SELECT id FROM grouping_corrections WHERE project=? AND state='preview')",Date.now(),project,project),s(db,"DELETE FROM grouping_corrections WHERE project=? AND state='preview'",project),s(db,"INSERT INTO grouping_corrections VALUES(?,?,?,'preview',?,?,?)",id,project,b.kind,JSON.stringify(plan),Date.now(),Date.now())]);return c.json(preview,201)}catch(e){return conflict(c,e)}
+ const draftOnly=hasNativeEffect(auth.session,'spool.grouping.preview');
+ const prior=draftOnly ? [guard(db,"NOT EXISTS(SELECT 1 FROM grouping_corrections WHERE project=? AND state='preview')",project)] : [
+  s(db,"UPDATE grouping_proposals SET state='stale',correction=NULL,updated=? WHERE project=? AND correction IN (SELECT id FROM grouping_corrections WHERE project=? AND state='preview')",Date.now(),project,project),
+  s(db,"DELETE FROM grouping_corrections WHERE project=? AND state='preview'",project),
+ ];
+ try{await write(c,auth.session,[...plan.issues.map(i=>revision(db,project,i)),...prior,s(db,"INSERT INTO grouping_corrections VALUES(?,?,?,'preview',?,?,?)",id,project,b.kind,JSON.stringify(plan),Date.now(),Date.now())]);return c.json(preview,201)}catch(e){return conflict(c,e)}
 });
 
 routes.post('/:project/corrections/:id/:action',async c=>{
