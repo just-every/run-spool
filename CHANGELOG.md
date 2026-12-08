@@ -1,10 +1,10 @@
-## 0.7.59 — 2026-12-05
+## 0.7.60 — 2026-12-05
 
 Spool’s command journey now builds an offline deployment plan with rer 0.2.199’s isolated controller. The operator supplies the approved target and deployment declarations in a private control directory outside the checkout. The plan reports missing production inputs and supports mail-off installations.
 
-Use rer 0.2.199 with the existing Worker, bindings and D1. For an upgrade from 0.7.57, retain the private deployment state, signer and original branding companion, record the serving Worker version and immediate pre-upgrade D1 Time Travel bookmark, and apply the additive migration `0129_installer_triage_grants.sql`. Preserve the installation’s import setting. Version 0.7.59 adds no migration over 0.7.58.
+Use rer 0.2.199 with the existing Worker, bindings and D1. For an upgrade from 0.7.57, retain the private deployment state, signer and original branding companion, record the serving Worker version and immediate pre-upgrade D1 Time Travel bookmark, and apply the additive migration `0129_installer_triage_grants.sql`. Preserve the installation’s import setting. Version 0.7.60 adds no migration over 0.7.58.
 
-To put back 0.7.57, pause agents, let in-flight actions finish, and save the policy revision and audit export. Redeploy the retained signed 0.7.57 Worker to the same D1 and bindings with the forward migration ledger intact. The older Worker refuses installer grants. Keep the manager state and signer for forward recovery. Use 0.7.59 for archives and erasure on the upgraded schema.
+To put back 0.7.57, pause agents, let in-flight actions finish, and save the policy revision and audit export. Redeploy the retained signed 0.7.57 Worker to the same D1 and bindings with the forward migration ledger intact. The older Worker refuses installer grants. Keep the manager state and signer for forward recovery. Use 0.7.60 for archives and erasure on the upgraded schema.
 
 ## 0.7.58 — 2026-12-05
 
