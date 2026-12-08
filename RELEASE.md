@@ -1,16 +1,25 @@
 # Spool 0.7.60
 
-Spool’s command journey now builds an offline deployment plan with rer 0.2.199’s isolated controller. The operator supplies the approved target and deployment declarations in a private control directory outside the checkout. The plan reports missing production inputs and supports mail-off installations.
+Spool now accepts Business agent policy under the second agent class set, `rer-agent-classes/2`, and lets the installation owner delegate a lasting Sentry history import to an agent.
+
+- Under the new policy Spool admits an agent action only for the exact effect it planned. The action is bound to the active native owner who sponsored it, the policy revision in force, and the deployment version serving it. Pause, Stop, revocation, or a changed owner or deployment refuses the action before it writes. When the owner's approval is needed, it applies only to the plan the owner was shown; if the evidence has changed, Spool refuses it. An agent can read the state of its own pending approval.
+- The installation records the deployment it is serving, and the Business records that deployment's qualification for each scope. Until both exist, Spool holds a /2 grant instead of guessing: agent tools refuse with `receiver_unqualified`, and the import door answers `deployment_authority_unavailable`. A qualification can be withdrawn but not edited. Erasing the owner withdraws the owner's qualifications and clears their statements.
+- Grants issued under the earlier class set keep working while the signed predecessor policy they name is still current. Reissue any bearer that carries no class-set version; Spool does not accept it once the new policy is adopted.
+- Delegated Sentry history imports plan, apply, reconcile and undo through the signed Business door. Eligible people enter the native directory. Representable alert definitions are created disabled, with their delivery actions kept in the proposal. Unsupported conditions and held memberships remain available for review. On Apply, Undo and resume, Spool re-reads the incumbent Sentry source and checks its own archive of the uploaded parts. A changed source, edited native records, a withdrawn grant or a lost archive copy holds recovery rather than guessing. See [Sentry move-in](docs/SENTRY-MOVE-IN.md#delegated-history-under-a-lasting-business-policy).
+- Removing a project through an agent needs a native owner decision on the exact erasure plan; a changed plan is refused.
+- Local development carries a Miniflare receive-loop patch. Production Workers are unaffected.
 
 ### Updating
 
-Use rer 0.2.199 with the existing Worker, bindings and D1. For an upgrade from 0.7.57, retain the private deployment state, signer and original branding companion, record the serving Worker version and immediate pre-upgrade D1 Time Travel bookmark, and apply the additive migration `0129_installer_triage_grants.sql`. Preserve the installation’s import setting. Version 0.7.60 adds no migration over 0.7.58.
+Save a private native archive before updating. Use rer 0.2.199 with the existing Worker, bindings and D1. Retain the private deployment state, signer and original branding companion, and record the serving Worker version and the immediate pre-upgrade D1 Time Travel bookmark. Preserve the installation's import setting.
 
-For installer custody, first verify the native owner on the Business-paired origin. Set the private deployment input `SPOOL_INSTALLER_PROJECT_ID` to the exact existing project ID. Run the ordinary Business-granted deploy. Keep the resulting `.rer/deploy/<environment>.json` and its sibling private key together. The state records the job, key ID and key filename. Use the signed grant command and scope list in [Spool’s agent door](docs/AGENT-DOOR.md#installer-grants).
+The deployer applies the additive migrations in order: `0130_agent_door_effect_head.sql`, then `0131_agent_door_receiver_qualification.sql`. From 0.7.59 or 0.7.58, those two are all. From 0.7.57, apply `0129_installer_triage_grants.sql` first.
+
+To let an agent read Sentry history, set the private deployment inputs `SPOOL_SENTRY_READ_TOKEN` (a read-only Sentry credential) and `SPOOL_SENTRY_READ_SOURCE` (a JSON object with `business`, `installation`, `organization`, `organizationId` and `region`, `us` or `de`). Without them, delegated history is unavailable and existing imports are unchanged.
 
 ### Rollback
 
-To put back 0.7.57, pause agents, let in-flight actions finish, and save the policy revision and audit export. Redeploy the retained signed 0.7.57 Worker to the same D1 and bindings with the forward migration ledger intact. The older Worker refuses installer grants. Keep the manager state and signer for forward recovery. Use 0.7.60 for archives and erasure on the upgraded schema.
+Pause agents, let in-flight actions finish, and save the policy revision and audit export. Have the Business apply its signed Stop and withdraw this installation's receiver qualification. Finish any Sentry import left `undoing` or `rolling_back`, or record it for the owner's Undo under 0.7.59, so no custody record stays open. Redeploy the retained signed 0.7.59 Worker to the same D1 and bindings with the forward migration ledger intact. Keep the audit history, manager state and signer for forward recovery. The new tables remain in D1; 0.7.59 does not read them. Use 0.7.60 for archives and erasure on the upgraded schema.
 
 ### Known limits
 
@@ -32,4 +41,4 @@ To put back 0.7.57, pause agents, let in-flight actions finish, and save the pol
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-05 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-08 (UTC).
