@@ -181,7 +181,7 @@ excluded. Remote transfer is unsupported by the maintained references and fails 
 
 ### Offline deployment plan
 
-Use a separately installed rer 0.2.199 and a running local Docker Engine. From a trusted directory, set `source` to the absolute path of the clean Spool checkout and `approved` to the operator’s reviewed copy of the release declarations. Run the following in a shell without provider credentials or a deploy trust override.
+Use a separately installed rer 0.2.209 and a running local Docker Engine. From a trusted directory, set `source` to the absolute path of the clean Spool checkout and `approved` to the operator’s reviewed copy of the release declarations. Run the following in a shell without provider credentials or a deploy trust override.
 
 ```sh
 control=$(mktemp -d)

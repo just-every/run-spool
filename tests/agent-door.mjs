@@ -28,7 +28,7 @@ import {pauseContract} from './agent-door/pause-contract.mjs';
 import {protocolContract} from './agent-door/protocol-contract.mjs';
 import {policyIntegrityContract} from './agent-door/policy-integrity-contract.mjs';
 import {listingIdentityContract} from './agent-door/listing-identity-contract.mjs';
-import {heldPolicy,autonomousPolicy} from '../src/modules/agent-door/conformance/crypto.mjs';
+import {heldPolicy,autonomousPolicy,policyEnvelope} from '../src/modules/agent-door/conformance/crypto.mjs';
 
 await installerTriage();
 await firstProject();
@@ -130,7 +130,7 @@ try{
  await app.json(`/api/projects/${project}/issues/${issue}`,'PATCH',{state:'open',revision:packet.issue.revision+1});
  await app.adopt();
  const key=await app.json(`/api/projects/${project}/keys`,'POST',{kind:'agent'});
- const metadata=await app.json('/.well-known/oauth-protected-resource/mcp');assert.equal(metadata.resource,app.canonicalOrigin+'/mcp');
+ const metadata=await app.json('/.well-known/oauth-protected-resource/mcp');assert.equal(metadata.resource,app.canonicalOrigin+'/mcp');const limit=metadata.bearer_max_lifetime_seconds;assert.ok(Number.isInteger(limit)&&limit>900,'The door advertises the longest bearer it admits');
  assert.equal((await app.mcp('tools/call',{name:'spool.issues.list',arguments:{project}},{sub:randomUUID()},'2025-11-25',401)).httpStatus,401);
  await retentionClasses(app,screens);
  await continuationFlow(app,{project,issue,proposal,created});
@@ -148,6 +148,27 @@ try{
  await classificationAuditContract(app,{project,issue});
  const retiredAudit=await auditRetirementContract(app);
  await auditContract(app,screens,retiredAudit);
+ // A long Business bearer carries no policy claim. On a controlled Worker clock: admitted 31 seconds after the adoption, refused
+ // past the advertised limit and in the adoption's own second, still admitted 23 hours into its life after a re-signed sequence,
+ // ended by the next policy revision, and (below) ended by Stop.
+ const priorNow=app.context.now;
+ const clockAt=async ms=>{app.context.now=()=>ms;await app.setTime(ms);};
+ const bearerAt=(ms,life)=>app.token({iat:Math.floor(ms/1000),exp:Math.floor(ms/1000)+life});
+ const listWith=(token,status=200)=>app.mcpWithToken(token,'tools/call',{name:'spool.issues.list',arguments:{project}},'2025-11-25',status);
+ const adoptedAt=Date.now();
+ await clockAt(adoptedAt);await app.adopt(autonomousPolicy());
+ await clockAt(adoptedAt+31000);
+ const revised=await bearerAt(adoptedAt+31000,limit);
+ assert.equal((await listWith(revised)).isError,false,'A long bearer issued after the adoption is admitted');
+ assert.equal((await listWith(await bearerAt(adoptedAt+31000,limit+1),401)).httpStatus,401,'A bearer over the advertised limit is refused');
+ assert.equal((await listWith(await bearerAt(adoptedAt,limit),401)).httpStatus,401,'A long bearer issued in the adoption\'s own second is refused');
+ await clockAt(adoptedAt+31000+(limit-3600)*1000);
+ const resigned=await policyEnvelope(app.context,autonomousPolicy(),{seq:app.context.seq,revision:app.context.revision});
+ assert.equal((await app.json('/api/rer/agent-policy','POST',{policy:resigned.policy})).adopted.seq,app.context.seq);
+ assert.equal((await listWith(revised)).isError,false,'A long bearer 23 hours into its life survives a re-signed sequence');
+ await app.adopt(autonomousPolicy());
+ assert.equal((await listWith(revised,401)).httpStatus,401,'The next policy revision ends a long bearer on its next request');
+ const restoredAt=Date.now();await clockAt(restoredAt);await app.adopt();
  // A signed detach ends Business authority, including a held call, while
  // current native person sessions retain their ordinary authority.
  await app.adopt(heldPolicy());
@@ -155,7 +176,12 @@ try{
  const stoppedCall=await app.call('spool.issues.update',{project,issue:currentIssue.id,state:'suppressed',revision:currentIssue.revision,idempotency_key:randomUUID()});
  const stopPending=stoppedCall._meta?.['com.runeditrun/approval']??stoppedCall._meta?.['com.runeditrun/error']?.approval;assert.ok(stopPending?.id);
  const stopApproval=(await app.json('/agents/api/approvals/'+stopPending.id)).approval;
+ await clockAt(restoredAt+31000);
+ const stopBearer=await bearerAt(restoredAt+31000,limit);
+ assert.equal((await listWith(stopBearer)).isError,false,'A long bearer issued after the adoption is admitted before Stop');
  await app.detach();await worker.stopped();
+ assert.equal((await listWith(stopBearer,401)).httpStatus,401,'Stop ends a live long bearer on its next request');
+ app.context.now=priorNow;await app.setTime(Date.now());
  assert.equal((await app.mcp('tools/call',{name:'spool.issues.list',arguments:{project}}, {},'2025-11-25',401)).httpStatus,401,'Detached Business tokens have no authority');
  const stoppedExecution=await app.request('/agents/api/approvals/'+stopPending.id+'/approve','POST',{revision:stopApproval.revision,summary_sha256:stopApproval.summary_sha256});
  assert.equal(stoppedExecution.status,200);const stoppedResult=await stoppedExecution.json();

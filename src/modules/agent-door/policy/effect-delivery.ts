@@ -95,7 +95,10 @@ export async function storeEffectDelivery(rt: Runtime, trust: Trust, raw: Envelo
   // Install the signed fence before resolving any native authority. A missing adapter or
   // failed native predicate must leave this installation held at the new sequence.
   const predecessor = await priorPolicy(prior, trust, value.business, value.revision, rt.now())
-  const encode = (surfaces: string[], bindings: string[] = []) => JSON.stringify({...value,effect_adoption:{
+  // The time a sequence was first adopted ends the long bearers issued before it; a same-sequence re-push keeps the earlier time.
+  // The later of the door's clock and the envelope's signed issue time, so a door whose clock lags the issuer's cannot admit a bearer minted before the push.
+  const adoptedAt = prior && prior.seq === value.seq ? prior.adopted_at as number | undefined : Math.max(Math.floor(rt.now() / 1000), value.iat)
+  const encode = (surfaces: string[], bindings: string[] = []) => JSON.stringify({...value,...(adoptedAt === undefined ? {} : {adopted_at:adoptedAt}),effect_adoption:{
     ...revision,surfaces,...(offered ? {binding_epoch:offered.epoch,bindings} : {}),...(predecessor ? {predecessor} : {}),
   }})
   const held = encode([])

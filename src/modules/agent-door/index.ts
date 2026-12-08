@@ -10,6 +10,7 @@ import { admit } from './admission.ts'
 import { callTool } from './pipeline.ts'
 import { revoked } from './execution.ts'
 import { json } from './errors.ts'
+import { BEARER_MAX_LIFETIME_SECONDS } from './credentials.ts'
 import { relayDecisions } from './relay.ts'
 import { NATIVE_APPROVAL_READ_PATH, relayNativeApproval } from './native-approval-wire.ts'
 import { advertiseOwnerBinding, bindOwner, OWNER_SPONSOR_BINDING_PATH } from './bind-owner.ts'
@@ -48,7 +49,7 @@ export function createAgentDoor(options: AgentDoorOptions): AgentDoor {
   return {
     async handle(request) {
       const path = new URL(request.url).pathname
-      if (['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(path)) return json({ resource: `${options.origin}/mcp`, authorization_servers: options.trust ? [options.trust.issuer] : [], scopes_supported: [...new Set([...rt.tools.filter(tool => tool.exposure !== 'invoke').map(tool => tool.scope), ...(offers(options.capabilities, 'resources') ? options.resources?.flatMap(resource => resource.scope ? [resource.scope] : []) ?? [] : [])])].sort(), bearer_methods_supported: ['header'] })
+      if (['/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource/mcp'].includes(path)) return json({ resource: `${options.origin}/mcp`, authorization_servers: options.trust ? [options.trust.issuer] : [], scopes_supported: [...new Set([...rt.tools.filter(tool => tool.exposure !== 'invoke').map(tool => tool.scope), ...(offers(options.capabilities, 'resources') ? options.resources?.flatMap(resource => resource.scope ? [resource.scope] : []) ?? [] : [])])].sort(), bearer_methods_supported: ['header'], ...(options.trust ? { bearer_max_lifetime_seconds: BEARER_MAX_LIFETIME_SECONDS } : {}) })
       if (path === '/api/rer/agent-decisions') return relayDecisions(rt, request)
       if (path === NATIVE_APPROVAL_READ_PATH) return relayNativeApproval(rt, request)
       if (path === OWNER_SPONSOR_BINDING_PATH) return bindOwner(rt, request)

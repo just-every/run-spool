@@ -224,7 +224,7 @@ archive regression.
 
 A manager with a standing Business grant for the installation’s Cloudflare account and `workers:write` can deploy a project-bound specialist. First pair the reported Spool app with Business and verify its active native owner at the serving origin. The catalogue listing is `errors-workbench`. The deployment receipt, serving Worker and pairing must agree on origin, installation and issuer. Preserve the installation’s saved import choice.
 
-Use Spool’s pinned rer 0.2.199 and pass `SPOOL_INSTALLER_PROJECT_ID` through the ordinary deploy’s private environment file. Use the exact native ID of an existing project. The deployment declares `installerJob` as `issue-triage`. The controller records `installerKey.job`, `installerKey.kid` and `installerKey.keyFile` in `.rer/deploy/<environment>.json`. Resolve the filename beside that state file. The private key is mode 0600. The deployed `RER_AGENT_INSTALLER_KEYS` ring and the deployment receipt contain the public half.
+Use Spool’s pinned rer 0.2.209 and pass `SPOOL_INSTALLER_PROJECT_ID` through the ordinary deploy’s private environment file. Use the exact native ID of an existing project. The deployment declares `installerJob` as `issue-triage`. The controller records `installerKey.job`, `installerKey.kid` and `installerKey.keyFile` in `.rer/deploy/<environment>.json`. Resolve the filename beside that state file. The private key is mode 0600. The deployed `RER_AGENT_INSTALLER_KEYS` ring and the deployment receipt contain the public half.
 
 From the manager’s private working directory, issue the grant to a private file. Supply the canonical HTTPS origin and the key path resolved from state.
 
