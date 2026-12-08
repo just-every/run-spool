@@ -1,3 +1,16 @@
+## 0.7.62 — 2026-12-10
+
+An agent can write a note on an issue's timeline through Spool's agent door, and Spool's set-up guide for agents says what a Worker on the same Cloudflare account as Spool needs to reach it.
+
+- `spool.issues.comment` adds a note to an issue's timeline: an issue and up to 4,000 characters of text. It is the workbench's own comment, so people see it in the issue's Discussion with the agent named as its author ("<sponsor>'s agent") and the timeline entry marked as an agent's. It needs the `spool:issues` scope that acknowledge and resolve already need, is a standard-class change, and follows the same Pause, approval, replay and audit rules. `spool.issues.discussion`, read-only under `spool:evidence`, returns the issue's comments and timeline. A Business policy that already allows the standard class covers both. The installer triage grant is unchanged and does not include either.
+- The agent set-up guides (`docs/capture.md`, `docs/WITH-YOUR-AGENT.md`) now say that a sending Worker on the same Cloudflare account as Spool needs `compatibility_flags = ["global_fetch_strictly_public"]` in its wrangler config, otherwise its events get a 404.
+
+Save a private native archive before updating. Use rer 0.2.209 with the existing Worker, bindings and D1, and record the serving Worker version and the immediate pre-upgrade D1 Time Travel bookmark. Preserve the installation's import setting. Version 0.7.62 adds no migration over 0.7.61. From 0.7.59 or earlier, first follow the 0.7.60 update steps, which add `0130_agent_door_effect_head.sql` and `0131_agent_door_receiver_qualification.sql`.
+
+An agent sees the two new tools the next time it lists the door's tools. A grant that carries `spool:issues` can comment, and one that carries `spool:evidence` can read the discussion; reissue nothing.
+
+To put back 0.7.61, redeploy the retained signed 0.7.61 Worker to the same D1 and bindings. There is no D1 step: 0.7.62 adds no table or column and keeps its notes in the issue comments the workbench already stores. 0.7.61 shows an agent's note in the Discussion like any other comment, with its sponsor as author, and the agent door no longer lists the two new tools. For a release older than 0.7.61, follow that release's put-back steps. Use 0.7.62 or 0.7.61 for archives and erasure.
+
 ## 0.7.61 — 2026-12-09
 
 Spool certifies an import lineage it has not yet verified in a few requests, and tells the client how far it still has to go.

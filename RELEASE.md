@@ -1,19 +1,19 @@
-# Spool 0.7.61
+# Spool 0.7.62
 
-Spool certifies an import lineage it has not yet verified in a few requests, and tells the client how far it still has to go.
+An agent can write a note on an issue's timeline through Spool's agent door, and Spool's set-up guide for agents says what a Worker on the same Cloudflare account as Spool needs to reach it.
 
-- The owner's import status, undo and the agent's import door now return a refusal's details, as the Business import routes already did. `import_lineage_verification_pending` carries `details.remaining` (saved layers still to verify), `details.verified` (layers this request verified and kept) and `details.reason`. The Spool CLI, from 0.7.57, repeats the same request while `remaining` falls.
-- Each request verifies up to 32 saved layers of a lineage, oldest first, and starts no new layer once it has verified 4,000 records; every verified layer is kept. On local D1 a Sentry lineage of 200 plans written before verification existed (17 detailed parts, then catch-ups) answers its status after seven requests, where 0.7.60 needed 50 and its CLI stopped at the first.
+- `spool.issues.comment` adds a note to an issue's timeline: an issue and up to 4,000 characters of text. It is the workbench's own comment, so people see it in the issue's Discussion with the agent named as its author ("<sponsor>'s agent") and the timeline entry marked as an agent's. It needs the `spool:issues` scope that acknowledge and resolve already need, is a standard-class change, and follows the same Pause, approval, replay and audit rules. `spool.issues.discussion`, read-only under `spool:evidence`, returns the issue's comments and timeline. A Business policy that already allows the standard class covers both. The installer triage grant is unchanged and does not include either.
+- The agent set-up guides (`docs/capture.md`, `docs/WITH-YOUR-AGENT.md`) now say that a sending Worker on the same Cloudflare account as Spool needs `compatibility_flags = ["global_fetch_strictly_public"]` in its wrangler config, otherwise its events get a 404.
 
 ### Updating
 
-Save a private native archive before updating. Use rer 0.2.209 with the existing Worker, bindings and D1, and record the serving Worker version and the immediate pre-upgrade D1 Time Travel bookmark. Preserve the installation's import setting. Version 0.7.61 adds no migration over 0.7.60. From 0.7.59 or earlier, first follow the 0.7.60 update steps, which add `0130_agent_door_effect_head.sql` and `0131_agent_door_receiver_qualification.sql`.
+Save a private native archive before updating. Use rer 0.2.209 with the existing Worker, bindings and D1, and record the serving Worker version and the immediate pre-upgrade D1 Time Travel bookmark. Preserve the installation's import setting. Version 0.7.62 adds no migration over 0.7.61. From 0.7.59 or earlier, first follow the 0.7.60 update steps, which add `0130_agent_door_effect_head.sql` and `0131_agent_door_receiver_qualification.sql`.
 
-On its first import status read, an upgraded installation whose Sentry lineage is not yet verified verifies and keeps up to 32 of its layers and answers `409 import_lineage_verification_pending` with `details.remaining`. Repeat the same request until it answers with the status; the Spool CLI does this by itself. Every later read of that lineage is a single request, and a lineage 0.7.60 already verified answers at once.
+An agent sees the two new tools the next time it lists the door's tools. A grant that carries `spool:issues` can comment, and one that carries `spool:evidence` can read the discussion; reissue nothing.
 
 ### Rollback
 
-To put back 0.7.60, redeploy the retained signed 0.7.60 Worker to the same D1 and bindings. There is no D1 step: 0.7.61 adds no table or column and writes only the verification marks 0.7.60 itself writes, so 0.7.60 keeps every layer 0.7.61 verified and continues from there, four layers per request, with refusals that again carry no details. For a release older than 0.7.60, then follow the 0.7.60 put-back steps. Use 0.7.61 or 0.7.60 for archives and erasure on the upgraded schema.
+To put back 0.7.61, redeploy the retained signed 0.7.61 Worker to the same D1 and bindings. There is no D1 step: 0.7.62 adds no table or column and keeps its notes in the issue comments the workbench already stores. 0.7.61 shows an agent's note in the Discussion like any other comment, with its sponsor as author, and the agent door no longer lists the two new tools. For a release older than 0.7.61, follow that release's put-back steps. Use 0.7.62 or 0.7.61 for archives and erasure.
 
 ### Known limits
 
@@ -35,4 +35,4 @@ To put back 0.7.60, redeploy the retained signed 0.7.60 Worker to the same D1 an
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-09 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-10 (UTC).
