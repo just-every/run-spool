@@ -10,7 +10,7 @@ const nativeReads = new Set([
  'spool.grouping.read', 'spool.reproducers.read', 'spool.repairs.read', 'spool.fixes.read',
  'spool.releases.read', 'spool.deployments.read', 'spool.alerts.read', 'spool.alerts.destinations',
  'spool.followups.read', 'spool.access.read', 'spool.credentials.read',
- 'spool.retention.read', 'spool.retention.preview', 'spool.witness.read',
+ 'spool.retention.read', 'spool.retention.preview', 'spool.witness.read', 'spool.issues.discussion',
 ]);
 
 // These routes store draft material or operator assertions. Running a
@@ -19,7 +19,7 @@ const nativeReads = new Set([
 const nativeRecords = new Set([
  'spool.proposals.create', 'spool.grouping.preview', 'spool.alerts.preview',
  'spool.reproducers.create', 'spool.fixes.create',
- 'spool.repairs.record', 'spool.repairs.check', 'spool.repairs.record_fact',
+ 'spool.repairs.record', 'spool.repairs.check', 'spool.repairs.record_fact', 'spool.issues.comment',
 ]);
 
 export function triageEffects(env: Bindings, tool: ToolDefinition): ToolDefinition {

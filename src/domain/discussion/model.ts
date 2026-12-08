@@ -5,7 +5,7 @@ import { scrubText } from '../scrub';
 import { s, guard } from '../operators/common';
 import type { NativeAuthority } from '../agent-door/native-authority';
 
-export type DiscussionComment = {id:string;body:string;version:number;created:number;updated:number;author:string;canEdit:boolean;mentions:string[]};
+export type DiscussionComment = {id:string;body:string;version:number;created:number;updated:number;actor:string;author:string;canEdit:boolean;mentions:string[]};
 export type Subscription = {subscribed:boolean;explicit:'subscribed'|'unsubscribed'|null;reasons:string[];version:number};
 export type DiscussionData = {issue:string;revision:number;canWrite:boolean;comments:DiscussionComment[];subscription:Subscription;limit:number};
 export type ActivityRow = {actor_name?:string|null;id:string;kind:string;actor_kind:string;actor_label:string;detail:Record<string,unknown>;created:number};

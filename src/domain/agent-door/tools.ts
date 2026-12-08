@@ -144,8 +144,8 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      const args={...a};if(route==='access-member'){const target=await member(env,String(a.id));if(!target)throw new ToolRefusal('not_found');args.id=target.id;}
      result=await nativeCall(env,route,method,args,c,name);
     }
-    const id=String(result?.reproducer??result?.id??a.issue??a.id??a.name??'');
-    const area=route==='proposals'?'grouping-proposals':['reproducer-run','reproducer-claim'].includes(route)?'reproducers':route==='repair-check'||route==='repair-fact'?'repairs':route==='fix-advance'?'fixes':route==='issue'?'issues':route;
+    const id=String(route==='issue-comment'?a.issue:result?.reproducer??result?.id??a.issue??a.id??a.name??'');
+    const area=route==='proposals'?'grouping-proposals':['reproducer-run','reproducer-claim'].includes(route)?'reproducers':route==='repair-check'||route==='repair-fact'?'repairs':route==='fix-advance'?'fixes':route==='issue'||route==='issue-comment'?'issues':route;
     const resource=route==='projects'&&!readOnly?`spool://projects/${encodeURIComponent(id)}`:a.project&&id&&(!readOnly||['issue','packet','proposal'].includes(route))&&['issues','repairs','reproducers','fixes','grouping-proposals','releases','deployments'].includes(area)?`spool://projects/${encodeURIComponent(String(a.project))}/${area}/${encodeURIComponent(id)}`:null;
     if(!readOnly&&route==='alert')c.emit('alerts.changed',`spool://projects/${encodeURIComponent(String(a.project))}/alerts/${encodeURIComponent(String(a.id))}`);
     if(!readOnly&&['retention','followup'].includes(route))c.emit(`${route}.changed`,`spool://projects/${encodeURIComponent(String(a.project))}/${route==='retention'?'retention-policy':'follow-up'}`);
@@ -171,6 +171,9 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='issue'){
     const row=await env.DB.prepare('SELECT title FROM issues WHERE project=? AND id=?').bind(a.project,a.issue).first<{title:string}>();if(!row)throw new ToolRefusal('not_found');
     summary.target={id:String(a.issue),name:scrub(row.title)};summary.items=[`Set issue state to ${a.state}`,`Native revision ${a.revision}`];
+   }else if(route==='issue-comment'){
+    const row=await env.DB.prepare('SELECT title FROM issues WHERE project=? AND id=?').bind(a.project,a.issue).first<{title:string}>();if(!row)throw new ToolRefusal('not_found');
+    summary.target={id:String(a.issue),name:scrub(row.title)};summary.items=['Add a note to the issue timeline',boundedText(a.body,'Note',4000,true)];
    }else if(route==='repairs')summary.items=[`Record repair claim: ${repairLink(a.link)}`,boundedText(a.note,'Note',1000),'Independent observed outcomes remain separate'];
    else if(route==='repair-check')summary.items=[`Record asserted check “${a.name}”: ${a.outcome}`,boundedText(a.note,'Check note',300),'This does not establish independent repair proof'];
    else if(route==='repair-fact')summary.items=[`Record the ${a.fact} claim`,...a.release?[`Release ${a.release}`]:[]];

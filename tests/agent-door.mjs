@@ -129,6 +129,16 @@ try{
  // Current people retain the same native path while agents are paused.
  await app.json(`/api/projects/${project}/issues/${issue}`,'PATCH',{state:'open',revision:packet.issue.revision+1});
  await app.adopt();
+ // An agent writes a note on the issue timeline through the same door that acknowledges and resolves; it reads back as the agent's own.
+ const note={project,issue,body:'Triage note: the failing call is the cart total read.',idempotency_key:randomUUID()};
+ const noted=done(await app.call('spool.issues.comment',note));
+ assert.deepEqual(done(await app.call('spool.issues.comment',note)),noted,'A replayed note is the saved receipt, not a second comment');
+ assert.equal(code(await app.call('spool.issues.comment',{project,issue,body:'x'.repeat(4001),idempotency_key:randomUUID()})),'invalid_arguments');
+ const discussion=done(await app.call('spool.issues.discussion',{project,issue}));
+ assert.equal(discussion.comments.length,1);assert.equal(discussion.comments[0].body,note.body);assert.equal(discussion.comments[0].actor,'agent');
+ assert.match(discussion.comments[0].author,/^Dana Engineer's agent$/);
+ assert.ok(discussion.activity.some(row=>row.kind==='comment_added'&&row.actor_kind==='agent'&&row.detail.comment===noted.id),'The timeline shows the agent as the note\'s author');
+ assert.equal((await app.json(`/api/projects/${project}/issues/${issue}/discussion`)).comments[0].id,noted.id,'The workbench reads the same note');
  const key=await app.json(`/api/projects/${project}/keys`,'POST',{kind:'agent'});
  const metadata=await app.json('/.well-known/oauth-protected-resource/mcp');assert.equal(metadata.resource,app.canonicalOrigin+'/mcp');const limit=metadata.bearer_max_lifetime_seconds;assert.ok(Number.isInteger(limit)&&limit>900,'The door advertises the longest bearer it admits');
  assert.equal((await app.mcp('tools/call',{name:'spool.issues.list',arguments:{project}},{sub:randomUUID()},'2025-11-25',401)).httpStatus,401);

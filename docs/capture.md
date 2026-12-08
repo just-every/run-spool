@@ -47,6 +47,8 @@ Browsers can only send to Spool from origins you allow: add your application's e
 
 On a server, import `init` and `captureException` from `@just-every/spool/node`. In a Cloudflare Worker, call `captureException(error, options, ctx)` from `@just-every/spool/worker`; it keeps the Worker alive with `ctx.waitUntil` until Spool answers.
 
+If the sending Worker is on the same Cloudflare account as Spool, add `compatibility_flags = ["global_fetch_strictly_public"]` to its wrangler config, otherwise its events get a 404.
+
 ## 2. Register the release
 
 Open **Releases** and add the release name and build your application reports, such as `r42` and `b1907`. Register each release in the order you ship them: that order is how Spool knows a resolved issue has come back in a later release. Spool refuses errors from releases it does not know.

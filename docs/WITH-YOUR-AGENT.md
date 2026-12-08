@@ -157,6 +157,6 @@ init({ endpoint: 'https://spool.example', project: 'web', ingestKey: import.meta
   release: 'web@1.4.0', build: import.meta.env.VITE_BUILD_ID });
 ```
 
-On Node it imports `@just-every/spool/node`; in a Cloudflare Worker it calls `captureException(error, options, ctx)` from `@just-every/spool/worker`. If the app already uses a Sentry SDK, the only change is its DSN; see [SENTRY-SWITCHING.md](SENTRY-SWITCHING.md).
+On Node it imports `@just-every/spool/node`; in a Cloudflare Worker it calls `captureException(error, options, ctx)` from `@just-every/spool/worker`. If the sending Worker is on the same Cloudflare account as Spool, add `compatibility_flags = ["global_fetch_strictly_public"]` to its wrangler config, otherwise its events get a 404. If the app already uses a Sentry SDK, the only change is its DSN; see [SENTRY-SWITCHING.md](SENTRY-SWITCHING.md).
 
 Configuration references: [Claude Code MCP](https://code.claude.com/docs/en/mcp), [Codex MCP](https://developers.openai.com/codex/mcp). The package's Node commands and official SDK stdio initialization/tool listing were exercised locally; application journey acceptance is recorded with the handoff verification evidence.

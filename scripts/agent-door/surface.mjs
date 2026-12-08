@@ -27,6 +27,8 @@ add('apply','grouping.apply',{project,id:from('preview-current','/items/0/id')})
 add('undo','grouping.undo',{project,id:from('apply','/id')});
 add('current','issues.read',{project,issue});
 add('triage','issues.update',{project,issue,state:'acknowledged',revision:from('current','/revision')});
+add('comment','issues.comment',{project,issue,body:'Triage note: the failing call is the cart total read; the owner is told in the next release note.'});
+add('discussion','issues.discussion',{project,issue});
 add('triage-current','issues.read',{project,issue});
 add('suppress','issues.update',{project,issue,state:'suppressed',revision:from('triage-current','/revision')},['live']);
 add('reproducers','reproducers.read',{project,issue});

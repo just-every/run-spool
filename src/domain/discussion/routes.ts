@@ -33,7 +33,7 @@ discussionRoutes.get('/:project/issues/:issue/discussion',async c=>{
  WHERE c.project=? AND c.issue=? ORDER BY c.created,c.id LIMIT 200`,project,issue.id).all<any>()).results;
  const data:DiscussionData={issue:issue.id,revision:issue.revision,canWrite:canWrite(session),limit:200,
   comments:comments.map(row=>({id:row.id,body:scrubText(row.body,4000),version:row.version,created:row.created,updated:row.updated,
-   author:row.display_name?scrub(row.display_name):'Former member',canEdit:canWrite(session)&&(row.operator_id===session.operator.id||canModerate(session)),mentions:JSON.parse(row.mentions)})),
+   actor:row.actor_kind,author:row.display_name?scrub(row.display_name)+(row.actor_kind==='agent'?"'s agent":''):'Former member',canEdit:canWrite(session)&&(row.operator_id===session.operator.id||canModerate(session)),mentions:JSON.parse(row.mentions)})),
   subscription:await subscription(db,project,issue.id,session.operator.id)};
  const recurrence=await s(db,"SELECT COALESCE(SUM(CASE WHEN kind='resolved_release_recurrence' THEN json_extract(detail,'$.count') ELSE 0 END),0) sameRelease,COALESCE(SUM(CASE WHEN kind='older_release_recurrence' THEN json_extract(detail,'$.count') ELSE 0 END),0) olderRelease FROM issue_activity WHERE project=? AND issue=?",project,issue.id).first();
  const signature=await hash(JSON.stringify(['issue-activity-v1',project,issue.id]));
