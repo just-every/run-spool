@@ -8135,7 +8135,7 @@
       "executable": false
     },
     "src/modules/agent-door/counting.ts": {
-      "sha256": "d717bf439971c254f06e183d7748da5c327441587c75bb071f84a0e4a5b44470",
+      "sha256": "416c08ec9d526b530a9b3f7ece429154c9439c7aff0c22ad8ed7d3e539c8a662",
       "executable": false
     },
     "src/modules/agent-door/credentials.ts": {
