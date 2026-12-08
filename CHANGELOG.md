@@ -1,3 +1,16 @@
+## 0.7.61 — 2026-12-09
+
+Spool certifies an import lineage it has not yet verified in a few requests, and tells the client how far it still has to go.
+
+- The owner's import status, undo and the agent's import door now return a refusal's details, as the Business import routes already did. `import_lineage_verification_pending` carries `details.remaining` (saved layers still to verify), `details.verified` (layers this request verified and kept) and `details.reason`. The Spool CLI, from 0.7.57, repeats the same request while `remaining` falls.
+- Each request verifies up to 32 saved layers of a lineage, oldest first, and starts no new layer once it has verified 4,000 records; every verified layer is kept. On local D1 a Sentry lineage of 200 plans written before verification existed (17 detailed parts, then catch-ups) answers its status after seven requests, where 0.7.60 needed 50 and its CLI stopped at the first.
+
+Save a private native archive before updating. Use rer 0.2.209 with the existing Worker, bindings and D1, and record the serving Worker version and the immediate pre-upgrade D1 Time Travel bookmark. Preserve the installation's import setting. Version 0.7.61 adds no migration over 0.7.60. From 0.7.59 or earlier, first follow the 0.7.60 update steps, which add `0130_agent_door_effect_head.sql` and `0131_agent_door_receiver_qualification.sql`.
+
+On its first import status read, an upgraded installation whose Sentry lineage is not yet verified verifies and keeps up to 32 of its layers and answers `409 import_lineage_verification_pending` with `details.remaining`. Repeat the same request until it answers with the status; the Spool CLI does this by itself. Every later read of that lineage is a single request, and a lineage 0.7.60 already verified answers at once.
+
+To put back 0.7.60, redeploy the retained signed 0.7.60 Worker to the same D1 and bindings. There is no D1 step: 0.7.61 adds no table or column and writes only the verification marks 0.7.60 itself writes, so 0.7.60 keeps every layer 0.7.61 verified and continues from there, four layers per request, with refusals that again carry no details. For a release older than 0.7.60, then follow the 0.7.60 put-back steps. Use 0.7.61 or 0.7.60 for archives and erasure on the upgraded schema.
+
 ## 0.7.60 — 2026-12-08
 
 Spool now accepts Business agent policy under the second agent class set, `rer-agent-classes/2`, and lets the installation owner delegate a lasting Sentry history import to an agent.

@@ -1,30 +1,19 @@
-# Spool 0.7.60
+# Spool 0.7.61
 
-Spool now accepts Business agent policy under the second agent class set, `rer-agent-classes/2`, and lets the installation owner delegate a lasting Sentry history import to an agent.
+Spool certifies an import lineage it has not yet verified in a few requests, and tells the client how far it still has to go.
 
-- Under the new policy Spool admits an agent action only for the exact effect it planned. The action is bound to the active native owner who sponsored it, the policy revision in force, and the deployment version serving it. Pause, Stop, revocation, or a changed owner or deployment refuses the action before it writes. When the owner's approval is needed, it applies only to the plan the owner was shown; if the evidence has changed, Spool refuses it. An agent can read the state of its own pending approval.
-- The installation records the deployment it is serving, and the Business records that deployment's qualification for each scope. Until both exist, Spool holds a /2 grant instead of guessing: agent tools refuse with `receiver_unqualified`, and the import door answers `deployment_authority_unavailable`. A qualification can be withdrawn but not edited. Erasing the owner withdraws the owner's qualifications and clears their statements.
-- Grants issued under the earlier class set keep working while the signed predecessor policy they name is still current. Reissue any bearer that carries no class-set version; Spool does not accept it once the new policy is adopted.
-- Delegated Sentry history imports plan, apply, reconcile and undo through the signed Business door. Eligible people enter the native directory. Representable alert definitions are created disabled, with their delivery actions kept in the proposal. Unsupported conditions and held memberships remain available for review. On Apply, Undo and resume, Spool re-reads the incumbent Sentry source and checks its own archive of the uploaded parts. A changed source, edited native records, a withdrawn grant or a lost archive copy holds recovery rather than guessing. See [Sentry move-in](docs/SENTRY-MOVE-IN.md#delegated-history-under-a-lasting-business-policy).
-- Removing a project through an agent needs a native owner decision on the exact erasure plan; a changed plan is refused.
-- Local development carries a Miniflare receive-loop patch. Production Workers are unaffected.
-- The agent door now accepts Business bearers that live up to 24 hours. Stop, a lost owner or sponsor, revoked consent and every policy change still end a day-long bearer on its next request.
+- The owner's import status, undo and the agent's import door now return a refusal's details, as the Business import routes already did. `import_lineage_verification_pending` carries `details.remaining` (saved layers still to verify), `details.verified` (layers this request verified and kept) and `details.reason`. The Spool CLI, from 0.7.57, repeats the same request while `remaining` falls.
+- Each request verifies up to 32 saved layers of a lineage, oldest first, and starts no new layer once it has verified 4,000 records; every verified layer is kept. On local D1 a Sentry lineage of 200 plans written before verification existed (17 detailed parts, then catch-ups) answers its status after seven requests, where 0.7.60 needed 50 and its CLI stopped at the first.
 
 ### Updating
 
-Save a private native archive before updating. Use rer 0.2.209 with the existing Worker, bindings and D1. Retain the private deployment state, signer and original branding companion, and record the serving Worker version and the immediate pre-upgrade D1 Time Travel bookmark. Preserve the installation's import setting.
+Save a private native archive before updating. Use rer 0.2.209 with the existing Worker, bindings and D1, and record the serving Worker version and the immediate pre-upgrade D1 Time Travel bookmark. Preserve the installation's import setting. Version 0.7.61 adds no migration over 0.7.60. From 0.7.59 or earlier, first follow the 0.7.60 update steps, which add `0130_agent_door_effect_head.sql` and `0131_agent_door_receiver_qualification.sql`.
 
-The deployer applies the additive migrations in order: `0130_agent_door_effect_head.sql`, then `0131_agent_door_receiver_qualification.sql`. From 0.7.59 or 0.7.58, those two are all. From 0.7.57, apply `0129_installer_triage_grants.sql` first.
-
-Before updating, let any agent Sentry import begun under 0.7.59 or earlier finish, or undo it. After the update an agent cannot resume or undo such an import: its Apply and Undo answer `original_grant_custody_unavailable` or `approval_mismatch`, and only the owner's own Undo can reverse it.
-
-To let an agent read Sentry history, set the private deployment inputs `SPOOL_SENTRY_READ_TOKEN` (a read-only Sentry credential) and `SPOOL_SENTRY_READ_SOURCE` (a JSON object with `business`, `installation`, `organization`, `organizationId` and `region`, `us` or `de`). Set them in the same deploy as 0.7.60, before the Business records this installation's qualification. `business` is the Business ID and `installation` is this installation's ID. Without them, an agent's Sentry import is unavailable once the Business adopts the new policy: its uploads, plan, apply and undo answer `deployment_authority_unavailable`, including a continuation of an import begun under 0.7.59. Imports the owner runs in the owner's own session are unchanged.
-
-The agent door now accepts Business bearers that live up to 24 hours and advertises that limit as `bearer_max_lifetime_seconds` in its resource metadata. Stop and policy changes still stop a day-long bearer on its next request, so nothing needs reissuing early.
+On its first import status read, an upgraded installation whose Sentry lineage is not yet verified verifies and keeps up to 32 of its layers and answers `409 import_lineage_verification_pending` with `details.remaining`. Repeat the same request until it answers with the status; the Spool CLI does this by itself. Every later read of that lineage is a single request, and a lineage 0.7.60 already verified answers at once.
 
 ### Rollback
 
-To put back, do these in order. (1) While agents still run, finish or undo each agent Sentry import you want closed, including any left `undoing` or `rolling_back`. Once agents are paused, stopped or unqualified, the agent door refuses every action (`agents_paused`, `deployment_authority_unavailable`), so after step 2 only the owner's own Undo can reverse an import left open, and the older Worker can resume it. (2) Pause agents, let in-flight actions finish, and save the policy revision and audit export. (3) Have the Business apply its signed Stop and withdraw this installation's receiver qualification; a company's manager asks the Business for both. (4) Redeploy the retained signed Worker you recorded before the update to the same D1 and bindings with the forward migration ledger intact: 0.7.59 if you updated from 0.7.59, otherwise the 0.7.58 or 0.7.57 Worker you came from. A Worker older than 0.7.58 also refuses installer grants. (5) Keep the audit history, manager state and signer for forward recovery. The new tables remain in D1; the older Worker does not read them, and agents stay refused on it until the Business delivers a policy it accepts and the owner resumes them. An agent import begun under 0.7.60 cannot be resumed or undone by the agent after the put-back; only the owner's own Undo can reverse it. Use 0.7.60 for archives and erasure on the upgraded schema. Before returning to an earlier release, remove the door's adoption time from the stored policy with `UPDATE agent_door_state SET envelope=json_remove(envelope,'$.adopted_at') WHERE id=1`, or have the Business adopt a new policy sequence straight after the put-back: the earlier Worker refuses a same-sequence renewal of a policy that carries it.
+To put back 0.7.60, redeploy the retained signed 0.7.60 Worker to the same D1 and bindings. There is no D1 step: 0.7.61 adds no table or column and writes only the verification marks 0.7.60 itself writes, so 0.7.60 keeps every layer 0.7.61 verified and continues from there, four layers per request, with refusals that again carry no details. For a release older than 0.7.60, then follow the 0.7.60 put-back steps. Use 0.7.61 or 0.7.60 for archives and erasure on the upgraded schema.
 
 ### Known limits
 
@@ -46,4 +35,4 @@ To put back, do these in order. (1) While agents still run, finish or undo each 
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-08 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-09 (UTC).
