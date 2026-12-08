@@ -382,9 +382,11 @@ On an installation that already has record indexing, apply only
 writes by retained Workers. The door verifies changed generations against the
 original snapshot, caches the verified source cardinality, and checks generation
 and scope in the transaction reading a report page. A cold upgrade can return
-`409 import_lineage_verification_pending` with a decreasing `details.remaining`.
-Retry the same request to continue. Each request verifies at most four saved
-layers. A warm continuation seeks at the cursor and reads at most 81 record
+`409 import_lineage_verification_pending` with a decreasing `details.remaining`
+and the layers this request verified in `details.verified`. Retry the same
+request to continue; each verified layer is kept. Each request verifies at most
+32 saved layers, oldest first, and starts no new layer once it has verified
+4,000 records. A warm continuation seeks at the cursor and reads at most 81 record
 bodies. Historical queries can inspect older keys inside SQLite. Terminal
 indexed Undo commits native reversal, job state and both head references in
 the same batch. Restoring a mixed predecessor publishes its complete live

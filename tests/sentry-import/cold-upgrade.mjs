@@ -1,5 +1,6 @@
 // Populate the released .56 schema before installing the verification
-// migration. Every verification retry uses the same authenticated public door.
+// migration. The owner's status read certifies the cold lineage: each refusal
+// carries a decreasing details.remaining, which the client follows to the end.
 import assert from 'node:assert/strict';
 import {upgradeFixture} from './upgrade-accounting-fixture.mjs';
 const released=process.argv[2],current='dist/server/wrangler.json';
@@ -24,9 +25,14 @@ try {
   }
   return res;
  });
+ const status=await resumed.status(newest);
+ assert.equal(status.job.state,'completed');
+ assert.ok(pending.length>0,'a cold lineage first answers verification pending');
+ assert.ok(pending.every((n,i)=>n>0 && (i===0 || n<pending[i-1])),'each retry keeps the layers it verified');
+ const verified=pending.length;
  const report=await resumed.reconcile(newest);
+ assert.equal(pending.length,verified,'a certified lineage needs no further verification');
  assert.equal(report.counts.sourceRecords,61);
- assert.deepEqual(pending,Array.from({length:14},(_,i)=>56-4*i));
  assert.deepEqual(report.projectIds,native.projectIds);assert.equal(report.sentry.nativeBytes,native.bytes);
  console.log('60 cold released layers, verification remaining',pending.join(','),'native',native.projectIds.length,native.bytes);
 } finally {await f.app.stop();}

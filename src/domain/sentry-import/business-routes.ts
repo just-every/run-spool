@@ -13,10 +13,11 @@ import type { OwnerSession } from '../owner-authority';
 import { finishOwnerRead, readOwnerInventory, readOwnerPlan } from './owner-reads.server';
 import { approveImportedRules } from './alert-approval';
 import { importReadReasons } from './read-reasons';
+import { doorRefusal } from './door-refusal';
 
 const routes = new Hono<{Bindings:ManagedBindings;Variables:{owner:OwnerSession}}>();
 routes.onError((error,c)=>{
- if (error instanceof DoorError) return c.json({error:error.code,...error.details?{details:error.details}:{}},error.status as ContentfulStatusCode);
+ if (error instanceof DoorError) return c.json(doorRefusal(error),error.status as ContentfulStatusCode);
  throw error;
 });
 routes.use('*',async(c,next)=>{

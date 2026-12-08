@@ -25,6 +25,7 @@ import { rosterDestination, type RosterDestination } from './roster-plan';
 import { parseSentryExploreCsv } from './explore-csv';
 import { delegatedImport, delegatedToken } from './delegated-import.server';
 import { archiveAccess, noEffectHead } from './archive-authority';
+import { doorRefusal } from './door-refusal';
 
 /** Spool's one import pipeline: the owner's Sentry importer (owner session,
  * `/api/operator/import/*`) and Business (signed grants, `/api/rer/import/*`)
@@ -238,7 +239,7 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
   if(typeof input?.planId==='string') {
    try { undoFence=await undoPreflight(read,input.planId); }
    catch (error) {
-    if(error instanceof DoorError)return Response.json({error:error.code},{status:error.status,headers:{'Cache-Control':'no-store'}});
+    if(error instanceof DoorError)return Response.json(doorRefusal(error),{status:error.status,headers:{'Cache-Control':'no-store'}});
     throw error;
    }
   }
@@ -251,7 +252,7 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  if (!response) return response;
  try { return await ownerReadResponse(read,response,action,reportRows,continuation,witnessed); }
  catch (error) {
-  return Response.json({error:error instanceof DoorError ? error.code : 'import_door_conflict'},
+  return Response.json(error instanceof DoorError ? doorRefusal(error) : {error:'import_door_conflict'},
    {status:error instanceof DoorError ? error.status : 409,headers:{'Cache-Control':'no-store'}});
  }
 }

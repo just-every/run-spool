@@ -18,6 +18,7 @@ import { readAccount } from './retained-sentry';
 import { retainedCopy } from './retained-copy';
 import { removeHistoricalRule, writeHistoricalRule } from './history-rules';
 import { reviewedHistory, together } from './delegated-history';
+import { doorRefusal } from './door-refusal';
 
 const prefix='/api/rer/import/';
 const actions=new Set<DoorAction>(['uploads','plan','apply','status','reconcile','undo','cancel']);
@@ -160,7 +161,7 @@ export async function delegatedImport(request: Request, env: ManagedBindings, ki
    return Response.json({...body,roster,omissions:manifest?.omissions??[]},{status:response.status,headers:response.headers});
   });
  } catch (error) {
-  if (error instanceof DoorError) return Response.json({error:error.code},{status:error.status,headers:noStore});
+  if (error instanceof DoorError) return Response.json(doorRefusal(error),{status:error.status,headers:noStore});
   throw error;
  }
 }

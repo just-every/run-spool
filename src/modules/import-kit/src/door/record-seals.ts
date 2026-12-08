@@ -26,7 +26,12 @@ export function certifiedChain(request:DoorRequest,id:string) {
 }
 
 type Layer=DoorPlanRow & {record_revision:number;record_total:number|null;stored:number;broken:number;dirty_count:number};
-const perRequest=4;
+// A cold lineage is certified oldest first and each certified layer persists.
+// One request certifies up to 32 layers and stops starting new ones once it has
+// verified 4,000 records (the most four full parts could cost before), so a
+// lineage of hundreds of small catch-ups finishes in a few retries of the same
+// request, and full parts still cost no more per request than they did.
+const budget={layers:32,records:4000};
 export async function certifyChain(request:DoorRequest,id:string) {
   const db=request.options.database, scope=recordScope(request), owner=sealOwner(request);
   const schema=await db.prepare("SELECT COUNT(*) AS n FROM sqlite_schema WHERE type='trigger' AND name IN (SELECT value FROM json_each(?))")
@@ -37,13 +42,16 @@ export async function certifyChain(request:DoorRequest,id:string) {
   const {results}=await db.prepare(`${recordChain} SELECT p.*,COUNT(*) OVER() AS dirty_count,(${brokenLink}) AS broken,
     (SELECT COUNT(*) FROM ik_door_records WHERE plan_id=p.id) AS stored
     FROM chain c JOIN ik_door_plans p ON p.id=c.id WHERE ${brokenLink} OR ${dirty}
-    ORDER BY c.rank DESC LIMIT ?`).bind(id,...scope,owner,perRequest+1).all<Layer>();
-  for(const layer of results.slice(0,perRequest)) {
+    ORDER BY c.rank DESC LIMIT ?`).bind(id,...scope,owner,budget.layers).all<Layer>();
+  let verified=0,records=0;
+  for(const layer of results) {
+    if(records>=budget.records)break;
     if(layer.broken)throw incomplete();
-    await certifyLayer(request,layer);
+    records+=await certifyLayer(request,layer);
+    verified++;
   }
-  if(results.length>perRequest)throw new DoorError('import_lineage_verification_pending',409,
-    {remaining:results[0].dirty_count-perRequest,reason:'Retry the same request to continue verifying retained import data.'});
+  if(results.length && verified<results[0].dirty_count)throw new DoorError('import_lineage_verification_pending',409,
+    {remaining:results[0].dirty_count-verified,verified,reason:'Retry the same request to continue verifying retained import data.'});
   const proof=checkedChain(request,id);
   await transact(db,request.authority,[assertion(proof),sql(`UPDATE ik_door_plans SET chain_verified=(
     SELECT chain_revision FROM ik_door_namespaces WHERE installation_id=? AND namespace=?) WHERE id=?`,...scope,id)]);
@@ -83,4 +91,5 @@ async function certifyLayer(request:DoorRequest,layer:Layer) {
     sql('UPDATE ik_door_plans SET record_verified=record_revision WHERE id=?',layer.id),
     assertion(sql('EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND record_count IN (?,record_total))',layer.id,original)),
   ]);
+  return snapshot.records.length;
 }

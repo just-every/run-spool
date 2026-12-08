@@ -3512,7 +3512,21 @@
         "modules/import-kit/src/storage/schema.ts",
         "modules/import-kit/src/storage/sqlite.ts",
         "modules/import-kit/src/types.ts"
-      ]
+      ],
+      "adapted": {
+        "src/modules/import-kit/src/door/record-seals.ts": "c5465e589bb47049348c34dec42a7daa4c410800",
+        "src/modules/import-kit/src/door/README.md": "c5465e589bb47049348c34dec42a7daa4c410800"
+      },
+      "acknowledged": {
+        "src/modules/import-kit/src/door/record-seals.ts": {
+          "sha256": "8ff3da825e668eb07286228362d65f91920f2eb5bb06d76f4d9d048aecb72aae",
+          "mode": "100644"
+        },
+        "src/modules/import-kit/src/door/README.md": {
+          "sha256": "1ac9bf6623a6598089a606d5540ea2babba16429988788008b853c6faf0acfd0",
+          "mode": "100644"
+        }
+      }
     },
     {
       "path": "src/modules/integrations/core",

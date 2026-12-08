@@ -2655,7 +2655,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "dc7a8a7b51528efb8fc20aa4693ff2a30002dedc45a10a738764028fddb8d39e",
+      "sha256": "0fd02f12b9fcf915587e6cb86c38668c10beedc8b6a1e4ccc01e310fafee7ef2",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -7395,7 +7395,7 @@
       "executable": false
     },
     "src/domain/sentry-import/business-routes.ts": {
-      "sha256": "764d75f81a05d42bdda48793d08af758e41700d1b7903a9b99a07f37c41db3d7",
+      "sha256": "feaa20b9399b682d1abaf00614b1c39f6bf6b484c9096cf6f83cabf0461009c3",
       "executable": false
     },
     "src/domain/sentry-import/context.ts": {
@@ -7411,7 +7411,7 @@
       "executable": false
     },
     "src/domain/sentry-import/delegated-import.server.ts": {
-      "sha256": "0b07838df91499817a1670cf7002af3053604196609d4038d2864abab9216598",
+      "sha256": "cbd0073d621d03ead77a943fc8f5b3f0e7d58eed06c5b96bf9bb6b793ddf94b5",
       "executable": false
     },
     "src/domain/sentry-import/delegated-policy.ts": {
@@ -7422,8 +7422,12 @@
       "sha256": "9dfa054cc90d9b33bf0a23cc756a9531459fefaa9b8e06599c0f49b19a28c01f",
       "executable": false
     },
+    "src/domain/sentry-import/door-refusal.ts": {
+      "sha256": "8ac1c05d73a8e7d370f34fbe6f9c77f8a2b95bf905acf854824449d782991f6c",
+      "executable": false
+    },
     "src/domain/sentry-import/door.server.ts": {
-      "sha256": "e6a7043bc879961cda79346de124cd9857aea3f033393f79cef3d9c6c96a432d",
+      "sha256": "301956f879c5fe3b862774b020fa88ad35bcbb889654bf8fd538e79d24672a14",
       "executable": false
     },
     "src/domain/sentry-import/event.ts": {
@@ -9535,7 +9539,7 @@
       "executable": false
     },
     "src/modules/import-kit/src/door/README.md": {
-      "sha256": "d05985ce80f3533cb3724350c00501f13c73eb7119f8561999f136274ae819e1",
+      "sha256": "1ac9bf6623a6598089a606d5540ea2babba16429988788008b853c6faf0acfd0",
       "executable": false
     },
     "src/modules/import-kit/src/door/record-chain.ts": {
@@ -9563,7 +9567,7 @@
       "executable": false
     },
     "src/modules/import-kit/src/door/record-seals.ts": {
-      "sha256": "abb0ec44b1c6789d72f461452e383a49c8b5d7672e9356c17bc96907feb577b0",
+      "sha256": "8ff3da825e668eb07286228362d65f91920f2eb5bb06d76f4d9d048aecb72aae",
       "executable": false
     },
     "src/modules/import-kit/src/door/record-verification.ts": {
@@ -12807,7 +12811,7 @@
       "executable": false
     },
     "tests/sentry-import/cold-upgrade.mjs": {
-      "sha256": "c21b5f33fbc1ff7de21350a3ee6336ac052209d8034e2d1fb91947e6b733bd40",
+      "sha256": "d1bf6f0284abd62921c94971d83ad6d384c1b4b56c6ecf2f1d4ea42f227d4061",
       "executable": false
     },
     "tests/sentry-import/company-move.mjs": {
