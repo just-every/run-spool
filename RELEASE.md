@@ -4,6 +4,7 @@ An agent can write a note on an issue's timeline through Spool's agent door, and
 
 - `spool.issues.comment` adds a note to an issue's timeline: an issue and up to 4,000 characters of text. It is the workbench's own comment, so people see it in the issue's Discussion with the agent named as its author ("<sponsor>'s agent") and the timeline entry marked as an agent's. It needs the `spool:issues` scope that acknowledge and resolve already need, is a standard-class change, and follows the same Pause, approval, replay and audit rules. `spool.issues.discussion`, read-only under `spool:evidence`, returns the issue's comments and timeline. A Business policy that already allows the standard class covers both. The installer triage grant is unchanged and does not include either.
 - The agent set-up guides (`docs/capture.md`, `docs/WITH-YOUR-AGENT.md`) now say that a sending Worker on the same Cloudflare account as Spool needs `compatibility_flags = ["global_fetch_strictly_public"]` in its wrangler config, otherwise its events get a 404.
+- Repair notes over 1000 characters (check notes over 300) are refused with an error naming the field and limit; put longer text in spool.issues.comment (Kettle fault #15).
 
 ### Updating
 

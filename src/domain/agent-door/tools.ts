@@ -7,7 +7,7 @@ import { catalogue } from './catalogue.mjs';
 import { nativeCall,authorizeNative } from './native';
 import { spoolTarget } from './targets';
 import { erasureApprovalItems, erasureEffectProducer } from './erasure-effects';
-import { repairLink,boundedText } from '../repairs/input';
+import { repairLink,boundedText,overRepairLimit } from '../repairs/input';
 import { scrub } from '../privacy';
 import { retentionPreview, retentionWindows } from '../retention-policy';
 import { findDestination, destinationChoices } from '../alerts/destinations.server';
@@ -66,6 +66,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    outputSchema:readOnly&&['projects','issues','proposals','corrections','releases','alerts','credentials','notifications'].includes(route)?{type:'object',required:['items'],properties:{items:{type:'array',items:{type:'object'}}}}:{type:'object'},classes,clauses,untrusted:true,
    target:(a,c)=>spoolTarget(env,route,a,c),
    async classify(a,c,completed){
+    if(!readOnly){const over=overRepairLimit(route,a);if(over)throw new ToolRefusal('invalid_arguments',over.message,{field:over.field,limit:over.limit,reason:over.message});}
     if(!readOnly)await authorizeNative(env,route,method,a,c);
     if(route==='connect'){
      if(!c.consent || c.person.role!=='owner'||localCredentialId(c.clientId))throw new ToolRefusal('not_found');

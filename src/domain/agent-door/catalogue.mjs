@@ -1,6 +1,8 @@
 // One catalogue for production registration, discovery, docs and conformance.
 const str={type:'string',minLength:1,maxLength:200};
 const text={type:'string',maxLength:4000};
+// Repair text fields hold less than the wide schema admits (their native route and column caps). The door refuses an over-cap value in classify, naming field and limit, before any native call; the field description says the cap up front.
+const bounded=(limit,hint)=>({...text,description:`Up to ${limit} characters${hint??''}.`});
 // Native cursors encode the query signature, ordering keys and record ID.
 const cursor={type:'string',minLength:1,maxLength:1024};
 const num={type:'integer',minimum:0};
@@ -42,9 +44,9 @@ const definitions=[
  ['reproducers.run','POST','reproducer-run',fields({id:str,release:str},['project','id']),false,['standard'],['AI-002']],
  ['reproducers.claim','POST','reproducer-claim',fields({id:str}),false,['standard'],['AI-002']],
  ['repairs.read','GET','repairs',fields({issue:str,id:str},['project','issue']),true,['standard'],['ERR-008','AI-004']],
- ['repairs.record','POST','repairs',fields({issue:str,link:text,note:text},['project','issue','link']),false,['standard'],['ERR-008']],
- ['repairs.check','POST','repair-check',fields({id:str,revision:num,name:str,outcome:{enum:['passed','failed','not_run']},note:text},['project','id','revision','name','outcome']),false,['standard'],['ERR-008','AI-004']],
- ['repairs.record_fact','POST','repair-fact',fields({id:str,revision:num,fact:{enum:['approved','merged','deployed','exercised']},release:str,note:text},['project','id','revision','fact']),false,['standard'],['ERR-008']],
+ ['repairs.record','POST','repairs',fields({issue:str,link:bounded(2048),note:bounded(1000,'; longer text goes in spool.issues.comment')},['project','issue','link']),false,['standard'],['ERR-008']],
+ ['repairs.check','POST','repair-check',fields({id:str,revision:num,name:{...str,maxLength:80,description:'Up to 80 characters.'},outcome:{enum:['passed','failed','not_run']},note:bounded(300,'; longer text goes in spool.issues.comment')},['project','id','revision','name','outcome']),false,['standard'],['ERR-008','AI-004']],
+ ['repairs.record_fact','POST','repair-fact',fields({id:str,revision:num,fact:{enum:['approved','merged','deployed','exercised']},release:str,note:bounded(1000,'; longer text goes in spool.issues.comment')},['project','id','revision','fact']),false,['standard'],['ERR-008']],
  ['fixes.read','GET','fixes',fields({issue:str}),true,['standard'],['AI-003']],
  ['fixes.create','POST','fixes',fields({reproducer:str,run:str,repository:str,base:str,flow:str,durationMinutes:{type:'integer',minimum:1,maximum:10080}},['project','reproducer','run','repository','flow']),false,['standard'],['AI-003']],
  ['fixes.advance','POST','fix-advance',fields({id:str}),false,['external'],['AI-003']],

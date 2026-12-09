@@ -77,6 +77,13 @@ try{
  assert.match(repair.recordedBy,/Agent door conformance for Dana Engineer/);assert.notEqual(repair.observation.verdict,'fixed');
  const checked=done(await app.call('spool.repairs.check',{project,id:repair.id,revision:repair.revision,name:'Agent reported unit check',outcome:'passed',note:'Asserted, not an independent observation.',idempotency_key:randomUUID()}));
  assert.notEqual(checked.observation.verdict,'fixed');
+ // A repair note over its limit is refused naming the field and the limit before any native call; the limit itself is taken.
+ const longNote=await app.call('spool.repairs.record',{project,issue,link:'https://github.com/just-every/run-spool/pull/43',note:'x'.repeat(1001),idempotency_key:randomUUID()});
+ assert.equal(code(longNote),'invalid_arguments');assert.deepEqual([longNote._meta['com.runeditrun/error'].field,longNote._meta['com.runeditrun/error'].limit],['note',1000],'The refusal names the field and the limit');assert.match(longNote._meta['com.runeditrun/error'].reason,/Note must be 0 to 1000 characters/);
+ assert.equal(code(await app.call('spool.repairs.check',{project,id:repair.id,revision:checked.revision,name:'Over the limit',outcome:'passed',note:'x'.repeat(301),idempotency_key:randomUUID()})),'invalid_arguments');
+ assert.equal(done(await app.call('spool.repairs.record',{project,issue,link:'https://github.com/just-every/run-spool/pull/44',note:'x'.repeat(1000),idempotency_key:randomUUID()})).note.length,1000);
+ const nativeLong=await app.request(`/api/projects/${project}/repairs`,'POST',{issue,link:'https://github.com/just-every/run-spool/pull/45',note:'x'.repeat(1001)});
+ assert.equal(nativeLong.status,400,'The native repair route refuses an oversize note as a client error, not a failure');assert.equal((await nativeLong.json()).error,'Note must be 0 to 1000 characters');
  const selectedRepair=done(await app.call('spool.repairs.read',{project,issue,id:repair.id}));
  assert.equal(selectedRepair.repairs[0].revision,checked.revision,'The selected native repair exposes its current revision for subsequent claims');
  assert.equal(code(await app.call('spool.repairs.read',{project,issue,id:'not-a-repair'})),'not_found','A selected missing repair has no record projection');

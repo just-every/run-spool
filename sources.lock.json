@@ -2663,7 +2663,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "8cc9cb04d8fa322a411c3f8bc06369aae38712d0926d9e67fb0ede14c38a5a62",
+      "sha256": "4bddb6590d93e87e0c3a3012cf5fb488fc0cd703a09b943be5dfca3cc0877111",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4643,11 +4643,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "29d6133bf6a7b27f9bb6450026992e533c8cc3460b145283376dafb10243a5f0",
+      "sha256": "9b104dc4bb828c51e6af82af94090d3b3094380d3ab09621f146767ea608ae85",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "80057b444644292e749dee6d4ebb4a5e689c03db792d3830b8907940a2e9dfb4",
+      "sha256": "cf90f3ab20e44689bbdbc085bc0728dfc9dbd59894cbfbae1e6c3aeeb81ffebf",
       "executable": false
     },
     "rer-project.json": {
@@ -5807,7 +5807,7 @@
       "executable": false
     },
     "src/domain/agent-door/catalogue.mjs": {
-      "sha256": "906fafd2cebd925465cc2e76c635f92adfd51c3cccf5771791dd5d25989b479a",
+      "sha256": "cfb1bf5228ed36824f88e2f7f2f2201504b28840f9912ce3f1437c3735afac37",
       "executable": false
     },
     "src/domain/agent-door/context.ts": {
@@ -5907,7 +5907,7 @@
       "executable": false
     },
     "src/domain/agent-door/tools.ts": {
-      "sha256": "a6ebddeaeead8d5bba1abd0788ba590109bf7549d95b3f6e5f0aa8355efe9d28",
+      "sha256": "f6d76cb2c2febb89d522c051cb9987438f8ecc6812b44c7c8d931d53bc5c0bee",
       "executable": false
     },
     "src/domain/agent-door/triage-effects.ts": {
@@ -7071,7 +7071,7 @@
       "executable": false
     },
     "src/domain/repairs/input.ts": {
-      "sha256": "1d3b77b3e66c6a80f4a0cbafa651ae64b20333a5ca1937748f18bf7b058dc816",
+      "sha256": "a558b346f986f42ade2d51132576189a9bd9efb108e77f17f37b0c12d0406117",
       "executable": false
     },
     "src/domain/repairs/observation.ts": {
@@ -7083,7 +7083,7 @@
       "executable": false
     },
     "src/domain/repairs/routes.ts": {
-      "sha256": "54025446469fd695dc66f0f37721031f346afabc2ff0a4de7c4023d0cdd16e65",
+      "sha256": "0f7e2aab964ecdee6dec3bb5bddfa27da8dc0f148e62076a5dc573cde716af3b",
       "executable": false
     },
     "src/domain/repairs/view.ts": {
@@ -11623,7 +11623,7 @@
       "executable": false
     },
     "tests/agent-door.mjs": {
-      "sha256": "660a15f38ceffc7278207faad55da5e35341f925f4ad20eae5331ff09d2e7389",
+      "sha256": "fd641dfca912fdbc4c310f9c23c1c6298d025335076f2700af1b70787aa96fb6",
       "executable": false
     },
     "tests/agent-door/audit-contract.mjs": {
