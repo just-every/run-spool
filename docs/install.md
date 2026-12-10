@@ -46,7 +46,7 @@ With rer dev v2 (using the rer version pinned in [package.json](../package.json)
 
 The company's agent can claim the native owner, name the installation and prepare its first application in one `rer setup`. The project's ingest key accepts events for that project. Generate it in the application's private configuration and put only the SHA-256 of the key's text in the answers. For a local walkthrough, this example creates both private files once, from the Spool checkout. Replace the example company, owner, release and website with the company's answers.
 
-Read the `fields` in [rer-setup.json](../rer-setup.json) for this checkout's input names. Use `WORKSPACE_NAME` for the company name and the `FIRST_PROJECT_*` fields for its first application. Omit `brandColor` from Spool's answers. The [hosted deploy dry run](HOSTED.md#first-install) lists the answer names rer accepted.
+Read the `fields` in [rer-setup.json](../rer-setup.json) for this checkout's input names. Use `WORKSPACE_NAME` for the company name and the `FIRST_PROJECT_*` fields for its first application. Omit `brandColor` and `company.brandColor` from Spool's answers. The [hosted deploy dry run](HOSTED.md#first-install) lists the answer names rer accepted.
 
 ```sh
 umask 077

@@ -96,7 +96,7 @@ Confirm that this Worker serves this origin in the intended Cloudflare account a
 rer business call mail.sender --tool "$SPOOL_WORKER" --address "$SPOOL_ORIGIN" --env-file ".rer/deploy/$SPOOL_ENV.env"
 ```
 
-Use the company manager's connected Business and a rer launcher at 0.2.226 or later that lists `--pair` in `rer deploy --help`. Set `SPOOL_REPORTED_APP` to the reported tool's `app` from `rer business installations list --json`. Save the response and trust file in a private directory unique to this environment and run.
+Use the company manager's connected Business and a rer launcher at 0.2.226 or later. Check the first line of `rer --version` for the launcher version. Set `SPOOL_REPORTED_APP` to the reported tool's `app` from `rer business installations list --json`. Save the response and trust file in a fresh private directory under this checkout.
 
 ```sh
 umask 077
