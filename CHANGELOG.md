@@ -1,3 +1,17 @@
+## 0.7.63 — 2026-12-10
+
+An agent can read Spool's event log: `spool.events.list` now works through the agent door, and the door publishes its `events:read` scope.
+
+- Spool's agent surface listed `spool.events.list` under `events:read`, but the door did not offer it: the scope was missing from the published scopes and the tool answered `capability_not_declared`. Both are served now (Run Edit Run fault #65).
+- The log holds what people and agents changed, approvals, reviews and policy adoption, oldest first. Events about project records also need `spool:evidence`, and an event is shown only while its record can still be read. SDK intake is not an event. A call checks at most 40 records, so it can return fewer than `limit`: pass `cursor` as `after` to read on until no events come back and the cursor stops moving.
+- The log stays readable while a project is being erased; an owner erasure still closes it. The installer triage grant is unchanged and does not include it.
+
+Save a private native archive before updating. Use rer 0.2.209 with the existing Worker, bindings and D1, and record the serving Worker version and the immediate pre-upgrade D1 Time Travel bookmark. Preserve the installation's import setting. Version 0.7.63 adds no migration over 0.7.62. From 0.7.59 or earlier, first follow the 0.7.60 update steps, which add `0130_agent_door_effect_head.sql` and `0131_agent_door_receiver_qualification.sql`.
+
+An agent that wants the event log asks for access again with `events:read` and `spool:evidence`; other access is unchanged.
+
+To put back 0.7.62, redeploy the retained signed 0.7.62 Worker to the same D1 and bindings. There is no D1 step: 0.7.63 adds no table or column, and 0.7.62 already records the same events. 0.7.62 no longer serves `spool.events.list`. For a release older than 0.7.62, follow that release's put-back steps. Use 0.7.63 or 0.7.62 for archives and erasure.
+
 ## 0.7.62 — 2026-12-10
 
 An agent can write a note on an issue's timeline through Spool's agent door, and Spool's set-up guide for agents says what a Worker on the same Cloudflare account as Spool needs to reach it.
