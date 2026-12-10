@@ -1,6 +1,6 @@
 import { captureException, type CaptureOptions } from '../../domain/capture';
 
-// Both setup and Capture call this same location, so a fresh event has the same
+// Both Capture and the new-key dialog call this location, so a fresh event has the same
 // fingerprint. It remains explicitly separate from real application errors.
 export function testException() {
   try { const order: any = {}; order.customer.email; throw new Error('Unexpected test result'); }

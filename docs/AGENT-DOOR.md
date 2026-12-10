@@ -40,7 +40,28 @@ After the designated owner has been claimed and Business has bound its sponsor a
 
 Supply `workspace`, `projectId`, `name` and `ingestKeySha256`. Generate a random 32-byte ingest key in the application's private configuration and hash its lowercase hex text. Optional fields are `website` (an exact HTTP or HTTPS origin such as `https://checkout.example`), `release` and `build` (defaults `1.0.0` and `local`), and `ownerName` (the initial display name of the existing owner). Spool creates the organization if needed and connects the project, registered build and exact-project ingest grant in one transaction. The result contains `id`, `name` and `created`. The connection applies to the first project only. A different workspace, another project, or a conflicting credential is refused.
 
-The application can now submit a native event at `/api/ingest/{projectId}`. Verify its issue through `spool.issues.list`. Owners use their normal sign-in and land in the project workbench. For an installation managed from a local checkout, the agent can do the same setup with [rer setup answers](install.md#set-up-a-company-from-answers).
+For ordinary setup, use health, the signed owner claim and `spool.projects.list`. Owners use their normal sign-in and land in the workbench. For a local checkout, see [rer setup answers](install.md#set-up-a-company-from-answers).
+
+### Verify intake quietly
+
+When intake proof is required before real traffic, call `spool.projects.verify_intake` on the paired installation's `/mcp` door. Use the existing `spool:projects` scope, the current company policy for the standard class and a project sponsor who can manage its ingest keys. Request the scope through `app.access` for the confirmed installation. Compute `ingestKeySha256` from the actual application key as stored, with no trailing newline. Keep the raw key and access token private.
+
+Send a JSON-RPC `tools/call` with these parameters, using a fresh `idempotency_key` for each new check. Retry a call with the same key and arguments to retrieve its original result.
+
+```json
+{
+  "name": "spool.projects.verify_intake",
+  "arguments": {
+    "project": "checkout",
+    "release": "1.4.0",
+    "build": "web-4",
+    "ingestKeySha256": "<64 lowercase hexadecimal characters>",
+    "idempotency_key": "<unique request ID>"
+  }
+}
+```
+
+Record `structuredContent.outcome: "verified"` with its project, release, build, `sampleId` and `checkedAt`. The server checks the active project key, native normalization, intake filters and registered release/build against its own synthetic envelope. No issue, occurrence or alert is created. Use the signed-in **Verify intake quietly** action for the same receipt in the workbench. An application posting to `/api/ingest/{project}` always enters ordinary capture and alert admission, including when its payload resembles a setup sample.
 
 ## Supported triage work
 

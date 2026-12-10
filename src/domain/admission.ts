@@ -29,19 +29,22 @@ export interface IngestScope { project:string; keyHash:string; foreign:string|nu
 export function authorizeIngest(c:any,project:string,key:string|undefined){
   return authorizeIngestDigest(c,project,async()=>key?credentialDigest(c.req.raw,key):'');
 }
-export async function authorizeIngestDigest(c:any,project:string,digest:()=>Promise<string>):Promise<{scope:IngestScope}|{response:Response}>{
+export async function authorizeIngestDigest(c:any,project:string,digest:()=>Promise<string>,recordUse=true):Promise<{scope:IngestScope}|{response:Response}>{
   c.header('Vary','Origin');
   const policy=await ingestOrigin(c.env.DB,project,c.req.header('origin'),c.env.AUTH_ORIGIN,c.req.header('referer'));
 
   if(policy.allowed&&policy.cors)c.header('Access-Control-Allow-Origin',policy.cors);
   const keyHash=await digest();
   const fence=`hash=? AND project=? AND kind='ingest' AND revoked IS NULL AND ${mintedByCurrentPerson} AND ${await mintAdmission(c.req.raw)}`;
-  const grant=keyHash&&(policy.allowed
+  const grant=keyHash&&(policy.allowed&&recordUse
    ? await stmt(c.env.DB,`UPDATE credentials SET last_used=? WHERE ${fence} RETURNING 1`,Date.now(),keyHash,project).first()
    : await stmt(c.env.DB,`SELECT 1 FROM credentials WHERE ${fence}`,keyHash,project).first());
   if(!grant)return {response:policy.allowed?c.json({outcome:'rejected',reason:'invalid_ingest_key'},401):c.json({outcome:'rejected',reason:policy.domain.reason},403)};
   const scope={project,keyHash,foreign:policy.foreign,revision:policy.revision,policy:policy.policy,domain:policy.domain};
-  if(!policy.allowed){await ingestBatch(c,scope,[outcomeStatement(c.env.DB,project,'filtered'),outcomeStatement(c.env.DB,project,'filtered:allowed_domains')]);return {response:c.json({outcome:'filtered',reason:policy.domain.reason,filters:['allowed_domains']},403)}}
+  if(!policy.allowed){
+   if(recordUse)await ingestBatch(c,scope,[outcomeStatement(c.env.DB,project,'filtered'),outcomeStatement(c.env.DB,project,'filtered:allowed_domains')]);
+   return {response:c.json({outcome:'filtered',reason:policy.domain.reason,filters:['allowed_domains']},403)};
+  }
   return {scope};
 }
 function authority(c:any,scope:IngestScope){
@@ -76,6 +79,10 @@ export function dispatchAfterCapture(env: AlertEnvironment, id: string) {
  return import('./alerts/dispatch').then(({dispatchAdmitted})=>dispatchAdmitted(env,id));
 }
 
+export function captureFilterMatches(c:any,scope:IngestScope,event:Envelope) {
+ return matchInbound(event,scope.policy,inboundMetadata(event,{origin:c.req.header('origin'),referer:c.req.header('referer'),userAgent:c.req.header('user-agent'),clientIp:c.req.header('cf-connecting-ip'),domainAllowed:scope.domain.allowed}));
+}
+
 export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:string,sentryIntake=false,identity?:PreparedIdentity,preScrubbed?:{
  jobs:D1PreparedStatement[];
  clean?:(text:string)=>string;
@@ -89,7 +96,7 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
   const duplicate=async(row:any)=>{await record(row.digest===digest?'duplicate':'conflict');return c.json({outcome:row.digest===digest?'duplicate':'conflict',issue:row.issue},row.digest===digest?200:409)};
   try{
     const scrubbed=preScrubbed?null:await prepareScrubbing(db,project,event,identity?.scrubbingKey),privacy=preScrubbed??scrubbed!;if(scrubbed)event=normalize(scrubbed.document);
-    const matches=matchInbound(event,scope.policy,inboundMetadata(event,{origin:c.req.header('origin'),referer:c.req.header('referer'),userAgent:c.req.header('user-agent'),clientIp:c.req.header('cf-connecting-ip'),domainAllowed:scope.domain.allowed}));
+    const matches=captureFilterMatches(c,scope,event);
     if(matches.length){await ingestBatch(c,scope,[outcomeStatement(db,project,'filtered'),...matches.map(id=>outcomeStatement(db,project,'filtered:'+id))]);return c.json({outcome:'filtered',reason:'inbound_filter',filters:matches},202)}
     const precheck=(await stmt(db,`SELECT e.digest,e.issue,
      CASE WHEN e.id IS NULL THEN (SELECT COALESCE(SUM(count),0) FROM outcomes WHERE project=?1 AND window>=?3

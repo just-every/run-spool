@@ -88,10 +88,10 @@ export async function firstProjectJourney(browser, origin, width) {
   await tabTo(page.getByRole('link',{name:'Manage allowed websites',exact:true}),'Manage allowed origins link');
   let releaseTest;
   const testHeld=new Promise(resolve=>{releaseTest=resolve});
-  const sampleRoute='**/api/ingest/journey';
+  const sampleRoute='**/api/projects/journey/intake-proof';
   await page.route(sampleRoute,async route=>{await testHeld;await route.continue()},{times:1});
   try {
-   await tabTo(page.getByRole('button',{name:'Send test error',exact:true}),'Send test error button');
+   await tabTo(page.getByRole('button',{name:'Verify intake quietly',exact:true}),'Quiet intake button');
    const testSent=page.waitForRequest(sampleRoute);
    await page.keyboard.press('Enter');
    await testSent;
@@ -101,9 +101,9 @@ export async function firstProjectJourney(browser, origin, width) {
    await waiting.scrollIntoViewIfNeeded();
    await inspect('sending');
   } finally {releaseTest();}
-  await page.getByRole('status').filter({hasText:'New alert raised'}).waitFor();
-  const testIssue=page.getByRole('link',{name:'Open the test issue',exact:true});await tabTo(testIssue,'Open the test issue link');
-  const issueId=decodeURIComponent((await testIssue.getAttribute('href')).split('/').at(-1));const testRow=(await (await request.get(origin+'/api/projects/journey/issues')).json()).find(row=>row.id===issueId);assert.ok(testRow,'the test error became an issue');assert.match(testRow.title,/test/i,'the first-run test has a recognizable issue title');
+  await page.getByRole('status').filter({hasText:'Intake verified'}).waitFor();
+  assert.deepEqual(await (await request.get(origin+'/api/projects/journey/issues')).json(),[]);
+  assert.deepEqual(await (await request.get(origin+'/api/projects/journey/alerts')).json(),[]);
   const captured=await fromApp();assert.equal(captured.status,201,'the allowed app uses its scoped key without the owner gate');assert.equal((await captured.json()).outcome,'accepted');
   await tabTo(page.getByRole('button',{name:'Copy Sentry DSN',exact:true}),'Copy Sentry DSN button');await page.keyboard.press('Enter');
   assert.equal(await page.evaluate(async()=>await navigator.clipboard.readText()),await dsn.innerText(),'copy retains the once-shown DSN');await page.evaluate(()=>navigator.clipboard.writeText(''));await inspect('sent');

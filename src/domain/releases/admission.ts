@@ -3,8 +3,8 @@ import { normalize,scrub,type Envelope } from '../privacy';
 import { sentryRelease,releaseVersionKey } from './identity';
 import { decodeReleasePolicy,releasePolicyStatement,autoReleaseAllowed,releasePolicyFence } from './policy';
 import { shaReleaseStatement } from '../commits/register';
-export async function prepareRelease(db:D1Database,project:string,input:Envelope,sentryIntake:boolean){
- await ensureReleaseOrderKeys(db,project);
+export async function prepareRelease(db:D1Database,project:string,input:Envelope,sentryIntake:boolean,updateOrder=true){
+ if(updateOrder)await ensureReleaseOrderKeys(db,project);
  const sentry=sentryIntake&&!!input.sentry,jobs:D1PreparedStatement[]=[],notes:string[]=input.sentry?.truncation.some(n=>n.path==='release'&&n.reason==='invalid_release_name')?['invalid_release_name']:[];let event=input;
  const reads=[releasePolicyStatement(db,project)];
  if(event.release)reads.push(db.prepare(`SELECT r.created,

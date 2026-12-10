@@ -113,16 +113,52 @@ export async function firstProject() {
   assert.equal(await invalid.DB.prepare('SELECT 1 FROM oa_bootstrap').first(),null,'invalid answers cannot spend the claim');
  } finally {await invalid.close();}
 
- const claimed=await agentRuntime(bindings);
+ const relayUrl='https://relay.example.test/send';
+ const claimed=await agentRuntime({...bindings,MAIL_RELAY_URL:relayUrl,MAIL_RECIPIENTS:'owner'},undefined,{mailProvider:'rer'});
  try {
   await ownerLanding(claimed,args);
   const [route] = await claimed.json('/api/projects/checkout/alerting/rules');
   assert.equal(route.enabled,1);
   assert.deepEqual(JSON.parse(route.kinds),['new_issue']);
+  const tool='spool.projects.verify_intake';
+  await claimed.adopt();
+  const params={project:args.projectId,release:args.release,build:args.build,ingestKeySha256:args.ingestKeySha256};
+  const check=(overrides={})=>claimed.call(tool,{...params,...overrides,idempotency_key:randomUUID()},{scope:'spool:projects'});
+  const limited=await claimed.mcp('tools/call',{name:tool,arguments:{...params,idempotency_key:randomUUID()}},{scope:'spool:evidence'},undefined,403);
+  assert.equal(limited.error.data.code,'insufficient_scope');
+  const result=await check();
+  assert.ok(!result.isError,JSON.stringify(result));
+  const {outcome,project,release,build,sampleId,checkedAt}=result.structuredContent;
+  assert.deepEqual({outcome,project,release,build},{outcome:'verified',project:args.projectId,release:args.release,build:args.build});
+  assert.ok(sampleId&&Date.parse(checkedAt)>0);
+  const invalidKey=await check({ingestKeySha256:'0'.repeat(64)});
+  const invalidBuild=await check({build:'missing'});
+  assert.equal(invalidKey._meta['com.runeditrun/error'].reason,'invalid_ingest_key');
+  assert.equal(invalidBuild._meta['com.runeditrun/error'].reason,'unregistered_release_or_build');
+  const unauthenticated=await claimed.request('/api/projects/checkout/intake-proof','POST',{
+   release,build,ingestKeySha256:args.ingestKeySha256,
+  },{Cookie:'',Authorization:'Bearer '+key});
+  assert.equal(unauthenticated.status,401);
+  const tables=['events','issues','alerts','alert_intents','alert_history','alert_mail_jobs','alert_mail_attempts','integration_deliveries'];
+  const counts=async()=>Object.fromEntries(await Promise.all(tables.map(async table=>[
+   table,(await claimed.DB.prepare(`SELECT COUNT(*) n FROM ${table}`).first()).n,
+  ])));
+  const beforeCron=await counts();
+  assert.ok(Object.values(beforeCron).every(count=>count===0));
+  assert.equal(claimed.relay.length,0);
+  await claimed.schedule(Date.now()+300000);
+  const afterCron=await counts();
+  assert.deepEqual(afterCron,beforeCron);
+  assert.equal(claimed.relay.length,0);
+  console.log(JSON.stringify({receipt:{project,release,build,sampleId,checkedAt},beforeCron,afterCron,relayPosts:claimed.relay.length}));
   await customerCapture(claimed,key,args);
   await claimed.schedule(Date.now());
   const jobs = (await claimed.DB.prepare('SELECT message FROM alert_mail_jobs WHERE project=?').bind(args.projectId).all()).results;
   assert.deepEqual(jobs.map(job=>JSON.parse(job.message).to),[[testOwner]]);
+  assert.equal(claimed.relay.length,1);
+  const [alert]=await claimed.json('/api/projects/checkout/alerts');
+  assert.equal(alert.kind,'new_issue');
+  console.log(JSON.stringify({ordinaryCapture:alert.kind,relayPosts:claimed.relay.length,mailJobs:jobs.length}));
   const replay=await claimed.request('/auth/bootstrap','POST',{token:testSetupToken,displayName:'Different owner'});assert.equal(replay.status,409);
   assert.equal((await claimed.json('/api/projects/checkout/keys')).length,1);
   assert.deepEqual((await claimed.json('/api/projects/checkout/alerting/rules')).map(rule=>rule.id),[route.id]);

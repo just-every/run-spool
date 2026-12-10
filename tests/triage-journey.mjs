@@ -260,6 +260,13 @@ try {
 
  if(width===1440) {
   await page.goto(origin+'/projects/cedar/capture');await page.getByLabel('Project ingest key',{exact:true}).fill(project.ingestKey);
+  const beforeProof=await api('/api/projects/cedar/issues');
+  const proof=page.waitForResponse(response=>response.url()===origin+'/api/projects/cedar/intake-proof'&&response.request().method()==='POST');
+  await page.getByRole('button',{name:'Verify intake quietly',exact:true}).click();
+  assert.equal((await (await proof).json()).outcome,'verified');
+  await expect(page.locator('#test-capture [role="status"]').filter({hasText:'Intake verified'})).toBeVisible();
+  assert.deepEqual(await api('/api/projects/cedar/issues'),beforeProof);
+  for(const screen of [1440,390])await capture('capture-intake-proof',screen,screen===1440);await page.setViewportSize({width,height:900});
   // The UI sends a real native envelope. Replay its same message and exact
   // frames as an ordinary TypeError to isolate the test marker's grouping.
   const sent=page.waitForResponse(response=>response.url()===origin+'/api/ingest/cedar'&&response.request().method()==='POST');
@@ -267,12 +274,12 @@ try {
   const ingest=async value=>{const response=await fetch(origin+'/api/ingest/cedar',{method:'POST',headers:{Origin:origin,Authorization:'Bearer '+project.ingestKey,'Content-Type':'application/json'},body:JSON.stringify(value)});assert.equal(response.status,201);return response.json();};
   const real=await ingest({...event,eventId:crypto.randomUUID(),type:'TypeError',environment:'production'});assert.notEqual(test.issue,real.issue,'a test never joins the real issue with the same message and frames');
   const repeated=page.waitForResponse(response=>response.url()===origin+'/api/ingest/cedar'&&response.request().method()==='POST');await page.getByRole('button',{name:'Send the test error again',exact:true}).click();assert.equal((await (await repeated).json()).issue,test.issue);
-  await expect(page.locator('#test-capture [role="status"]')).toContainText('Test error received.');
+  await expect(page.locator('#test-capture [role="status"]').filter({hasText:'Test error received.'})).toBeVisible();
   for(const screen of [1440,390])await capture('capture-test-result',screen,screen===1440);await page.setViewportSize({width,height:900});
-  // Setup's send control and Capture share the same sample location.
+  // The new-key dialog and Capture share the same ordinary sample location.
   await page.getByRole('button',{name:'Create ingest key',exact:true}).click();
   const setupSample=page.waitForResponse(response=>response.url()===origin+'/api/ingest/cedar'&&response.request().method()==='POST');
-  await page.getByRole('button',{name:'Send test error',exact:true}).click();assert.equal((await(await setupSample).json()).issue,test.issue,'the setup send path groups with Capture');
+  await page.getByRole('button',{name:'Send test error',exact:true}).click();assert.equal((await(await setupSample).json()).issue,test.issue,'the new-key sample groups with Capture');
   await page.goto(origin+'/projects/cedar/issues/'+test.issue);
   await expect(page.getByRole('combobox',{name:'Resolution',exact:true})).toHaveCount(0);
   await page.getByRole('button',{name:'Resolve',exact:true}).click();

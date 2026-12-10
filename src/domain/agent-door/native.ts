@@ -17,6 +17,7 @@ export function nativePath(route:string,a:Args) {
  switch(route){
  case 'connect':return '/api/organization/projects';
  case 'projects': return '/api/projects';
+ case 'intake-proof':return `${p}/intake-proof`;
  case 'issues':case 'outcomes':case 'releases':case 'deployments':return `${p}/${route}`;
  case 'issue':return `${p}/issues/${e(a.issue)}`;
  case 'packet':return `${p}/issues/${e(a.issue)}/packet`;

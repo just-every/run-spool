@@ -119,13 +119,18 @@ export function normalizeCapture(document:unknown,clean=captureScrubber()) {
  return normalize(normalize(document,clean),clean);
 }
 
+export async function prepareNativeEvent(env:CaptureBindings,project:string,document:unknown) {
+ const privacy=await prepareScrubbing(env.DB,project,document);
+ // Use the same scrubber across the native validation passes.
+ const clean=captureScrubber();
+ const event=env.normalizeCapture ? await env.normalizeCapture(privacy.document) : normalizeCapture(privacy.document,clean);
+ return {privacy,clean,event};
+}
+
 export async function nativeAdmission(c:IngestContext,scope:IngestScope,text:string) {
   try{
     const parsed=JSON.parse(text);
-    const privacy=await prepareScrubbing(c.env.DB,scope.project,parsed);
-    // Use the same scrubber across the native validation passes.
-    const clean=captureScrubber();
-    const event=c.env.normalizeCapture ? await c.env.normalizeCapture(privacy.document) : normalizeCapture(privacy.document,clean);
+    const {privacy,clean,event}=await prepareNativeEvent(c.env,scope.project,parsed);
     return admitEvent(c,scope,event,await hash(canonical(parsed)),false,undefined,{...privacy,clean,normalized:true,
      planCapture:c.env.planCapture,onAlertAdmitted:c.env.onAlertAdmitted,
     });

@@ -11,6 +11,7 @@ import { captureStatus, type CaptureOutcomes } from './captureStatus';
 import { SdkSetup, SentryIntake } from './SdkSetup';
 import { ClientKeySetup } from './ClientKeySetup';
 import { SourceMapSetup } from './SourceMapSetup';
+import { IntakeProof } from './IntakeProof';
 export function CaptureView({ project, projectName, releases, issues, outcomes, busy, request, run, refresh, onReleases, onIssue, readOnly = false, manageProject = true, manageOrganization = true, initialKey = '', initialDsn, onKeyDismiss }: {
   onKeyDismiss?: () => void; initialKey?: string; initialDsn?: string; project: string; projectName: string; releases: any[]; issues: any[]; outcomes: CaptureOutcomes | null; busy: boolean; request: Request; run: Run; refresh: () => void; onReleases: () => void; onIssue: (id: string) => void; readOnly?: boolean; manageProject?: boolean; manageOrganization?: boolean;
 }) {
@@ -42,8 +43,10 @@ export function CaptureView({ project, projectName, releases, issues, outcomes, 
       catch { setOutcome({outcome:'not_sent',reason:'unregistered_release_or_build'});return; }
       const received=await sendTestSample({endpoint,project,ingestKey:key,release:sampleRelease.name,build:sampleRelease.build,environment:'spool-test',credentials:'same-origin',onPreview:event=>{setPreview(event);setLastCapture({project,key,event})}});
       setOutcome(await testResult(request,project,received));refresh();
-    }); }}><Field label="Project ingest key" type="password" autoComplete="off" required value={key} onChange={e=>setKey(e.target.value)}/><button className="primary-button" disabled={busy}>Send the test error again</button></form>
-      <p>Sends {branding.name}’s sample error with this key, registering release {release?.name??'1.0.0'} first, so you can expect a new test issue, another event on the same issue, or a regression if you resolved it.</p>
+    }); }}><Field label="Project ingest key" type="password" autoComplete="off" required value={key} onChange={e=>setKey(e.target.value)}/>
+      <IntakeProof key={JSON.stringify([project,release?.name,release?.build])} project={project} ingestKey={key} release={release?.name??''} build={release?.build??''} request={request} disabled={busy} />
+      <button className="primary-button" disabled={busy}>Send the test error again</button></form>
+      <p>Sending the test error records {branding.name}’s sample, registering release {release?.name??'1.0.0'} first. It can trigger your configured alerts on a new issue or regression.</p>
       {outcome&&<>
         <p role="status">{outcome.reason==='invalid_ingest_key'?<>That key isn’t valid for {projectName}. Paste the key you saved, or <a className="inline-link" href={hrefFor(project,'settings')+'#settings-projects'}>Create a new key</a>.</>:requiresRelease(outcome.reason)?<>Register a release first. <a className="inline-link" href={hrefFor(project,'releases')}>Go to release registration</a>.</>:outcome.outcome==='accepted'?testResultLabel(outcome):outcome.outcome==='duplicate'?'This test event was already received.':`Test error not confirmed: ${outcome.reason?receiptLabel(outcome.reason):'check your connection and key'}.`}</p>
         {outcome.issue&&<button className="text-button" onClick={()=>onIssue(outcome.issue)}>Open captured issue</button>}

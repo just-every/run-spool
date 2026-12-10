@@ -60,22 +60,21 @@ export function SentryIntake({ dsn }: { dsn?: string }) {
 }
 
 /** Registers the release if it is new, then sends one real exception through the same capture code the SDK ships. */
-export function SendTestError({ project, ingestKey, release, build, request, onReceived, onSendingChange, buttonLabel = 'Send test error' }: { buttonLabel?: string; project: string; ingestKey: string; release: string; build: string; request: Request; onReceived?: () => void; onSendingChange?: (sending: boolean) => void }) {
+export function SendTestError({ project, ingestKey, release, build, request, onReceived, buttonLabel = 'Send test error' }: { buttonLabel?: string; project: string; ingestKey: string; release: string; build: string; request: Request; onReceived?: () => void }) {
   const [busy, setBusy] = useState(false), [outcome, setOutcome] = useState<any>(null), [failure, setFailure] = useState('');
   async function send() {
     setBusy(true); setOutcome(null); setFailure('');
-    onSendingChange?.(true);
     try {
       await request(`/api/projects/${encodeURIComponent(project)}/releases`, 'POST', { name: release, build });
       const received = await testResult(request,project,await sendTestSample({ endpoint: location.origin, project, ingestKey, release, build, environment: 'spool-test', credentials: 'same-origin' }));
       setOutcome(received); if (received.outcome === 'accepted' || received.outcome === 'duplicate') onReceived?.();
     } catch (error) { setFailure((error as Error).message || 'The release could not be registered.'); }
-    finally { setBusy(false); onSendingChange?.(false); }
+    finally { setBusy(false); }
   }
   return <div className="send-test">
     <button className="primary-button" type="button" disabled={busy || !ingestKey} onClick={() => void send()}>{busy ? 'Sending…' : buttonLabel}</button>
     {!ingestKey&&<p>Paste your saved ingest key to enable the test. <a className="inline-link" href={hrefFor(project, 'capture')+'#test-capture'}>Open Capture</a>.</p>}
-    <p className="muted">Registers release <code>{release}</code> build <code>{build}</code> if it is new and sends {branding.name}’s sample with this key, so you can expect a new test issue, another event on the same issue, or a regression if you resolved it.</p>
+    <p className="muted">Registers release <code>{release}</code> build <code>{build}</code> if needed and records {branding.name}’s sample error. It can trigger your configured alerts on a new issue or regression.</p>
     <p role="status">{failure ? `Not sent: ${failure}` : !outcome ? '' : outcome.outcome === 'accepted' || outcome.outcome === 'duplicate' ? testResultLabel(outcome) : `Not received: ${outcome.reason ? receiptLabel(outcome.reason) : outcome.outcome}.`}</p>
     {outcome?.issue && <a className="inline-link" href={hrefFor(project, 'issues', outcome.issue)}>Open the test issue</a>}
   </div>;

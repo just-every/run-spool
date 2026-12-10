@@ -1,14 +1,15 @@
-# Spool 0.7.64
 
-The operator guide now names Spool's accepted company setup fields and shows how to pair the deployed Worker after checking its environment, installation ID and origin.
+# Spool 0.7.65
+
+Spool can verify a project's intake configuration quietly. The first-project and Capture screens offer a synthetic receipt, and paired Business managers can call spool.projects.verify_intake with the existing spool:projects scope.
 
 ### Updating
 
-This release changes the operator guide. An installed 0.7.63 Worker can keep serving. Use a rer launcher at 0.2.226 or later for trust-only pairing and follow the Worker identity and owner readback steps in docs/HOSTED.md. There are no migrations.
+Update the existing Worker to use the quiet intake check. Preserve its D1, deployment bindings, Business trust and import settings. There are no migrations. Health, signed owner verification and spool.projects.list still cover ordinary company setup.
 
 ### Rollback
 
-If you deployed 0.7.64 and need to put it back, redeploy the retained signed 0.7.63 Worker to the same bindings and D1. Preserve the environment's trust and import settings. No D1 restore is needed.
+To put back 0.7.64, redeploy the retained signed 0.7.64 Worker to the same D1 and bindings. No data restore is needed.
 
 ### Known limits
 

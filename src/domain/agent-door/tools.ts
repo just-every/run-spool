@@ -68,6 +68,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    async classify(a,c,completed){
     if(!readOnly){const over=overRepairLimit(route,a);if(over)throw new ToolRefusal('invalid_arguments',over.message,{field:over.field,limit:over.limit,reason:over.message});}
     if(!readOnly)await authorizeNative(env,route,method,a,c);
+    if(route==='intake-proof')return standard();
     if(route==='connect'){
      if(!c.consent || c.person.role!=='owner'||localCredentialId(c.clientId))throw new ToolRefusal('not_found');
      let project;

@@ -86,6 +86,7 @@ import { ownerBatch, ownerDatabase, custodian, custodyDatabase, type OwnerSessio
 
 import { apiAccess, apiError } from './api-middleware';
 import { ingestRoutes } from './ingest-api';
+import { intakeProofRoutes } from './intake-proof';
 
 const api = new Hono<{Bindings:Bindings;Variables:{owner:boolean;dev:boolean;project:string|null;minter:{id:string;version:number}|null;session:NativeAuthority}}>();
 api.route('/api/organization',memberRoutes);
@@ -108,6 +109,7 @@ const ownerDb=(c:any)=>ownerDatabase(c.env.DB,c.get('session'));
 api.use('*',apiAccess);
 api.onError(apiError);
 api.route('/',ingestRoutes);
+api.route('/api/projects',intakeProofRoutes);
 // The reproducer runner's single-use run tokens are its only authority.
 api.route('/api/sandbox',runnerRoutes);
 api.route('/api/projects',deployRoutes);

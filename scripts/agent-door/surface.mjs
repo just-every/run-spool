@@ -10,6 +10,7 @@ add('projects','projects.list',{});
 add('connect','projects.connect',{workspace:'Harbor Shop',name:fixture('projectName'),projectId:project,release:'1.0.0',build:'web-1',ingestKeySha256:fixture('ingestDigest')},['access','security','live']);
 journey.at(-1).expect[0].facts.direction='widens';
 journey.at(-1).expect[1].facts.setting='first project ingest credential';
+add('verify-intake','projects.verify_intake',{project,release:'1.0.0',build:'web-1',ingestKeySha256:fixture('ingestDigest')});
 add('issues','issues.list',{project});
 add('issue','issues.read',{project,issue});
 add('packet','packets.read',{project,issue});

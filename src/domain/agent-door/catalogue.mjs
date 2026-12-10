@@ -18,6 +18,7 @@ const definitions=[
  ['projects.list','GET','projects',object({}),true,['standard'],['TEAM-001']],
  ['projects.connect','POST','connect',object({workspace:str,ownerName:str,projectId:str,name:str,release:str,build:str,ingestKeySha256:{type:'string',pattern:'^[0-9a-f]{64}$'},website:{type:'string',maxLength:1024}},['workspace','projectId','name','ingestKeySha256']),false,['access','security','live'],['TEAM-001','ERR-004','ALERT-001']],
  ['projects.create','POST','projects',object({name:str}),false,['standard'],['TEAM-001']],
+ ['projects.verify_intake','POST','intake-proof',fields({release:str,build:str,ingestKeySha256:{type:'string',pattern:'^[0-9a-f]{64}$'}}),false,['standard'],['ERR-004']],
  ['issues.list','GET','issues',fields({state:{enum:['open','all']},limit:{type:'integer',minimum:1,maximum:100}},['project']),true,['standard'],['ERR-007']],
  ['issues.read','GET','issue',fields({issue:str}),true,['standard'],['ERR-007']],
  ['packets.read','GET','packet',fields({issue:str}),true,['standard'],['ERR-007','AI-001']],

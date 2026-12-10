@@ -2,7 +2,7 @@
 
 Spool learns about errors from your application through Spool's own SDK, `@just-every/spool`. Every error belongs to a project and to a release you have registered, so Spool can tell which build it came from.
 
-During first-project setup, **Send test error** checks the new key and release from Spool itself; choose **Continue to workbench** afterwards. To check errors from your own application, follow the steps below.
+For ordinary company setup, check health, verify the signed owner claim and read the first project through `spool.projects.list`. When setup also calls for intake proof, use **Verify intake quietly** in first-project setup or on **Capture**. Then choose **Continue to workbench**.
 
 The **Capture** page in the workbench walks through these steps for the selected project and fills in its own address and the latest release for you.
 
@@ -82,7 +82,9 @@ Spool's source map CLI adds a debug-ID registration line to the generated bundle
 
 Trigger an error in your application, then open **Capture** and choose **Check for events**. Open the received issue in **Issues** and check that its stack maps to your original source using the matching release, build and uploaded map.
 
-For a check from inside Spool, first-project setup has **Send test error**, which registers the release shown and sends one sample error with the new key. Choose **Continue to workbench** to see it in **Issues**. Later, **Capture test exception** on **Capture** sends a test using your ingest key and a release you already registered. Both are labelled as Spool sample evidence in the issue, without a map-upload or reproducer step. These tests check ingestion from Spool's own origin; they do not check your app's origin, SDK installation or source maps.
+**Verify intake quietly** checks the project key, registered release and build, and native validation for a synthetic sample. First-project setup registers the release and build first. In **Capture**, choose a registered release and paste the project ingest key. A successful check shows a receipt ID. It creates no issue, occurrence, alert or notification. A company manager can run the same [quiet intake check](AGENT-DOOR.md#verify-intake-quietly) through the paired agent door.
+
+**Send the test error again** on **Capture** records a real sample as a labelled issue. It can trigger configured alerts, including regression and delayed rules. Use this action when you intend to test ordinary capture and alert behavior. To prove your own app's origin, SDK, source maps or end-to-end delivery, observe a real event through that app.
 
 ## Keys for anything outside this checkout
 

@@ -24,6 +24,7 @@ export async function prepareScrubbing<T>(db:D1Database,project:string,document:
  const snapshot=await scrubbingSnapshot(db,project),active=snapshot.policy.rules.length+snapshot.policy.sensitiveFields.length+snapshot.installationPolicy.rules.length+snapshot.installationPolicy.sensitiveFields.length;
  const key=active?(sharedKey??await prepareIdentityKey(db,project)):null;
  const applied=active?await applyScrubbingDocument(document,snapshot.installationPolicy,snapshot.policy,value=>identityHash(key!.key,'scrubbing:'+value)):{document,matches:[]};
- return {...applied,key,jobs:[scrubbingFence(db,null,snapshot.installationRevision),scrubbingFence(db,project,snapshot.revision),...key?.jobs??[]]};
+ const fences=[scrubbingFence(db,null,snapshot.installationRevision),scrubbingFence(db,project,snapshot.revision)];
+ return {...applied,key,fences,jobs:[...fences,...key?.jobs??[]]};
 }
 export const policyDigest=(policy:ScrubbingPolicy)=>hash(canonical(policy));
