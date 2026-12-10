@@ -1,3 +1,11 @@
+## 0.7.68 — 2026-12-10
+
+A Business agent can verify intake with the key it used to connect a new Spool project in preview.
+
+Deploy the updated Worker against the existing bindings and D1. There are no migrations.
+
+To put back 0.7.67, redeploy the retained signed 0.7.67 Worker to the same bindings and D1. No data restore is needed.
+
 ## 0.7.67 — 2026-12-10
 
 Spool’s Issues page explains what will appear when errors arrive and points the owner or their agent to the project’s connection instructions.
