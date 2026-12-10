@@ -80,6 +80,28 @@ Alert destinations start empty. Open **Alerts → Rules → Manage destinations 
 
 Email destinations use the existing mail setup and can be changed from the workbench. The same guide covers operator-managed webhooks. Keep `ALERT_DESTINATION_HASH_KEY` unchanged while deliveries are active. Secrets are uploaded on the first deploy, and later deploys reuse the retained generated values.
 
+## Identify and pair the deployed Worker
+
+From the deploying checkout, read the Worker and origin from this environment's ownership record. Confirm both against the serving deployment in Cloudflare.
+
+```sh
+jq -r '.worker, .receipt.origin' ".rer/deploy/$SPOOL_ENV.json"
+```
+
+Use that Worker name as `SPOOL_WORKER` and that origin as `SPOOL_ORIGIN` when the company manager explicitly provisions a Business sender.
+
+```sh
+rer business call mail.sender --tool "$SPOOL_WORKER" --address "$SPOOL_ORIGIN" --env-file ".rer/deploy/$SPOOL_ENV.env"
+```
+
+For an existing deployment, use rer 0.2.226 or later to apply the five `trust_env_file` lines returned by Business for this installation. Save them in a private mode-0600 file and set `SPOOL_TRUST_FILE` to its path. Before applying, compare `RER_OWNER_CLAIM_INSTALLATION_ID` with this installation's ID in Business and `RER_OWNER_CLAIM_APP_ORIGIN` with `SPOOL_ORIGIN`. Stop if either differs.
+
+```sh
+rer deploy --environment "$SPOOL_ENV" --env-file "$SPOOL_TRUST_FILE" --pair
+```
+
+This activates one version of the existing Worker code and keeps its import setting. Read back the serving version from `$SPOOL_ORIGIN/health` and have the company manager run Business's `app.verify_owner` for the same installation. Keep these five lines in this environment's private deployment settings for future updates.
+
 ## Send alerts to the owner only
 
 Set public `MAIL_RECIPIENTS=owner` with the mail inputs and every message the installation sends goes to `OWNER_EMAIL` alone. A message to any other address (another alert destination, an invitation, team or digest mail) is refused before it reaches the provider: its destination test fails, so no rule can use it, and a queued job is blocked as `preflight_failed`. The owner signs in from the sign-in page: entering `OWNER_EMAIL` mails the owner a single-use sign-in link that expires in 15 minutes. Any other address, a member's included, gets the same answer on the page and no mail, so the page never reveals who has an account. While this is on, the owner's sign-in email stays `OWNER_EMAIL`: Settings refuses to change it, and a new owner address is set with `OWNER_EMAIL` in the next `rer deploy`. The default, `any`, keeps ordinary behaviour. With mail off (`MAIL_PROVIDER=none`) nothing is sent either way.

@@ -3015,7 +3015,7 @@
       "executable": false
     },
     "docs/HOSTED.md": {
-      "sha256": "2c4ba14cacff634c5e5080abb9595abd14634408ab58b014e88e41ad1444b12a",
+      "sha256": "98b69b963eb9ede9dc0a12d53f4a8a51d502497877de37187312e2b93539c337",
       "executable": false
     },
     "docs/IMPORT-READS.md": {
@@ -3027,7 +3027,7 @@
       "executable": false
     },
     "docs/install.md": {
-      "sha256": "0c937ccb0b2cada33dc5f0cca7771f9a45380e9d6bb032fafe8cd99c91128473",
+      "sha256": "5692a7db897d2773c7372361ecc462325748aac0ec0bbd99808ca79a33efdda6",
       "executable": false
     },
     "docs/INTEGRATION-EGRESS.md": {
