@@ -11,6 +11,8 @@ capabilities, and the optional events capability. `spool.events.list` (scope
 `events:read`) reads retained changes that the sponsoring person may see: agent
 and native-door record changes, approvals, reviews and policy adoption. Events
 about project records also need `spool:evidence`. SDK intake is not an event.
+It lists oldest first and checks at most 40 records a call: pass `cursor` as
+`after` to read on until no events come back and the cursor stops moving.
 Resources, prompts and subscriptions are not offered through MCP: discovery
 identifies them as refused, their lists are empty, and calls return
 `capability_not_declared`. Multi-sponsor, mail-edge, resource-refresh, timed,
