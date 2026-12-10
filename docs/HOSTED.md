@@ -82,25 +82,53 @@ Email destinations use the existing mail setup and can be changed from the workb
 
 ## Identify and pair the deployed Worker
 
-From the deploying checkout, read the Worker and origin from this environment's ownership record. Confirm both against the serving deployment in Cloudflare.
+From the original deploying checkout, set `SPOOL_ENV` to the environment used for the install. Read its Worker and origin from that environment's ownership record.
 
 ```sh
-jq -r '.worker, .receipt.origin' ".rer/deploy/$SPOOL_ENV.json"
+SPOOL_RECEIPT=".rer/deploy/${SPOOL_ENV:?set the deployed environment}.json"
+SPOOL_WORKER=$(jq -er '.worker | strings | select(length > 0)' "$SPOOL_RECEIPT")
+SPOOL_ORIGIN=$(jq -er '.receipt.origin | strings | select(length > 0)' "$SPOOL_RECEIPT")
 ```
 
-Use that Worker name as `SPOOL_WORKER` and that origin as `SPOOL_ORIGIN` when the company manager explicitly provisions a Business sender.
+Confirm that this Worker serves this origin in the intended Cloudflare account and that the origin matches the intended tool in Business. The local Wrangler name is for development. If the company manager explicitly needs a new Business sender, use the deployed Worker and its origin. Calling `mail.sender` again for the same tool replaces its key. Pairing can use the existing mail settings.
 
 ```sh
 rer business call mail.sender --tool "$SPOOL_WORKER" --address "$SPOOL_ORIGIN" --env-file ".rer/deploy/$SPOOL_ENV.env"
 ```
 
-For an existing deployment, use rer 0.2.226 or later to apply the five `trust_env_file` lines returned by Business for this installation. Save them in a private mode-0600 file and set `SPOOL_TRUST_FILE` to its path. Before applying, compare `RER_OWNER_CLAIM_INSTALLATION_ID` with this installation's ID in Business and `RER_OWNER_CLAIM_APP_ORIGIN` with `SPOOL_ORIGIN`. Stop if either differs.
+Use the company manager's connected Business and a rer launcher at 0.2.226 or later that lists `--pair` in `rer deploy --help`. Set `SPOOL_REPORTED_APP` to the reported tool's `app` from `rer business installations list --json`. Save the response and trust file in a private directory unique to this environment and run.
 
 ```sh
+umask 077
+SPOOL_PAIR_DIR=$(mktemp -d ".rer/deploy/$SPOOL_ENV.pair.XXXXXX")
+SPOOL_TRUST_FILE="$SPOOL_PAIR_DIR/trust.env"
+rer business call app.pair --app "${SPOOL_REPORTED_APP:?set the reported app}" --json > "$SPOOL_PAIR_DIR/pair.json" &&
+jq -er '.trust_env_file.content | select(type == "string" and length > 0)
+  | split("\n") | map(select(startswith("RER_IMPORT_DOOR=") | not)) | join("\n")' \
+  "$SPOOL_PAIR_DIR/pair.json" > "$SPOOL_TRUST_FILE"
+```
+
+Confirm the response's `app.installation_id` and `app.address` belong to the designated company's Spool tool. Use the confirmed installation ID as `SPOOL_INSTALLATION_ID`. For an existing pairing, match it to the ID already recorded in Business. For a first pairing, confirm the response identifies the reported tool and its checked origin before using the new ID. Stop if the Worker, installation ID or origin is missing or differs. Use the original deployment's Cloudflare credentials, or the company's approved `rer business run --grant` invocation with its managed transport when applicable.
+
+```sh
+test -n "$SPOOL_WORKER" &&
+test -n "$SPOOL_ORIGIN" &&
+test -n "$SPOOL_INSTALLATION_ID" &&
+jq -e --arg id "$SPOOL_INSTALLATION_ID" --arg origin "$SPOOL_ORIGIN" \
+  '.app.installation_id == $id and .app.address == $origin' "$SPOOL_PAIR_DIR/pair.json" >/dev/null &&
+test "$(sed -n 's/^RER_OWNER_CLAIM_INSTALLATION_ID=//p' "$SPOOL_TRUST_FILE")" = "$SPOOL_INSTALLATION_ID" &&
+test "$(sed -n 's/^RER_OWNER_CLAIM_APP_ORIGIN=//p' "$SPOOL_TRUST_FILE")" = "$SPOOL_ORIGIN" &&
 rer deploy --environment "$SPOOL_ENV" --env-file "$SPOOL_TRUST_FILE" --pair
 ```
 
-This activates one version of the existing Worker code and keeps its import setting. Read back the serving version from `$SPOOL_ORIGIN/health` and have the company manager run Business's `app.verify_owner` for the same installation. Keep these five lines in this environment's private deployment settings for future updates.
+This activates one version of the existing Worker code and keeps its import setting. Compare `deployment.versionId` from `$SPOOL_ORIGIN/health` with `receipt.provider.versionId` in the updated ownership record. Then verify the native owner using the paired target's `app.app` from the pairing response.
+
+```sh
+SPOOL_PAIRED_APP=$(jq -er '.app.app | strings | select(length > 0)' "$SPOOL_PAIR_DIR/pair.json") &&
+rer business call app.verify_owner --app "$SPOOL_PAIRED_APP" --json
+```
+
+Keep the five trust lines in this environment's private deployment settings for future updates.
 
 ## Send alerts to the owner only
 

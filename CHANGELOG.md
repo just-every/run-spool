@@ -1,3 +1,11 @@
+## 0.7.64 — 2026-12-10
+
+The operator guide now names Spool's accepted company setup fields and shows how to pair the deployed Worker after checking its environment, installation ID and origin.
+
+This release changes the operator guide. An installed 0.7.63 Worker can keep serving. Use a rer launcher at 0.2.226 or later for trust-only pairing and follow the Worker identity and owner readback steps in docs/HOSTED.md. There are no migrations.
+
+If you deployed 0.7.64 and need to put it back, redeploy the retained signed 0.7.63 Worker to the same bindings and D1. Preserve the environment's trust and import settings. No D1 restore is needed.
+
 ## 0.7.63 — 2026-12-10
 
 An agent can read Spool's event log: `spool.events.list` now works through the agent door, and the door publishes its `events:read` scope.

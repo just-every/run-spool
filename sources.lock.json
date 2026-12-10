@@ -2663,7 +2663,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "bddd02e33702c4c15121df7b0511377fe13992f5ea2b62d447ec693fcb903ebf",
+      "sha256": "b232421937d2a5b14897e17108326accbb8578ee461b911d091bd8e55728269e",
       "executable": false
     },
     "CLAUDE.md": {
@@ -2943,7 +2943,7 @@
       "executable": false
     },
     "docs/BUSINESS-IMPORT-TRUST.md": {
-      "sha256": "86c759d8bbd703395a6b12ebd2b8a4bee5057bd647261e3da43594dc65eac49c",
+      "sha256": "f0328b6d1eb29fc58cbdf186de0bedd51cba1cd255a4561e352e2c4366a35cc0",
       "executable": false
     },
     "docs/capture.md": {
@@ -3015,7 +3015,7 @@
       "executable": false
     },
     "docs/HOSTED.md": {
-      "sha256": "98b69b963eb9ede9dc0a12d53f4a8a51d502497877de37187312e2b93539c337",
+      "sha256": "83b8149ea2e1f515634756d019c329a0e19fb942fdd75910a1db7a71ff8a86b6",
       "executable": false
     },
     "docs/IMPORT-READS.md": {
@@ -4311,7 +4311,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "15429987de2bfa1487d82bdc7470d4a384c9120825b75e5ef38619de5963cb46",
+      "sha256": "2a59a6e439f2f685a8cc70ddf099f0795434bfb900ff65f19fe831c16338b8cf",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4643,11 +4643,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "78e2b85c5a797467547a4b6e051841a859e18ea7dd450ccc929177d03c29f260",
+      "sha256": "a1411c0e2502feceb782f5bd10e1ea1245c53f2a5ee35c87026c711442c0266a",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "c142c66e03e2b1e991db415f6c49a687bcf5de5cfaf760d7a42c4d247d921324",
+      "sha256": "e3d44596029bb70a9e476b9a6862356e0934da110045539d8855afbe14ef8fbc",
       "executable": false
     },
     "rer-project.json": {
@@ -5527,7 +5527,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "b1cae708426a4126bf718fe1c1ef254e343ae01398c82a99ffec7c9e3e647742",
+      "sha256": "c9146d17e59631df03f880b61f86fcb14e2dc72b92eae3046ab298a8dc354e51",
       "executable": false
     },
     "src/archive-evidence.d.ts": {
