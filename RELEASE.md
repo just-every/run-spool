@@ -1,15 +1,14 @@
+# Spool 0.7.66
 
-# Spool 0.7.65
-
-Spool can verify a project's intake configuration quietly. The first-project and Capture screens offer a synthetic receipt, and paired Business managers can call spool.projects.verify_intake with the existing spool:projects scope.
+Spool's hosted pairing guide shows where to read the Business installation ID and how to check it before applying the trust file.
 
 ### Updating
 
-Update the existing Worker to use the quiet intake check. Preserve its D1, deployment bindings, Business trust and import settings. There are no migrations. Health, signed owner verification and spool.projects.list still cover ordinary company setup.
+Use the updated guide for future pairings. Existing Workers can keep serving. There are no migrations.
 
 ### Rollback
 
-To put back 0.7.64, redeploy the retained signed 0.7.64 Worker to the same D1 and bindings. No data restore is needed.
+To put back 0.7.65 after deploying 0.7.66, redeploy the retained signed 0.7.65 Worker to the same bindings and D1. No data restore is needed.
 
 ### Known limits
 

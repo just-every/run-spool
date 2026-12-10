@@ -2663,7 +2663,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "3551dac92a776873d30641e73e4932837f11f074737b097745f8333c7c665c3b",
+      "sha256": "c9559e2ee08db14c3765ba5f1fa801d1326ae41e496d98f912efe9ea191d3f22",
       "executable": false
     },
     "CLAUDE.md": {
@@ -3015,7 +3015,7 @@
       "executable": false
     },
     "docs/HOSTED.md": {
-      "sha256": "a15443939af81ba65d9492b929d49870a594ffc34d70774b73f8aec55f8dc6a0",
+      "sha256": "490c7817d9a6febe3509d9d8d5dd5615b608a95f18331caf11d44f3689f2f229",
       "executable": false
     },
     "docs/IMPORT-READS.md": {
@@ -4311,7 +4311,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "059e6dbc5b72d9e917dbec46c213b4deeebbed787a22134e718b086f721c984f",
+      "sha256": "d4e3c24ff14815b5548caf6647db938b02d2158f7a6a72e69f067c8a2b6417f3",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4643,11 +4643,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "fa8b10d329834481ad876ae4fa424e24cce3457e0bc9f392b71bb16ef2066a2e",
+      "sha256": "4d2429e458ef0dc4dbe330087c4d621e5fe71765dee634148faaee7bfa396088",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "7e488cddfe5b27ad9b51bcbbf7d9d8580419a381959cc77fe8fea7e737375288",
+      "sha256": "6dfeb945aaffb4d57eadee65704bee7f6f3a73f3125208a5ed1635347aa8602b",
       "executable": false
     },
     "rer-project.json": {
@@ -5527,7 +5527,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "936fec0a6c3e1d1e95aba6d65a404f83412e41c43a58ee09f1ace9d3418a49f9",
+      "sha256": "dadd7fbecfc92c6c774455ee362aba70b6b4a600b64f54f929c067513718e28f",
       "executable": false
     },
     "src/archive-evidence.d.ts": {

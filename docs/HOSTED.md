@@ -96,28 +96,43 @@ Confirm that this Worker serves this origin in the intended Cloudflare account a
 rer business call mail.sender --tool "$SPOOL_WORKER" --address "$SPOOL_ORIGIN" --env-file ".rer/deploy/$SPOOL_ENV.env"
 ```
 
-Use the company manager's connected Business and a rer launcher at 0.2.226 or later. Check the first line of `rer --version` for the launcher version. Set `SPOOL_REPORTED_APP` to the reported tool's `app` from `rer business installations list --json`. Save the response and trust file in a fresh private directory under this checkout.
+Use the company manager's connected Business and a rer launcher at 0.2.226 or later. Check the first line of `rer --version` for the launcher version. These commands were checked with 0.2.230. In `rer business installations list --json`, confirm the reported Spool row at `SPOOL_ORIGIN`. Its `app` selects the report and its `listing` identifies the expected pairing target. Reported rows carry no installation ID. `rer business installation status ID --json` checks an already known ID.
+
+Read the installation ID from `.app.installation_id` in the `app.pair` reply. For an existing pairing, set `SPOOL_EXPECTED_ID` to the full ID in the manager's prior pairing record. Stop if that record is missing. Only for a first pairing, set `SPOOL_EXPECTED_ID=first`. Run this block from the same checkout after checking the Worker and origin above.
 
 ```sh
 umask 077
-SPOOL_PAIR_DIR=$(mktemp -d ".rer/deploy/$SPOOL_ENV.pair.XXXXXX")
-SPOOL_TRUST_FILE="$SPOOL_PAIR_DIR/trust.env"
-rer business call app.pair --app "${SPOOL_REPORTED_APP:?set the reported app}" --json > "$SPOOL_PAIR_DIR/pair.json" &&
+unset SPOOL_INSTALLATION_ID SPOOL_TRUST_FILE
+test -n "${SPOOL_EXPECTED_ID:?set the recorded installation ID, or first for a first pairing}" &&
+SPOOL_PAIR_DIR=$(mktemp -d ".rer/deploy/$SPOOL_ENV.pair.XXXXXX") &&
+rer business installations list --json > "$SPOOL_PAIR_DIR/installations.json" &&
+SPOOL_REPORT=$(jq -ce --arg origin "${SPOOL_ORIGIN:?check the deployed origin}" '
+  [.apps[] | select(.set_up_by == "agent" and .address == $origin)]
+  | if length == 1 then .[0] else error("Expected one reported tool at the checked origin") end
+' "$SPOOL_PAIR_DIR/installations.json") &&
+SPOOL_REPORTED_APP=$(printf '%s\n' "$SPOOL_REPORT" | jq -er '.app | strings | select(length > 0)') &&
+SPOOL_PAIRED_TARGET=$(printf '%s\n' "$SPOOL_REPORT" | jq -er '.listing | strings | select(length > 0)') &&
+rer business call app.pair --app "$SPOOL_REPORTED_APP" --json > "$SPOOL_PAIR_DIR/pair.json" &&
+SPOOL_INSTALLATION_ID=$(jq -er --arg target "$SPOOL_PAIRED_TARGET" --arg origin "$SPOOL_ORIGIN" \
+  --arg expected "$SPOOL_EXPECTED_ID" '
+  .app | select(.app == $target and .address == $origin)
+  | .installation_id | strings | select(length > 0 and ($expected == "first" or . == $expected))
+' "$SPOOL_PAIR_DIR/pair.json") &&
 jq -er '.trust_env_file.content | select(type == "string" and length > 0)
   | split("\n") | map(select(startswith("RER_IMPORT_DOOR=") | not)) | join("\n")' \
-  "$SPOOL_PAIR_DIR/pair.json" > "$SPOOL_TRUST_FILE"
+  "$SPOOL_PAIR_DIR/pair.json" > "$SPOOL_PAIR_DIR/trust.env" &&
+test "$(sed -n 's/^RER_OWNER_CLAIM_INSTALLATION_ID=//p' "$SPOOL_PAIR_DIR/trust.env")" = "$SPOOL_INSTALLATION_ID" &&
+test "$(sed -n 's/^RER_OWNER_CLAIM_APP_ORIGIN=//p' "$SPOOL_PAIR_DIR/trust.env")" = "$SPOOL_ORIGIN" &&
+SPOOL_TRUST_FILE="$SPOOL_PAIR_DIR/trust.env"
 ```
 
-Confirm the response's `app.installation_id` and `app.address` belong to the designated company's Spool tool. Use the confirmed installation ID as `SPOOL_INSTALLATION_ID`. For an existing pairing, match it to the ID already recorded in Business. For a first pairing, confirm the response identifies the reported tool and its checked origin before using the new ID. Stop if the Worker, installation ID or origin is missing or differs. Use the original deployment's Cloudflare credentials, or the company's approved `rer business run --grant` invocation with its managed transport when applicable.
+`app.pair` can register the pairing in Business. The checks establish that Business returned trust for the reported listing at the checked origin and, for an existing pairing, the recorded installation ID. A first pairing has no earlier ID to compare. The serving version and native owner still need the checks below. If the block fails, stop before deploying and resolve the discrepancy. Keep the tool replies private.
+
+Use the original deployment's Cloudflare credentials, or the company's approved `rer business run --grant` invocation with its managed transport when applicable.
 
 ```sh
 test -n "$SPOOL_WORKER" &&
-test -n "$SPOOL_ORIGIN" &&
-test -n "$SPOOL_INSTALLATION_ID" &&
-jq -e --arg id "$SPOOL_INSTALLATION_ID" --arg origin "$SPOOL_ORIGIN" \
-  '.app.installation_id == $id and .app.address == $origin' "$SPOOL_PAIR_DIR/pair.json" >/dev/null &&
-test "$(sed -n 's/^RER_OWNER_CLAIM_INSTALLATION_ID=//p' "$SPOOL_TRUST_FILE")" = "$SPOOL_INSTALLATION_ID" &&
-test "$(sed -n 's/^RER_OWNER_CLAIM_APP_ORIGIN=//p' "$SPOOL_TRUST_FILE")" = "$SPOOL_ORIGIN" &&
+test -s "${SPOOL_TRUST_FILE:?complete the pairing checks first}" &&
 rer deploy --environment "$SPOOL_ENV" --env-file "$SPOOL_TRUST_FILE" --pair
 ```
 
