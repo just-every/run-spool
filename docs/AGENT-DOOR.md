@@ -7,13 +7,15 @@ batching is refused. `/agents` shows company policy, agent activity and decision
 `/agents/approvals/{id}` shows an exact pending or completed action.
 
 This adoption declares the mandatory tools, policy, pause, audit and idempotency
-capabilities. Events, resources, prompts and subscriptions remain partial and are
-not offered through MCP: discovery identifies them as refused, their lists are
-empty, and calls return `capability_not_declared`. Native read tools still return
-the supported records. Resource adapters and internal event collection remain
-in place without exposing these optional public doors. Multi-sponsor, mail-edge,
-resource-refresh, timed, dual-host, queued and native-owner lifecycle families
-remain unscoped; this declaration makes no completion claim for them.
+capabilities, and the optional events capability. `spool.events.list` (scope
+`events:read`) reads retained changes that the sponsoring person may see: agent
+and native-door record changes, approvals, reviews and policy adoption. Events
+about project records also need `spool:evidence`. SDK intake is not an event.
+Resources, prompts and subscriptions are not offered through MCP: discovery
+identifies them as refused, their lists are empty, and calls return
+`capability_not_declared`. Multi-sponsor, mail-edge, resource-refresh, timed,
+dual-host, queued and native-owner lifecycle families remain unscoped; this
+declaration makes no completion claim for them.
 
 A Business access token names a durable Business person, an agent, consent and
 scopes. Signed Business settings at `/api/rer/business-settings` bind the owner
@@ -175,8 +177,7 @@ door's idempotency key.
 Native tools contain bounded projections and mark outside text untrusted.
 Packets never grant raw identity, source-map bytes, source bytes or credentials.
 Private reads are policy decisions. Native person and agent changes retain
-internal resource events; their public event and subscription doors are not yet
-offered by this Core declaration.
+events, read through `spool.events.list`; subscriptions are not offered.
 
 Spool exposes no money-moving, payment, merge, deployment or general shell tool.
 Provider cost is not money moved. Base provider spend caps are not enforced:
@@ -209,9 +210,8 @@ now accepts closed-schema injection refusal without changing native revoke
 arguments. Native held erasure, tombstones, reviewer Undo and worker custody
 have dedicated tests. The Base adoption acknowledgement still lists at most
 20 tool names per class (`policy-store.ts`); canonical `tools/list` and the
-manifest retain the complete registry. Native runner/source event identity is
-still outside the undeclared events capability. Neither limitation is a passing
-optional conformance result. Spend caps remain unenforced.
+manifest retain the complete registry. Native runner and source work emits no event
+of its own. Neither limitation is a passing optional conformance result. Spend caps remain unenforced.
 
 The refreshed portability runtime includes the optional Worker migration-evidence
 adapter. Spool has not declared its build plugin or connected that adapter to its

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {createRequire} from 'node:module';
 const require=createRequire(new URL('./packages/agent/package.json',new URL('../',import.meta.url)));
 const {ToolSchema,CallToolResultSchema}=await import(require.resolve('@modelcontextprotocol/sdk/types.js'));
@@ -54,8 +55,11 @@ try{
  assert.equal((await app.mcp('tools/call',{name:'spool.issues.list',arguments:{project}},{},'2025-11-25',401)).httpStatus,401);
  const ack=await app.adopt();assert.deepEqual(Object.keys(ack).sort(),['adopted','door']);
  const discovery=await app.mcp('server/discover');
- assert.deepEqual(discovery._meta['com.runeditrun/capabilities'],{mode:'declared',declared:['tools','policy','pause','audit','idempotency'],refused:['events','resources','prompts','subscriptions'],unscoped:['multiSponsor','mailEdges','resourceRefresh','timedLifecycle','dualHost','queuedLifecycle','ownerNativeApi']});
+ assert.deepEqual(discovery._meta['com.runeditrun/capabilities'],{mode:'declared',declared:['tools','events','policy','pause','audit','idempotency'],refused:['resources','prompts','subscriptions'],unscoped:['multiSponsor','mailEdges','resourceRefresh','timedLifecycle','dualHost','queuedLifecycle','ownerNativeApi']});
  const listed=(await app.mcp('tools/list')).tools;for(const tool of listed)ToolSchema.parse(tool);
+ // Whatever agent-surface.json offers, the door must publish and list: a manager asks app.access for exactly these.
+ const published=(await app.json('/.well-known/oauth-protected-resource/mcp')).scopes_supported;
+ for(const tool of JSON.parse(await readFile('agent-surface.json','utf8')).tools){assert.ok(published.includes(tool.scope),`${tool.scope} is listed but not published`);assert.ok(listed.some(row=>row.name===tool.name),`${tool.name} is listed but not served`);}
  console.log('Catalogue acknowledgement probe: '+JSON.stringify(ack.door.classes.map(row=>({class:row.class,acknowledged:row.tools.length,declared:listed.filter(tool=>tool._meta?.['com.runeditrun/classes']?.includes(row.class)).length}))));
  const names=listed.map(t=>t.name);assert.deepEqual(names,[...names].sort());assert.equal(new Set(names).size,names.length);
  for(const version of ['2025-11-25','2026-07-28'])assert.equal((await app.mcp('initialize',{protocolVersion:version,capabilities:{},clientInfo:{name:'Spool engineer',version:'1'}},{},version)).protocolVersion,version);
@@ -156,7 +160,8 @@ try{
  await specialistFlow(app,github,screens);
  await reviewErasureFlow(app,screens);
  const audit=await app.json('/agents/api/audit');assert.equal(audit.differs_from_policy,0);
- assert.equal(code(await app.call('spool.events.list',{limit:200})),'capability_not_declared');
+ const events=done(await app.call('spool.events.list',{limit:200})).events;
+ assert.ok(events.some(event=>event.type==='issues.changed'&&event.uri.includes(issue)&&event.actor.kind==='agent'),'An agent issue change is readable from the event log');
  assert.deepEqual((await app.mcp('resources/templates/list')).resourceTemplates,[]);
  assert.deepEqual((await app.mcp('prompts/list')).prompts,[]);
  assert.equal((await app.mcp('prompts/get',{name:'triage'})).error?.data?.code,'capability_not_declared');

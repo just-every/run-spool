@@ -46,7 +46,7 @@ export function spoolAgentOptions(env:Bindings,name=branding.name,now?:()=>numbe
    nativeSurfaces:env.SPOOL_SENTRY_READ_SOURCE && env.SPOOL_SENTRY_READ_TOKEN ? historySurfaces : [],
   },
   erasure:{secret:env.SESSION_SECRET,fenced:(name,args)=>nativeErasureFence(env.DB,name,args)},
-  capabilities:['tools','policy','pause','audit','idempotency'],
+  capabilities:['tools','events','policy','pause','audit','idempotency'],
   nativeProof:{handoff:()=>`${env.AUTH_ORIGIN}/projects`,async verify({kind,tool,args,principal,reference}){
    if(kind!=='repository_grant'||tool!=='spool.fixes.advance')return false;
    const row=await env.DB.prepare(`SELECT a.reference FROM spool_native_approvals a JOIN fix_workflows f ON f.id=a.id AND f.project=a.project JOIN spool_agent_custody c ON c.id=f.id AND c.kind='fix'
@@ -74,7 +74,7 @@ export function spoolAgentDoor(env:Bindings,name=branding.name,now?:()=>number):
  const options=spoolAgentOptions(env,name,now);
  const door=createAgentDoor(options);
  const triageDoor=(installer?:AgentDoorOptions['installer'])=>createAgentDoor({...options,tools:options.tools.filter(servesTriageTool),
-  installer,localCredentials:undefined});
+  installer,localCredentials:undefined,capabilities:options.capabilities?.filter(name=>name!=='events')});
  return {...door,async handle(request:Request) {
   const path=new URL(request.url).pathname;
   if (path==='/api/rer/agent-policy' && request.method==='POST' && options.trust && options.receiverQualification) {

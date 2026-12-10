@@ -4,6 +4,7 @@
   "specialist": "triage engineer",
   "capabilities": [
     "tools",
+    "events",
     "policy",
     "pause",
     "audit",
