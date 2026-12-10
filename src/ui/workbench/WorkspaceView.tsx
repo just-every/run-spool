@@ -55,7 +55,7 @@ export function WorkspaceView({ workspace, data, renderAlerts }: { workspace: Re
   } else if (route.view === 'issues') {
     content = issueView
       ? <IssueView key={route.issue} {...controls} readOnly={readOnly} manageProject={manageProject} manageOrganization={manageOrganization} packet={data.packet} panels={data.panels} status={data.packetStatus} alert={data.packet ? issueAlert(data.packet.issue) : undefined} onViewed={attention.markViewed} rail={data.packet && <EvidenceRail packet={data.packet} outcomes={data.outcomes} readOnly={readOnly} />} onUpload={(release, build, debugId) => { setTarget({ id: crypto.randomUUID(), project, release, build, debugId, issue: route.issue! }); route.go(project, 'releases'); }} />
-      : <IssueList key={`issues-${project}`} project={project} readOnly={readOnly} rows={data.issues} unseen={attention.unseen} loading={data.loading} failed={!!data.failed} onRefresh={refresh} onSetup={() => route.go(project, 'capture')} />;
+      : <IssueList key={`issues-${project}`} project={project} readOnly={readOnly} rows={data.issues} unseen={attention.unseen} loading={data.loading} failed={!!data.failed} onRefresh={refresh} onConnect={() => route.go(project, 'capture')} />;
   } else if (route.view === 'releases') {
     content = <ReleasesView key={`releases-${project}`} {...controls} readOnly={readOnly} manageOrganization={manageOrganization} selectedRelease={route.release} sourceMapSetup={route.section === 'source-maps'} loading={data.loading} releases={data.releases} target={target?.project === project ? target : undefined} onUploaded={onIssue} />;
   } else if (route.view === 'reports') {

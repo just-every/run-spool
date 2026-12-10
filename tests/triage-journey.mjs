@@ -50,13 +50,13 @@ try {
   await visitor.close();checked('Visitor unclaimed Lobby fits, passes axe and Finish setup leads to owner sign-in preserving /setup');
  }
  const project=await api('/api/projects','POST',{id:'cedar',name:'Cedar Dispatch'});
- await page.goto(origin+'/projects/cedar/issues');await page.getByRole('heading',{name:'Waiting for your first event',exact:true}).waitFor();
+ await page.goto(origin+'/projects/cedar/issues');const emptyIssues=page.locator('main .empty-state');await emptyIssues.getByRole('heading').waitFor();
  if(width===390)await page.getByRole('button',{name:/^Menu/}).click();
  await capture('owner-name',width);
  assert.equal(await page.locator('.team p').innerText(),'Test owner');
  if(width===390)await page.getByRole('button',{name:/^Menu/}).click();
  await capture('waiting',width);
- await page.getByRole('button',{name:'Set up capture',exact:true}).click();assert.equal(await page.locator('.right').count(),0);
+ await emptyIssues.getByRole('button').click();await page.waitForURL(origin+'/projects/cedar/capture');assert.equal(await page.locator('.right').count(),0);
  await page.getByRole('button',{name:'Register your first release',exact:true}).click();
  await registerReleaseAndReturn({page,origin,project:'cedar',name:'autumn-deliveries',build:'dispatch-a',api,capture:scenario=>capture(scenario,width)});
  const snippet=await page.getByLabel('SDK init',{exact:true}).innerText();assert.ok(snippet.includes(JSON.stringify(origin)));assert.ok(!snippet.includes('location.origin'));

@@ -11,8 +11,8 @@ import { EmptyCapture } from './EmptyCapture';
 import { hrefFor } from './location';
 import { attentionLabel, issueAlert, issueStatusLabel, occurrences, type Alert, type Issue } from './attention';
 import { date, stateLabel, states, useDraft } from './shared';
-export function IssueList({ project, rows, unseen, loading, failed, onRefresh, onSetup, readOnly = false }: {
-  project: string; rows: Issue[]; unseen: (alert?: Alert) => boolean; loading: boolean; failed: boolean; onRefresh: () => void; onSetup: () => void; readOnly?: boolean;
+export function IssueList({ project, rows, unseen, loading, failed, onRefresh, onConnect, readOnly = false }: {
+  project: string; rows: Issue[]; unseen: (alert?: Alert) => boolean; loading: boolean; failed: boolean; onRefresh: () => void; onConnect: () => void; readOnly?: boolean;
 }) {
   const initial = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
   const [search, setSearch] = useDraft(`${project}.issue-search`, initial.get('q') ?? '');
@@ -29,7 +29,7 @@ export function IssueList({ project, rows, unseen, loading, failed, onRefresh, o
   const reset=()=>{setCursors(['']);selection.clear()};
   const count=(value:string)=>result?.facets.statuses.find((row:any)=>row.value===value)?.count??0;
   const environment=/(?:^|\s)environment:("[^"]*"|\S+)/.exec(search)?.[1]?.replace(/^"|"$/g,'')??'all';
-  if (!loading && !failed && !total && !search && state==='all' && release==='all' && assignee==='all') return <EmptyCapture waiting onSetup={onSetup} />;
+  if (!loading && !failed && !total && !search && state==='all' && release==='all' && assignee==='all') return <EmptyCapture onConnect={onConnect} />;
   return <section className="evidence issue-browser" aria-labelledby="issue-browser-heading" aria-busy={loading}>
     <h2 id="issue-browser-heading" className="visually-hidden">Issues</h2>
     <p className="issue-count-line" role="status">{loading?'Loading issues…':failed?'Issue counts unavailable':`${total} ${total===1?'issue':'issues'}${search||state!=='all'||release!=='all'||assignee!=='all'?' matching your filters':''} · ${count('open')} New or reopened · ${count('acknowledged')} Open · ${count('resolved')} Resolved · ${count('suppressed')} Ignored`}</p>

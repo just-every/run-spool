@@ -1,8 +1,8 @@
-export function EmptyCapture({ onSetup, waiting = false }: { onSetup: () => void; waiting?: boolean }) {
+export function EmptyCapture({ onConnect }: { onConnect: () => void }) {
   return <section className="empty-state"><EmptyStackDrawing />
-    <h2><span className="mark">{waiting ? 'Waiting for your first event' : 'No captured errors yet'}</span></h2>
-    <p>Connect your application, then trigger an error there. Its first event will appear here.</p>
-    <div className="button-row"><button className="primary-button" onClick={onSetup}>Set up capture</button></div>
+    <h2><span className="mark">Waiting for the first error</span></h2>
+    <p>Spool groups incoming errors here so you can see what broke and where. Your agent can connect error reporting in your application’s code.</p>
+    <div className="button-row"><button className="primary-button" onClick={onConnect}>View connection instructions</button></div>
   </section>;
 }
 
