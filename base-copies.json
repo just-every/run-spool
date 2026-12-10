@@ -2292,11 +2292,16 @@
         "modules/agent-door/conformance/day-bearer.mjs"
       ],
       "adapted": {
-        "src/modules/agent-door/counting.ts": "562a3a18daa3b47a032aa0397a824fcacea5bb0a"
+        "src/modules/agent-door/counting.ts": "562a3a18daa3b47a032aa0397a824fcacea5bb0a",
+        "src/modules/agent-door/events.ts": "562a3a18daa3b47a032aa0397a824fcacea5bb0a"
       },
       "acknowledged": {
         "src/modules/agent-door/counting.ts": {
           "sha256": "416c08ec9d526b530a9b3f7ece429154c9439c7aff0c22ad8ed7d3e539c8a662",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/events.ts": {
+          "sha256": "8428ab82b3914edf63523d7fdcec3916fea1a83d97a91a14ab6c94de3fca3550",
           "mode": "100644"
         }
       }
