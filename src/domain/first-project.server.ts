@@ -71,7 +71,8 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
  }
  if (org) statements.push(check(db,'EXISTS(SELECT 1 FROM spool_organizations WHERE id=? AND name=?)',org.id,workspace));
  else statements.push(...newOrganization(db, crypto.randomUUID(), workspace, {...owner,displayName:ownerName}, Date.now()));
- const prepared = await newProject(db,{id:project,name:label},digest,owner,env.AUTH_LOCAL==='true');
+ // A signed Business connection uses native sponsor authority even in preview.
+ const prepared = await newProject(db,{id:project,name:label},digest,owner,!agent && env.AUTH_LOCAL==='true');
  statements.push(...prepared.statements, ...registrationStatements(db,project,release,build,Date.now()));
  if (needsOwnerAlert(env, project)) {
   const destination = `ui-${crypto.randomUUID()}`, time = Date.now();

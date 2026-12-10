@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
-import {createHash,randomBytes,randomUUID} from 'node:crypto';
+import {createHash,randomBytes,randomUUID,webcrypto} from 'node:crypto';
 import {agentRuntime} from './runtime.mjs';
-import {admissionRuntime} from '../admission-runtime.mjs';
+import {admissionRuntime,freePort} from '../admission-runtime.mjs';
 import {providerProject,resumeProject} from './first-project-idp.mjs';
 import {authBindings,testOwner,testSetupToken} from '../auth.mjs';
 import {hashToken} from '../../src/modules/operator-auth/crypto.mjs';
-import {autonomousPolicy} from '../../src/modules/agent-door/conformance/crypto.mjs';
+import {accessToken,autonomousPolicy,policyEnvelope,signJws} from '../../src/modules/agent-door/conformance/crypto.mjs';
 
 function application() {
  const key=randomBytes(32).toString('hex');
@@ -93,7 +93,61 @@ async function unsafeApprovalWebsite() {
  } finally {await app.close();}
 }
 
+export async function previewConnectedIntake() {
+ const {args}=application();
+ const port=await freePort(),origin='http://127.0.0.1:'+port;
+ const issuer='https://business.spool-fixture.invalid',installationId=randomUUID(),kid=randomUUID();
+ const {privateKey,publicKey}=await webcrypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},true,['sign','verify']);
+ const {kty,crv,x,y}=await webcrypto.subtle.exportKey('jwk',publicKey);
+ const keys={[kid]:{kty,crv,x,y,alg:'ES256',use:'sig'}};
+ const context={origin,signer:{privateKey,kid,issuer,installationId},person:{sub:randomUUID(),email:testOwner},
+  surface:{specialist:'triage engineer',tools:[{scope:'spool:projects'}]},
+  agentId:'spool-fixture-agent',consent:'spool-fixture-consent',business:'spool-fixture',seq:0,revision:0};
+ // Preview runs the emitted Worker with local bindings and without the dev entry.
+ const app=await admissionRuntime({
+  AUTH_LOCAL:'true',MAIL_PROVIDER:'none',RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,
+  RER_OWNER_CLAIM_APP_ORIGIN:origin,RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(keys),
+  RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:origin,subject:installationId,email:testOwner,keys}),
+ },{port});
+ try {
+  const iat=Math.floor(Date.now()/1000);
+  const sign=(type,claims)=>signJws(privateKey,kid,type,{v:1,iss:issuer,aud:origin,email:testOwner,jti:randomUUID(),iat,exp:iat+300,...claims});
+  const claim=await app.call('/auth/owner-claim',{token:await sign('rer-owner-claim+jwt',{installationId}),displayName:'Cedar Lane Owner',returnTo:'/'});
+  assert.equal(claim.status,303,await claim.text());
+  const settings=await sign('rer-business-settings+jwt',{sub:installationId,business:context.business,owner_id:context.person.sub,rev:1,values:{display_name:'Spool'},logo:null,team:[]});
+  const paired=await app.call('/api/rer/business-settings',{settings});
+  assert.equal(paired.status,200,await paired.text());
+  const {policy}=await policyEnvelope(context,autonomousPolicy());
+  const adopted=await app.call('/api/rer/agent-policy',{policy});
+  assert.equal(adopted.status,200,await adopted.text());
+  const token=await accessToken(context);
+  const call=async(name,params)=>{
+   const response=await app.call('/mcp',{
+    jsonrpc:'2.0',id:randomUUID(),method:'tools/call',params:{name,arguments:{...params,idempotency_key:randomUUID()}},
+   },{Authorization:'Bearer '+token,Accept:'application/json, text/event-stream','MCP-Protocol-Version':'2025-11-25','Mcp-Method':'tools/call','Mcp-Name':name});
+   assert.equal(response.status,200);
+   return (await response.json()).result;
+  };
+  const connected=await call('spool.projects.connect',args);
+  assert.equal(connected.isError,false);
+  assert.equal(connected.structuredContent.id,args.projectId);
+  const proof={project:args.projectId,release:args.release,build:args.build,ingestKeySha256:args.ingestKeySha256};
+  const verify=params=>call('spool.projects.verify_intake',params);
+  const wrong=await verify({...proof,ingestKeySha256:'0'.repeat(64)});
+  assert.equal(wrong.isError,true);
+  const {code,status,reason}=wrong._meta['com.runeditrun/error'];
+  assert.deepEqual({code,status,reason},{code:'native_refused',status:422,reason:'invalid_ingest_key'});
+  const verified=await verify(proof);
+  assert.equal(verified.isError,false,JSON.stringify(verified._meta?.['com.runeditrun/error']));
+  const {outcome,project,release,build,sampleId,checkedAt}=verified.structuredContent;
+  assert.deepEqual({outcome,project,release,build},{outcome:'verified',project:proof.project,release:proof.release,build:proof.build});
+  assert.ok(sampleId&&Date.parse(checkedAt)>0);
+  console.log('Preview /mcp: projects.connect succeeded, the same digest verified and a wrong digest was refused.');
+ } finally {await app.close();}
+}
+
 export async function firstProject() {
+ await previewConnectedIntake();
  const {key,args}=application();
  const bindings={WORKSPACE_NAME:args.workspace,FIRST_PROJECT_ID:args.projectId,FIRST_PROJECT_NAME:args.name,
   FIRST_PROJECT_INGEST_SHA256:args.ingestKeySha256,FIRST_PROJECT_WEBSITE:args.website,FIRST_PROJECT_RELEASE:args.release,FIRST_PROJECT_BUILD:args.build};
