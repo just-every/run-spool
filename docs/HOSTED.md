@@ -1,5 +1,7 @@
 # Hosting Spool
 
+Before upgrading and before every hosted change, retry or restore, check `command -v rer` and `rer --version` in the actual job. Confirm that the first `rer` on that job’s PATH is an installed public release qualified to verify secret inheritance for this deployment path. The checkout pin alone is insufficient. Follow the [hosted Worker recovery checks](../OPERATIONS.md#hosted-worker-recovery) before attempting a return to an earlier version.
+
 ## Managed mail
 
 With RER Managed hosting, Configure supplies and hides all four mail inputs: `MAIL_PROVIDER=rer`, `MAIL_FROM`, `MAIL_RELAY_URL` and the private `MAIL_API_KEY`. RER assigns the sender and relay URL and stores an installation/environment credential in encrypted private settings. You need no provider account and copy no mail key. The provider credential stays with RER. Spool uses Base's `rer` mail adapter for sign-in links and email alerts.
@@ -189,6 +191,8 @@ rer signin --env-file .rer/deploy/"$SPOOL_ENV".env --environment "$SPOOL_ENV"
 
 ## Update to a newer Spool
 
+Verify the launcher as described above, including after changing checkouts. Read the [hosted Worker recovery checks](../OPERATIONS.md#hosted-worker-recovery) first. A healthy deployment cannot prove secret inheritance. Never redeploy an older checkout to undo an update.
+
 1. Export first. Sign in to your hosted Spool, open **Settings** and choose **Download private archive**. Keep the downloaded `spool-private-archive.jsonl` until the update is confirmed.
 
 2. Set `SPOOL_ENV` to your existing environment name and `SPOOL_TAG` to the release you are upgrading to. Load your Cloudflare credentials as for the first deploy, then stop local dev, update the checkout and deploy it to the same environment:
@@ -204,7 +208,7 @@ rer signin --env-file .rer/deploy/"$SPOOL_ENV".env --environment "$SPOOL_ENV"
 
    If Git refuses to check out the tag because of local changes, preserve those changes before retrying. Deploying to the same environment updates the same Worker and database: new migrations are applied and existing evidence, keys, settings and your owner stay. `rer run hosted check` uses the pinned Node supplied by rer and confirms that the hosted installation is healthy and running this checkout's commit.
 
-3. Sign in as before; your projects and evidence are there. If the deploy fails, it names the failed step; fix the cause and run the same deploy again. The archive restores only into an empty installation ([restore procedure](../OPERATIONS.md#data-movement-and-retention)).
+3. Sign in as before; your projects and evidence are there. If the deploy fails, keep the receipt and journal. Retry the forward deploy only after resolving the reported failure and rechecking the launcher and deployment identity. If uncertain, preserve the installation and refer privately to the deployment maintainer. The archive restores only into an empty installation ([restore procedure](../OPERATIONS.md#data-movement-and-retention)).
 
 ## Remove a hosted installation
 

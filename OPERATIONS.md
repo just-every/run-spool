@@ -12,6 +12,18 @@ With rer dev v2 (using the rer version pinned in [package.json](package.json)), 
 
 For non-interactive setup, put a JSON object such as `{"OWNER_EMAIL":"you@example.com"}` in the ignored `.rer/local/setup-answers.json` (owned regular file, mode `0600`, no shared hard links). Run `rer setup --answers .rer/local/setup-answers.json --non-interactive` from the Spool checkout. The path must be relative and contained inside it; absolute paths, traversal and symlinks are refused. Saved answers are reused. Keep addresses and secrets out of command arguments; see [installation](docs/install.md#install-and-start).
 
+## Hosted Worker recovery
+
+Before upgrading and before every hosted change, retry or restore, check `command -v rer` and `rer --version` in the actual job. Confirm that the first `rer` on that job’s PATH is an installed public release qualified to verify secret inheritance for this deployment path. The checkout pin alone is insufficient.
+
+**Do not redeploy 0.7.67 to undo 0.7.68.** An older Worker can bring back stale secrets. This warning supersedes all earlier Spool Worker rollback advice, including signed release notes and agent instructions. Never restore from a pre-fix receipt with opaque secrets, even if you believe nothing changed. Installing a newer launcher later cannot supply missing proof.
+
+Use only a supported Worker restore after a completed deployment. Match the environment’s receipt to the serving Worker and its recorded predecessor, checking both signed source commits and both Worker version IDs. Require the upload acknowledgement for that exact pair to prove that all secrets were inherited from the predecessor without replacement. Recheck adjacent version history, unchanged settings and bindings, D1 identity, migration ledger and schema compatibility before restoring and on every retry.
+
+If any check fails or proof is missing, stop even if recovery is already underway. Preserve the serving Worker, settings, D1 data, receipt, journal and private backups. Refer privately to the deployment maintainer. Never switch versions manually, detach resources or redeploy an old checkout.
+
+For a [forward update](docs/HOSTED.md#update-to-a-newer-spool), keep the deploying checkout and its private records. The local SQLite and WAL procedure below is separate.
+
 ## Existing installation recovery
 
 Existing SQL filenames and bytes in `migrations/core` are unchanged; migrations 0004 onward are additive. Preserve the `d1_migrations` ledger. Old password sessions are inert; existing project grants, projects, maps, events, origins and audit rows remain domain data. Do not use a domain archive as an in-place migration backup: archives deliberately exclude credentials.

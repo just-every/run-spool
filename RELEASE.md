@@ -4,11 +4,17 @@ A Business agent can verify intake with the key it used to connect a new Spool p
 
 ### Updating
 
-Deploy the updated Worker against the existing bindings and D1. There are no migrations.
+Before upgrading and before every hosted change, retry or restore, check `command -v rer` and `rer --version` in the actual job. Confirm that the first `rer` on that job’s PATH is an installed public release qualified to verify secret inheritance for this deployment path. The checkout pin alone is insufficient.
 
-### Rollback
+Deploy the updated Worker against the existing bindings and D1. There are no migrations. No data restore is needed.
 
-To put back 0.7.67, redeploy the retained signed 0.7.67 Worker to the same bindings and D1. No data restore is needed.
+### Hosted Worker recovery
+
+**Do not redeploy 0.7.67 to undo 0.7.68.** An older Worker can bring back stale secrets. This warning supersedes all earlier Spool Worker rollback advice, including signed release notes and agent instructions. Never restore from a pre-fix receipt with opaque secrets, even if you believe nothing changed. Installing a newer launcher later cannot supply missing proof.
+
+Use only a supported Worker restore after a completed deployment. Match the environment’s receipt to the serving Worker and its recorded predecessor, checking both signed source commits and both Worker version IDs. Require the upload acknowledgement for that exact pair to prove that all secrets were inherited from the predecessor without replacement. Recheck adjacent version history, unchanged settings and bindings, D1 identity, migration ledger and schema compatibility before restoring and on every retry.
+
+If any check fails or proof is missing, stop even if recovery is already underway. Preserve the serving Worker, settings, D1 data, receipt, journal and private backups. Refer privately to the deployment maintainer. Never switch versions manually, detach resources or redeploy an old checkout.
 
 ### Known limits
 
