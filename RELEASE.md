@@ -1,14 +1,14 @@
-# Spool 0.7.68
+# Spool 0.7.69
 
-A Business agent can verify intake with the key it used to connect a new Spool project in preview.
+Spool can now restore an archive to an empty Worker when the source applied key metadata migration 0111 after migrations 0112 and 0113. Restore checks the archive against the destination schema and leaves the destination migration history intact.
 
 ### Updating
 
-Deploy the updated Worker against the existing bindings and D1. There are no migrations.
+Deploy the updated Worker with the existing bindings and D1 database. There are no migrations.
 
 ### Rollback
 
-To put back 0.7.67, redeploy the retained signed 0.7.67 Worker to the same bindings and D1. No data restore is needed.
+To roll back, redeploy the retained signed 0.7.68 Worker with the same bindings and D1 database. No data restore is needed. That version will again refuse these archives on the Worker.
 
 ### Known limits
 
