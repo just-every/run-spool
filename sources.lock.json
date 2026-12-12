@@ -5923,7 +5923,7 @@
       "executable": false
     },
     "src/domain/alerts/archive-history.ts": {
-      "sha256": "5d18f77dea2eb02796dc4c4077a3140cab8f158009605309a394175469fee3d5",
+      "sha256": "88e86ecee97ddea92fa35ee1fe33af457a124150dd226f0d805d32c502ea6f1f",
       "executable": false
     },
     "src/domain/alerts/archive-work-compat.ts": {

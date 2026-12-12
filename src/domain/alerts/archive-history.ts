@@ -36,7 +36,11 @@ export async function verifyTranslatedHistory(service:any,manifest:any,ledgers:a
  const fillsKnownGap=gap && replay.names.includes(gap.migration)
   && recordedOrder===canonicalJson(replayOrder.filter(name=>name!==gap.migration).slice(0,recorded.length));
  if(!prefix&&!fillsKnownGap)throw new PortabilityError('schema_mismatch:migration_history',409);
- const historical=fillsKnownGap?gap.schema:await replay.schemaAfter(recorded,manifest.schemaObjects===undefined?{tablesOnly:true}:undefined);
+ // The known reorder still selects the same files. Use their destination
+ // order so the Worker can use its bundled prefix inventory.
+ const recordedNames=new Set(recorded);
+ const destinationOrder=replay.names.filter((name:string)=>recordedNames.has(name));
+ const historical=fillsKnownGap?gap.schema:await replay.schemaAfter(destinationOrder,manifest.schemaObjects===undefined?{tablesOnly:true}:undefined);
  const current=await catalogue(service.db,config);
  if(historical!==source.schema||await replay.schemaAfter(replay.names)!==current.identity)throw new PortabilityError('schema_mismatch:legacy_schema',409);
 }
