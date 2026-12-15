@@ -3799,7 +3799,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "9a6f23574931168bc63225d84d7490ff31a8d6a34aa6c3d69ee0021174a53f0e",
+      "sha256": "d0ca9215f2b03519ca49b6ef54ed7f0240bacb4bfbffbf70ef651cc204aa0421",
       "executable": false
     },
     "migrations/core/0001_errors.sql": {
@@ -6242,6 +6242,10 @@
       "sha256": "316bd2bc8d4c5d5fbdb3a1d370e5832978f57da6ea8816ee2127861d06232743",
       "executable": false
     },
+    "src/domain/business-open-archive.ts": {
+      "sha256": "32940791b0d758b6600fb332653e5f980c2dddbaba7d0d0fbb280b8f0d822da1",
+      "executable": false
+    },
     "src/domain/capture-evidence.ts": {
       "sha256": "d0307fdab24fc6d9105a72c634a86d59daacd6a2453d73c63b44c51eecf3f19f",
       "executable": false
@@ -6987,7 +6991,7 @@
       "executable": false
     },
     "src/domain/portability.ts": {
-      "sha256": "77ebf6dca63a9be5c45e2b36b7e73052d1eda1d93edf3925c0c535a28feab70b",
+      "sha256": "70c596aa7fe5b7a0e78cb9246b99ea98bce15d9b7c04c04c4450c1baf7ae1730",
       "executable": false
     },
     "src/domain/privacy.ts": {
