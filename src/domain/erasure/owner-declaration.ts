@@ -97,6 +97,10 @@ export async function ownerDeclaration(db: D1Database,secret:string) {
    ...await eraseNativeAgentArtifacts(db,secret,'operator',String(subject.id),operation),...captureStatements(db,captured.changes),
    redactOwnerQualifications(db,subject.id,operation.at),
    db.prepare("UPDATE credentials SET minted_by=NULL,minted_version=NULL WHERE kind='ingest' AND minted_by=?").bind(subject.id),
+   // Remove ephemeral authority in the role swap, without adding grant IDs
+   // to the resumable erasure graph read by older Workers. The schema also
+   // clears grants on final operator deletion, including for resumed jobs.
+   db.prepare('DELETE FROM oa_business_opens WHERE operator_id=?').bind(subject.id),
    db.prepare("UPDATE oa_operators SET role='owner' WHERE id=?").bind(intent.successor_id),
    db.prepare("UPDATE oa_operators SET role='member',status='inactive' WHERE id=?").bind(subject.id),
    db.prepare(`UPDATE oc_idp_grants SET subject='',jti=lower(hex(randomblob(16))),sector_id='' WHERE EXISTS(SELECT 1 FROM oa_external_identities e WHERE e.operator_id=? AND e.issuer=oc_idp_grants.issuer AND e.subject=oc_idp_grants.subject)`).bind(subject.id),

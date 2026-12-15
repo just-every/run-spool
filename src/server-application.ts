@@ -64,7 +64,9 @@ export async function handle(request: Request, env: Bindings & AlertEnvironment,
   const ownerErasure=await (await import('./domain/erasure/owner-routes')).ownerErasureResponse(request,env);if(ownerErasure)return ownerErasure;
  }
  const auth = await authenticationResponse(request, env);
- if (auth) return auth.headers.has('set-cookie') ? afterOwnerPath(env, auth) : auth;
+ // The cross-site handoff sets only a browser proof. Owner admission
+ // happens on the following same-origin /auth/owner-signin POST.
+ if (auth) return path !== '/auth/business-open' && auth.headers.has('set-cookie') ? afterOwnerPath(env, auth) : auth;
  const response = await dispatch(request, async () => (await import('./domain/api')).default.fetch(request, env, execution), async () => {
   if (!await ownerSession(request,env,resolveMembership)) return new Response('Not found', { status: 404 });
   // Owners keep the router's styled not-found page, even before project setup.

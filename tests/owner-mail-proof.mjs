@@ -21,6 +21,18 @@ async function owner(app) {
  return session.operator;
 }
 
+// A pending handoff is installation-local, like verified mailbox authority.
+async function pendingOpen(app) {
+ const id='business_open:'+crypto.randomUUID(), now=Date.now();
+ await app.DB.prepare(`INSERT INTO oa_business_opens
+  (id,token_hash,operator_id,operator_version,created_at,expires_at,issuer_origin,tool_origin)
+  SELECT ?,?,o.id,o.version,?,?,?,? FROM oa_bootstrap b JOIN oa_operators o ON o.id=b.claim_id`)
+  .bind(id,crypto.randomUUID(),now,now+60000,'https://business.example','https://spool.example').run();
+ const present=async()=>Boolean(await app.DB.prepare('SELECT 1 FROM oa_business_opens WHERE id=?').bind(id).first());
+ assert.ok(await present());
+ return {id,present};
+}
+
 async function history(app) {
  const [bootstrap, claims, grants, identities] = await app.DB.batch([
   app.DB.prepare('SELECT * FROM oa_bootstrap ORDER BY rowid'),
@@ -40,7 +52,10 @@ try {
  await source.confirm();
  sourceOwner = await owner(source.app);
  assert.equal((await source.app.call('/api/projects', {id: 'synthetic-restored', name: 'Synthetic restored'}, {Cookie: source.app.cookie})).status, 201);
+ const pending = await pendingOpen(source.app);
  saved = (await archive(source.app)).text;
+ assert.ok(!saved.includes(pending.id));
+ assert.ok(await pending.present());
 } finally {await source.app.close();}
 
 for (const provider of ['rer', 'cloudflare']) {
@@ -57,13 +72,16 @@ for (const provider of ['rer', 'cloudflare']) {
   await target.refused(`${provider} setup-token claim has no mailbox proof`);
   await target.confirm();
   await target.accepted(`${provider} confirmation authorizes the installation's mailbox`);
+  const pending = await pendingOpen(target.app);
   const damaged = await restore(target.app, saved.replace('Synthetic restored', 'Synthetic tampered'));
   assert.ok(damaged.status >= 400, 'a damaged archive is refused');
+  assert.ok(await pending.present(), 'refusal preserves the outstanding handoff');
   assert.deepEqual(await projects(target.app), [], 'a refused restore brings nothing');
   await target.accepted(`${provider} refused restore leaves delivery authorization in place`);
   const restored = await (losePublishAcknowledgement ? restoreWithLostAcknowledgement : restore)(target.app, saved);
   assert.equal(restored.status, 200, restored.body?.error);
   assert.equal(restored.body.restored, true);
+  assert.ok(!await pending.present(), 'publication clears outstanding handoffs');
   assert.deepEqual(await projects(target.app), ['synthetic-restored']);
   assert.deepEqual(await owner(target.app), original, 'restore preserves the destination owner');
   assert.deepEqual(await history(target.app), originalHistory, 'restore preserves the destination claim ledger');

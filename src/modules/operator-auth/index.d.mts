@@ -266,6 +266,11 @@ export interface OperatorAuth<R extends string = Role> {
   requestStepUp(request: Request, input: { action: StepUpAction; returnTo?: string }): Promise<{ status: 'accepted' }>;
   /** Refuse unless this session holds a fresh (10-minute) app-local email-link proof. Provider sessions never do by themselves. */
   requireStepUp(request: Request, action: StepUpAction): Promise<Session<R>>;
+  /** Installation-local Business Open. Absent with native accounts. */
+  businessOpen?: {
+    begin(request: Request): Promise<Response>;
+    complete(request: Request, input: { businessOpen: string }): Promise<CompletedSession<R>>;
+  };
   /** The `rer signin` owner link (GET /auth/owner-signin): its preview, or null when invalid, used, expired or not the active owner's. Absent with native accounts. */
   previewOwnerSignIn?(request: Request, token: string | null): Promise<LinkPreview | null>;
   /** Consume the owner link once; records 'owner:signin-link' in oa_auth_audit and counts as a fresh step-up. */
