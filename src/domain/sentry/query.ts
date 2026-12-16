@@ -2,14 +2,17 @@ import { REDACTED, secretField } from '../scrub-keyed.ts';
 import { evidenceText, isObject } from './evidence-values.ts';
 import type { Truncation } from './evidence-types.ts';
 
-/** Decode before field-name checks and text scrubbing, then encode for display. */
+/** Only the wire string needs form decoding. Keep order and repeated names. */
+export function queryEntries(value:unknown):unknown[]|undefined {
+ if(typeof value==='string')return [...new URLSearchParams(value)];
+ if(Array.isArray(value))return value;
+ if(isObject(value))return Object.entries(value).flatMap(([key,v])=>Array.isArray(v)?v.map(item=>[key,item]):[[key,v]]);
+}
+
 export function requestQuery(value:unknown,notes:Truncation[]):string|undefined {
  const path='request.query_string',limit=16384;
- let entries:unknown[];
- if(typeof value==='string')entries=[...new URLSearchParams(value)];
- else if(Array.isArray(value))entries=value;
- else if(isObject(value))entries=Object.entries(value).flatMap(([key,v])=>Array.isArray(v)?v.map(item=>[key,item]):[[key,v]]);
- else {notes.push({path,reason:'invalid_query_string'});return undefined;}
+ const entries=queryEntries(value);
+ if(!entries){notes.push({path,reason:'invalid_query_string'});return undefined;}
  const query=new URLSearchParams();
  let invalid=0;
  for(const entry of entries){

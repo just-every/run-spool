@@ -2947,7 +2947,7 @@
       "executable": false
     },
     "docs/capture.md": {
-      "sha256": "7156295f636793282824996b21dc50383d3739b2aef54709e957e2c4344aaf8d",
+      "sha256": "1653f3c2bb05cf19d0c0bac3ff168a02d67fdd71351972311b5346473ea9eea8",
       "executable": false
     },
     "docs/CHECK-INS.md": {
@@ -3727,7 +3727,7 @@
       "executable": false
     },
     "docs/SENTRY-SCRUBBING.md": {
-      "sha256": "b94efaf3c399f016fe148d3fad872d209f5fb9fbe6fd44c8098f94e4833403f3",
+      "sha256": "8cfa399461a850b8f1822de5b438d5fb75d15e990795875a3bdd45b6fa965de3",
       "executable": false
     },
     "docs/SENTRY-SESSIONS.md": {
@@ -4463,7 +4463,7 @@
       "executable": false
     },
     "packages/sdk/src/types.ts": {
-      "sha256": "e15d3f4ad8492bd8c04e2b38bc77faad133abe451a1749e77d287dc393dafc54",
+      "sha256": "76b4b93abfc1f95d1cb6a21eea4968bbe850b52e24707ae92bf1163e6a7fa23d",
       "executable": false
     },
     "packages/sdk/src/vite.d.ts": {
@@ -4507,7 +4507,7 @@
       "executable": false
     },
     "public/errors-capture.js": {
-      "sha256": "79cdd6d49117a2c2aa2f808edb3433d89e975d1221a62fedf1d7880bf314a92b",
+      "sha256": "e24189d1beeb979e48885ef3f18df1f01c6487371a2907fe178ed9e442886ec1",
       "executable": false
     },
     "public/fonts/fonts.css": {
@@ -6255,7 +6255,7 @@
       "executable": false
     },
     "src/domain/capture.ts": {
-      "sha256": "8ff3620816e4dc27e033129cabcd52118b8ed79cd9c639ab9cd77d135fdb39cb",
+      "sha256": "ff5aa2af114e495fdf5f43a0e4ac54c2a4cfb7485354772c9b4729a0e9858a41",
       "executable": false
     },
     "src/domain/checkins/connection.ts": {
@@ -6703,7 +6703,7 @@
       "executable": false
     },
     "src/domain/ingest-api.ts": {
-      "sha256": "423e996a4c7862cea22877b25cff22581e365f5c21ea8ba0fc3f55be4ab84576",
+      "sha256": "864331b917786ef8d48caa52d689364820bffe146111fac49c4d519e0dbce010",
       "executable": false
     },
     "src/domain/intake-proof.ts": {
@@ -7287,11 +7287,11 @@
       "executable": false
     },
     "src/domain/scrub.ts": {
-      "sha256": "c40a7a7d79628703cda055bc3e2a8bda0193f6ad917025c3f7ef05ab00718de4",
+      "sha256": "65e117baf2706d8b1b87086aabb2354539faeb480403cbca8467b696c8efd5fb",
       "executable": false
     },
     "src/domain/scrubbing/apply.ts": {
-      "sha256": "4c00e1433036000d4b2ee37f66d1b2e4c998c824f0060bc2da1bc412e3425770",
+      "sha256": "d52be7c94e162967b685ce8ded4a3b876dffaffdad2abcc31964fb400e22f540",
       "executable": false
     },
     "src/domain/scrubbing/archive.ts": {
@@ -7323,7 +7323,7 @@
       "executable": false
     },
     "src/domain/scrubbing/selectors.ts": {
-      "sha256": "fc3b2742e639d3b8c863d31825477a6f020b906c87bcb336adba2e706bcd55f2",
+      "sha256": "99fd6083cf3181ab38e74cae15c2bd561429db0e99656a99f55924b13a079afb",
       "executable": false
     },
     "src/domain/sentry-cli/archive.ts": {
@@ -7611,11 +7611,11 @@
       "executable": false
     },
     "src/domain/sentry/query.ts": {
-      "sha256": "9abac30c6e437ba7977349b47b810913f28c9d2edf46c13abe1963ab6d1d9b45",
+      "sha256": "5b3476df7ef1e80c21712a229b279cbe6a98beba6c43b29e53f1f5611dc7fc57",
       "executable": false
     },
     "src/domain/sentry/routes.ts": {
-      "sha256": "6160c2a08a1b1250dddf78880be3354b679e79c806c712b16d1ad4fcd269f68b",
+      "sha256": "2235ff662d561612b9d9fd3372233d79a36d21b861c026371081977517bdb89c",
       "executable": false
     },
     "src/domain/sentry/transaction-outcomes.ts": {
@@ -12759,7 +12759,7 @@
       "executable": false
     },
     "tests/scrubbing-flow.mjs": {
-      "sha256": "58d631f69dc94b470a939e225e10ef2f1a344fb1053754a093345985e053448d",
+      "sha256": "4960607fde993a5b402c2060c40348a6392681c39cc82f5fe93eeace7be0a8e1",
       "executable": false
     },
     "tests/scrubbing-selectors.mjs": {
@@ -12767,7 +12767,7 @@
       "executable": false
     },
     "tests/sdk-package.mjs": {
-      "sha256": "e2552cad017144f070ecea809bb84f24cfdaa77b1c60163bc69b37e4d7227c80",
+      "sha256": "97f09d54d734d457fdd6acf4c11638accbb45757c00b574c25f6dbdeda4b5a57",
       "executable": false
     },
     "tests/sdk-runtimes.mjs": {

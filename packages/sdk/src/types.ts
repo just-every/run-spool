@@ -1,4 +1,4 @@
-import { scrub } from '../../../src/domain/privacy.ts';
+import { scrubCaptureText } from '../../../src/domain/scrub.ts';
 
 /** Where events go and which release and build produced them. Release and build must be registered in Spool. */
 export interface SpoolOptions {
@@ -36,7 +36,7 @@ export function createBreadcrumbs(limit = 20): Breadcrumbs {
   return {
     add(category, message) {
       if (typeof category !== 'string' || typeof message !== 'string') return;
-      chronology.push(scrub(`${category.slice(0, 100)}: ${message}`));
+      chronology.push(scrubCaptureText(`${category.slice(0, 100)}: ${message}`));
       if (chronology.length > keep) chronology.shift();
     },
     clear() { chronology.length = 0; },

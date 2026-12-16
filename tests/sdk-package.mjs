@@ -147,12 +147,13 @@ try {
   assert.ok(!closingSends.some(event => event.message === closingBurst.heldMessage), 'the held error from the closed client is not sent');
   // A long stack (Safari keeps 100 frames, Firefox 128) from a new location is cut at a line boundary and sent, not dropped.
   await closingPage.evaluate(() => {
-    const error = new TypeError('deep render failure');
+    const error = new TypeError(`deep render failure GET '/shop?q=kids'+books&note=Blue' ${JSON.stringify({msg:"client?.get('/shop?q=\"Blue\"&note=Gold')",status:404})} /checkout?p=synthetic-order#step failed (checkout.html?private), GET #/order?p=private client?.status===404 read/write#EIO client?.get('/order?p=private') result.json?.status===404 cache.map?.size===1 cache.map?.get('/shop/O\\'Neil?note=Blue',"/cart?p=Gold") result.json?.[0]?.status===404 Failed to load '/shop/O'Neil?note=Blue', retrying ${JSON.stringify(JSON.stringify({path:'/shop?note=Blue',status:404}))} ${JSON.stringify(JSON.stringify({msg:"client?.get(base+'/shop?note=Blue'+suffix)",status:404}))} client?.get('/shop?note=Blue'+suffix).status===500 ${JSON.stringify(JSON.stringify({msg:"GET /shop?note=Blue",status:404}))}`);
     error.stack = Array.from({ length: 100 }, (_, i) => `renderWithHooks${i}@https://deep.example.test/_next/static/chunks/framework-0123456789abcdef.js:1:${10000 + i}`).join('\n');
     dispatchEvent(new ErrorEvent('error', { error, message: error.message }));
   });
-  for (let attempt = 0; attempt < 100 && !closingSends.some(event => event.message === 'deep render failure'); attempt++) await wait(20);
-  const deep = closingSends.find(event => event.message === 'deep render failure');
+  const expectedMessage = `deep render failure GET '/shop' ${JSON.stringify({msg:"client?.get('/shop')",status:404})} /checkout failed (checkout.html), GET #/order client?.status===404 read/write#EIO client?.get('/order') result.json?.status===404 cache.map?.size===1 cache.map?.get('/shop/O\\'Neil',"/cart") result.json?.[0]?.status===404 Failed to load '/shop/O'Neil', retrying ${JSON.stringify(JSON.stringify({path:'/shop',status:404}))} ${JSON.stringify(JSON.stringify({msg:"client?.get(base+'/shop'+suffix)",status:404}))} client?.get('/shop'+suffix).status===500 ${JSON.stringify(JSON.stringify({msg:"GET /shop",status:404}))}`;
+  for (let attempt = 0; attempt < 100 && !closingSends.some(event => event.message === expectedMessage); attempt++) await wait(20);
+  const deep = closingSends.find(event => event.message === expectedMessage);
   assert.equal(deep?.frames[0].function, 'renderWithHooks0', 'an error with a long stack from a new location is sent with its top frame');
   // A multi-line message over 8,192 characters (a ZodError) must not hide the frames behind it.
   await closingPage.evaluate(() => {

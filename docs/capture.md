@@ -43,6 +43,14 @@ init({ endpoint: "http://127.0.0.1:8787", project: "web-app", ingestKey: 'YOUR_I
 
 It listens for errors and unhandled promise rejections in the browser, next to anything else you already use. Add explicit labels with `breadcrumb('checkout', 'payment submitted')`; Spool never collects form values, requests or console output on its own, and it removes common secrets before anything leaves the page.
 
+### What leaves the browser
+
+The native SDK and downloaded helper mask patterns such as email addresses and password assignments in messages and explicit breadcrumbs. They keep useful paths and strip queries and fragments from recognized URLs. For example, `GET /order?p=blue#summary failed` becomes `GET /order failed`. Spool checks native intake again. The checks recognize common browser filenames and hash routes such as `checkout.html?blue` and `#/order?p=blue`. Ambiguous text such as `read/write#EIO` can remain.
+
+For this protection **before transmission**, use a native SDK built with these checks or replace your downloaded helper with one that includes them. Older builds can still send the original text.
+
+Names, phone numbers, literal IPs, path segments and arbitrary notes can survive. Keep private data out of error text and labels. The Sentry loader sends SDK events to Spool before [server scrubbing](SENTRY-SCRUBBING.md). Review [identity settings](USER-IDENTITY.md) separately. Stopping capture cannot recall reports already sent.
+
 Browsers can only send to Spool from origins you allow: add your application's exact origin on the **Capture** page.
 
 On a server, import `init` and `captureException` from `@just-every/spool/node`. In a Cloudflare Worker, call `captureException(error, options, ctx)` from `@just-every/spool/worker`; it keeps the Worker alive with `ctx.waitUntil` until Spool answers.

@@ -33,3 +33,85 @@ export function scrubText(value: string, limit: number): string {
     .replace(/\b(Basic)\s+([A-Za-z0-9+/_-]{4,}={0,2})(?![A-Za-z0-9+/=_-])/g,(match,word:string,credential:string)=>basicCredential(credential)?`${word} ${REDACTED}`:match)
     .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, '[email]')),limit);
 }
+
+// Capture only. Historical reads and archive validation use the original scrubber.
+const browserFile=/\.(?:html?|xhtml|php|aspx?|jsp|[cm]?js|css|map|json|xml|svg|png|jpe?g|webp|gif|ico|pdf|wasm|woff2?)$/i;
+const rootedPath=/(?:^|[('=:\[{,])(?:\.{1,2}|#!?)?\//;
+// A comparison or call can disambiguate a file-like property (result.json?.status===404).
+const optionalUse=/^\?\.(?:(?:[\w$]+|\[\d+\])(?:\??\.[\w$]+|(?:\?\.)?\[\d+\])*)?\s*(?:[!=]=|[<>]|\()/;
+function stripTarget(word:string,text:string,offset:number,target:boolean):string {
+  let cut=word.search(/[?#]/);
+  if(cut<0)return word;
+  // A hash router starts a path. Keep that path, then strip its own suffix.
+  if(/^#!?\//.test(word.slice(cut))&&(!cut||/[('=:\[{,]/.test(word[cut-1]))){
+   const next=word.slice(cut+1).search(/[?#]/);
+   if(next<0)return word;
+   cut+=next+1;
+  }
+  const path=word.slice(0,cut),tail=word.slice(cut);
+  // A slash between words alone is ambiguous (read/write#EIO). Accept
+  // explicit paths, browser filenames, HTTP targets and form parameters.
+  const explicit=rootedPath.test(path)||browserFile.test(path);
+  const expression=tail.startsWith('?.')&&(!explicit||(!path.includes('/')&&optionalUse.test(text.slice(offset+cut))));
+  if(!target&&expression)return word;
+  const parameter=/^\?[^?&#=!:]*(?:=(?!=)|&(?!&))/.test(tail);
+  const relative=path.includes('/')&&tail.startsWith('?')&&tail.length>1;
+  if(!explicit&&!target&&!parameter&&!relative)return word;
+  return path+(tail.match(/['),.;!\]}]{1,4}$/)?.[0]??'');
+}
+
+// Serialized fields can span words. Scan their boundaries and quoted operands
+// together so an escaped double quote inside a single-quoted URL stays data.
+const beforeOperand=/[({\[,:=+]/;
+function endsOperand(word:string,end:number,target:boolean){
+ // In an HTTP target, kids'+books is form data. In a call, + can
+ // concatenate the next operand immediately after the closing quote.
+ if(word[end]==='+')return !target;
+ return end===word.length||/[,)\]};:]/.test(word[end])||/^[.!]+$/.test(word.slice(end));
+}
+export function stripRelativeQueries(text:string):string {
+ let serialized=false;
+ return text.replace(/(?:\\["\\]|[^\s"`<>])+/g,(word,offset:number)=>{
+  if(!/[?#"]/.test(word))return word;
+  const target=/\b(?:GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS) "?$/.test(text.slice(Math.max(0,offset-10),offset));
+  let result='',start=0,open='';
+  for(const match of word.matchAll(/\\+['"]?|'/g)){
+   const quote=match[0].at(-1),slashes=match[0].length-1;
+   if(quote==='\\')continue;
+   // A field delimiter has one escape. Within that field a literal
+   // double quote has three, and each original backslash became four.
+   const field=quote==='"'&&slashes%4===1;
+   let delimiter:string;
+   if(quote==="'"){
+    if(slashes%(serialized?8:2)!==0)continue;
+    delimiter="'";
+   }else if(field)delimiter='\\"';
+   else{
+    if(!serialized||slashes%8!==3)continue;
+    delimiter='\\'.repeat(3)+'"';
+   }
+   const end=match.index+match[0].length,at=end-delimiter.length;
+   const part=word.slice(start,at);
+   let cleaned=part;
+   const closesField=field&&serialized;
+   if(closesField||open){
+    if(!closesField&&(open!==delimiter||!endsOperand(word,end,target)))continue;
+    if(closesField)serialized=false;
+    cleaned=stripTarget(part,text,offset+start,target);
+    open='';
+   }else{
+    if(at!==start&&!beforeOperand.test(word[at-1]))continue;
+    // A quote in an unquoted query cannot start a new field or operand.
+    if(stripTarget(part,text,offset+start,target)!==part)continue;
+    if(field)serialized=true;
+    else open=delimiter;
+   }
+   result+=cleaned+delimiter;
+   start=end;
+  }
+  return result+stripTarget(word.slice(start),text,offset+start,target);
+ });
+}
+export function scrubCaptureText(text:string):string {
+ return scrub(stripRelativeQueries(bounded(text)));
+}

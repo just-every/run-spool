@@ -1,4 +1,6 @@
 import { admitTransactions } from './transactions';
+import {stripRelativeQueries} from '../scrub';
+import {selectorFields} from '../scrubbing/selectors';
 import {prepareScrubbing} from '../scrubbing/model';
 import {prepareLocatedLogs} from './located-log';
 import {prepareEventIdentity} from '../identities/intake';
@@ -29,7 +31,18 @@ async function prepareException(db:D1Database,project:string,raw:WireObject,head
   const privacy=await prepareScrubbing(db,project,raw,key);
   const identity=await prepareEventIdentity(db,project,privacy.document.user,privacy);
   const sample=Number(header.trace?.sample_rate),sampleRate=header.trace?.sample_rate!==undefined&&Number.isFinite(sample)&&sample>0&&sample<=1?sample:undefined;
-  const event=convertSentry(privacy.document,header.event_id,raw.user!==undefined?'identity_'+identity.reason:undefined,sampleRate);
+  // Keep the wire document for deduplication. Clean live text before deriving
+  // the title, breadcrumb copies and URL tag, without changing stored history.
+  const document=privacy.document===raw?structuredClone(raw):privacy.document;
+  if(typeof document.request?.url==='string')document.request.url=document.request.url.split(/[?#]/,1)[0];
+  for(const selector of ['$message','$exception.value','$breadcrumbs.message']){
+    for(const {parent,key} of selectorFields(document,selector)){
+      const fields=parent as Record<string,unknown>;
+      const text=fields[key];
+      if(typeof text==='string')fields[key]=stripRelativeQueries(text);
+    }
+  }
+  const event=convertSentry(document,header.event_id,raw.user!==undefined?'identity_'+identity.reason:undefined,sampleRate);
   return {event,identity,privacy};
 }
 const paths=['/:alias/envelope/','/:alias/envelope','/:alias/store/','/:alias/store'];

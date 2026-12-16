@@ -1,7 +1,7 @@
 import {ScrubbingRefusal,refusalCode} from './refusal';
 import type {ScrubbingPolicy,ScrubbingRule} from './policy';
 import {patternMatches} from './patterns';
-import {identityField,namedFields,selectorFields,type FieldRef} from './selectors';
+import {decodeRequestQueries,identityField,namedFields,selectorFields,type FieldRef} from './selectors';
 
 type Result<T>={document:T;matches:{selector:string;fields:number}[];fields:{path:string;selector:string;method:ScrubbingRule['method']}[]};
 const secretName=/^(?:password|passwd|pwd|secret|api[_-]?key|auth(?:orization)?[_-]?token|access[_-]?token|refresh[_-]?token|private[_-]?key|client[_-]?secret)$/i;
@@ -39,19 +39,31 @@ async function transform(doc:unknown,ref:FieldRef,method:ScrubbingRule['method']
 }
 export async function applyScrubbingDocument<T>(document:T,installation:ScrubbingPolicy,project:ScrubbingPolicy,hashValue:(value:string)=>Promise<string>,options?:{preview?:boolean}):Promise<Result<T>> {
  const cloned=structuredClone(document);
+ decodeRequestQueries(cloned);
  const counts=new Map<string,Set<string>>(),fields=new Map<string,{path:string;selector:string;method:ScrubbingRule['method']}>();
  const protectedPaths=new Set<string>();
  const preview=options?.preview===true;
- const protectedOverlap=(path:string)=>[...protectedPaths].some(existing=>path===existing||path.startsWith(`${existing}.`)||existing.startsWith(`${path}.`));
+ const protectedOverlap=(path:string,fieldMask=false)=>{
+  if(protectedPaths.has(path))return true;
+  // An additional field mask can discard the entire request or query
+  // without exposing an installation-protected child. Custom rules still
+  // check both directions. Indexed pairs need no scan of other occurrences.
+  if(fieldMask&&/^(?:sentry\.)?request(?:\.query_string(?:\.\d+\.[\w-]+)?)?$/.test(path))return false;
+  for(const existing of protectedPaths)if(path.startsWith(`${existing}.`)||existing.startsWith(`${path}.`))return true;
+  return false;
+ };
  const record=(selector:string,changed:FieldRef[],protect:boolean,method:ScrubbingRule['method']='mask')=>{
   if(!changed.length)return;
   let paths=counts.get(selector);if(!paths){paths=new Set();counts.set(selector,paths)}
-  for(const ref of changed){paths.add(ref.path);fields.set(ref.path,{path:ref.path,selector,method});if(protect)protectedPaths.add(ref.path)}
+  for(const {path} of changed){
+   paths.add(path);fields.set(path,{path,selector,method});
+   if(protect)protectedPaths.add(path);
+  }
  };
  const applyField=async(selector:string,policy:ScrubbingPolicy,protect:boolean)=>{
   const safe=new Set(policy.safeFields.flatMap(field=>refs(cloned,field).map(ref=>ref.path)));
   for(const ref of refs(cloned,selector)){
-   if(!present(ref)||identityField(ref.path)||safe.has(ref.path)||!protect&&protectedOverlap(ref.path))continue;
+   if(!present(ref)||identityField(ref.path)||safe.has(ref.path)||!protect&&protectedOverlap(ref.path,true))continue;
    record(selector,await transform(cloned,ref,'mask',undefined,hashValue,preview),protect);
   }
  };

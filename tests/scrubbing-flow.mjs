@@ -29,7 +29,9 @@ export async function scrubbingFlow({browser,origin,cookie,request,temporary,req
   const result=await run(process.execPath,[entry],{cwd:temporary,env:{SPOOL_SCRUBBING_CASE:JSON.stringify({dsn,event,log})}});
   assert.equal(result.code,0,'SDK-003 real Node SDK flush and close succeed');const {id}=JSON.parse(result.stdout);assert.ok(id);return id;
  };
- const event=value=>({message:value.message,tags:{checkout_note:value.tag},extra:{checkout_note:value.extra,tenant_private:value.tenant,order_note:'synthetic-spool-approved-order',quantity:3},contexts:{checkout:{note:value.context,order_note:value.local,ordinary:'synthetic-spool-ordinary-context'},installation:{note:value.installation}}});
+ const event=value=>({message:value.message,
+  request:{url:'/checkout?order_note='+value.local+'#private',query_string:`order_note=${value.local}&region=north+east&%6Frder%5Fnote=${value.extra}&tenant_private=${value.tenant}&%61pi_key=${value.tag}`},
+  tags:{checkout_note:value.tag},extra:{checkout_note:value.extra,tenant_private:value.tenant,order_note:'synthetic-spool-approved-order',quantity:3},contexts:{checkout:{note:value.context,order_note:value.local,ordinary:'synthetic-spool-ordinary-context'},installation:{note:value.installation}}});
  const read=async(project,id)=>{
   const details=await issueDetails({json:request},project),issue=details.find(issue=>issue.events.some(event=>event.id===id));
   assert.ok(issue,'SDK-003 capture is retained through the owner event door');return {issue:issue.issue,detail:issue.events.find(event=>event.id===id)};
@@ -57,6 +59,9 @@ export async function scrubbingFlow({browser,origin,cookie,request,temporary,req
  const previewSafe=preview=>{
   assert.equal(preview.refusal,null);assert.ok(preview.token);assert.ok(preview.coverage.scanned>0);assert.ok(preview.sample.length>0);
   absent(preview,protectedValues(seed),'project preview');
+  const parameters=preview.sample.flatMap(sample=>sample.fields).filter(field=>field.path.startsWith('sentry.request.query_string.'));
+  assert.equal(parameters.filter(field=>field.selector==='order_note').length,2);
+  assert.ok(parameters.some(field=>field.selector==='tenant_private'));
   for(const selector of policy.rules.map(rule=>rule.selector))assert.ok(preview.matches.some(match=>match.selector===selector&&match.fields>0),'SDK-003 preview counts each matched custom selector');
   assert.ok(preview.sample.every(sample=>sample.fields.every(field=>field.path!=='sentry.extra.order_note')),'the safe field is absent from matched sample fields');
  };
@@ -139,12 +144,26 @@ export async function scrubbingFlow({browser,origin,cookie,request,temporary,req
  absent(detail,protectedValues(after),'later owner detail');const sentry=detail.event.sentry;
  assert.equal(detail.event.message,'[redacted]');assert.equal(sentry.tags.checkout_note,'[redacted]');assert.equal(sentry.extra.checkout_note,'[redacted]');
  assert.equal(sentry.contexts.checkout.note,'[redacted]');assert.equal(sentry.contexts.checkout.order_note,'[redacted]');assert.equal(sentry.contexts.installation.note,'[redacted]');assert.equal(sentry.extra.tenant_private,'[redacted]');
+ const params=new URLSearchParams(sentry.request.query_string);
+ assert.deepEqual(params.getAll('order_note'),['[redacted]','[redacted]']);
+ assert.equal(params.get('tenant_private'),'[redacted]');assert.equal(params.get('api_key'),'[redacted]');
+ assert.equal(params.get('region'),'north east');assert.equal(sentry.request.url,'/checkout');assert.equal(sentry.tags.url,'/checkout');
  assert.equal(sentry.extra.order_note,'synthetic-spool-approved-order');assert.equal(sentry.extra.quantity,3);assert.equal(sentry.contexts.checkout.ordinary,'synthetic-spool-ordinary-context');
  const packet=await raw(base+`/issues/${issue.id}/packet`,'GET',undefined,{Cookie:'',Authorization:'Bearer '+grant.key});assert.equal(packet.status,200);absent(await packet.json(),protectedValues(after),'agent packet');
  const other=await request('/api/projects','POST',{id:'synthetic-spool-scrubbing-other',name:'synthetic-spool-scrubbing-other'}),otherValues=values('other');
  const otherId=await send(other.dsn,{message:'synthetic-spool-other-project',extra:{tenant_private:otherValues.tenant,order_note:'synthetic-spool-other-order'},contexts:{installation:{note:otherValues.installation}}}),otherDetail=(await read(other.id,otherId)).detail;
  absent(otherDetail,[otherValues.tenant,otherValues.installation],'second project owner detail');assert.equal(otherDetail.event.sentry.extra.order_note,'synthetic-spool-other-order','project sensitive fields do not leak into another project');
  assert.deepEqual((await read(project.id,seedId)).detail.event,before.detail.event,'policy activation leaves earlier retained evidence unchanged');
+ // The installation already masks tenant_private inside this query. A project
+ // masking the whole request must still suppress its other fields and URL tag.
+ const whole={...withPairRules,sensitiveFields:[...withPairRules.sensitiveFields,'request']};
+ const preview=await request(root+'/preview','POST',{policy:whole});
+ assert.ok(preview.sample.some(row=>row.fields.some(f=>f.path==='sentry.request'&&f.selector==='request')));
+ await request(root,'PUT',{revision:preview.revision,token:preview.token,policy:whole});
+ const omitted=await read(project.id,await send(project.dsn,event(values('whole'))));
+ assert.equal(omitted.detail.event.sentry.request,undefined);
+ assert.equal(omitted.detail.event.sentry.tags.url,undefined);
+ await save(root,withPairRules);
  const rejectedRule=await request(root+'/preview','POST',{policy:{...current,rules:[{id:'synthetic-spool-weaken',selector:'$contexts.installation.note',pattern:'regex',regex:'.',method:'replace',replacement:'synthetic-spool-open'}]}});assert.ok(rejectedRule.refusal);assert.equal(rejectedRule.token,null);
  for(const regex of ['(a+)+','(a)\\1','a*a*']){const refused=await request(root+'/preview','POST',{policy:{...current,rules:[{id:'synthetic-spool-unsafe',selector:'$message',pattern:'regex',regex,method:'mask'}]}});assert.ok(refused.refusal);assert.equal(refused.token,null)}
  const exported=await request(base+'/issue-export?format=json');absent(exported,protectedValues(after),'project issue export');assert.ok(JSON.stringify(exported).includes(seed.message),'earlier issue title remains unchanged in project export');

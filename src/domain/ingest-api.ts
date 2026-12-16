@@ -1,3 +1,4 @@
+import { scrubCaptureText } from './scrub';
 import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
 import type { Bindings } from '../auth/bindings';
@@ -109,7 +110,7 @@ export function captureScrubber() {
     return (text:string) => {
      const prior=scrubbed.get(text);
      if(prior!==undefined)return prior;
-     const value=scrub(text);
+     const value=scrubCaptureText(text);
      scrubbed.set(text,value);
      return value;
     };

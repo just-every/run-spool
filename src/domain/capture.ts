@@ -1,4 +1,5 @@
-import { file as normalizedFile, normalize, scrub, type Envelope, type Frame } from './privacy.ts';
+import { scrubCaptureText } from './scrub.ts';
+import { file as normalizedFile, normalize, type Envelope, type Frame } from './privacy.ts';
 export interface CaptureOptions { endpoint:string; project:string; ingestKey:string; release:string; build:string; environment:string; debugId?:string; client?:string; breadcrumbs?:string[]|(()=>string[]); onOutcome?:(result:any)=>void; onPreview?:(event:any)=>void;
   /** Only Spool's own pages send to their own origin with 'same-origin', so a local dev session's key gate applies. */
   credentials?:'omit'|'same-origin';
@@ -50,7 +51,7 @@ export async function captureException(error:unknown,options:CaptureOptions,even
     const stack=read(error,'stack'),parsed=stackFrames(typeof stack==='string'?stack:'',options.debugId);
     if(!parsed.length)return settle({outcome:'rejected',reason:'no_parseable_stack',eventId},options.onOutcome);
     const name=text(read(error,'name')).slice(0,100),crumbs=typeof options.breadcrumbs==='function'?options.breadcrumbs():options.breadcrumbs;
-    event=normalize({version:1,eventId,release:options.release,build:options.build,environment:options.environment,type:/^[\w.:-]+$/.test(name)?name:'Error',message:text(read(error,'message')),frames:parsed,breadcrumbs:(Array.isArray(crumbs)?crumbs:[]).filter(crumb=>typeof crumb==='string').slice(-20),...(options.dropped?{dropped:options.dropped}:{}),...(options.client?{client:options.client}:{})});
+    event=normalize({version:1,eventId,release:options.release,build:options.build,environment:options.environment,type:/^[\w.:-]+$/.test(name)?name:'Error',message:text(read(error,'message')),frames:parsed,breadcrumbs:(Array.isArray(crumbs)?crumbs:[]).filter(crumb=>typeof crumb==='string').slice(-20),...(options.dropped?{dropped:options.dropped}:{}),...(options.client?{client:options.client}:{})},scrubCaptureText);
     options.onPreview?.(event);
   }catch {return settle({outcome:'rejected',reason:'invalid_event',eventId:eventId??''},options.onOutcome)}
   try {
@@ -90,7 +91,7 @@ function location(error:Error):TrackedError|undefined {
   const rawType=typeof typeValue==='string'?typeValue.slice(0,100):'',type=/^[\w.:-]+$/.test(rawType)?rawType:'Error';
   const message=typeof messageValue==='string'?messageValue.slice(0,1000):'',stack=boundedStack(typeof stackValue==='string'?stackValue:'');
   const top=frames(stack)[0];
-  const place=!top?fingerprint([type,'','','']):fingerprint([type,normalizedFile(top.file),scrub(top.function),String(top.line)]);
+  const place=!top?fingerprint([type,'','','']):fingerprint([type,normalizedFile(top.file),scrubCaptureText(top.function),String(top.line)]);
   // Apply the same privacy normalization used by the event before keying, so equivalent issue locations share a cap.
   return {place,stack,error:{name:type,message,stack} as Error};
 }

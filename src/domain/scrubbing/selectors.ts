@@ -1,3 +1,4 @@
+import {queryEntries} from '../sentry/query';
 export interface FieldRef { parent: Record<string, unknown> | unknown[]; key: string | number; path: string }
 
 const object = (value: unknown): value is Record<string, unknown> => value !== null && typeof value === 'object' && !Array.isArray(value);
@@ -8,6 +9,15 @@ const roots = (doc: unknown): Record<string, unknown>[] => {
  const root = object(doc) ? doc : null;
  return root ? [root,...(object(root.sentry) ? [root.sentry] : [])] : [];
 };
+// Work on the policy clone. Raw events and retained previews have different
+// roots, but both can use the same pair walker and final query serializer.
+export function decodeRequestQueries(doc:unknown) {
+ for(const {request} of roots(doc)){
+  if(!object(request))continue;
+  const pairs=queryEntries(request.query_string);
+  if(pairs)request.query_string=pairs;
+ }
+}
 const entries = (value: unknown, prefix: string): FieldRef[] => object(value) ? Object.keys(value).map(key=>at(value,key,`${prefix}.${key}`)) : Array.isArray(value) ? value.flatMap(pair=>Array.isArray(pair)&&pair.length===2&&typeof pair[0]==='string'?[at(pair,1,`${prefix}.${pair[0]}`)]:[]) : [];
 const matchKey = (value: unknown, name: string, prefix: string): FieldRef[] => entries(value,prefix).filter(ref=>ref.path.slice(prefix.length+1).toLowerCase()===name.toLowerCase());
 // Resolve from the original object so the returned reference can be mutated.
@@ -104,7 +114,18 @@ export function namedFields(doc:unknown,name:string):FieldRef[]{
  const out:FieldRef[]=[];const lower=name.toLowerCase();
  const visit=(value:unknown,path:string,depth:number)=>{
   if(depth>24)return;
-  if(Array.isArray(value)){value.forEach((v,i)=>{if(Array.isArray(v)&&v.length===2&&typeof v[0]==='string'){const p=path?`${path}.${v[0]}`:v[0];if(v[0].toLowerCase()===lower)out.push(at(v,1,p));visit(v[1],p,depth+1)}else visit(v,`${path}.${i}`,depth+1)});return}
+  if(Array.isArray(value)){
+   const query=path==='request.query_string'||path==='sentry.request.query_string';
+   value.forEach((v,i)=>{
+    if(Array.isArray(v)&&v.length===2&&typeof v[0]==='string'){
+     // Index repeated parameters so each occurrence counts in preview.
+     const p=query?`${path}.${i}.${v[0]}`:path?`${path}.${v[0]}`:v[0];
+     if(v[0].toLowerCase()===lower)out.push(at(v,1,p));
+     visit(v[1],p,depth+1);
+    }else visit(v,`${path}.${i}`,depth+1);
+   });
+   return;
+  }
   if(!object(value))return;
   for(const key of Object.keys(value)){
    const p=path?`${path}.${key}`:key;
