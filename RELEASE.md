@@ -1,14 +1,28 @@
-# Spool 0.7.70
+# Spool 0.7.71
+
+You can now keep IP addresses, user details and selected fields out of new browser error records for one project. The extra protections start off. Existing identity choices stay in effect. New projects still keep the user ID, email, username and IP address supplied by Sentry by default.
+
+Spool also strips queries and fragments from more recognizable URLs in error messages and breadcrumbs, including relative paths. Check free text and encoded data separately. A field name cannot find every copy of a value.
 
 Spool can now accept a short-lived Business Open request for the active owner who claimed the installation. Opening a workspace still requires that same claim at sign-in. A different signed-in account stays signed in. Transferring ownership or erasing the owner gives the successor no automatic access through Business.
 
-### Updating
+### Updating from 0.7.69
 
-Keep automatic Open off and use the existing manual sign-in. Preserve a matched copy of the current Worker, bindings, database and migration history. Apply `0132_business_open.sql` and then `0133_business_open_erasure.sql` to the same D1 before updating the Worker. These migrations add local, single-use grants and erasure protections. Archives omit the grants. A successful restore clears pending grants on the destination. Enabling Open requires separate verification of the installation, serving Worker, route and database.
+Keep automatic Open off and use manual sign-in. Pause writes and save the serving Worker, bindings, database and migration history together. Apply `0132_business_open.sql` and then `0133_business_open_erasure.sql` to the same D1 before updating the Worker. Keep older writers off that database. The migrations add single-use grants and erasure protections. Archives omit grants and a successful restore clears pending grants at the destination. Before enabling Open separately, verify the installation, original claimant, current consent, serving Worker, route and database.
+
+### Browser error capture
+
+In Settings → Privacy & filtering → Server scrubbing rules, select Project. Under Browser error capture, choose **Prevent storing IP addresses**, **Omit user ID, email and username**, or enter field names and selectors in **Browser fields to scrub**. Preview, save and reload to check your choices.
+
+These settings filter future errors at the server. They do not change what clients send. Spool needs browser signals such as Origin, Referer or recognized browser SDK metadata to classify a JavaScript error. A relay that strips them can leave an error unclassified. Earlier events, issue titles, packets and archives can still expose original values. Clearing a rule can expose future values again. Removed values cannot be recovered.
 
 ### Rollback
 
-Return Platform to manual sign-in first. Stop issuing grants and allow outstanding grants to expire, up to 60 seconds after the last issue. Pause writes and preserve the latest data, migration ledger, erasure journals, fences and sidecars. Keep both migrations and a compatible Worker on the upgraded database. Use 0.7.69 only with a separate frozen 0.7.69 copy. Resume with the matching newer Worker and preserved newer state. Never replace newer data with the old copy.
+Return Platform to manual sign-in first. Stop issuing grants, settle in-flight requests and let outstanding grants expire, up to 60 seconds after the last issue. Pause writes and preserve a consistent copy of the latest Worker, bindings, data, migration ledger, mailbox and import checkpoints, erasure journals, fences and database sidecars including WAL and SHM.
+
+Before any older reader opens data from this version, use 0.7.71 to clear both browser checkboxes and empty the field list for **each enabled project**. Preview, save and reload each project. Verify that the saved scrubbing policy has no `browserErrors` key. Stop if you cannot verify this. Older readers reject an active browser policy. Check restored archives the same way.
+
+Keep both migrations and compatible readers and writers on the upgraded database. Use 0.7.69 only with its isolated frozen 0.7.69 state. Never replace later data with that copy. To return forward, resume with the matching newer Worker and preserved newer state. Reconcile later writes and erasures and check each project's protections before resuming intake.
 
 ### Known limits
 
