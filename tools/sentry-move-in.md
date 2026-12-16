@@ -27,6 +27,13 @@ text in messages, tags, stacks and breadcrumbs. Project selection follows record
 ownership. It cannot separate applications inside one project or remove mentions
 of other applications in a chosen event.
 
+For each event, the selector keeps the last exception and its displayed stack
+locations, or the event message when there is no exception. It keeps breadcrumb
+labels, times and scalar HTTP and navigation details. Frame locals, message
+parameters, extra entries and arbitrary breadcrumb data stay on this computer.
+If a field needed for history contains a record or names a different project as
+its owner, selection can stop before writing any parts.
+
 Only the new `selected/part-*.json` files go to preview or archive. Even dry-run
 uploads and retains its file. Use the existing import connection. For example,
 with an owner session and **earlier history in this organization**, run the

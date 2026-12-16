@@ -73,6 +73,9 @@ function selectedHistory() {
  const excluded = {id:'another-id',slug:'excluded-project',name:'Checkout 猫 café'};
  edit('projects', rows => rows.push(excluded));
  edit('releases', rows => rows[0].projects.push(excluded));
+ const message = `Lookup failed for ${excluded.id}`;
+ const crumbs = event => event.entries.find(e => e.type === 'breadcrumbs').data.values;
+ edit('events', event => { crumbs(event)[0].message = message; });
  source.omissions.push(excluded.slug);
  const original = structuredClone(source);
  const select = projectIds => exportCapture(source,{projectIds});
@@ -83,8 +86,21 @@ function selectedHistory() {
  const data = kind => bundle.collections.find(c => c.kind === kind).pages[0].response;
  assert.deepEqual(data('releases')[0].projects,[{slug:projects[0].slug}]);
  assert.deepEqual(data('events').map(e => e.groupID),data('issues').map(i => i.id));
+ const [crumb] = crumbs(data('events')[0]);
+ assert.equal(crumb.message,message);
+ assert.equal(crumb.data.method,'GET');
+ const foreign = {...JSON.parse(page('issues').body)[0],project:excluded,title:'Other project failure'};
+ edit('events', event => {
+  crumbs(event)[0].data.issue = foreign;
+  const last = event.entries.find(e => e.type === 'exception').data.values.at(-1);
+  last.stacktrace.frames[0].vars = {release:JSON.parse(page('releases').body)[0]};
+  event.entries.push({type:'message',data:{params:[foreign]}});
+ });
+ assert.deepEqual(select([projects[0].id]).bundle,bundle,'embedded records never enter the selected export');
  assert.throws(() => select([]));
  assert.throws(() => select([projects[0].slug]));
  edit('events', row => { row.projectID = excluded.id; });
+ assert.throws(() => select([projects[0].id]));
+ edit('events', row => { delete row.projectID; crumbs(row)[0].project = excluded; });
  assert.throws(() => select([projects[0].id]));
 }

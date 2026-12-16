@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from 'node:util';
 import { sentryRelease } from '../src/domain/releases/identity.ts';
 import { sentryDistBuild } from '../src/domain/releases/build.ts';
+import { refuse, checkProject, fields, issueFields, eventFields } from './sentry-history-fields.mjs';
 
-const refuse = reason => { throw new Error('Sentry project selection refused: ' + reason); };
 const rows = collection => collection.pages.flatMap(page => page.response);
 const collection = (kind, project, response) => ({kind, project, pages:[{cursor:null,nextCursor:null,response}]});
 const text = (value, field) => {
@@ -48,31 +48,6 @@ export function projectIndex(bundle) {
   return {byId, bySlug, list};
 }
 
-function checkProject(row, project) {
-  for (const key of ['projectID','projectId','project_id']) {
-    if (Object.hasOwn(row,key) && row[key] !== project.id) refuse('project ID mismatch');
-  }
-  for (const key of ['projectSlug','project_slug']) {
-    if (Object.hasOwn(row,key) && row[key] !== project.slug) refuse('project slug mismatch');
-  }
-  if (Object.hasOwn(row,'project')) {
-    const ref = row.project;
-    if (!ref || typeof ref !== 'object' || (ref.id === undefined && ref.slug === undefined) ||
-        (ref.id !== undefined && ref.id !== project.id) || (ref.slug !== undefined && ref.slug !== project.slug)) {
-      refuse('project reference mismatch');
-    }
-  }
-}
-
-// Only carry fields used by history. In particular, provider release objects
-// embedded in a detail can themselves contain the full list of projects.
-function fields(row, names) {
-  return Object.fromEntries(names.filter(name => Object.hasOwn(row,name)).map(name => {
-    const value = row[name];
-    if (value !== null && typeof value === 'object') refuse('invalid ' + name);
-    return [name,value];
-  }));
-}
 function history(project, collections, requireRelease) {
   const {slug} = project;
   const input = kind => collections.filter(c => c.kind === kind && c.project === slug).flatMap(rows);
@@ -81,31 +56,25 @@ function history(project, collections, requireRelease) {
   if (!issues.size) refuse('no issues for project ID ' + project.id);
   const issueRows = [], eventRows = [], builds = new Map();
   for (const row of issues.values()) {
-    checkProject(row, project);
-    const issue = fields(row,['id','shortId','title','status','firstSeen','lastSeen','count','userCount']);
+    const issue = issueFields(row,project);
     if (typeof issue.title !== 'string' || !issue.title.trim() || issue.title.length > 65536 ||
         !['unresolved','resolved','ignored'].includes(issue.status) ||
         Date.parse(instant(issue.firstSeen)) > Date.parse(instant(issue.lastSeen))) refuse('invalid issue in ' + slug);
-    if (row.assignedTo) issue.assignedTo = fields(row.assignedTo,['type','name']);
     for (const key of ['firstRelease','release','lastRelease']) {
-      if (row[key] != null) issue[key] = requireRelease(row[key],slug);
+      if (row[key] != null) issue[key] = requireRelease(row[key],project);
     }
     issueRows.push(issue);
   }
   for (const row of events.values()) {
-    checkProject(row, project);
     if (!issues.has(row.groupID)) refuse('missing issue in event project');
-    const event = fields(row,['eventID','groupID','platform','title','message','dist','environment','dateCreated','dateReceived','level']);
+    const event = eventFields(row,project);
     instant(event.dateCreated ?? event.dateReceived);
-    if (!Array.isArray(row.entries)) refuse('missing event entries');
-    event.entries = row.entries.filter(entry => ['exception','message','breadcrumbs'].includes(entry?.type));
-    if (Array.isArray(row.tags)) event.tags = row.tags.map(tag => fields(tag,['key','value']));
     const build = sentryDistBuild(event.dist);
     for (const tag of event.tags ?? []) {
       if (tag.key === 'release' && tag.value !== (row.release?.version ?? row.release)) refuse('event release tag mismatch');
     }
     if (row.release != null) {
-      event.release = requireRelease(row.release,slug);
+      event.release = requireRelease(row.release,project);
       const version = event.release.version ?? event.release;
       if (builds.has(version) && builds.get(version) !== build) refuse('multiple distributions for one project release');
       builds.set(version,build);
@@ -124,6 +93,7 @@ export function projectHistory(bundle, ids) {
   const selected = list.filter(p => ids.includes(p.id));
   const projects = selected.map(({id}) => {
     const row = byId.get(id);
+    checkProject(row,row);
     instant(row.dateCreated);
     return fields(row,['id','slug','name','dateCreated','platform']);
   });
@@ -131,11 +101,16 @@ export function projectHistory(bundle, ids) {
   if (!releases) refuse('missing release collection');
   const versions = unique(rows(releases),'version');
   const needed = new Map();
-  function requireRelease(ref,slug) {
+  function requireRelease(ref,project) {
+    const {slug} = project;
     const version = typeof ref === 'string' ? ref : ref?.version;
     const release = versions.get(version);
     if (!release || !/^[a-zA-Z0-9._:@+-]{1,200}$/.test(version) || !sentryRelease(version).name) refuse('missing or invalid release for ' + slug);
-    if (typeof ref === 'object' && ref.id !== undefined && ref.id !== release.id) refuse('conflicting release ID');
+    checkProject(release,project,{release:true});
+    if (typeof ref === 'object') {
+      checkProject(ref,project,{release:true});
+      if (ref.id !== undefined && ref.id !== release.id) refuse('conflicting release ID');
+    }
     if (!needed.has(version)) {
       if (!Array.isArray(release.projects)) refuse('missing release membership');
       const members = new Set();

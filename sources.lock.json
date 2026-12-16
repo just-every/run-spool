@@ -5494,12 +5494,16 @@
       "sha256": "a84d36ed44c4ea9ca36e258ac907349fdbb90d6d39cd5d97ac154a173750ebc3",
       "executable": false
     },
+    "scripts/sentry-history-fields.mjs": {
+      "sha256": "ebf12e64fe3408286869c953885ae166e93d5a1804182d828c795a25c07a5c00",
+      "executable": false
+    },
     "scripts/sentry-import.mjs": {
       "sha256": "8d7bc619d8c56f9d95fc583ff4a8570bf5637e7fdfb3f96ce44e3bbd56fedecc",
       "executable": false
     },
     "scripts/sentry-projects.mjs": {
-      "sha256": "9d13ff1d744b7c8c945353a03a8b9a561af929033c184598e860628b22d59c1e",
+      "sha256": "624c4e4100d85b4f6139e24a25d86b30c3c14da57cf7a67188a127e7e9ef5881",
       "executable": false
     },
     "scripts/sentry-roster.mjs": {
@@ -12927,7 +12931,7 @@
       "executable": false
     },
     "tests/sentry-import/schema-pages.mjs": {
-      "sha256": "3fdfb26f56f6706665a5da7aa130206ddf73feac3b8c7ff706fd30822970a950",
+      "sha256": "77670d9567cbf6a7595de3204a5e41a4aa9d58920e64ebdaba5527a25040c2f5",
       "executable": false
     },
     "tests/sentry-import/team-roles-off.mjs": {
@@ -13043,7 +13047,7 @@
       "executable": false
     },
     "tools/sentry-move-in.md": {
-      "sha256": "4b68add2a2e230cb0150d9c4eae951c44d3b929e68f3514121b18bff7b11fe5b",
+      "sha256": "f278305d22a0faec6a9f930ca759f6ee767af784e563c4fc13ca06a8bca536ac",
       "executable": false
     },
     "tsconfig.json": {
