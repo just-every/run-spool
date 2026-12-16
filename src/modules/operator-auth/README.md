@@ -112,6 +112,7 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | Path | Method | Input / result |
 | --- | --- | --- |
 | `/auth/bootstrap` | POST | token, displayName, returnTo?; 303 with cookie and safe Location |
+| `/auth/owner-magic-link` | POST | `{email}`; the owner-only door used by `rer signin --mail`. Returns the same 202 for another valid address. Only the current active installation owner may receive a link here. |
 | `/auth/magic-link` | POST | email, returnTo?; 202 `{status:'accepted', requiredProvider?}` for admitted/unknown/disallowed address. A native HTML form post (URL-encoded) gets a 303 back to the sign-in page with `notice=sent` instead. |
 | `/auth/confirm?token=…` | GET/HEAD | 200 confirmation form, or 400 expired/invalid; **no writes, no session cookie** |
 | `/auth/confirm` | POST | token; consume once, create session and 303 to stored returnTo. A step-up link completes only in the session that asked for it and sets no new cookie. |
@@ -131,7 +132,11 @@ version), domain rules in `oa_domain_rules`. `auth.accounts` exposes it and
 | `/auth/providers/unlink`, `/auth/providers/relink` | POST | provider; owner only, step-up |
 | `/auth/oidc/<id>/start`, `/auth/oidc/<id>/callback` | POST / GET | each provider's own routes (see [identity/oidc](identity/oidc/README.md)) |
 | `/auth/owner-signin?token=…` | GET/HEAD | 200 owner sign-in confirmation for a live `rer signin` link, or 400 invalid/used/expired; **no writes** |
-| `/auth/owner-signin` | POST | token; consume once for the active owner it names, 303 with cookie; see "Owner sign-in without mail" |
+| `/auth/business-open` | HEAD | No-store capability probe for a mounted, migrated OA installation |
+| `/auth/business-open` | POST | Business form navigation, returns a browser proof and the tool’s own auto-submitting form |
+| `/auth/owner-signin` | POST | Business grant ID with its browser proof, or a manual owner link token; consume once for the active owner it names, 303 with cookie; see "Owner sign-in without mail" |
+| `/auth/owner-key` | GET / POST | the signed-in active owner's key page; POST makes a new owner key (shown once, 201) and ends the earlier one; signed out, 303 to sign-in; see "The owner key" |
+| `/auth/owner-key/signin` | GET / POST | key; GET shows the form; POST mints a one-time owner grant and completes it (303 with cookie), or 400 `invalid_owner_key` |
 | `/auth/email` | POST | email; the signed-in operator's own sign-in email; fresh step-up proof; 409 `email_in_use` |
 | `/auth/display-name` | POST | displayName; the signed-in operator's own name (1-120 characters); no step-up |
 
@@ -530,6 +535,41 @@ Creating a server-declared owner dev persona also requires the signed-in owner's
 fresh local proof in addition to the checkout key. Its creation repeats the actor
 session/version fence in the database write.
 
+## Opening a tool from the Business
+
+For hosted OA accounts with a real `oa_operators` table, apply
+`accounts/schema/business-open.sql` under a new migration number, after
+`owner-signin.sql`. Mount both paths above and preserve the response CSP,
+cookies, form body and Origin. Native account adapters and operator views need
+their own integration. Keep any product-specific MFA checks on the final POST.
+Include the grant in product-specific erasure plans by operator ID. The
+delete trigger also removes transient grants under older plans. Portability
+excludes the table and clears outstanding grants at restore.
+
+The Business authorizes the owner’s Open against its current installation and
+writes a separate row in the tool’s own D1. A bare HEAD returns 204 with
+`RER-Business-Open: 1` when the running handler and both tables are present.
+The issuer must verify the destination independently. A failed probe with the
+new table present stops issuance. For rollback restore the prior issuer first.
+Pre-Business-Open issuers and positively identified unmigrated tools keep
+the manual confirmation flow.
+
+The issuer must mint only for the active owner whose ID matches the current
+`oa_bootstrap` singleton claim. Both tool POSTs and the session insert require
+that same match. Co-owners may exist. A missing or invalid claim stops automatic
+entry even with just one remaining owner. Never substitute another operator or
+issue a manual link on this failure. Agent pairing grants no sign-in authority.
+
+Only a top-level form POST from the recorded HTTPS issuer to the exact tool
+origin can start this exchange. The token stays out of URLs. The tool returns
+a script restricted by hash and a short-lived HttpOnly proof bound to this
+grant. The same-origin owner POST sees the current account even when its Lax
+cookie was absent on the first POST. It refuses an account switch, rechecks
+the claimed owner, version, allow list, origins and at most
+60-second lifetime, and consumes the grant once with the native session and
+`owner:business-open` audit entry. This grants no step-up or mailbox proof.
+Email, invitation and manual sign-in links still require confirmation.
+
 ## Owner sign-in without mail (`rer signin`)
 
 An owner whose mail does not work yet, or whose `OWNER_EMAIL` was mistyped, gets
@@ -567,6 +607,34 @@ provider bindings. An address another operator holds is refused with
 A name is corrected the same way, without a step-up: `POST /auth/display-name
 {displayName}`. First-run `/setup` shows the owner's name as an editable field
 that saves through it. Native accounts do not mount this route.
+
+## The owner key (sign-in without mail or rer)
+
+The owner's own durable way in, for an app with mail off, a new device, or an
+expired session: the signed-in owner opens `/auth/owner-key` and presses "Make an
+owner key". The page shows a 160-bit key once (eight groups of four Crockford
+base32 characters) to keep in a password manager. Later, the sign-in page's
+"Sign in with your owner key" (`/auth/owner-key/signin`) takes it; case, spaces
+and dashes do not matter. Making a new key ends the earlier one.
+
+The key never opens a session itself. It mints the one-time grant `rer signin`
+writes and completes it through `/auth/owner-signin`, so the session, its audit
+record (`owner:signin-link`) and its fresh step-up proof are exactly those of a
+`rer signin` link. Only the key's SHA-256 is stored, as a row of
+`oa_owner_signins` whose id starts with `owner-key:` and whose expiry is ten years
+away: every owner-signin consumer accepts only grants within 15 minutes and hashes
+under its own domain, so a key row is never usable as a link, and no seed needs a
+new table. The key admits only while its operator is an active owner in
+`oa_operators` (it sleeps while the owner is demoted or deactivated). The table
+is transient in archives: after a move the owner makes a new key.
+
+Base's composition serves both routes and puts the link on the sign-in page. A
+seed with its own auth mounts `createOwnerKeyHandler({db, config, owner, signIn})`
+ahead of its dispatcher: `owner(request)` returns the signed-in active owner's
+id, and `signIn(request, token)` passes `ownerSigninRequest(request, token)` to the
+seed's own `/auth/owner-signin` (omitted, the owner presses Confirm on the usual
+confirmation page). The seed links its sign-in page to `/auth/owner-key/signin`
+and its settings to `/auth/owner-key`.
 
 ## Local dev identity and the key gate
 
@@ -711,6 +779,9 @@ and browser checks.
 The sign-in page fills in its email field from `?login_hint=<email>` (a complete
 address; anything else is ignored; never submitted for the visitor), so a link
 from the platform's Open app or a seed's own page can pass the claimed owner.
+For a sign-in alias that cannot serve the owner key destination, pass
+`showOwnerKeyLink: false` to `createSignInHandler`. This hides only the
+secondary link on that page. It leaves the owner key routes unchanged.
 
 Wire `config.branding` with the seed's `productName`, `accentColor` and
 `signInPath`; the defaults are `your workspace`, `#334155` and `/signin`. Pass

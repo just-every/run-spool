@@ -1,14 +1,14 @@
-# Spool 0.7.69
+# Spool 0.7.70
 
-Spool can now restore an archive to an empty Worker when the source applied key metadata migration 0111 after migrations 0112 and 0113. Restore checks the archive against the destination schema and leaves the destination migration history intact.
+Spool can now accept a short-lived Business Open request for the active owner who claimed the installation. Opening a workspace still requires that same claim at sign-in. A different signed-in account stays signed in. Transferring ownership or erasing the owner gives the successor no automatic access through Business.
 
 ### Updating
 
-Deploy the updated Worker with the existing bindings and D1 database. There are no migrations.
+Keep automatic Open off and use the existing manual sign-in. Preserve a matched copy of the current Worker, bindings, database and migration history. Apply `0132_business_open.sql` and then `0133_business_open_erasure.sql` to the same D1 before updating the Worker. These migrations add local, single-use grants and erasure protections. Archives omit the grants. A successful restore clears pending grants on the destination. Enabling Open requires separate verification of the installation, serving Worker, route and database.
 
 ### Rollback
 
-To roll back, redeploy the retained signed 0.7.68 Worker with the same bindings and D1 database. No data restore is needed. That version will again refuse these archives on the Worker.
+Return Platform to manual sign-in first. Stop issuing grants and allow outstanding grants to expire, up to 60 seconds after the last issue. Pause writes and preserve the latest data, migration ledger, erasure journals, fences and sidecars. Keep both migrations and a compatible Worker on the upgraded database. Use 0.7.69 only with a separate frozen 0.7.69 copy. Resume with the matching newer Worker and preserved newer state. Never replace newer data with the old copy.
 
 ### Known limits
 
@@ -30,4 +30,4 @@ To roll back, redeploy the retained signed 0.7.68 Worker with the same bindings 
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-10 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-16 (UTC).

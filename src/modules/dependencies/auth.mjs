@@ -8,11 +8,15 @@ export function linkedProviders(options) {
  const {db,config,staticProviders,native}=options;
  if(native)nativeDependencyAuthority(native);
  if(config.dependencies && (staticProviders?.ids.includes('auth') || staticProviders?.callbackPaths?.['/auth/oidc/auth/callback'])) throw new Error('dependency_provider_conflict');
- async function current() {
+ async function current(expectedIssuer) {
   if (!config.dependencies) return staticProviders;
   const store=dependencyStore(db,config),link=await store.link();
-  if(!link || link.needs_relink) return staticProviders;
-  const row=await store.readKey();
+  if(!link || link.needs_relink || expectedIssuer && link.issuer !== expectedIssuer) return staticProviders;
+  if (expectedIssuer) {
+   const pin = await store.first("SELECT status,issuer,client_id,preset FROM oa_identity_providers WHERE provider_id='auth'");
+   if (pin && (pin.status !== 'linked' || pin.issuer !== link.issuer || pin.client_id !== link.client_id || pin.preset !== 'auth')) return null;
+  }
+  const row=await store.readKey(link.interface, { upgrade: !expectedIssuer });
   if(!row) return null;
   const unclaimed=native?()=>native.unclaimed():async()=>!await db.prepare('SELECT 1 FROM oa_operators LIMIT 1').first();
   return createOidcProviders({...options, enabled:async()=>await options.enabled() || await unclaimed(), claim:async(request,token,expectedPin)=>{
@@ -28,6 +32,11 @@ export function linkedProviders(options) {
   signInPath:config.branding.signInPath,
   ids:[...new Set(['auth',...(staticProviders?.ids??[])])],
   callbackPaths:{...staticProviders?.callbackPaths,'/auth/oidc/auth/callback':'auth'},
+  async registrationEnabled(issuer) {
+   if (!await options.enabled()) return false;
+   const registered = await current(issuer);
+   return Boolean(registered && registered !== staticProviders);
+  },
   async begin(...args){const p=args[1]!=='auth'?staticProviders:await current();return p?p.begin(...args):Response.json({error:'provider_unlinked'},{status:403});},
   async callback(...args){const p=args[1]!=='auth'?staticProviders:await current();return p?p.callback(...args):Response.json({error:'provider_unlinked'},{status:403});},
   async logout(request){return backchannelLogout({...options,request});},

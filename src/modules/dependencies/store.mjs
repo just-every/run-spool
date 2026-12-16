@@ -44,13 +44,13 @@ export function dependencyStore(db, config = {}) {
   await run('UPDATE rer_dependency_installation SET keys_sealed=1,key_ids=? WHERE singleton=1 AND NOT EXISTS(SELECT 1 FROM rer_dependency_keys)',ids);
   return first('SELECT * FROM rer_dependency_installation WHERE singleton=1');
  }
- async function readKey(contract = 'oidc-provider@1') {
+ async function readKey(contract = 'oidc-provider@1', { upgrade = true } = {}) {
   requireInstallationKey(config);
   const row = await first('SELECT k.private_key,i.keys_sealed,i.key_ids FROM rer_dependency_keys k LEFT JOIN rer_dependency_installation i ON i.singleton=1 WHERE k.interface=?',contract);
   if (!row) return null;
   const state = await sealingState(db, config, row);
   const value = await openDependencyKey(config, contract, row.private_key, state.options);
-  if (!value.reseal) return { key: value.key, sealedKey: row.private_key };
+  if (!value.reseal || !upgrade) return { key: value.key, sealedKey: row.private_key };
   await db.batch([
    db.prepare('UPDATE rer_dependency_keys SET private_key=? WHERE interface=? AND private_key=?').bind(await sealDependencyKey(config, contract, value.key), contract, row.private_key),
    finishUpgrade(db, state.current),

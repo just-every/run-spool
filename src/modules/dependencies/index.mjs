@@ -97,7 +97,13 @@ export function createDependencies({db,origin,name,provider,interfaces=[{interfa
    insist(u.origin===origin && (!request.headers.has('host') || request.headers.get('host')===u.host) && !u.search && !u.hash,'invalid_link_origin',403);
    if(path==='/.well-known/rer-dependencies' && request.method==='GET')return Response.json(await document());
    if((path==='/.well-known/rer-link/jwks' || jwksContract) && request.method==='GET') {const contract=jwksContract??interfaces[0]?.interface??INTERFACE;insist(interfaces.some(d=>d.interface===contract));return Response.json({keys:[publicKey((await store.installation(contract)).key)]});}
-   if(path==='/auth/dependencies/status' && request.method==='GET') {const link=await store.link(),links=(await db.prepare('SELECT interface,issuer,needs_relink FROM rer_dependency_link').all()).results;return Response.json({linked:!!link && !link.needs_relink,needsRelink:!!link?.needs_relink,links:links.map(r=>({interface:r.interface,issuer:r.issuer,linked:!r.needs_relink}))});}
+   if(path==='/auth/dependencies/status' && request.method==='GET') {
+    const links=(await db.prepare('SELECT interface,issuer,needs_relink FROM rer_dependency_link').all()).results;
+    const link=links.find(row => row.interface === INTERFACE);
+    const enabled = Boolean(link && !link.needs_relink) && await auth?.providers?.registrationEnabled?.(link.issuer) === true;
+    return Response.json({linked:!!link && !link.needs_relink,needsRelink:!!link?.needs_relink,
+     links:links.map(r=>({interface:r.interface,issuer:r.issuer,linked:!r.needs_relink,...(r.interface === INTERFACE ? {signInEnabled:enabled} : {})}))});
+   }
    insist(request.method==='POST','method_not_allowed',405);
    if(path===CALLBACK)return await callback(request);
    insist(request.headers.get('origin')===origin,'invalid_link_origin',403);

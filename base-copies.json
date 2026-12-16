@@ -2467,24 +2467,24 @@
     {
       "path": "src/modules/dependencies",
       "originPath": "modules/dependencies",
-      "revision": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+      "revision": "298114384d28a2659aa9808f523b3d9ca256a708",
       "files": {
         "src/modules/dependencies/approval.mjs": "7398c2f5ec6c8505f7fa24d5fab7848967dfb3f61720892d1f31494a68237a69",
-        "src/modules/dependencies/auth.mjs": "e1a7f9877f03a3f3e3e7d72485ee65a20610a13e4a3ab9540d9facbdc6e766e1",
+        "src/modules/dependencies/auth.mjs": "39d93ee4aa6345d3da58523cb49d829d75904c66b4b308f36f20661f61d5c9c8",
         "src/modules/dependencies/authority.mjs": "fe89cd1fb7da306cf145b8ef3ebe160902f4e4a82284681eccb97193c68e8750",
         "src/modules/dependencies/crypto.mjs": "2df5bdc44e90b067e8c44514d32e4a67672765a9641d345ebe99cb520dc05040",
         "src/modules/dependencies/custody.mjs": "281acc20689432729a07bb4b9dc8633c839b9088dbbe2897a2133da664e182f0",
         "src/modules/dependencies/index.d.mts": "0528c460eb7f012bae6853bf2d9464aa381e8e1c66d0bd93cb41998eb063198d",
-        "src/modules/dependencies/index.mjs": "27a0aa745fdacac6deae5a58b35744e1db4db6ca3765bc95adffa21e1afa11ab",
+        "src/modules/dependencies/index.mjs": "ef3f34f37a6cd7421758e47f3d861b09e0b1c5d4700ed2bca4c1646d971e13b3",
         "src/modules/dependencies/logout.mjs": "d2760dc2d9143094ddf9a883cf54f98ed7818c471e7ca99d5e195f524b2ae8b1",
         "src/modules/dependencies/native.mjs": "746b101f850bbf8ab18070352bb4920e2ab7252978b2594e9b4aa66e021534ce",
         "src/modules/dependencies/protocol.mjs": "9d51f351d80d30b37f771110b3f6cb97d383d8128229314ad59cc17947666f14",
-        "src/modules/dependencies/README.md": "79e0eef431e8211ed74a14198a39ba201ad67db3de5e03310ac297834c691d22",
+        "src/modules/dependencies/README.md": "dce04c82df5d0335a9bba17721e7365fee2e511a0ca34c162cd293350113a273",
         "src/modules/dependencies/schema/approval-attempt.sql": "7d3742369189b69ea28bdc000097f150f83221c6474f7e177c7b5590691b67e9",
         "src/modules/dependencies/schema/dependencies.sql": "3481d8aef870a9eda153a1617e99bb71a408e61a25dea92bb132efa7dd1c2526",
         "src/modules/dependencies/schema/keys-sealed.sql": "9c8fa5f94c48a230f326cd4d666cbc2bd1e7d5a18327b89e65b339ac6a533d9a",
         "src/modules/dependencies/sealing.mjs": "e91021a57168c8cd26b3be283ee17e8b5d8822c9c9bd2475e6d563f898fc5b8d",
-        "src/modules/dependencies/store.mjs": "cd3c17373565ff5e4ffd1222299bcc9f8f018ec476db7def8d6d3aef52fa610f"
+        "src/modules/dependencies/store.mjs": "621985e284009d04e994816015d1ab40c25820fbd0ff3a0cf52a06796787210d"
       },
       "modes": {
         "src/modules/dependencies/approval.mjs": "100644",
@@ -2513,6 +2513,12 @@
         "modules/dependencies/custody.mjs",
         "modules/dependencies/index.d.mts",
         "modules/dependencies/index.mjs",
+        "modules/dependencies/installation-seals/declaration.mjs",
+        "modules/dependencies/installation-seals/envelope.mjs",
+        "modules/dependencies/installation-seals/index.d.mts",
+        "modules/dependencies/installation-seals/index.mjs",
+        "modules/dependencies/installation-seals/registry.mjs",
+        "modules/dependencies/installation-seals/rotate.mjs",
         "modules/dependencies/logout.mjs",
         "modules/dependencies/native.mjs",
         "modules/dependencies/protocol.mjs",
@@ -3840,11 +3846,12 @@
     {
       "path": "src/modules/operator-auth",
       "originPath": "modules/operator-auth",
-      "revision": "322009c305c05b22a168667a1d99770b2b3fff57",
+      "revision": "298114384d28a2659aa9808f523b3d9ca256a708",
       "files": {
         "src/modules/operator-auth/accounts/adapter.mjs": "989fca51e86ecc80cb150661b6d6cb8b6a57f82a85eb408d1fa6286a8372a3aa",
         "src/modules/operator-auth/accounts/admin.mjs": "486708734615e31ec8ddb71570c2288665c38440215140e80904273e046e3dd1",
         "src/modules/operator-auth/accounts/audit.mjs": "0861a959a6f3838f573029ce70a74aaed4530e4af6f71affb1bb50a68400cf44",
+        "src/modules/operator-auth/accounts/business-open.mjs": "ce992195372753503d22dfce5d34397ae1affefed403a4c63a7f7118d25bd9c3",
         "src/modules/operator-auth/accounts/business-team.mjs": "2e297635de92551e2d06fbe694aae2597cfbfb6254a3e48f37c4a5e9ee589e56",
         "src/modules/operator-auth/accounts/credentials.mjs": "2f3d762e2e16145d56d45ab1ce53797a2a05fa818f2a796f086effe4c49f3e02",
         "src/modules/operator-auth/accounts/delegated.mjs": "842ae762f64da83366ef2bd5a9290e8391d61696e0e37907dbd39b41d1e521e5",
@@ -3855,7 +3862,7 @@
         "src/modules/operator-auth/accounts/index.d.mts": "bea6399182774eaa7a2269aa1575679af98ec5d3340325098edac4aac2445cc0",
         "src/modules/operator-auth/accounts/index.mjs": "f6510c4c973812299256c9ecaf5a8e6736f874400eeddf1cba98ae548e754ebd",
         "src/modules/operator-auth/accounts/native.d.mts": "0a386347db8b46813718621fb362a335a680fe70ffcec6ddcf6fd07ea13e6106",
-        "src/modules/operator-auth/accounts/native.mjs": "54dfb116703d9bd97d6efcd622f1f10c63402af6e1a9ba750ebf22737853c243",
+        "src/modules/operator-auth/accounts/native.mjs": "edafad0ec72cd358c206386c90d763fa53915c9847cc54160cc6a094d5b35cb1",
         "src/modules/operator-auth/accounts/oa.mjs": "69520070ad2a0576eafb3f69d2b013fe6fba27b7f4d535e5df4dd5e605a2a839",
         "src/modules/operator-auth/accounts/one-click.mjs": "110642000c26401426790371d1a0aed4016f75c2446c1d67ab54e6753e8d38aa",
         "src/modules/operator-auth/accounts/owner-mailbox.mjs": "63da08d080fc825e51c06c600f9a87a33951c34479bcbcf47e892da711014d84",
@@ -3864,11 +3871,14 @@
         "src/modules/operator-auth/accounts/provider-pin.mjs": "ebc398d4c8dc573fdc724c3d1a7d790b9b9fbb7e18043eafdc4400ffce84aac6",
         "src/modules/operator-auth/accounts/provider-setup.mjs": "ea40b86f6698e75f32e85d3ef14ff722b7c6b5e09c48c43b0bd2bf6f4193fdc7",
         "src/modules/operator-auth/accounts/roles.mjs": "9c4ab78154db3c38bac35e101b3411afe610c3892f58384a84d9e8516384810e",
+        "src/modules/operator-auth/accounts/schema/business-open.sql": "e29badeca151e4680e8613a6c7838f0064b1db3bff8085209fae579249fdc161",
         "src/modules/operator-auth/accounts/schema/dependency-setup.sql": "7b36f7e1fb0991fe3e808613d911393bbad3386ead06427082c69a48c5738108",
         "src/modules/operator-auth/accounts/schema/dev-sessions.sql": "18754583983c09f3624038131c1b03fadecb8375dddb0a5d09c449a4238ce298",
         "src/modules/operator-auth/accounts/schema/domain-rules-step-up.sql": "e41c7f1381f547582148cdf247b521d7f166461ab24058ace95acdf21839e815",
         "src/modules/operator-auth/accounts/schema/invitation-cancellation.sql": "2130793483660155aaa1851b6111e51a7aeaf1f8ceb86d467d42ba684c35b562",
         "src/modules/operator-auth/accounts/schema/last-signin.sql": "289f99fd90e5263e9bb421f14887b0540e0686f7c7aa72110dd1ad20374bc945",
+        "src/modules/operator-auth/accounts/schema/legacy-mail-proof.mjs": "5d2007cb992ffebac01168c6b7b30575f4e2cf024d6aaef2f7bc5812cdace272",
+        "src/modules/operator-auth/accounts/schema/local-mail-authority.sql": "06c952e8b55cfed24e12ed1bb8f6652e5544dec0c4bc2175ddaa87a94dc68f8f",
         "src/modules/operator-auth/accounts/schema/operator-auth.sql": "e4cf66f7258c5b85876c16f18fb78fe3c9bd998244634ee267bb921403d01912",
         "src/modules/operator-auth/accounts/schema/owner-mailboxes.sql": "5f3c2150c47fe1388a4682a4ad690d4849e86efcaad50e06415558ed3e4da3f9",
         "src/modules/operator-auth/accounts/schema/owner-signin.sql": "98da904e768e35b43fb1be83d9dcc9c9b5d86ab3a795234ed5223c4fddc567d9",
@@ -3878,7 +3888,7 @@
         "src/modules/operator-auth/accounts/schema/scheduled-policy.sql": "377fa07ed05a95b64385af865b66d695c127a1086c0d85fe093c3eb5bebf3ebe",
         "src/modules/operator-auth/accounts/settings-page.mjs": "8eecbcf219a666cdae4425e9f516710358994cde2248a768363c237c2abd628e",
         "src/modules/operator-auth/accounts/status.mjs": "fb9ee41353b49eb41009a9de00e2ed530df8564b9aaec85641f840bfceba2152",
-        "src/modules/operator-auth/accounts/store.mjs": "bacda46cd66aaff646e259fcf921bb55617633c7eb0b769d1132efebb8dad6ea",
+        "src/modules/operator-auth/accounts/store.mjs": "4e2dd951d33f9198e47b879b027de1f6e75b3280976412b6ef58d38c3beda356",
         "src/modules/operator-auth/branding.mjs": "b783f4b8268de4cc29fec3be940f937d4be4861943dc9557ca34fa7d0208243f",
         "src/modules/operator-auth/business-settings.mjs": "dc753078a93a6560cebde2e31a6a53a1927581163cbcd6698ec485f14b245f98",
         "src/modules/operator-auth/config.mjs": "b1ad2e61d9169fd3deaee2af3e64c1655f70be40e1db06d775a228311de29472",
@@ -3890,7 +3900,7 @@
         "src/modules/operator-auth/csp.mjs": "7cf7cca59410434708213945cb762f6a9fa302b5eaf7575b903ca3f171264d8d",
         "src/modules/operator-auth/dev-admission.d.mts": "a2ca09d933278f74ea89be9df8e901eb9e4f4d98039c4fe23a4ba294ae8f9377",
         "src/modules/operator-auth/dev-admission.mjs": "f150b6ba28bdd7fc6fa233b9807577fead5850fd40ea103554079ec93c4d2399",
-        "src/modules/operator-auth/dev-gate-script.mjs": "2cefa49df99a8cce920ce1b585c6c6ff50c3ebd83019d4def131aea888a79e7a",
+        "src/modules/operator-auth/dev-gate-script.mjs": "9bc63203567a420e3d3754cfc043aa0f9d7976e6acbb52ef27084980a7ddf247",
         "src/modules/operator-auth/dev-gate.mjs": "18a0da501c3030cf2865a6e595a914c717114eae4a0d1e02d4d6153d871e63be",
         "src/modules/operator-auth/dev/cli-session.mjs": "dcce619ef8984d0cb10a629123a560602f870dcbefac6e4542effc5d377b9162",
         "src/modules/operator-auth/dev/index.d.mts": "7bd9b7a4082d367a8fb9f330906d97e647f05977491ebf3abbdd6940ff02821c",
@@ -3914,15 +3924,15 @@
         "src/modules/operator-auth/identity/after-confirm.mjs": "cb43ccb5fdb90ad1739ac581d5deb6b15fd4e490f91a658c06693d7e8f83b2d4",
         "src/modules/operator-auth/identity/email-link/confirmation.mjs": "b6b2006fc646a2fc6fd28a01e8be050269e59c8360b9dd07a695417c5bd75826",
         "src/modules/operator-auth/identity/email-link/expiry.mjs": "dca4a31a3796a04e4192325f1427f1d5c5d70338e59e78786c0f3d814a25889b",
-        "src/modules/operator-auth/identity/email-link/index.d.mts": "b785d26a8f9f9003ee73ebda7bcaa8314a668fca986e530f746b84dde7fb7ef3",
-        "src/modules/operator-auth/identity/email-link/index.mjs": "25894bb8d0e47d3c2abbc1e4ac883cbae91e0ac5fc0de50350c98f3693b94ae4",
+        "src/modules/operator-auth/identity/email-link/index.d.mts": "8ec1d883f6e3db06b351524f73a41937832aef1143492c3d669b371337ae67f0",
+        "src/modules/operator-auth/identity/email-link/index.mjs": "4e6912f86d7cc76b6b10bfac957b2cae46ef35ed0407c64801dfc743bf729ee5",
         "src/modules/operator-auth/identity/email-link/message.mjs": "5c0c76ae0954ba1e316b9ccbe48a423a5e69d7101b98ee27046ed11c3b679a3f",
         "src/modules/operator-auth/identity/index.d.mts": "5c7b8c2bf70f7a1e57dd53110ab88e4be8a46297d8838405763a3e95870a0b88",
         "src/modules/operator-auth/identity/index.mjs": "0b68a78d59ecf553a1cacc182e280071f9554b37271249cfc037afcbf2d54cfb",
         "src/modules/operator-auth/identity/oidc/admin-audit.mjs": "666db8c483d4c3a1f24d87a67ececf36863c60da855f809ae738f88cd9afd8cd",
         "src/modules/operator-auth/identity/oidc/aes-gcm.mjs": "afe49eda22b936c7582c2db203c529861f16492fd96267fe6daca91683aee103",
         "src/modules/operator-auth/identity/oidc/client-auth.mjs": "061ac35699976c075b120891f7eacb4b1c893b9081faff1e5b3bd0a5834d97ef",
-        "src/modules/operator-auth/identity/oidc/config.mjs": "008b3b62ed186be001ada722a50292837c51672cc50958995bae23aad8538083",
+        "src/modules/operator-auth/identity/oidc/config.mjs": "58b5dbca71433340494ebb5d4b52ac91cb48cd39c70e15f95daaa7d04089e348",
         "src/modules/operator-auth/identity/oidc/crypto.mjs": "51fa925f5467544784514f727ab4d27797e2486533c9edca896623566da93db2",
         "src/modules/operator-auth/identity/oidc/errors.mjs": "09b4452714fdbd7382d1ce71162c17cf41fd7a3e6c2ea74be768a156ec1e138d",
         "src/modules/operator-auth/identity/oidc/index.d.mts": "db7179a81563b8b34e85b580cfcbbe8522b1a19994132f701f7c333c36245dfd",
@@ -3934,22 +3944,23 @@
         "src/modules/operator-auth/identity/oidc/schema/oidc.sql": "f879fb86b079e591dfe4a8513752a8e0394e252b940aa35d3f7430f27b7382c6",
         "src/modules/operator-auth/identity/oidc/store.mjs": "8b3b863a5324467d758e780e9c9b0053fc47851632413a93655b536913b2d36c",
         "src/modules/operator-auth/identity/principal.mjs": "6b949a826dab8f63d70da4603e4da9d50d9071faf0e18684a66f86beec63ab03",
-        "src/modules/operator-auth/index.d.mts": "3f3126a511961d1d68e625f5298fd68db32f0f89721165142317c991b4299d08",
-        "src/modules/operator-auth/index.mjs": "e105f2b0c47d9c8bed9b864dd3717d3e99fa7185435e3ef6e9103532dde53d4f",
+        "src/modules/operator-auth/index.d.mts": "5d19893b419cca27ab4d283c14700a8ff35a602434c41ed318bb613c07a5848a",
+        "src/modules/operator-auth/index.mjs": "5104bb1934315e0789a0fa4dfd745c702af1027a86603de741bef8a7361c9fd9",
         "src/modules/operator-auth/input.mjs": "0b668bdbdce75d31acc6a2918ed8131d6baeff948d91048bde9fd58fb52a91e8",
         "src/modules/operator-auth/local-cli.mjs": "b10dafbf33fc4f342e2c3c6db343afd353c3e6264208216a6155d50e71d1f19a",
         "src/modules/operator-auth/loopback.mjs": "13b32a076bce23a3124be1745202c18eda553f298fad3d9f5cb93ac61aee3115",
         "src/modules/operator-auth/mail-proof-reservation.mjs": "42ce1f4fa017a4b2311cd4c184db4669efafc4b6bd79c76b4967c60c69225799",
         "src/modules/operator-auth/mail-proof-route.mjs": "a5db19841d0442c37ab120148bcf6a202ab58fbc55d4b4929d9add5ae5f7031c",
         "src/modules/operator-auth/mail-proof.mjs": "abff3c795f15d4ccc8bc8c8ee22bc9feaff97236f00c5aa39feacedc15611dd5",
+        "src/modules/operator-auth/owner-key.mjs": "d05f9408c441cdbd2733d20a452ffb7f8d38a94dd25af06947ba325076cab09b",
         "src/modules/operator-auth/owner-signin-grant.mjs": "739808e5ad58b982d7d40a0ce2dc3836b90d57f515d8ce904cf6cf90965ed745",
         "src/modules/operator-auth/page.mjs": "c17c0a1e508780a96b392c8b2985a76cf7e7b6bf07e73466a52ab74f313b8497",
         "src/modules/operator-auth/policy.d.mts": "c0e46fcab9ce8626b8da53f88561eb00a1e83e9460fd91407a32a2daf605c4cf",
         "src/modules/operator-auth/policy.mjs": "d535aba35621d333cd6faae49fc3c6cb72e1d5718741f02d363cbe3e8eaf153c",
-        "src/modules/operator-auth/README.md": "e5a0c40f6f6a8e67d832c4461ad5dfc5142c725d5cf8f9724f682d3d9b79a8a1",
+        "src/modules/operator-auth/README.md": "a8f09e39267a2b48b84955c0f24b5200d4ce86bd26bf03bdcfcdf03d47b228fc",
         "src/modules/operator-auth/rejected-response.mjs": "38c4e7621901173d0bca9bc62587486951ce24d2e0e31e97f26e1dfe406c9726",
         "src/modules/operator-auth/representation.mjs": "206c3ae542e00687c2ee6c09a2e3466827c7eb58a97d10779cbeca1af945dcb3",
-        "src/modules/operator-auth/routes.mjs": "988dace83db1d469bd76ca7637934bf750133800560d9cc4033b39a6c33f5a5b",
+        "src/modules/operator-auth/routes.mjs": "ddca6d3b5924ab9d512601a83899f0f9d7c7ec9f21cf2b71fc98bf11b9a663a5",
         "src/modules/operator-auth/SCHEDULED-POLICY.md": "59c8fb08ab84dbcb720086fce458ef07b94933737c5777e07b79909d95b27862",
         "src/modules/operator-auth/scheduled/definition.mjs": "36330a77503bbcf8281fa36347a8d9e9f82a02e8c48ea9b2602b6a51f8249d18",
         "src/modules/operator-auth/scheduled/expiry.mjs": "48cd273ca4db3cb170b3bf73ad3096f41f7e082ad8f6ac471320a22d76796db0",
@@ -3958,18 +3969,17 @@
         "src/modules/operator-auth/scheduled/index.d.mts": "a67bccea082655647aade78a09787b7996c5d3a8a6a0c78edfbcdf8f8396195a",
         "src/modules/operator-auth/scheduled/index.mjs": "e5ed6721a8726c1393904da78c350875d317c3fbce6a6a24de9adc9410775926",
         "src/modules/operator-auth/scheduled/runner.mjs": "d44cf0c25910197b6881697b450d804c4bcd7dc9de8a8245dfd63795a343c3be",
-        "src/modules/operator-auth/service.mjs": "38135fb0eeb2e6da7297e4187f7e185e3b94d30f4a4dd9dc315cf8eab683352c",
-        "src/modules/operator-auth/signin/index.d.mts": "01890deff550fa14e98626a5b48bf908ab1081d5d67f89540f8f3bc768d610ff",
-        "src/modules/operator-auth/signin/index.mjs": "ccb41b1c598b10b699d2b433686a58b3d1b170f92319c94e29d37c1db20d7598",
+        "src/modules/operator-auth/service.mjs": "150705a424c3fa5da81fa03402653baf6aca36bb93a60cc4af451c2c536aafb4",
+        "src/modules/operator-auth/signin/index.d.mts": "b675e97e19ae51102ed6d803b91d9ae5b182df6051ccca9d294de73b830aa00a",
+        "src/modules/operator-auth/signin/index.mjs": "c9af6ed7f0b3e1f7b801e14804950956706e1fa2329c254e0e8c03523158fa6f",
         "src/modules/operator-auth/signin/one-click.mjs": "6082bf5da18b31f591b67a655d9d5105344a3133a2c513b97dd5dfef30edbe3e",
-        "src/modules/operator-auth/terminal-guidance.mjs": "43f302632eb951fe6dad47d32e5f35b5ba159067f0b1b3445a28960a1fb29487",
-        "src/modules/operator-auth/accounts/business-open.mjs": "ce992195372753503d22dfce5d34397ae1affefed403a4c63a7f7118d25bd9c3",
-        "src/modules/operator-auth/accounts/schema/business-open.sql": "e29badeca151e4680e8613a6c7838f0064b1db3bff8085209fae579249fdc161"
+        "src/modules/operator-auth/terminal-guidance.mjs": "43f302632eb951fe6dad47d32e5f35b5ba159067f0b1b3445a28960a1fb29487"
       },
       "modes": {
         "src/modules/operator-auth/accounts/adapter.mjs": "100644",
         "src/modules/operator-auth/accounts/admin.mjs": "100644",
         "src/modules/operator-auth/accounts/audit.mjs": "100644",
+        "src/modules/operator-auth/accounts/business-open.mjs": "100644",
         "src/modules/operator-auth/accounts/business-team.mjs": "100644",
         "src/modules/operator-auth/accounts/credentials.mjs": "100644",
         "src/modules/operator-auth/accounts/delegated.mjs": "100644",
@@ -3989,11 +3999,14 @@
         "src/modules/operator-auth/accounts/provider-pin.mjs": "100644",
         "src/modules/operator-auth/accounts/provider-setup.mjs": "100644",
         "src/modules/operator-auth/accounts/roles.mjs": "100644",
+        "src/modules/operator-auth/accounts/schema/business-open.sql": "100644",
         "src/modules/operator-auth/accounts/schema/dependency-setup.sql": "100644",
         "src/modules/operator-auth/accounts/schema/dev-sessions.sql": "100644",
         "src/modules/operator-auth/accounts/schema/domain-rules-step-up.sql": "100644",
         "src/modules/operator-auth/accounts/schema/invitation-cancellation.sql": "100644",
         "src/modules/operator-auth/accounts/schema/last-signin.sql": "100644",
+        "src/modules/operator-auth/accounts/schema/legacy-mail-proof.mjs": "100644",
+        "src/modules/operator-auth/accounts/schema/local-mail-authority.sql": "100644",
         "src/modules/operator-auth/accounts/schema/operator-auth.sql": "100644",
         "src/modules/operator-auth/accounts/schema/owner-mailboxes.sql": "100644",
         "src/modules/operator-auth/accounts/schema/owner-signin.sql": "100644",
@@ -4067,6 +4080,7 @@
         "src/modules/operator-auth/mail-proof-reservation.mjs": "100644",
         "src/modules/operator-auth/mail-proof-route.mjs": "100644",
         "src/modules/operator-auth/mail-proof.mjs": "100644",
+        "src/modules/operator-auth/owner-key.mjs": "100644",
         "src/modules/operator-auth/owner-signin-grant.mjs": "100644",
         "src/modules/operator-auth/page.mjs": "100644",
         "src/modules/operator-auth/policy.d.mts": "100644",
@@ -4087,9 +4101,7 @@
         "src/modules/operator-auth/signin/index.d.mts": "100644",
         "src/modules/operator-auth/signin/index.mjs": "100644",
         "src/modules/operator-auth/signin/one-click.mjs": "100644",
-        "src/modules/operator-auth/terminal-guidance.mjs": "100644",
-        "src/modules/operator-auth/accounts/business-open.mjs": "100644",
-        "src/modules/operator-auth/accounts/schema/business-open.sql": "100644"
+        "src/modules/operator-auth/terminal-guidance.mjs": "100644"
       },
       "originFiles": [
         "modules/operator-auth/README.md",
@@ -4097,6 +4109,7 @@
         "modules/operator-auth/accounts/adapter.mjs",
         "modules/operator-auth/accounts/admin.mjs",
         "modules/operator-auth/accounts/audit.mjs",
+        "modules/operator-auth/accounts/business-open.mjs",
         "modules/operator-auth/accounts/business-team.mjs",
         "modules/operator-auth/accounts/credentials.mjs",
         "modules/operator-auth/accounts/delegated.mjs",
@@ -4116,6 +4129,7 @@
         "modules/operator-auth/accounts/provider-pin.mjs",
         "modules/operator-auth/accounts/provider-setup.mjs",
         "modules/operator-auth/accounts/roles.mjs",
+        "modules/operator-auth/accounts/schema/business-open.sql",
         "modules/operator-auth/accounts/schema/dependency-setup.sql",
         "modules/operator-auth/accounts/schema/dev-sessions.sql",
         "modules/operator-auth/accounts/schema/domain-rules-step-up.sql",
@@ -4200,6 +4214,7 @@
         "modules/operator-auth/mail-proof-reservation.mjs",
         "modules/operator-auth/mail-proof-route.mjs",
         "modules/operator-auth/mail-proof.mjs",
+        "modules/operator-auth/owner-key.mjs",
         "modules/operator-auth/owner-signin-grant.mjs",
         "modules/operator-auth/page.mjs",
         "modules/operator-auth/policy.d.mts",
@@ -4225,6 +4240,7 @@
         "modules/operator-auth/signin/tests/page-browser.test.mjs",
         "modules/operator-auth/terminal-guidance.mjs",
         "modules/operator-auth/tests/apply-sql.mjs",
+        "modules/operator-auth/tests/business-open.mjs",
         "modules/operator-auth/tests/cancellation-runtime.mjs",
         "modules/operator-auth/tests/cancellation-upgrade.test.mjs",
         "modules/operator-auth/tests/cancellation-worker.mjs",
@@ -4250,41 +4266,12 @@
         "modules/operator-auth/tests/runtime.mjs",
         "modules/operator-auth/tests/vendor/axe-core/axe.min.js",
         "modules/operator-auth/tests/worker.mjs"
-      ],
-      "adapted": {
-        "src/modules/operator-auth/service.mjs": "322009c305c05b22a168667a1d99770b2b3fff57",
-        "src/modules/operator-auth/index.d.mts": "322009c305c05b22a168667a1d99770b2b3fff57",
-        "src/modules/operator-auth/routes.mjs": "322009c305c05b22a168667a1d99770b2b3fff57",
-        "src/modules/operator-auth/accounts/business-open.mjs": "c0f0ac83b027ec9c07b34720e2ee4b376afbc9f3",
-        "src/modules/operator-auth/accounts/schema/business-open.sql": "c0f0ac83b027ec9c07b34720e2ee4b376afbc9f3"
-      },
-      "acknowledged": {
-        "src/modules/operator-auth/service.mjs": {
-          "sha256": "79c618bcfb7a731eaf48f7414b8cc6dd163d3e32b08d1950b0c2ba5e6acc17e8",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/index.d.mts": {
-          "sha256": "3cf82f64b219904a9036b6e1507e13d134ace9c7c5e1894449dafc41e97a5dcb",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/routes.mjs": {
-          "sha256": "eecaaaa95c39c5b7289460f2f7933c878fa3f7093b6bbaa8072fde0baf8c6ae5",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/accounts/business-open.mjs": {
-          "sha256": "ce992195372753503d22dfce5d34397ae1affefed403a4c63a7f7118d25bd9c3",
-          "mode": "100644"
-        },
-        "src/modules/operator-auth/accounts/schema/business-open.sql": {
-          "sha256": "e29badeca151e4680e8613a6c7838f0064b1db3bff8085209fae579249fdc161",
-          "mode": "100644"
-        }
-      }
+      ]
     },
     {
       "path": "src/modules/owner-claim/idp.mjs",
       "originPath": "modules/owner-claim/idp.mjs",
-      "revision": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+      "revision": "298114384d28a2659aa9808f523b3d9ca256a708",
       "files": {
         "src/modules/owner-claim/idp.mjs": "edb09dfeb0b66849cd84b651099d46c6420d1dc3f270446ae96595d91754d3e6"
       },
@@ -4326,7 +4313,7 @@
     {
       "path": "src/modules/owner-claim/mail-authority.mjs",
       "originPath": "modules/owner-claim/mail-authority.mjs",
-      "revision": "322009c305c05b22a168667a1d99770b2b3fff57",
+      "revision": "298114384d28a2659aa9808f523b3d9ca256a708",
       "files": {
         "src/modules/owner-claim/mail-authority.mjs": "1da1d99623fca87b55e3cc3d804d8554add472c3d0fe4259eafcf6f785e80019"
       },
@@ -4382,7 +4369,7 @@
     {
       "path": "src/modules/owner-claim/transaction.mjs",
       "originPath": "modules/owner-claim/transaction.mjs",
-      "revision": "322009c305c05b22a168667a1d99770b2b3fff57",
+      "revision": "298114384d28a2659aa9808f523b3d9ca256a708",
       "files": {
         "src/modules/owner-claim/transaction.mjs": "61f570e89ec590c1291ebd078ba192ef2515bb6e107b2dcfb6254b14e7b39d5a"
       },
@@ -4396,9 +4383,9 @@
     {
       "path": "src/modules/owner-claim/verify.d.mts",
       "originPath": "modules/owner-claim/verify.d.mts",
-      "revision": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+      "revision": "298114384d28a2659aa9808f523b3d9ca256a708",
       "files": {
-        "src/modules/owner-claim/verify.d.mts": "2af3697c67421d2105e2f45cedcced5b1ed562978b7007003189f93d0dd597c5"
+        "src/modules/owner-claim/verify.d.mts": "73a18431473199c8a01aa0199294b61d3e1469b29d62e3e11043b1d82f567cb9"
       },
       "modes": {
         "src/modules/owner-claim/verify.d.mts": "100644"
@@ -4410,9 +4397,9 @@
     {
       "path": "src/modules/owner-claim/verify.mjs",
       "originPath": "modules/owner-claim/verify.mjs",
-      "revision": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+      "revision": "298114384d28a2659aa9808f523b3d9ca256a708",
       "files": {
-        "src/modules/owner-claim/verify.mjs": "a1cc5094a30415c60f739b67ad2eda40750e8d963d199fad45bdd562f7d0248b"
+        "src/modules/owner-claim/verify.mjs": "12624275593def7bc0e7bf5a705c9e4f480a1d3340e2c9163ef51580c90d9e23"
       },
       "modes": {
         "src/modules/owner-claim/verify.mjs": "100644"

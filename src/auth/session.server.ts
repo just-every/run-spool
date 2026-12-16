@@ -58,12 +58,18 @@ const ownerMailProof = createOwnerMailProofHandler<Bindings>(env => ({
  config: { ...authConfig(env), ownerMailRestoreGenerationSql: proofGenerationSql },
 }));
 export async function authResponse(request: Request, env: Bindings) {
+ const path = new URL(request.url).pathname;
+ // Spool offers the existing owner link and its own budgeted email flow.
+ // Keep the other Base sign-in methods outside the public dispatcher.
+ if (path === '/auth/owner-key' || path === '/auth/owner-key/signin' || path === '/auth/owner-magic-link') {
+  return Response.json({ error: 'not_found' }, { status: 404, headers: securityHeaders() });
+ }
  const proof = await ownerMailProof(request, env);
  if (proof) return proof;
  const successor = await successorConfirmation(request, env); if (successor) return successor;
  // Spool renders its own form feedback from the structured auth result. Parse
  // native forms with Base's bounded input reader, then use its JSON transport.
- if (new URL(request.url).pathname === '/auth/magic-link' && request.method === 'POST'
+ if (path === '/auth/magic-link' && request.method === 'POST'
   && request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() === 'application/x-www-form-urlencoded') {
   try {
    const input = await readInput(request);
@@ -76,7 +82,7 @@ export async function authResponse(request: Request, env: Bindings) {
    throw error;
   }
  }
- const auth = operatorAuth(env, new URL(request.url).pathname==='/auth/confirm');
+ const auth = operatorAuth(env, path === '/auth/confirm');
  // The optional oidc-provider@1 link: well-known document, link keys and callback,
  // app-local approvals, and an IdP owner claim used only inside link redemption
  // (the public /auth/owner-claim route stays the signed managed claim).
@@ -87,15 +93,19 @@ export async function authResponse(request: Request, env: Bindings) {
  };
  const dependencies = createDependencies({ db: env.DB, INSTALLATION_KEY: config.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: config.INSTALLATION_KEY_PREVIOUS, origin: config.origin, name: branding.name, provider: env.IDENTITY_PROVIDER || undefined, local: config.local, auth, claimOwner });
  // The callback consumes the provider's link code before it can verify the owner grant.
- const firstLink = request.method === 'POST' && new URL(request.url).pathname === CALLBACK && !await auth.accounts.owner();
+ const firstLink = request.method === 'POST' && path === CALLBACK && !await auth.accounts.owner();
  const linked = firstLink
   ? await finishProjectAtClaim(request,env,() => dependencies.handle(request))
   : await dependencies.handle(request);
  if (linked) {
   if (firstLink && linked.ok) await checkpointOwnerMailbox(env.DB);
+  // Preserve the existing public link status without exposing provider policy.
+  if (path === '/auth/dependencies/status' && request.method === 'GET' && linked.ok) {
+   const status = await linked.json<{ linked: boolean; needsRelink: boolean; links: { interface: string; issuer: string; linked: boolean }[] }>();
+   return Response.json({ ...status, links: status.links.map(link => ({ interface: link.interface, issuer: link.issuer, linked: link.linked })) });
+  }
   return linked;
  }
- const path = new URL(request.url).pathname;
  if (['/auth/confirm', '/auth/owner-signin'].includes(path) && ['GET', 'HEAD'].includes(request.method)) {
   const name = await savedInstallationName(env.DB);
   const presentation = { ...auth.presentation, productName: name };

@@ -55,6 +55,7 @@ optional `INSTALLATION_KEY_PREVIOUS` permits reads across rotation; old rows
 are re-sealed under the current key. Missing keys, malformed envelopes, wrong
 keys and changed interface AAD fail closed with `installation_key_missing` or
 `installation_key_unavailable` (503), without treating ciphertext as plaintext.
+
 Rotate hosted custody with `rer deploy --rotate-secret INSTALLATION_KEY`:
 rer retains both values privately, publishes both bindings in one Worker version,
 re-seals every row, checks that every row opens with only the current key, then
@@ -83,9 +84,10 @@ mid-rotation snapshot containing rows under multiple retired keys can be reopene
 with either retained ID. Only the selected pair is published to the Worker.
 Reopen/rekey reports the D1 `key_ids` tail and whether each history ID is in
 custody before opening rows, including when the tail check refuses the restore.
-It retains retired custody and resumes the same pair after interruption. Missing
-retired custody refuses with `installation_key_unavailable`; recover the private
-file before reopening. A whole pre-rotation D1 restore also restores `key_ids`:
+It retains retired custody and resumes the same pair after interruption. A missing
+selected retired key refuses with `installation_key_unavailable` before provider
+writes. If another required key is absent, earlier pages may already be resealed.
+Restore the missing private custody and repeat the same reopen command. A whole pre-rotation D1 restore also restores `key_ids`:
 if its tail is absent from configured custody, reads refuse with
 `installation_key_unavailable` before inspecting envelopes. When that custody
 check succeeds, a historically known envelope key ID whose key is no longer
@@ -125,7 +127,7 @@ interface versions; callback input cannot select an endpoint or change the pin.
 
 ## Owner approval and pull handshake
 
-1. The provider owner approves this exact app origin, interface and callback set.
+1. Use the company's authorized provider access to request a grant for the exact app origin, interface and callback set.
    For unattended `rer setup` or `rer deploy`, the provider issues an opaque,
    one-use approval lasting at most one hour. Save it in an untracked 0600 file
    named by `RER_LINK_TOKEN_FILE`. For multiple interfaces, use
@@ -147,8 +149,10 @@ interface versions; callback input cannot select an endpoint or change the pin.
    setup approvals remain pending. Those approvals also require enabled provider
    sign-in, the current policy generation and the session's matching linked
    provider pin, including when claim completes during callback redemption.
-   After claim, use the current owner's fresh email proof at
-   `/auth/dependencies/relink`.
+   After claim, the CLI opens a temporary native owner session with the local
+   installation credential or the hosted deployment receipt. It submits the exact
+   issuer and interface to `/auth/dependencies/relink`. The hosted session stays
+   active through the provider callback and is signed out when the attempt ends.
    The CLI posts `{origin, interface, token}` to the provider's pinned `initiate`
    endpoint. Interactive provider-owned approval can start the same pull without
    a CLI token. The provider fetches the app's document and public JWKS, verifies
