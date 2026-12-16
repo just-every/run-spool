@@ -3727,7 +3727,7 @@
       "executable": false
     },
     "docs/SENTRY-SCRUBBING.md": {
-      "sha256": "8cfa399461a850b8f1822de5b438d5fb75d15e990795875a3bdd45b6fa965de3",
+      "sha256": "5fa944ef55247080413049686c148d4b70cd36c376fe028d208d29bc290c6d0c",
       "executable": false
     },
     "docs/SENTRY-SESSIONS.md": {
@@ -6703,7 +6703,7 @@
       "executable": false
     },
     "src/domain/ingest-api.ts": {
-      "sha256": "864331b917786ef8d48caa52d689364820bffe146111fac49c4d519e0dbce010",
+      "sha256": "b2a0a2baee705545566b5e05ba960ecd1c7e80775845ae941c80a110634317cf",
       "executable": false
     },
     "src/domain/intake-proof.ts": {
@@ -7291,15 +7291,19 @@
       "executable": false
     },
     "src/domain/scrubbing/apply.ts": {
-      "sha256": "d52be7c94e162967b685ce8ded4a3b876dffaffdad2abcc31964fb400e22f540",
+      "sha256": "835a18c62de55c3833bef51a732e211444d3fb43fa9f4ab771734a3e25e82ee0",
       "executable": false
     },
     "src/domain/scrubbing/archive.ts": {
-      "sha256": "8b11119cda033680bf2efe0dfb8b37ff2413ebfd41a885b9d10fec28957186df",
+      "sha256": "49faea08e5be922f4c89dd593723bf824b9e9f96ff701b1a9ad80dc530290654",
+      "executable": false
+    },
+    "src/domain/scrubbing/browser.ts": {
+      "sha256": "1aeb6a9bedc7ca1c6570d127d45f3774c892eeee9cd7f9f725cfc59e49f61e71",
       "executable": false
     },
     "src/domain/scrubbing/model.ts": {
-      "sha256": "e718881a7e3f0589badee71c0d5425427e395d004cf5f23571725484c60bbeb1",
+      "sha256": "2779614fdd28cb603dc931aa3eac0a0104a76bb24f66b5fb04feeeded381187a",
       "executable": false
     },
     "src/domain/scrubbing/patterns.ts": {
@@ -7307,19 +7311,19 @@
       "executable": false
     },
     "src/domain/scrubbing/policy.ts": {
-      "sha256": "cb435fd91a6ce1c5cf2515d22ea692e6a109dccf0c193530bf3d17fcb70df786",
+      "sha256": "4351ff942af1bdb2b1898397b9b1adae65fd3978ff5693e22243f6fbc044f5f4",
       "executable": false
     },
     "src/domain/scrubbing/preview.ts": {
-      "sha256": "999caea38861cedd896dcabe6e77af5e37565571f981b92697380918569c8ceb",
+      "sha256": "a041fe7d941386c89fe2eee325837797604fde477f4cb2f296e6cac161de6045",
       "executable": false
     },
     "src/domain/scrubbing/refusal.ts": {
-      "sha256": "451b21c3060f6d3700f303df8a80a2a293068cbc3398697435b54a567c8f74ef",
+      "sha256": "2be37ded1b4173d657406fc4891e457e538243a63f053118bba4ad44b27ef0fc",
       "executable": false
     },
     "src/domain/scrubbing/routes.ts": {
-      "sha256": "5a0e2c79c00035a655d6f374561786e43b3a321b08e51c778ccc44c08fa49c83",
+      "sha256": "dbf8d5d809c40a6babf77cfdb96cc6794b0191220afce0917306d105fb57f4d4",
       "executable": false
     },
     "src/domain/scrubbing/selectors.ts": {
@@ -7615,7 +7619,7 @@
       "executable": false
     },
     "src/domain/sentry/routes.ts": {
-      "sha256": "2235ff662d561612b9d9fd3372233d79a36d21b861c026371081977517bdb89c",
+      "sha256": "dd0f17d74c15cfb14eda6fab1084ef4c9c591e603230c2f235a3717098b70a6f",
       "executable": false
     },
     "src/domain/sentry/transaction-outcomes.ts": {
@@ -11535,7 +11539,7 @@
       "executable": false
     },
     "src/ui/workbench/scrubbing.css": {
-      "sha256": "a608515b28bc778832fe55a4cf7d230d6a515b8a25500a9c7ea51deae2d0247a",
+      "sha256": "d28b64b5d8075f456ef4d75332ba620825ffc6f6ee493e6dcf04ea780ac7d6b9",
       "executable": false
     },
     "src/ui/workbench/ScrubbingPreview.tsx": {
@@ -11543,11 +11547,11 @@
       "executable": false
     },
     "src/ui/workbench/ScrubbingRuleRow.tsx": {
-      "sha256": "a2b9fa5799e1360c5e1ed6a68a363da3232ed7b294b5a055fc497c11e76396e0",
+      "sha256": "a37d3bc5874af3650651678cff61384ae40ef010d18b524ea6aeba1d21481f30",
       "executable": false
     },
     "src/ui/workbench/ScrubbingRules.tsx": {
-      "sha256": "4be3981225fff3d6a568c297163abb91c74d79f31aee380c72385b3efa3eb6fb",
+      "sha256": "4fb733d6f6d4be99f0b3f4a27130709d56e66134714ec814a2028d4e7e7ec8c4",
       "executable": false
     },
     "src/ui/workbench/sdk.css": {
@@ -12759,7 +12763,7 @@
       "executable": false
     },
     "tests/scrubbing-flow.mjs": {
-      "sha256": "4960607fde993a5b402c2060c40348a6392681c39cc82f5fe93eeace7be0a8e1",
+      "sha256": "a8236293382ce0a757fd6b558acfc1d62d621e512990068e3ab53b402019e74e",
       "executable": false
     },
     "tests/scrubbing-selectors.mjs": {

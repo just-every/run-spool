@@ -1,2 +1,5 @@
 @media(max-width:600px){.scrubbing-section summary,.scrubbing-section .text-button{min-height:44px}.scrubbing-section summary{display:flex;align-items:center}}
 .scrubbing-section{min-width:0;overflow-wrap:anywhere}.scrubbing-section .form-grid{align-items:start}
+.browser-scrubbing .checkbox{min-height:44px;display:flex;align-items:center;gap:.65rem}
+.browser-scrubbing .form-field{margin-top:.65rem}
+.browser-scrubbing p:last-child{margin-bottom:0}

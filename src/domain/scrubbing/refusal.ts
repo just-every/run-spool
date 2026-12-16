@@ -6,6 +6,8 @@ export const refusalCode=(error:unknown)=>error instanceof Error?error.message:'
 export function refusalMessage(code:string,target?:RefusalTarget):string {
  const field=target?.field??'This field';
  const messages:Record<string,string>={
+ invalid_browser_scrubbing:'Use up to 40 browser field names or selectors, one per line.',
+ browser_choice_required:'Reload the project rules to include the saved browser choices.',
  invalid_scrubbing_policy:'Choose a valid scrubbing policy and preview again.',
  scrubbing_field_limit:'Use at most 40 sensitive and safe fields in total.',
  invalid_scrubbing_field:'Enter a field name or selector, such as $tags.tenant.',

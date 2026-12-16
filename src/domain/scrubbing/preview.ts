@@ -9,7 +9,7 @@ export async function scrubbingPreview(db:D1Database,project:string|null,policy:
   const document=JSON.parse(row.payload),retained=JSON.parse(row.identity_values??'{}');
   const user=Object.fromEntries(Object.entries(retained).filter(([,value]:[string,any])=>value.mode==='keep').map(([key,value]:[string,any])=>[key,value.value]));
   if(Object.keys(user).length)document.user=user;
-  const result=await applyScrubbingDocument(document,project===null?policy:installation,project===null?emptyScrubbingPolicy():policy,async()=> '[matched]',{preview:true});
+  const result=await applyScrubbingDocument(document,project===null?policy:installation,project===null?emptyScrubbingPolicy():policy,async()=> '[matched]',{preview:true,browserErrors:!document.language&&(!document.sentry?.platform||document.sentry.platform==='javascript')?policy.browserErrors:undefined});
   for(const match of result.matches)counts.set(match.selector,(counts.get(match.selector)??0)+match.fields);
   if(result.matches.length&&sample.length<3)sample.push({received:row.received,fields:result.fields});
  }

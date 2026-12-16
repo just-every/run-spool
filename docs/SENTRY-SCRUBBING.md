@@ -4,6 +4,16 @@ In **Project settings → Privacy & filtering → Server scrubbing**, choose the
 
 A policy contains additional sensitive fields, exceptions within its own scope, and custom rules. Custom methods run before additional sensitive-field masking within each scope; the installation layer completes before the project layer. Default masking then protects every remaining secret-named field. A custom rule selects a kept field and matches a built-in credit-card, IP, email, password, authentication-token or US Social Security number pattern, or a bounded custom expression. Methods remove the field, mask it, hash it with the project's private key, or replace it. Removing the required native message leaves an empty string. Protocol identities such as release, environment and event identifiers are outside selectors.
 
+## Browser error capture
+
+In the project scope, choose **Prevent storing IP addresses** to drop the Sentry user IP and mask recognizable IPv4 and IPv6 literals in incoming error values. **Omit user ID, email and username** drops the other three Sentry user fields. With both on, these errors contribute no Sentry user identity. Neither choice changes the existing identity policy or converts old records.
+
+In **Browser fields to scrub**, enter up to 40 names or selectors, one per line. For example, use `order_note` for structured fields and decoded query parameters, `$user.email` to omit just the email, or `$message`, `$exception.value` and `$breadcrumbs.message` together for the main text. A safe field cannot cancel these additional masks. Preview the draft and save. To return to ordinary project rules, clear both boxes and the list, preview and save again. Removed data cannot be recovered. Earlier occurrences, titles and exports stay unchanged.
+
+These are server settings. Both Spool and Sentry clients can transmit original values. Spool recognizes JavaScript error posts by Origin or Referer and recognizes Sentry browser SDK metadata even through a tunnel. Server SDKs such as Node and other platforms keep their usual policy. A relay that strips all browser signals can leave an error unclassified. Preview uses retained JavaScript events as examples because transport headers are unavailable. Sessions, logs, transactions, feedback and imports are separate.
+
+The IP option covers the user IP and literal addresses in event values, including headers, URLs and decoded query values. It does not inspect protocol identifiers such as release and event ID, field names, encoded text or installation settings such as allowed origins. Review what your app sends. Masking message text or frame locations can affect grouping, filters and source mapping.
+
 ## Mask a private parameter
 
 Add `order_note` to **Additional sensitive fields**. Preview and save. For incoming Sentry errors, this matches the field name case-insensitively in structured data and every occurrence in `request.query_string`. Spool decodes string parameters once, so `order_note=blue&region=north&%6Frder_note=green` keeps `region=north` and masks both notes. Maps and pairs already carry decoded names. The separate request URL and its derived tag keep the path without the query or fragment.

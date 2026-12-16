@@ -6,7 +6,8 @@ export interface ScrubbingRule {
  id:string; selector:string; pattern:PatternName; regex?:string;
  method:'remove'|'mask'|'hash'|'replace'; replacement?:string;
 }
-export interface ScrubbingPolicy {version:1; sensitiveFields:string[];safeFields:string[];rules:ScrubbingRule[]}
+export interface BrowserErrors {preventIp:boolean;dropUser:boolean;fields:string[]}
+export interface ScrubbingPolicy {version:1; browserErrors?:BrowserErrors; sensitiveFields:string[];safeFields:string[];rules:ScrubbingRule[]}
 export const emptyScrubbingPolicy=():ScrubbingPolicy=>({version:1,sensitiveFields:[],safeFields:[],rules:[]});
 const obj=(value:unknown):value is Record<string,unknown>=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const field=(value:unknown):value is string=>typeof value==='string'&&value.length>0&&value.length<=128&&(value.startsWith('$')?isSelector(value):/^[\w-]+$/.test(value));
@@ -25,7 +26,7 @@ const overlap=(a:string,b:string):boolean=>{
 };
 export function scrubbingPolicy(value:unknown,installation?:ScrubbingPolicy):ScrubbingPolicy {
  if(!obj(value)||value.version!==1||!Array.isArray(value.sensitiveFields)||!Array.isArray(value.safeFields)||!Array.isArray(value.rules))throw new Error('invalid_scrubbing_policy');
- if(Object.keys(value).some(key=>!['version','sensitiveFields','safeFields','rules'].includes(key)))throw new Error('invalid_scrubbing_policy');
+ if(Object.keys(value).some(key=>!['version','sensitiveFields','safeFields','rules','browserErrors'].includes(key)))throw new Error('invalid_scrubbing_policy');
  if(value.sensitiveFields.length+value.safeFields.length>40)throw new Error('scrubbing_field_limit');
  for(const [kind,list] of [['sensitive',value.sensitiveFields],['safe',value.safeFields]] as const)for(const name of list)if(!field(name))throw new ScrubbingRefusal('invalid_scrubbing_field',{kind,field:typeof name==='string'?name:undefined});
  if(value.rules.length>20)throw new Error('scrubbing_rule_limit');
@@ -49,6 +50,15 @@ export function scrubbingPolicy(value:unknown,installation?:ScrubbingPolicy):Scr
   }catch(error){throw new ScrubbingRefusal(refusalCode(error),{kind:'rule',ruleId:obj(raw)&&typeof raw.id==='string'?raw.id:undefined})}
  });
  const result:ScrubbingPolicy={version:1,sensitiveFields:[...value.sensitiveFields],safeFields:[...value.safeFields],rules};
+ const browser=value.browserErrors;
+ if(browser!==undefined){
+  if(!obj(browser)||Object.keys(browser).sort().join()!=='dropUser,fields,preventIp'||
+     typeof browser.preventIp!=='boolean'||typeof browser.dropUser!=='boolean'||
+     !Array.isArray(browser.fields)||browser.fields.length>40||!browser.fields.every(field))
+    throw new Error('invalid_browser_scrubbing');
+  if(browser.preventIp||browser.dropUser||browser.fields.length)
+   result.browserErrors={preventIp:browser.preventIp,dropUser:browser.dropUser,fields:[...browser.fields]};
+ }
  if(installation){
   const protectedSelectors=[...installation.sensitiveFields,...installation.rules.map(rule=>rule.selector)];
   for(const safe of result.safeFields)if(protectedSelectors.some(protectedField=>overlap(safe,protectedField)))throw new ScrubbingRefusal('project_safe_conflicts_with_installation',{kind:'safe',field:safe});

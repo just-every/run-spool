@@ -1,3 +1,4 @@
+import { browserError } from './scrubbing/browser';
 import { scrubCaptureText } from './scrub';
 import { Hono, type Context } from 'hono';
 import type { ContentfulStatusCode } from 'hono/utils/http-status';
@@ -120,8 +121,8 @@ export function normalizeCapture(document:unknown,clean=captureScrubber()) {
  return normalize(normalize(document,clean),clean);
 }
 
-export async function prepareNativeEvent(env:CaptureBindings,project:string,document:unknown) {
- const privacy=await prepareScrubbing(env.DB,project,document);
+export async function prepareNativeEvent(env:CaptureBindings,project:string,document:unknown,browser=false) {
+ const privacy=await prepareScrubbing(env.DB,project,document,undefined,browser);
  // Use the same scrubber across the native validation passes.
  const clean=captureScrubber();
  const event=env.normalizeCapture ? await env.normalizeCapture(privacy.document) : normalizeCapture(privacy.document,clean);
@@ -131,7 +132,7 @@ export async function prepareNativeEvent(env:CaptureBindings,project:string,docu
 export async function nativeAdmission(c:IngestContext,scope:IngestScope,text:string) {
   try{
     const parsed=JSON.parse(text);
-    const {privacy,clean,event}=await prepareNativeEvent(c.env,scope.project,parsed);
+    const {privacy,clean,event}=await prepareNativeEvent(c.env,scope.project,parsed,browserError(c.req.raw,parsed));
     return admitEvent(c,scope,event,await hash(canonical(parsed)),false,undefined,{...privacy,clean,normalized:true,
      planCapture:c.env.planCapture,onAlertAdmitted:c.env.onAlertAdmitted,
     });

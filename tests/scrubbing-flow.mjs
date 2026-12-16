@@ -164,6 +164,23 @@ export async function scrubbingFlow({browser,origin,cookie,request,temporary,req
  assert.equal(omitted.detail.event.sentry.request,undefined);
  assert.equal(omitted.detail.event.sentry.tags.url,undefined);
  await save(root,withPairRules);
+ // Project browser choices apply before both identity and issue projection.
+ const browserErrors={preventIp:true,dropUser:true,fields:['order_note','$message']};
+ await save(root,{...withPairRules,browserErrors});
+ const sample={message:'Basket from 192.0.2.16',extra:{order_note:'BrowserNote'},user:{id:'BasketUser',ip_address:'192.0.2.16'}};
+ const event_id=crypto.randomUUID().replaceAll('-','');
+ const receipt=await fetch(origin+'/api'+dsn.pathname+'/store/?sentry_version=7&sentry_key='+dsn.username,{
+  method:'POST',body:JSON.stringify({...sample,event_id,sdk:{name:'sentry.javascript.browser'}})
+ });
+ assert.equal(receipt.status,200);await receipt.body.cancel();
+ const browserEvent=await read(project.id,event_id);
+ absent(browserEvent.detail,['Basket from','192.0.2.16','BrowserNote'],'browser detail');
+ absent(await request(base+'/issues/'+browserEvent.issue.id+'/affected-users'),['BasketUser','192.0.2.16'],'browser identity');
+ const serverEvent=await read(project.id,await send(project.dsn,sample));
+ assert.equal(serverEvent.detail.event.message,sample.message);
+ assert.equal(serverEvent.detail.event.sentry.extra.order_note,'BrowserNote');
+ await save(root,{...withPairRules,browserErrors:{preventIp:false,dropUser:false,fields:[]}});
+ assert.deepEqual((await read(project.id,event_id)).detail.event,browserEvent.detail.event);
  const rejectedRule=await request(root+'/preview','POST',{policy:{...current,rules:[{id:'synthetic-spool-weaken',selector:'$contexts.installation.note',pattern:'regex',regex:'.',method:'replace',replacement:'synthetic-spool-open'}]}});assert.ok(rejectedRule.refusal);assert.equal(rejectedRule.token,null);
  for(const regex of ['(a+)+','(a)\\1','a*a*']){const refused=await request(root+'/preview','POST',{policy:{...current,rules:[{id:'synthetic-spool-unsafe',selector:'$message',pattern:'regex',regex,method:'mask'}]}});assert.ok(refused.refusal);assert.equal(refused.token,null)}
  const exported=await request(base+'/issue-export?format=json');absent(exported,protectedValues(after),'project issue export');assert.ok(JSON.stringify(exported).includes(seed.message),'earlier issue title remains unchanged in project export');

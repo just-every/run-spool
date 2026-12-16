@@ -20,10 +20,11 @@ export async function scrubbingSnapshot(db:D1Database,project:string|null){
 export function scrubbingFence(db:D1Database,project:string|null,revision:number){
  return db.prepare('INSERT INTO spool_authority_guards(ok) SELECT CASE WHEN COALESCE((SELECT revision FROM scrubbing_policies WHERE id=?),0)=? THEN 1 ELSE 0 END').bind(policyId(project),revision);
 }
-export async function prepareScrubbing<T>(db:D1Database,project:string,document:T,sharedKey?:Awaited<ReturnType<typeof prepareIdentityKey>>|null){
+export async function prepareScrubbing<T>(db:D1Database,project:string,document:T,sharedKey?:Awaited<ReturnType<typeof prepareIdentityKey>>|null,browser=false){
  const snapshot=await scrubbingSnapshot(db,project),active=snapshot.policy.rules.length+snapshot.policy.sensitiveFields.length+snapshot.installationPolicy.rules.length+snapshot.installationPolicy.sensitiveFields.length;
+ const browserErrors=browser?snapshot.policy.browserErrors:undefined;
  const key=active?(sharedKey??await prepareIdentityKey(db,project)):null;
- const applied=active?await applyScrubbingDocument(document,snapshot.installationPolicy,snapshot.policy,value=>identityHash(key!.key,'scrubbing:'+value)):{document,matches:[]};
+ const applied=active||browserErrors?await applyScrubbingDocument(document,snapshot.installationPolicy,snapshot.policy,value=>identityHash(key!.key,'scrubbing:'+value),{browserErrors}):{document,matches:[]};
  const fences=[scrubbingFence(db,null,snapshot.installationRevision),scrubbingFence(db,project,snapshot.revision)];
  return {...applied,key,fences,jobs:[...fences,...key?.jobs??[]]};
 }

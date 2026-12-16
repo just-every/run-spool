@@ -13,15 +13,18 @@ type Current = {
   revision: number; policy: ScrubbingPolicy;
   installationRevision: number; installationPolicy: ScrubbingPolicy;
 };
-type Draft = {revision?:number; sensitive: string; safe: string; rules: ScrubbingRule[]};
+type Draft = {browser?:{preventIp:boolean;dropUser:boolean;fields:string};revision?:number; sensitive: string; safe: string; rules: ScrubbingRule[]};
 type Preview = {result: ScrubbingPreviewResult; draft: string};
 
-function draftOf(policy: ScrubbingPolicy): Draft {
-  return {sensitive: policy.sensitiveFields.join('\n'), safe: policy.safeFields.join('\n'), rules: policy.rules.map(rule => ({...rule}))};
+function draftOf(policy: ScrubbingPolicy,scope:Scope): Draft {
+  const saved=policy.browserErrors;
+  const browser=scope==='project'?{preventIp:saved?.preventIp??false,dropUser:saved?.dropUser??false,fields:saved?.fields.join('\n')??''}:undefined;
+  return {browser,sensitive: policy.sensitiveFields.join('\n'), safe: policy.safeFields.join('\n'), rules: policy.rules.map(rule => ({...rule}))};
 }
 function policyOf(draft: Draft): ScrubbingPolicy {
   const lines = (text: string) => text.split('\n').map(line => line.trim()).filter(Boolean);
-  return {version: 1, sensitiveFields: lines(draft.sensitive), safeFields: lines(draft.safe), rules: draft.rules};
+  const browser=draft.browser;
+  return {...browser?{browserErrors:{...browser,fields:lines(browser.fields)}}:{},version: 1, sensitiveFields: lines(draft.sensitive), safeFields: lines(draft.safe), rules: draft.rules};
 }
 function message(error: unknown) {
   return error instanceof Error ? error.message : 'The scrubbing request failed. Try again.';
@@ -47,7 +50,7 @@ function ScrubbingEditor({root, scope, request, run, busy, draftKey}: {
 }) {
   const [current, setCurrent] = useState<Current | null>(null);
   const [keptDraft, setDraft] = useDraft<Draft | null>(draftKey,null);
-  const draft=keptDraft??(current?{...draftOf(current.policy),revision:current.revision}:null);
+  const draft=keptDraft??(current?{...draftOf(current.policy,scope),revision:current.revision}:null);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [error, setError] = useState('');
   const [refused,setRefused]=useState<{code:string;target?:RefusalTarget}|null>(null);
@@ -117,6 +120,7 @@ function ScrubbingEditor({root, scope, request, run, busy, draftKey}: {
       })}>Retry scrubbing rules</button></> : <p role="status">Loading scrubbing rules…</p>}
   </>;
 
+  const browser=draft.browser;
   const canSave = preview?.result.token && !preview.result.refusal && preview.draft === JSON.stringify(draft);
   return <>
     {scope === 'project' && <div className="callout">
@@ -126,6 +130,20 @@ function ScrubbingEditor({root, scope, request, run, busy, draftKey}: {
       {!!current.installationPolicy.rules.length && <ul style={{overflowWrap: 'anywhere'}}>{current.installationPolicy.rules.map(rule =>
         <li key={rule.id}><code>{rule.selector}</code> · {rule.pattern.replaceAll('_', ' ')} · {rule.method}</li>
       )}</ul>}
+    </div>}
+    {scope==='project' && browser && <div className="callout browser-scrubbing">
+      <h3>Browser error capture</h3>
+      <p>Spool applies these extra rules on receipt. The browser can still send the original values.</p>
+      <label className="checkbox"><input type="checkbox" disabled={disabled} checked={browser.preventIp}
+        onChange={event=>change({...draft,browser:{...browser,preventIp:event.target.checked}})}/> Prevent storing IP addresses</label>
+      <label className="checkbox"><input type="checkbox" disabled={disabled} checked={browser.dropUser}
+        onChange={event=>change({...draft,browser:{...browser,dropUser:event.target.checked}})}/> Omit user ID, email and username</label>
+      <label className="form-field">Browser fields to scrub
+        <textarea rows={3} disabled={disabled} value={browser.fields} aria-describedby="browser-field-help"
+          placeholder={'order_note\n$user.email'} onChange={event=>change({...draft,browser:{...browser,fields:event.target.value}})}/>
+      </label>
+      <p id="browser-field-help">Enter one field name or selector per line. Use <code>$message</code>, <code>$exception.value</code> and <code>$breadcrumbs.message</code> to mask free text in those fields.</p>
+      <p>Saving affects future browser errors only. Earlier records stay as they are. Turning protection off cannot recover removed values.</p>
     </div>}
     <div className="form-grid">
       <label className="form-field">Additional sensitive fields
@@ -152,7 +170,9 @@ function ScrubbingEditor({root, scope, request, run, busy, draftKey}: {
       <button className="primary-button" disabled={disabled || !canSave} onClick={savePolicy}>Save scrubbing rules</button>
     </div>
     {error && <p role="alert">{error}</p>}
-    {(status || !preview && JSON.stringify(draftOf(current.policy))!==JSON.stringify({sensitive:draft.sensitive,safe:draft.safe,rules:draft.rules})) && <p role="status">{status || 'Unsaved changes. Preview scrubbing before saving.'}</p>}
+    {(status || !preview && JSON.stringify(policyOf(draftOf(current.policy,scope)))!==JSON.stringify(policyOf(draft))) && <p role="status">{status || 'Unsaved changes. Preview scrubbing before saving.'}</p>}
+    {preview && browser && (browser.preventIp||browser.dropUser||browser.fields.trim()) &&
+      <p>Preview treats retained JavaScript events as browser examples. The original browser headers aren’t stored with the event.</p>}
     {preview && <ScrubbingPreview preview={preview.result} scope={scope}/>}
   </>;
 }

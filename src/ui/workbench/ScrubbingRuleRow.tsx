@@ -1,18 +1,5 @@
-export type ScrubbingRule = {
-  id: string;
-  selector: string;
-  pattern: 'credit_card' | 'ip_address' | 'email' | 'password' | 'auth_token' | 'us_ssn' | 'regex';
-  regex?: string;
-  method: 'remove' | 'mask' | 'hash' | 'replace';
-  replacement?: string;
-};
-
-export type ScrubbingPolicy = {
-  version: 1;
-  sensitiveFields: string[];
-  safeFields: string[];
-  rules: ScrubbingRule[];
-};
+import type {ScrubbingRule} from '../../domain/scrubbing/policy';
+export type {ScrubbingPolicy,ScrubbingRule} from '../../domain/scrubbing/policy';
 
 const patterns: [ScrubbingRule['pattern'], string][] = [
   ['credit_card', 'Credit card'], ['ip_address', 'IP address'], ['email', 'Email'],

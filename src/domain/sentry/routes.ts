@@ -1,3 +1,4 @@
+import {browserError} from '../scrubbing/browser';
 import { admitTransactions } from './transactions';
 import {stripRelativeQueries} from '../scrub';
 import {selectorFields} from '../scrubbing/selectors';
@@ -27,8 +28,8 @@ async function sentryAuthority(c:Context<{Bindings:Bindings}>,envelope:WireObjec
   return authorizeIngest(c,row.project,key);
 }
 type ScrubbingKey=Awaited<ReturnType<typeof prepareScrubbing>>['key'];
-async function prepareException(db:D1Database,project:string,raw:WireObject,header:WireObject,key?:ScrubbingKey){
-  const privacy=await prepareScrubbing(db,project,raw,key);
+async function prepareException(request:Request,db:D1Database,project:string,raw:WireObject,header:WireObject,key?:ScrubbingKey){
+  const privacy=await prepareScrubbing(db,project,raw,key,browserError(request,raw,header));
   const identity=await prepareEventIdentity(db,project,privacy.document.user,privacy);
   const sample=Number(header.trace?.sample_rate),sampleRate=header.trace?.sample_rate!==undefined&&Number.isFinite(sample)&&sample>0&&sample<=1?sample:undefined;
   // Keep the wire document for deduplication. Clean live text before deriving
@@ -118,7 +119,7 @@ routes.on('POST',paths,async c=>{
         const reason=unsupportedReason(typeof raw.type==='string'?raw.type:'unknown');dropped.set(reason,(dropped.get(reason)??0)+1);continue;
       }
       let prepared:Awaited<ReturnType<typeof prepareException>>;
-      try{prepared=await prepareException(c.env.DB,scope.project,raw,envelope.header,eventScrubbingKey)}catch(error){
+      try{prepared=await prepareException(c.req.raw,c.env.DB,scope.project,raw,envelope.header,eventScrubbingKey)}catch(error){
         if(store||!(error instanceof SentryWireError))throw error;
         dropped.set('invalid_item',(dropped.get('invalid_item')??0)+1);continue;
       }
@@ -136,7 +137,7 @@ routes.on('POST',paths,async c=>{
       if(response.status===403&&raw&&identity?.identityKey?.pending&&
         (await response.clone().json() as {reason?:string}).reason==='ingest_authority_changed'&&
         await firstIdentityKeyChanged(c.env.DB,scope.project,identity.identityKey)){
-        const refreshed=await prepareException(c.env.DB,scope.project,raw,envelope.header);
+        const refreshed=await prepareException(c.req.raw,c.env.DB,scope.project,raw,envelope.header);
         response=await admitEvent(c,scope,refreshed.event,digest,true,refreshed.identity,refreshed.privacy);
       }
       if(!response.ok){const result=await response.json() as any;

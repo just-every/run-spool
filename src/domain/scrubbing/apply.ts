@@ -1,3 +1,4 @@
+import {scrubBrowserIps} from './browser';
 import {ScrubbingRefusal,refusalCode} from './refusal';
 import type {ScrubbingPolicy,ScrubbingRule} from './policy';
 import {patternMatches} from './patterns';
@@ -37,7 +38,7 @@ async function transform(doc:unknown,ref:FieldRef,method:ScrubbingRule['method']
  }
  return group;
 }
-export async function applyScrubbingDocument<T>(document:T,installation:ScrubbingPolicy,project:ScrubbingPolicy,hashValue:(value:string)=>Promise<string>,options?:{preview?:boolean}):Promise<Result<T>> {
+export async function applyScrubbingDocument<T>(document:T,installation:ScrubbingPolicy,project:ScrubbingPolicy,hashValue:(value:string)=>Promise<string>,options?:{preview?:boolean;browserErrors?:ScrubbingPolicy['browserErrors']}):Promise<Result<T>> {
  const cloned=structuredClone(document);
  decodeRequestQueries(cloned);
  const counts=new Map<string,Set<string>>(),fields=new Map<string,{path:string;selector:string;method:ScrubbingRule['method']}>();
@@ -97,6 +98,20 @@ export async function applyScrubbingDocument<T>(document:T,installation:Scrubbin
  scan(cloned,'',0);
  for(const name of defaultPaths){
   for(const ref of namedFields(cloned,name))if(present(ref)&&!identityField(ref.path))record(name,await transform(cloned,ref,'mask',undefined,hashValue,preview),true);
+ }
+ // Browser choices are an additional restriction. In particular, never
+ // count a redaction placeholder as a person under a keep or hash policy.
+ const browser=options?.browserErrors;
+ if(browser){
+  const selectors=browser.dropUser?['$user.id','$user.email','$user.username',...browser.fields]:browser.fields;
+  for(const selector of selectors){
+   for(const ref of refs(cloned,selector)){
+    if(!present(ref)||identityField(ref.path))continue;
+    const method=['user','client','breadcrumbs'].includes(ref.path)||ref.path.startsWith('user.')?'remove':'mask';
+    record(selector,await transform(cloned,ref,method,undefined,hashValue,preview),false,method);
+   }
+  }
+  if(browser.preventIp)scrubBrowserIps(cloned,ref=>record('Browser IP',[ref],false,ref.path.startsWith('user.')?'remove':'mask'));
  }
  return {document:cloned,fields:[...fields.values()],matches:[...counts].map(([selector,paths])=>({selector,fields:paths.size}))};
 }
