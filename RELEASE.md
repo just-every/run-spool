@@ -1,6 +1,8 @@
-# Spool 0.7.72
+# Spool 0.7.73
 
 You can now choose which Sentry projects to export on your computer before sending issue and event history to Spool. The selected export leaves out other projects’ records, including records embedded in breadcrumb data or stack frame variables. **Without `--project-id`, the exporter still exports the whole organization capture.**
+
+This release keeps the selector from the 0.7.72 prerelease. The SDK compatibility tests now open a fresh connection for each local API check so that a closed connection cannot interrupt the next read. SDK behavior is unchanged.
 
 ### Select projects before export
 
@@ -10,7 +12,7 @@ Keep the complete capture in a private directory. Run `node scripts/sentry-expor
 
 Keep the capture and receipt local. Send only the new numbered parts in order. Even a dry-run preview uploads and retains the file. Earlier uploads stay unchanged. Review each plan for conflicts, rejections and unexpected replacements before applying it. Reconcile each part before continuing. Use catch-up for every part after the first import, including the first part if the organization already has history.
 
-### Updating from 0.7.71
+### Updating from 0.7.71 or the 0.7.72 prerelease
 
 Keep Sentry in place, automatic Open off and manual sign-in in use. No SDK update or new database migration is needed. Keep migrations 0132 and 0133 and the existing browser masking settings. Browser rules still filter future storage only. They do not change what clients send or scrub import files.
 

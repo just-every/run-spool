@@ -79,7 +79,9 @@ export function sentIdentities(sent){
 }
 
 export function api(origin,cookie){
- const request=(path,method='GET',body,headers={})=>fetch(origin+path,{method,headers:{Origin:origin,Cookie:cookie,...body?{'Content-Type':'application/json'}:{},...headers},...body?{body:JSON.stringify(body)}:{}});
+ // The local Worker can retire an idle socket before the test driver notices.
+ // Use a fresh connection for each API check and leave the SDK transport alone.
+ const request=(path,method='GET',body,headers={})=>fetch(origin+path,{method,headers:{Origin:origin,Cookie:cookie,Connection:'close',...body?{'Content-Type':'application/json'}:{},...headers},...body?{body:JSON.stringify(body)}:{}});
  const json=async(path,method,body,headers)=>{const response=await request(path,method,body,headers);assert.ok(response.ok,`${method??'GET'} ${path}: HTTP ${response.status}`);return response.json()};
  return {request,json};
 }
