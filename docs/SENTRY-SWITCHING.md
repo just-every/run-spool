@@ -299,7 +299,9 @@ needs no invented provider ID. Lists retain complete `Link` acquisition chains,
 including an empty terminal page and overlapping equal issue rows. Issue lists
 request every state (`query=`), avoiding Sentry's default unresolved subset.
 
-For an already captured, authorized offline response file:
+For a subset, [choose projects locally](../tools/sentry-move-in.md#choose-projects-for-issue-and-event-history)
+before any preview or archive. The command below exports **all projects** from
+an authorized offline response file.
 
 ```sh
 node scripts/sentry-export.mjs CAPTURE.json BUNDLE_DIR RECEIPT.json [--part-bytes 262144]

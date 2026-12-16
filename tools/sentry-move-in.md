@@ -4,6 +4,67 @@ For a direct Errors CSV and the Business agent’s normal import commands, see t
 
 Spool checks the native sign-in rate limit before creating or linking an admitted member’s operator account. The local mail-sink regression in `tests/sentry-import/admission-review.mjs` checks that the member stays pending after HTTP 429 and can sign in once the mailbox budget is available.
 
+## Choose projects for issue and event history
+
+Work in a private directory on this computer. Start with the original, complete
+Web API capture. List the organization and project IDs, slugs and display names
+locally. Choose by **ID**. A name can occur more than once.
+
+```sh
+umask 077
+node scripts/sentry-export.mjs "$CAPTURE" --list-projects
+# Example IDs only. Repeat --project-id for each additional project.
+node scripts/sentry-export.mjs "$CAPTURE" "$WORK/selected" "$WORK/selection.json" \
+  --project-id 4100 --project-id 4102
+jq '{organization,projects,parts}' "$WORK/selection.json"
+```
+
+**Omitting all project flags exports the full organization.** Use a fresh output
+directory. Stop on any error. Check the IDs against the organization and project
+slugs already used at the destination. Spool keys native projects by those slugs.
+Keep the input, listing and receipt local. Inspect the selected files for sensitive
+text in messages, tags, stacks and breadcrumbs. Project selection follows record
+ownership. It cannot separate applications inside one project or remove mentions
+of other applications in a chosen event.
+
+Only the new `selected/part-*.json` files go to preview or archive. Even dry-run
+uploads and retains its file. Use the existing import connection. For example,
+with an owner session and **earlier history in this organization**, run the
+following for one part at a time in number order. Omit `--catchup` only on the
+first part of a first import.
+
+```sh
+part="$WORK/selected/part-001.json"
+org=$(jq -r .organization.slug "$WORK/selection.json")
+node scripts/sentry-import.mjs dry-run --endpoint "$SPOOL" --session-env SPOOL_OWNER_SESSION \
+  --file "$part" --catchup > "$part.plan"
+jq '{counts,rejected,differences,fingerprint}' "$part.plan"
+```
+
+Review the plan before continuing. Earlier rows marked `gone` are retained.
+A narrower field set can cause replacements. Stop for conflicts, rejections or
+unexpected changes. In particular, an existing shared version with a different
+set of native targets can conflict. Keep the same selection across parts.
+
+```sh
+plan=$(jq -r .planId "$part.plan")
+node scripts/sentry-import.mjs apply --endpoint "$SPOOL" --session-env SPOOL_OWNER_SESSION \
+  --organization "$org" --plan "$plan" --fingerprint "$(jq -r .fingerprint "$part.plan")"
+node scripts/sentry-import.mjs reconcile --endpoint "$SPOOL" --session-env SPOOL_OWNER_SESSION \
+  --organization "$org" --plan "$plan" > "$part.check"
+jq -e '.ok == true' "$part.check"
+```
+
+The selector keeps captured issues and their available event details, project
+parents and referenced releases. Shared versions carry only the project links
+needed by those records. Each project needs issues. Missing parents, ambiguous
+IDs, incomplete pages or competing builds for one project release require a
+corrected capture. The local receipt describes the selection. Mixed response
+hashes, cursors, free-form omissions, unrelated fields, viewer subscriptions,
+people, keys and settings stay out of the parts. Normal import limits and
+permissions still apply. For a whole organization including roster and rules,
+use the separate instructions below.
+
 ## Detailed organizational capture
 
 1. Capture each organization's project, release, team and member list, each team's member list, each project's issue list with `query=` for all states, and each retained event's detail. Keep complete pagination and use the same source organization throughout. For classic issue alerts collect the project's `rules/` endpoint. Spool also accepts the documented workflow and detector responses. Set the envelope's optional `viewerMemberId` to the **organization membership ID of the authenticated requester** who read those issues. Omit it if unknown. Sentry's `isSubscribed` describes only that requester. Each additional viewer requires their own authorized capture. Do not infer subscriptions from assignments or participants.

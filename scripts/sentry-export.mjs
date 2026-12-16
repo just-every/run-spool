@@ -4,6 +4,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { removeCredentials, assertNoCredentials, reflectedCredentialMatcher } from '../src/modules/import-kit/src/provenance/credentials.ts';
+import { parseJson } from '../src/modules/import-kit/src/readers/json.ts';
+import { projectHistory, projectIndex } from './sentry-projects.mjs';
 import { prepareSentryScrubNotes } from './sentry-export-scrub-notes.mjs';
 
 export const schema = 'sentry-web-api-0-capture-v1';
@@ -57,7 +59,9 @@ function checkEndpoint(kind,project,team,url,org) {
   if(kind==='issues'&&url.searchParams.get('query')!=='')fail('all_issue_states_required');
 }
 /** Offline, bounded response capture adapter. It makes no provider calls and never accepts auth headers. */
-export function exportCapture(capture) {
+export function exportCapture(capture, {projectIds, listProjects = false} = {}) {
+  const selecting = projectIds !== undefined || listProjects;
+  let captureOrigin;
   if(capture?.schema!==schema || !Array.isArray(capture.collections) || !capture.collections.length || capture.collections.length>100)fail('schema');
   const organization=capture.organization;
   if(!organization||typeof organization.slug!=='string'||!organization.slug||organization.slug.length>200)fail('organization');
@@ -70,7 +74,7 @@ export function exportCapture(capture) {
   for(const page of collection.responses){
    if(typeof page?.body!=='string')fail('http_response');
    totalBytes+=Buffer.byteLength(page.body);if(totalBytes>MAX_CAPTURE_BYTES)fail('capture_byte_limit');
-   let response;try{response=JSON.parse(page.body)}catch{fail('invalid_json')}
+   let response;try{response=selecting ? parseJson(page.body,{artifact:'capture'}) : JSON.parse(page.body)}catch{fail('invalid_json')}
    if(collection.kind==='events')prepareSentryScrubNotes(response?._meta);
    const clean=removeCredentials(response);
    if(collection.kind==='events' && clean.value && Object.hasOwn(clean.value,'_meta')){
@@ -91,6 +95,12 @@ export function exportCapture(capture) {
     for(const [index,page] of collection.responses.entries()) {
       if(typeof page.body!=='string'||typeof page.url!=='string'||page.status!==200)fail('http_response');
       const url=new URL(page.url);checkEndpoint(kind,project,team,url,organization.slug);
+      if (selecting) {
+        captureOrigin ??= url.origin;
+        if (!['https:','http:'].includes(url.protocol) || url.origin !== captureOrigin) fail('capture_origin_mismatch');
+        if (new Set(url.searchParams.keys()).size !== url.searchParams.size) fail('ambiguous_query');
+        if (kind !== 'events' && index && (!cursorOf(url) || pages.some(p => p.cursor === cursorOf(url)))) fail('repeated_cursor');
+      }
       origin??=url.origin;if(url.origin!==origin)fail('origin_changed');
       if(seen.has(url.href))fail('repeated_page');seen.add(url.href);
       if(kind==='events'&&url.pathname.split('/').at(-2)!==cleanPages.get(page).response?.eventID)fail('event_detail_id_mismatch');
@@ -130,6 +140,17 @@ export function exportCapture(capture) {
   output.capture={schema,inventory,redactions};
   if(reflected(JSON.stringify(output)))fail('reflected_credential_metadata');
   assertNoCredentials(output);
+  if (listProjects) {
+    if (projectIds !== undefined) fail('choose_list_or_export');
+    const {id,slug,region} = organization;
+    return {organization:{id,slug,region},projects:projectIndex(output).list};
+  }
+  if (selecting) {
+    const bundle = projectHistory(output,projectIds);
+    assertNoCredentials(bundle);
+    return {bundle,receipt:{schema,synthetic:capture.synthetic===true,organization:bundle.organization,
+      projects:projectIndex(bundle).list,bundleBytes:bytesOf(bundle)}};
+  }
   return {bundle:output,receipt:{schema,synthetic:capture.synthetic===true,inventory,redactions,
     sourceBytes:inventory.reduce((n,p)=>n+p.sourceBytes,0),sanitizedBytes:inventory.reduce((n,p)=>n+p.sanitizedBytes,0),bundleBytes:bytesOf(output)}};
 }
@@ -189,12 +210,28 @@ export function splitBundle(bundle, {partBytes = DEFAULT_PART_BYTES} = {}) {
   return parts;
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href) {
-  const args=process.argv.slice(2),at=args.indexOf('--part-bytes');
-  const partBytes=at<0?DEFAULT_PART_BYTES:Number(args.splice(at,2)[1]);
-  const [input,output,receipt,...extra]=args;
-  if(!input||!output||!receipt||extra.length)throw new Error('Usage: node scripts/sentry-export.mjs CAPTURE.json BUNDLE_DIRECTORY RECEIPT.json [--part-bytes N]');
+  const paths = [], ids = [];
+  let listProjects = false, limit;
+  const usage = () => { throw new Error('Usage: node scripts/sentry-export.mjs CAPTURE.json --list-projects or CAPTURE.json BUNDLE_DIRECTORY RECEIPT.json [--project-id ID ...] [--part-bytes N]'); };
+  const args = process.argv.slice(2);
+  while (args.length) {
+    const option = args.shift();
+    if (option === '--list-projects' && !listProjects) listProjects = true;
+    else if (option === '--part-bytes' && limit === undefined && args.length) limit = Number(args.shift());
+    else if (option === '--project-id' && args[0] && !args[0].startsWith('-')) ids.push(args.shift());
+    else if (!option || option.startsWith('-')) usage();
+    else paths.push(option);
+  }
+  if (listProjects ? paths.length !== 1 || ids.length || limit !== undefined : paths.length !== 3) usage();
+  const [input,output,receipt] = paths, partBytes = limit ?? DEFAULT_PART_BYTES;
   const data=await readFile(input);if(data.length>MAX_CAPTURE_BYTES+8*1024*1024)fail('capture_file_limit');
-  const result=exportCapture(JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data)));
+  const json = new TextDecoder('utf-8',{fatal:true}).decode(data);
+  const capture = ids.length || listProjects ? parseJson(json,{artifact:'capture'}) : JSON.parse(json);
+  const result = exportCapture(capture,{listProjects,projectIds:ids.length ? ids : undefined});
+  if (listProjects) console.log(JSON.stringify(result,null,2));
+  else await writeParts(result,output,receipt,partBytes);
+}
+async function writeParts(result,output,receipt,partBytes) {
   const parts=splitBundle(result.bundle,{partBytes});
   await mkdir(output,{mode:0o700});
   const written=[];

@@ -4,6 +4,7 @@ import { sentryOrganization } from '../../scripts/fixtures/sentry-organization.m
 import { exportCapture, nextPage } from '../../scripts/sentry-export.mjs';
 
 export async function schemaPages() {
+ selectedHistory();
  for(const profile of ['baseline','scaled']) {
   const original=sentryOrganization(profile);
   assert.deepEqual(sentryOrganization(profile),original,'fixed fixture generation has no clock or random input');
@@ -59,4 +60,31 @@ export async function schemaPages() {
  across.organization.id=secret;
  assert.throws(()=>exportCapture(across),/reflected_credential_metadata/,'metadata cannot retain credentials removed from response pages');
  console.log('Sentry schemaPages: deterministic local API acquisition, opaque Link completion, singleton responses and pre-upload redaction passed.');
+}
+
+function selectedHistory() {
+ const source = sentryOrganization();
+ const page = kind => source.collections.find(c => c.kind === kind).responses[0];
+ const edit = (kind, change) => {
+  const response = page(kind), rows = JSON.parse(response.body);
+  change(rows);
+  response.body = JSON.stringify(rows);
+ };
+ const excluded = {id:'another-id',slug:'excluded-project',name:'Checkout 猫 café'};
+ edit('projects', rows => rows.push(excluded));
+ edit('releases', rows => rows[0].projects.push(excluded));
+ source.omissions.push(excluded.slug);
+ const original = structuredClone(source);
+ const select = projectIds => exportCapture(source,{projectIds});
+ const {projects} = exportCapture(source,{listProjects:true});
+ const {bundle} = select([projects[0].id]);
+ assert.deepEqual(source,original);
+ assert.ok(!JSON.stringify(bundle).includes(excluded.slug));
+ const data = kind => bundle.collections.find(c => c.kind === kind).pages[0].response;
+ assert.deepEqual(data('releases')[0].projects,[{slug:projects[0].slug}]);
+ assert.deepEqual(data('events').map(e => e.groupID),data('issues').map(i => i.id));
+ assert.throws(() => select([]));
+ assert.throws(() => select([projects[0].slug]));
+ edit('events', row => { row.projectID = excluded.id; });
+ assert.throws(() => select([projects[0].id]));
 }
