@@ -1,3 +1,15 @@
+## 0.7.74 — 2026-12-19
+
+Use `spool.issues.update` to resolve an issue in a chosen release. Then read `spool.issues.read` to compare the resolution release with the build that reopened it. The summary separates older and same-release repeats from regression alerts. A delayed event can change the latest observed release without changing the regression evidence.
+
+### Updating an existing installation
+
+No SDK change or database migration is required. Keep the existing recurrence policy. Use the same idempotency key for a retry and read the current revision before a new action.
+
+### Rollback
+
+Return to signed v0.7.73 on the same stores. Preserve the migration ledger, issue history, event IDs and action receipts. Earlier code lacks these summary counts. Do not replay events or resolutions.
+
 ## 0.7.73 — 2026-12-16
 
 You can now choose which Sentry projects to export on your computer before sending issue and event history to Spool. The selected export leaves out other projects’ records, including records embedded in breadcrumb data or stack frame variables. **Without `--project-id`, the exporter still exports the whole organization capture.**
