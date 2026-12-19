@@ -1,4 +1,5 @@
 import { assignmentLabelSql } from '../operators/assignment';
+import {recurrenceCountsSql} from '../recurrence/model';
 import {activityDetail} from '../lifecycle/activity';
 import { Hono } from 'hono';
 import { AuthError } from '../../modules/operator-auth/index.mjs';
@@ -35,7 +36,7 @@ discussionRoutes.get('/:project/issues/:issue/discussion',async c=>{
   comments:comments.map(row=>({id:row.id,body:scrubText(row.body,4000),version:row.version,created:row.created,updated:row.updated,
    actor:row.actor_kind,author:row.display_name?scrub(row.display_name)+(row.actor_kind==='agent'?"'s agent":''):'Former member',canEdit:canWrite(session)&&(row.operator_id===session.operator.id||canModerate(session)),mentions:JSON.parse(row.mentions)})),
   subscription:await subscription(db,project,issue.id,session.operator.id)};
- const recurrence=await s(db,"SELECT COALESCE(SUM(CASE WHEN kind='resolved_release_recurrence' THEN json_extract(detail,'$.count') ELSE 0 END),0) sameRelease,COALESCE(SUM(CASE WHEN kind='older_release_recurrence' THEN json_extract(detail,'$.count') ELSE 0 END),0) olderRelease FROM issue_activity WHERE project=? AND issue=?",project,issue.id).first();
+ const recurrence=await s(db,`SELECT ${recurrenceCountsSql} FROM issue_activity WHERE project=? AND issue=?`,project,issue.id).first();
  const signature=await hash(JSON.stringify(['issue-activity-v1',project,issue.id]));
  let cursor:{signature:string;created:number;id:string}|null=null;
  if(c.req.query('cursor')) {

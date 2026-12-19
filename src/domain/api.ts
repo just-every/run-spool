@@ -81,7 +81,7 @@ import { websiteOrigin } from './origins';
 import { clientDroppedSql, issueAttentionSql, decodeIssueAttention, listedIssueSql } from './issue-attention';
 import { recordDevMint } from './dev-credentials';
 import { alertProjection, issueProjection, outcomeProjection } from './agent-projection';
-import { issuePacket } from './packet';
+import { issuePacket, issueSummary } from './packet';
 import { ownerBatch, ownerDatabase, custodian, custodyDatabase, type OwnerSession } from './owner-authority';
 
 import { apiAccess, apiError } from './api-middleware';
@@ -234,6 +234,10 @@ api.patch('/api/projects/:project/issues/:issue',async c=>{
 api.get('/api/projects/:project/issues/:issue/packet',async c=>{
   // A short ID or alias, in any case, reads its current issue's packet.
   const found=await resolveIssue(c.env.DB,c.req.param('project'),c.req.param('issue'));
+  if(found&&c.req.query('view')==='issue'){
+    const issue=await issueSummary(c.env.DB,c.req.param('project'),found.issue);
+    return issue?c.json(issue):c.json({error:'Issue not found'},404);
+  }
   const packet=found&&await issuePacket(c.env.DB,c.req.param('project'),found.issue,found.requested,!c.get('project')&&c.get('session')?.kind!=='agent');
   return packet===null?c.json({error:'Issue not found'},404):c.body(packet,200,{'Content-Type':'application/json; charset=UTF-8'});
 });

@@ -1,3 +1,5 @@
+import {recurrenceCountsSql} from './recurrence/model';
+import {issueReleasesSql} from './releases/order';
 import {prioritySql} from './issue-priority/model';
 import {readRetentionPolicy} from './retention-policy';
 import {affectedUsers} from './identities/read';
@@ -62,8 +64,35 @@ function release(row: any) {
   registration: row.historical === 1 ? 'imported_history' : 'owner_registered' } : null;
 }
 
+function issueStatement(db:D1Database,project:string,id:string,extra=''){
+ return query(db,`SELECT i.*, ${prioritySql('i')} priority, ${shortIdColumnsSql('i')},
+  z.mode resolution_mode,z.seen_without_release,r.name resolution_release,
+  ${issueAttentionSql}, ${clientDroppedSql}${extra}
+  FROM issues i LEFT JOIN issue_resolutions z ON z.project=i.project AND z.issue=i.id
+  LEFT JOIN releases r ON r.project=i.project AND r.seq=z.boundary_seq
+  WHERE i.project=? AND i.id=?`,project,id);
+}
+
+// Read one snapshot independent of list pagination and packet sampling.
+export async function issueSummary(db:D1Database,project:string,id:string) {
+ const [summary,activity]=await db.batch<any>([
+  issueStatement(db,project,id,`,
+   (SELECT release FROM events WHERE project=i.project AND issue=i.id ORDER BY received DESC,id DESC LIMIT 1) last_release,
+   ${issueReleasesSql('i')} releases,
+   (SELECT COUNT(*) FROM alerts WHERE project=i.project AND issue=i.id AND kind='regression') regressions`),
+  query(db,`SELECT ${recurrenceCountsSql} FROM issue_activity WHERE project=? AND issue=?`,project,id),
+ ]);
+ const row=summary.results[0];
+ if(!row)return null;
+ // Acknowledgement also writes a watermark. Only a resolution establishes a fix boundary.
+ if(row.resolved_seq===null)row.resolution_release=null;
+ const counts=activity.results[0];
+ return {...issueProjection(decodeShortIds(decodeIssueAttention(row))),priority:row.priority,
+  recurrence:{sameRelease:number(counts.sameRelease),olderRelease:number(counts.olderRelease),regressions:number(row.regressions)}};
+}
+
 export async function issuePacket(db: D1Database, project: string, id: string, requested?: { id: string; shortId: string; alias: boolean }, showSourceRoster=false) {
- const row = await query(db, `SELECT i.*, ${prioritySql('i')} priority, ${shortIdColumnsSql('i')}, (SELECT mode FROM issue_resolutions r WHERE r.project=i.project AND r.issue=i.id) resolution_mode,(SELECT r.name FROM issue_resolutions z JOIN releases r ON r.project=z.project AND r.seq=z.boundary_seq WHERE z.project=i.project AND z.issue=i.id) resolution_release,(SELECT seen_without_release FROM issue_resolutions r WHERE r.project=i.project AND r.issue=i.id) seen_without_release, ${issueAttentionSql}, ${clientDroppedSql} FROM issues i WHERE project=? AND id=?`, project, id).first<any>();
+ const row=await issueStatement(db,project,id).first<any>();
  if (!row) return null;
  const decoded=decodeShortIds(decodeIssueAttention(row));
  const issue = {...issueProjection(decoded),priority:row.priority,

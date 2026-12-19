@@ -72,6 +72,21 @@ apply and undo actions retain native occurrence and revision fences.
 `spool.grouping.read` reads the current native correction catalogue, so a client
 can select a current preview instead of assuming an older preview still exists.
 
+To check a reported return, call `spool.issues.read` with `project` and `issue`.
+Use the returned ID and revision for `spool.issues.update`. To resolve in the
+current release, send `state: "resolved"` and `resolution: {"mode":"current"}`
+with a fresh idempotency key. Retry the same action with the same key.
+
+Read the issue again. `resolution_release` names the resolution boundary.
+When `attention.kind` is `regression`, `attention.payload.release` identifies
+the release and build that reopened it. A delayed event can change
+`last_release` afterwards. `count` covers retained occurrences.
+`recurrence.olderRelease` and `recurrence.sameRelease` count recorded repeats
+while resolved across the issue's history. `recurrence.regressions` counts
+regression alerts. These counts can overlap under same-release reopening.
+Retries leave the issue unchanged. The 24-hour `duplicate` total in
+`spool.outcomes.read` covers the whole project.
+
 Record a JavaScript reproducer for a mapped occurrence and request its bounded,
 single-use native runner handoff. Source bytes stay out of ordinary resources.
 Only the isolated workerd runner gets the selected modules, with no inherited

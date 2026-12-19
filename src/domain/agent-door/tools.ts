@@ -9,6 +9,7 @@ import { spoolTarget } from './targets';
 import { erasureApprovalItems, erasureEffectProducer } from './erasure-effects';
 import { repairLink,boundedText,overRepairLimit } from '../repairs/input';
 import { scrub } from '../privacy';
+import { resolutionInput, type Resolution } from '../releases/resolution';
 import { retentionPreview, retentionWindows } from '../retention-policy';
 import { findDestination, destinationChoices } from '../alerts/destinations.server';
 import { type AlertEnvironment } from '../alerts/types';
@@ -118,6 +119,11 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     }
     if(route==='followup'){const prior=await env.DB.prepare('SELECT destination FROM follow_up_settings WHERE project=?').bind(a.project).first<{destination:string|null}>();return prior?.destination||a.destination!==null?[{class:'live',facts:{measure:1,service:String(a.project)}}]:standard();}
     if(route==='issue'){
+     if(a.resolution){
+      const {mode,release}=a.resolution as Resolution;
+      if(a.state!=='resolved')throw new ToolRefusal('invalid_arguments');
+      try{resolutionInput({resolution:mode,release});}catch{throw new ToolRefusal('invalid_arguments');}
+     }
      // A completed replay returns the saved receipt after checking native access above.
      if(completed)return [...completed];
      const prior=await env.DB.prepare('SELECT state,revision FROM issues WHERE project=? AND id=?')
@@ -173,6 +179,10 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='issue'){
     const row=await env.DB.prepare('SELECT title FROM issues WHERE project=? AND id=?').bind(a.project,a.issue).first<{title:string}>();if(!row)throw new ToolRefusal('not_found');
     summary.target={id:String(a.issue),name:scrub(row.title)};summary.items=[`Set issue state to ${a.state}`,`Native revision ${a.revision}`];
+    if(a.resolution){
+     const {mode,release}=a.resolution as Resolution;
+     summary.items.push(`Resolution: ${mode}${release?' '+scrub(release):''}`);
+    }
    }else if(route==='issue-comment'){
     const row=await env.DB.prepare('SELECT title FROM issues WHERE project=? AND id=?').bind(a.project,a.issue).first<{title:string}>();if(!row)throw new ToolRefusal('not_found');
     summary.target={id:String(a.issue),name:scrub(row.title)};summary.items=['Add a note to the issue timeline',boundedText(a.body,'Note',4000,true)];

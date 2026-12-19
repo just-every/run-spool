@@ -1,3 +1,7 @@
+// Recorded at admission under the policy in effect then. A retry writes no activity.
+export const recurrenceCountsSql=`COALESCE(SUM(CASE WHEN kind='resolved_release_recurrence' THEN json_extract(detail,'$.count') ELSE 0 END),0) sameRelease,
+ COALESCE(SUM(CASE WHEN kind='older_release_recurrence' THEN json_extract(detail,'$.count') ELSE 0 END),0) olderRelease`;
+
 export interface RecurrencePolicy { revision:number; reopenSameRelease:boolean; updated:number|null }
 export interface RecurrencePreview { revision:number; reopenSameRelease:boolean; affectedResolvedCount:number }
 
