@@ -4319,7 +4319,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "c5cdff2c47564ab4d33b2138866ff6a2f9b4af43d2434827672012e75987eb59",
+      "sha256": "edceeb9e3ff0bfe6caa9ddc190a0930f2289e2e4c1cea210f4449071aa2fec1f",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4495,7 +4495,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "2ef56d9dd499b3471583f68ba503aeb52ec7756d6db4b7700bef00cd6d5fdfc4",
+      "sha256": "59cbb5ea362a9ba07bddbd0518dfdcc2121b555e4b87647beedf033854bfe913",
       "executable": false
     },
     "pnpm-workspace.yaml": {
