@@ -21,6 +21,9 @@ export function nativePath(route:string,a:Args) {
  case 'issues':case 'outcomes':case 'releases':case 'deployments':return `${p}/${route}`;
  case 'issue':return `${p}/issues/${e(a.issue)}`;
  case 'packet':return `${p}/issues/${e(a.issue)}/packet`;
+ case 'assignment-members':return `${p}/assignment-members`;
+ case 'issue-assignment':return `${p}/issues/${e(a.issue)}/assignment`;
+ case 'issue-priority':return `${p}/issues/${e(a.issue)}/priority`;
  case 'issue-comment':return `${p}/issues/${e(a.issue)}/comments`;
  case 'issue-discussion':return `${p}/issues/${e(a.issue)}/discussion`;
  case 'corrections':return `${p}/corrections`;
@@ -64,7 +67,7 @@ export async function authorizeNative(env: Bindings, route:string,method:string,
   if(!row)throw new ToolRefusal('not_found');a.project=row.project;
  }
  if(['privacy','erasure-resume'].includes(route)&&ctx.person.role!=='owner')throw new ToolRefusal('not_found');
- const request=new Request(new URL(nativePath(route,a),env.AUTH_ORIGIN),{method});
+ const request=new Request(new URL(nativePath(route==='issue'&&method==='GET'?'packet':route,a),env.AUTH_ORIGIN),{method});
  try{
   const permitted=await admitsAgentRequest(request,env,ctx);
   if(!permitted)throw new ToolRefusal('not_found');
@@ -82,7 +85,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  }
  const path=route==='issue'&&method==='GET'?nativePath('packet',a)+'?view=issue':route==='deployments'&&method==='POST'?nativePath('releases',a):route==='followup'&&method==='GET'?`/api/projects/${e(a.project)}/follow-up`:nativePath(route,a);
  const url=new URL(path,env.AUTH_ORIGIN);
- if(method==='GET')for(const key of ['state','limit','q','sort','cursor','order','from','to','environment','format',...['occurrences','feedback-reports'].includes(route)?['issue']:[]])if(a[key]!==undefined)url.searchParams.set(key,String(a[key]));
+ if(method==='GET')for(const key of ['state','limit','q','sort','cursor','order','from','to','environment','format',...route==='issue-search'?['status','release']:[],...['occurrences','feedback-reports'].includes(route)?['issue']:[]])if(a[key]!==undefined)url.searchParams.set(key,String(a[key]));
  const {project:_,id:_id,issue:_issue,...body}=a;
  if(route==='issue'&&method==='PATCH'&&a.resolution){
   body.resolution=a.resolution.mode;
@@ -116,6 +119,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  let value:any;try{value=await response.json();}catch{throw new ToolRefusal('native_unavailable');}
  if(route==='occurrence'&&[401,403,404].includes(response.status))throw new ToolRefusal('not_found');
  if(!response.ok)throw new ToolRefusal([401,403,404].includes(response.status)?'not_found':response.status===409?'revision_conflict':'native_refused','Native action refused',{status:response.status,reason:typeof value?.error==='string'?value.error:undefined});
+ if(route==='issue-assignment')return {issue:value.issue,member:value.member,revision:value.revision};
  if(route==='issues')value=value.map(issueProjection);
  if(['issue-search','issue-export'].includes(route)&&Array.isArray(value.rows))value={...value,rows:value.rows.map(issueProjection)};
  if(route==='access'&&method==='GET'&&a.id){

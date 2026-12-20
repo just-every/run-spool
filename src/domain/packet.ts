@@ -1,6 +1,7 @@
 import {recurrenceCountsSql} from './recurrence/model';
 import {issueReleasesSql} from './releases/order';
-import {prioritySql} from './issue-priority/model';
+import {prioritySql,priorityVersionSql} from './issue-priority/model';
+import {assignedMemberSql} from './operators/assignment';
 import {readRetentionPolicy} from './retention-policy';
 import {affectedUsers} from './identities/read';
 import { agentSentryEvidence } from './sentry/agent-evidence';
@@ -74,9 +75,10 @@ function issueStatement(db:D1Database,project:string,id:string,extra=''){
 }
 
 // Read one snapshot independent of list pagination and packet sampling.
-export async function issueSummary(db:D1Database,project:string,id:string) {
+export async function issueSummary(db:D1Database,project:string,id:string,triage=false) {
  const [summary,activity]=await db.batch<any>([
   issueStatement(db,project,id,`,
+   ${triage?`${assignedMemberSql} assigned_member, ${priorityVersionSql} priority_version,`:''}
    (SELECT release FROM events WHERE project=i.project AND issue=i.id ORDER BY received DESC,id DESC LIMIT 1) last_release,
    ${issueReleasesSql('i')} releases,
    (SELECT COUNT(*) FROM alerts WHERE project=i.project AND issue=i.id AND kind='regression') regressions`),
@@ -88,6 +90,7 @@ export async function issueSummary(db:D1Database,project:string,id:string) {
  if(row.resolved_seq===null)row.resolution_release=null;
  const counts=activity.results[0];
  return {...issueProjection(decodeShortIds(decodeIssueAttention(row))),priority:row.priority,
+  ...triage?{priority_version:row.priority_version}:{},
   recurrence:{sameRelease:number(counts.sameRelease),olderRelease:number(counts.olderRelease),regressions:number(row.regressions)}};
 }
 

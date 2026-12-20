@@ -15,18 +15,37 @@ export async function installerTriage() {
  },undefined,{mailProvider:'none'});
  try {
   await app.json('/api/organization','POST',{id:'example',name:'Example Shop'});
-  await app.json('/api/projects','POST',{id:project,name:'Checkout'});
-  await app.json('/api/projects','POST',{id:neighbor,name:'Billing'});
+  const eventId=randomUUID();
+  async function capture(id,name,build){
+   const {ingestKey}=await app.json('/api/projects','POST',{id,name});
+   await app.json('/api/projects/'+id+'/releases','POST',{name:'1.0',build});
+   return app.json('/api/ingest/'+id,'POST',{version:1,eventId,release:'1.0',build,environment:'test',
+    type:'Error',message:'Test',frames:[{file:'https://shop.example/cart.js',line:12,column:4,function:'cart'}],breadcrumbs:[]},
+    {Authorization:'Bearer '+ingestKey,Cookie:''});
+  }
+  const captured=await capture(project,'Checkout','client-42'),other=await capture(neighbor,'Billing','client-51');
+  assert.notEqual(captured.issue,other.issue);
   await app.adopt();
   const endpoint = '/api/rer/agent-grants', iat = Math.floor(Date.now()/1000);
   const scopes = ['spool:evidence','spool:issues','spool:propose'];
-  const request = await signJws(pair.privateKey,kid,'rer-agent-installer-grant+jwt',{
+  const sign = expires_in => signJws(pair.privateKey,kid,'rer-agent-installer-grant+jwt',{
    v:1, aud:app.canonicalOrigin+endpoint, job:'issue-triage', scope:scopes.join(' '),
-   agent:{id:'errors-specialist',name:'Errors specialist'}, iat, exp:iat+60, jti:randomUUID(), expires_in:3600,
+   agent:{id:'errors-specialist',name:'Errors specialist'}, iat, exp:iat+60, jti:randomUUID(), expires_in,
   });
-  const issued = await fetch(app.origin+endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({request})});
+  const issueGrant = request => fetch(app.origin+endpoint,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({request})});
+  const request=await sign(3600),issued=await issueGrant(request);
   assert.equal(issued.status,201,'the signed installer can issue its project credential');
-  const {grant} = await issued.json();
+  const {grant:previous} = await issued.json();
+  const duplicate=await issueGrant(request);
+  assert.equal(duplicate.status,409);await duplicate.body.cancel();
+  const first=await app.mcpWithToken(previous.token,'tools/call',{name:'spool.credentials.list',arguments:{project}});
+  assert.deepEqual(first.structuredContent.items,[previous.credential]);
+  const rotated=await issueGrant(await sign(7*86400));
+  assert.equal(rotated.status,201);
+  const {grant}=await rotated.json();
+  assert.equal(grant.credential.expiresAt-grant.credential.createdAt,7*86400*1000);
+  assert.notEqual(previous.id,grant.id);
+  assert.equal((await app.mcpWithToken(previous.token,'tools/list',{},'2025-11-25',401)).httpStatus,401);
   const call = (name,args,status=200) => app.mcpWithToken(grant.token,'tools/call',{name,arguments:args},'2025-11-25',status);
   const listing = await call('spool.credentials.list',{project});
   assert.deepEqual(listing.structuredContent.items,[grant.credential]);
@@ -35,8 +54,25 @@ export async function installerTriage() {
   assert.deepEqual(grant.credential.scopes,scopes);
   const foreign = await call('spool.issues.list',{project:neighbor});
   assert.equal(foreign._meta?.['com.runeditrun/error']?.code,'not_found');
+  const peers=await call('spool.issues.assignees',{project:neighbor});
+  assert.equal(peers._meta['com.runeditrun/error'].code,'not_found');
+  const {members}=(await call('spool.issues.assignees',{project})).structuredContent;
+  const target={project,issue:captured.issue};
+  const row=(await call('spool.issues.read',target)).structuredContent;
+  const assign={...target,revision:row.revision,member:members[0].id,idempotency_key:randomUUID()};
+  const denied=await call('spool.issues.assign',{...assign,project:neighbor,issue:other.issue,idempotency_key:randomUUID()});
+  assert.equal(denied._meta['com.runeditrun/error'].code,'not_found');
+  const hidden=await call('spool.occurrences.read',{project:neighbor,eventId});
+  assert.equal(hidden._meta['com.runeditrun/error'].code,'not_found');
+  const receipt=(await call('spool.issues.assign',assign)).structuredContent;
+  assert.equal(receipt.member,assign.member);
+  const priority=await call('spool.issues.set_priority',{...target,version:row.priority_version,priority:'low',idempotency_key:randomUUID()});
+  assert.equal(priority.structuredContent.priority,'low');
+  assert.equal((await call('spool.issues.read',target)).structuredContent.assigned_member,assign.member);
+  assert.equal((await call('spool.occurrences.read',{project,eventId})).structuredContent.build,'client-42');
   await app.json('/api/projects/'+project+'/keys/'+encodeURIComponent(grant.credential.hash),'DELETE');
   assert.equal((await call('spool.issues.list',{project},401)).httpStatus,401);
+  assert.equal((await call('spool.issues.assign',assign,401)).httpStatus,401);
  } finally {
   await app.stop();
  }

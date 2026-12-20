@@ -21,6 +21,7 @@ import {classificationAuditContract} from './agent-door/classification-audit-con
 import {auditContract} from './agent-door/audit-contract.mjs';
 import {auditRetirementContract} from './agent-door/audit-retirement-contract.mjs';
 import {agentRuntime} from './agent-door/runtime.mjs';
+import {issueQueue} from './agent-door/issue-queue.mjs';
 import {installerTriage} from './agent-door/installer-triage.mjs';
 import {issueRecurrence} from './agent-door/recurrence.mjs';
 import {reportedReference} from './agent-door/reference.mjs';
@@ -34,6 +35,7 @@ import {listingIdentityContract} from './agent-door/listing-identity-contract.mj
 import {heldPolicy,autonomousPolicy,policyEnvelope} from '../src/modules/agent-door/conformance/crypto.mjs';
 
 await installerTriage();
+await issueQueue();
 await issueRecurrence();
 await reportedReference();
 await firstProject();

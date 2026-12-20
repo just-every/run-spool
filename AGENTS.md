@@ -57,6 +57,8 @@ Then run `node src/base/contract-docs.mjs check` and `pnpm source:check`.
 
 ## Shared agent door
 
+Use [HTTP MCP queue triage](docs/AGENT-DOOR.md#work-the-queue-through-http-mcp) for assignment, priority and resolution. Read current project assignee IDs and issue revisions through that door. Keep exact occurrence UUIDs, capture builds, regression builds and write receipts separate. Project evidence keys confer no assignment authority.
+
 Application-agent work enters `src/domain/agent-door/index.server.ts`. Native
 services accept the explicit server-owned agent authority; never mint or borrow
 a person's session. `agent-surface.json` and the runtime catalogue must match;

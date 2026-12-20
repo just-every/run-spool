@@ -3,11 +3,12 @@ import type { Bindings } from '../../auth/bindings';
 import { authorizeNative, nativeCall } from './native';
 import { localCredentialId } from './native-authority';
 import { installerGrantId } from './installer/authority';
+import { queueRoute } from './issue-triage';
 import { resolveIssue } from '../short-ids/lookup';
 
 /** Resolve audit identities from visible native records. A proposed identifier
  * alone never proves a record exists or grants access to it. */
-export async function spoolTarget(env: Bindings, route: string, args: Record<string, any>, ctx: ToolContext): Promise<NativeTarget | null> {
+export async function spoolTarget(env: Bindings, route: string, method: string, args: Record<string, any>, ctx: ToolContext): Promise<NativeTarget | null> {
  if(route==='access-member'){
   const row=await env.DB.prepare('SELECT id,operator_id FROM spool_members WHERE id=? OR operator_id=? OR operator_id IN (SELECT id FROM oa_operators WHERE lower(email)=lower(?))').bind(args.id,args.id,args.id).first<{id:string;operator_id:string}>();
   // Resolve every native alias before the self-widening check. Other people's
@@ -38,11 +39,12 @@ export async function spoolTarget(env: Bindings, route: string, args: Record<str
   if(!found||(!found.requested&&!await env.DB.prepare('SELECT 1 FROM issues WHERE project=? AND id=?').bind(args.project,found.issue).first()))throw new ToolRefusal('not_found');
   return {kind:'issue',id:found.issue};
  }
- const triage=installerGrantId(ctx.clientId);
- if(triage||route==='issue'||route==='occurrence'){
+ const queue=queueRoute(route,method);
+ if(queue||installerGrantId(ctx.clientId)){
   // Bind policy and replay to the exact project before looking up an issue.
   // Target resolution needs the retained id, not the issue list or event packet.
-  await authorizeNative(env,'issues','GET',args,ctx);
+  if(queue)await authorizeNative(env,route,method,args,ctx);
+  else await authorizeNative(env,'issues','GET',args,ctx);
   if(args.issue){
    const issue=await resolveIssue(env.DB,args.project,args.issue);
    if(!issue||!await env.DB.prepare('SELECT 1 FROM issues WHERE project=? AND id=?').bind(args.project,issue.issue).first())throw new ToolRefusal('not_found');

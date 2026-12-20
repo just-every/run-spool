@@ -1,4 +1,5 @@
-import { issueAssigneeSql } from '../operators/assignment';
+import { showTriageFields } from '../agent-door/context';
+import { assignedMemberSql, issueAssigneeSql } from '../operators/assignment';
 import { resolveMembership } from '../members/resolver';
 import {pendingReview} from '../review/model';
 import { Hono } from 'hono';
@@ -63,10 +64,11 @@ async function search(c:any,exporting=false){
  const rank=sort==='occurrences'?'count':prioritySort?"(CASE priority WHEN 'high' THEN 3 WHEN 'medium' THEN 2 ELSE 1 END)*3+CASE json_extract(attention,'$.kind') WHEN 'regression' THEN 2 WHEN 'new_issue' THEN 1 ELSE 0 END":'last_seen';
  const order='rank DESC,last_seen DESC,id DESC';
  // Resolve aliases and roll up retained occurrences only for the page being returned.
+ const assignment=!exporting&&showTriageFields(c.req.raw)?`${assignedMemberSql} assigned_member`:`${issueAssigneeSql('i')} assignee`;
  const pageStatement=db.prepare(`WITH scored AS (SELECT i.*${prioritySort?`, ${priority}`:''} ${filtered}),
   ranked AS (SELECT *,${rank} rank FROM scored),
   page AS MATERIALIZED (SELECT * FROM ranked ${cursor&&!exporting?'WHERE (rank,last_seen,id)<(?,?,?)':''} ORDER BY ${order} LIMIT ?)
-  SELECT i.*,${prioritySort?'':`${priority},`} ${issueAssigneeSql('i')} assignee, ${pendingReview('i')} review_pending,
+  SELECT i.*,${prioritySort?'':`${priority},`} ${assignment}, ${pendingReview('i')} review_pending,
   ${shortIdColumnsSql('i')}, ${clientDroppedSql},
   (SELECT release FROM events WHERE project=i.project AND issue=i.id ORDER BY received DESC,id DESC LIMIT 1) last_release,
   ${issueReleasesSql('i')} releases FROM page i ORDER BY ${order}`)

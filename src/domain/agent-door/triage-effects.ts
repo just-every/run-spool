@@ -13,13 +13,13 @@ const nativeReads = new Set([
  'spool.retention.read', 'spool.retention.preview', 'spool.witness.read', 'spool.issues.discussion',
 ]);
 
-// These routes store draft material or operator assertions. Running a
-// reproducer, approving a repository grant and advancing a fix are separate
-// native operations. None of these writes schedules that work.
+// These internal records include project responsibility and priority. They
+// grant no access and schedule no delivery, runner or provider operation.
 const nativeRecords = new Set([
  'spool.proposals.create', 'spool.grouping.preview', 'spool.alerts.preview',
  'spool.reproducers.create', 'spool.fixes.create',
  'spool.repairs.record', 'spool.repairs.check', 'spool.repairs.record_fact', 'spool.issues.comment',
+ 'spool.issues.assign', 'spool.issues.set_priority',
 ]);
 
 export function triageEffects(env: Bindings, tool: ToolDefinition): ToolDefinition {

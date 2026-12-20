@@ -1,13 +1,9 @@
 import {Hono} from 'hono';
 import {authorize,body,s,guard,write,conflict} from '../operators/common';
 import {auditCommit,currentAuditScope} from '../audit';
-import {priorities,prioritySql} from './model';
-import {memberStateSql} from '../lifecycle/member-state';
+import {priorities,prioritySql,priorityVersionSql as versionSql} from './model';
 
 const routes=new Hono<any>();
-const versionSql=`json_array(${memberStateSql('i')},
- (SELECT manual FROM issue_priorities p WHERE p.project=i.project AND p.issue=i.id),
- (SELECT COUNT(*) FROM issue_activity a WHERE a.project=i.project AND a.issue=i.id AND a.kind='priority'))`;
 const snapshot=(db:D1Database,project:string,issue:string)=>s(db,`SELECT i.revision,${prioritySql('i')} priority,${versionSql} version FROM issues i WHERE i.project=? AND i.id=?`,project,issue).first<any>();
 routes.get('/:project/issues/:issue/priority',async c=>{
  const auth=await authorize(c);if('response' in auth)return auth.response;

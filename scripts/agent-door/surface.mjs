@@ -27,6 +27,11 @@ add('preview','grouping.preview',{project,kind:'split',source:issue,revision:fro
 add('preview-current','grouping.read',{project});
 add('apply','grouping.apply',{project,id:from('preview-current','/items/0/id')});
 add('undo','grouping.undo',{project,id:from('apply','/id')});
+add('assignees','issues.assignees',{project});
+add('unassigned','issues.read',{project,issue});
+add('assign','issues.assign',{project,issue,revision:from('unassigned','/revision'),member:from('assignees','/members/0/id')});
+add('assigned','issues.read',{project,issue});
+add('priority','issues.set_priority',{project,issue,priority:'medium',version:from('assigned','/priority_version')});
 add('current','issues.read',{project,issue});
 add('triage','issues.update',{project,issue,state:'acknowledged',revision:from('current','/revision')});
 add('comment','issues.comment',{project,issue,body:'Triage note: the failing call is the cart total read; the owner is told in the next release note.'});

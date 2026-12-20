@@ -1,6 +1,6 @@
 import { auditActor } from '../audit/identity';
 import { activity } from '../discussion/model';
-import { projectAssignees, projectAssigneesSql, resolveAssignments } from './assignment';
+import { projectAssignee, projectAssignees, projectAssigneesSql, resolveAssignments } from './assignment';
 import { Hono } from 'hono';
 import { scrub } from '../privacy';
 import { policyInput } from './validation';
@@ -26,9 +26,8 @@ routes.patch('/:project/issues/:issue/assignment',async c=>{
   if(b.member!==null&&typeof b.member!=='string')return c.json({error:'Choose a project member.'},400);
   member=b.member;
   if(member!==null){
-   const available=await projectAssignees(db,p),target=available.find(row=>row.id===member);
-   if(!target)return c.json({error:'That member no longer has access to this project.'},409);
-   const person=await s(db,'SELECT role FROM oa_operators WHERE id=?',member).first<any>();
+   const person=await projectAssignee(db,p,member);
+   if(!person)return c.json({error:'That member no longer has access to this project.'},409);
    label=(await auditActor(db,{kind:person.role==='owner'?'owner':'member',authority:member,project:p})).label;
   }else label=null;
  }else{

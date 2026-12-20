@@ -110,6 +110,47 @@ can identify a different occurrence. Always generate a fresh ID per error.
 
 ## Supported triage work
 
+### Work the queue through HTTP MCP
+
+Start with `server/discover` and `tools/list` at `/mcp`. Use the company's
+current grant for this installation. `spool:evidence` covers reads and
+`spool:issues` covers triage writes. The project-key CLI and stdio aliases
+keep their existing evidence and proposal permissions. They cannot assign
+work or read the project roster. A person who has read-only project access
+cannot sponsor a write.
+
+1. Choose the authorized project from `spool.projects.list`. For a short list
+   use `spool.issues.list` with `state: "open"` and a limit up to 100. For the
+   whole queue use `spool.issues.search` with `project`, optional `status`,
+   `release`, `q` and `sort` (`priority`, `latest` or `occurrences`). Pass
+   `next` back as `cursor` with the same filters until it is null. Collect the
+   IDs before changing their sort order. Search shows priority and the current
+   `assigned_member` ID. A null ID means no eligible native member is linked.
+   A legacy label or an imported name alone cannot identify an assignee.
+2. Read `spool.issues.read` with the project and issue. Use its full `id` for
+   writes. Use `spool.occurrences.list` for retained builds and
+   `spool.occurrences.read` for a reported SDK UUID. A project release can have
+   several builds. Keep the occurrence's exact build with its receipt.
+3. Use `spool.issues.assignees` with `project`. Choose an exact `members[].id`
+   from the returned names and IDs. Send it as `member` to
+   `spool.issues.assign` with `project`, `issue`, the current `revision` and
+   a fresh `idempotency_key`. Use `member: null` to clear responsibility.
+   Assignment neither grants access nor sends a notification.
+4. For `spool.issues.set_priority`, send `project`, `issue`, `priority`
+   (`high`, `medium` or `low`), `version` copied from the issue's
+   `priority_version` and a fresh `idempotency_key`. Read the issue again for
+   its new priority and revision. Use `spool.issues.update` with
+   `state: "acknowledged"` to acknowledge it. Where offered,
+   `spool.issues.discussion` accepts `next` as `cursor` for older activity.
+5. Retain the receipt for each change. Retry with the same arguments and
+   key. On `revision_conflict`, read the current issue and reconsider the
+   change before making a new request. Standard policy covers assignment,
+   priority, acknowledgement and ordinary resolution. Review records the
+   change for a reviewer. An approval request waits for the designated
+   person even if a later policy allows new calls autonomously.
+
+### Check the outcome
+
 Read a sanitized issue, bounded packet, capture-loss/traffic context and native
 outcomes. Create an inert split, merge or rule proposal. Submission does not
 apply grouping, alter alerts or change capture. The separate grouping preview,
@@ -272,8 +313,7 @@ The registry's capacity limits are request capacities, not a spend guarantee.
 journey. Regenerate it with `pnpm agent-surface:generate`; check it with
 `pnpm agent-surface:check`. `pnpm test:agent-door` exercises the emitted
 production Worker, signed identity/settings, scoped clients, native people,
-reviewer Undo and the specialist path. The seed pins the published rer 0.2.96
-CLI; the door, settings and actor runtime carry matching source recorded at Base `8b925fa5ffaa577df9f2e4ebab6ede8af5155baa`.
+reviewer Undo and the specialist path. The seed pins the published rer CLI in `package.json`; the door, settings and actor runtime carry matching source recorded at Base `8b925fa5ffaa577df9f2e4ebab6ede8af5155baa`.
 Normal `rer verify` runs the installed shared conformance harness. The seed's
 existing suite selector can limit local application checks to touched flows;
 it does not disable the shared harness or change its failure exit. The existing
@@ -315,15 +355,29 @@ From the manager’s private working directory, issue the grant to a private fil
 rer agent-grant issue --origin "$SPOOL_ORIGIN" --key "$INSTALLER_KEY_FILE" \
   --job issue-triage --scope 'spool:evidence spool:issues spool:propose' \
   --agent-id "$SPECIALIST_ID" --agent-name 'Errors specialist' \
-  --expires-in 3600 --out "$PRIVATE_GRANT_FILE"
+  --expires-in 604800 --out "$PRIVATE_GRANT_FILE"
 ```
+
+This example asks for seven days. Choose the intended lifetime at issuance
+(3,600 to 7,776,000 seconds). To rotate, the authorized installer signs a
+fresh request for the same agent, job and scopes and stores the new grant
+privately. The prior grant is superseded. Its expiry never moves. Under
+the effect catalogue, rotation also requires the existing live project
+binding and predecessor policy. A read or a retry of the signed request
+cannot renew access.
+
+For Business access, read `bearer_max_lifetime_seconds` from the protected
+resource metadata. Bearers longer than 15 minutes must be issued over 30
+seconds after policy adoption and end on a new policy sequence. Refresh
+through Business within the company's consent and expiry choices. A bearer
+alone cannot keep an expired or paused policy active.
 
 The grant receipt includes the installation, source commit, release version, agent, native sponsoring owner and project. The project is selected at issuance. The signed request provides the agent identity and the three scopes. An adopted, unexpired signed company policy is required to use the bearer. A local pause, company Stop or revocation takes effect on later calls.
 
 | Scope | What the specialist can do | Policy class |
 | --- | --- | --- |
-| `spool:evidence` | Discover its project and credential, list or read issues, inspect proposal and project evidence | Standard |
-| `spool:issues` | Acknowledge or resolve an issue with its current revision | Standard for these changes. Entering or leaving suppression is live. |
+| `spool:evidence` | Discover its project and credential, page through issues, list eligible assignees and inspect proposal and project evidence | Standard |
+| `spool:issues` | Assign, set priority, acknowledge or resolve using the native revision or priority version | Standard for these changes. Entering or leaving suppression is live. |
 | `spool:propose` | Submit a grouping proposal and its rationale for staff review | Standard |
 
 With that same bearer, call `spool.projects.list` and then `spool.credentials.list` with the returned project ID. The credential lists `projectId`, `scopes`, the Business `issuer`, the native `issuerId`, the release and the expiry. Staff with project configuration access review pending advice under **Settings → Agent grouping proposals**. An owner can withdraw the grant under **Settings → Project keys → Details → Revoke key**. Reissuing for the same agent and job supersedes its previous grant. Private archives exclude installer authority.
