@@ -1,14 +1,14 @@
-# Spool 0.7.74
+# Spool 0.7.75
 
-Use `spool.issues.update` to resolve an issue in a chosen release. Then read `spool.issues.read` to compare the resolution release with the build that reopened it. The summary separates older and same-release repeats from regression alerts. A delayed event can change the latest observed release without changing the regression evidence.
+Use `spool.occurrences.read` with the project and the SDK’s event UUID to find the exact retained occurrence from a support case. The result separates the original release and build from the issue’s current state, resolution boundary and active regression. It omits the error message, stack and user details.
 
 ### Updating an existing installation
 
-No SDK change or database migration is required. Keep the existing recurrence policy. Use the same idempotency key for a retry and read the current revision before a new action.
+No migration or SDK update is required. Show the event ID only after an accepted or duplicate capture. Use a current `spool:evidence` grant for that project. The ID grants no access. Filtered or expired events may be unavailable, and unsafe labels are withheld.
 
 ### Rollback
 
-Return to signed v0.7.73 on the same stores. Preserve the migration ledger, issue history, event IDs and action receipts. Earlier code lacks these summary counts. Do not replay events or resolutions.
+Return to signed v0.7.74 on the same stores. Keep all migrations, event IDs, issue history and action receipts. The earlier version lacks the direct lookup. Do not restore a snapshot or replay events.
 
 ### Known limits
 
@@ -30,4 +30,4 @@ Return to signed v0.7.73 on the same stores. Preserve the migration ledger, issu
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-19 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-20 (UTC).

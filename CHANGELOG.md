@@ -1,3 +1,15 @@
+## 0.7.75 — 2026-12-20
+
+Use `spool.occurrences.read` with the project and the SDK’s event UUID to find the exact retained occurrence from a support case. The result separates the original release and build from the issue’s current state, resolution boundary and active regression. It omits the error message, stack and user details.
+
+### Updating an existing installation
+
+No migration or SDK update is required. Show the event ID only after an accepted or duplicate capture. Use a current `spool:evidence` grant for that project. The ID grants no access. Filtered or expired events may be unavailable, and unsafe labels are withheld.
+
+### Rollback
+
+Return to signed v0.7.74 on the same stores. Keep all migrations, event IDs, issue history and action receipts. The earlier version lacks the direct lookup. Do not restore a snapshot or replay events.
+
 ## 0.7.74 — 2026-12-19
 
 Use `spool.issues.update` to resolve an issue in a chosen release. Then read `spool.issues.read` to compare the resolution release with the build that reopened it. The summary separates older and same-release repeats from regression alerts. A delayed event can change the latest observed release without changing the regression evidence.
