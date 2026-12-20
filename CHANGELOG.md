@@ -1,3 +1,17 @@
+## 0.7.76 — 2026-12-20
+
+Use `spool.issues.search` to page through a release queue by status. Find eligible project members with `spool.issues.assignees`, assign or clear responsibility with `spool.issues.assign` and set priority with `spool.issues.set_priority`. Read the issue back and use the SDK event UUID from the original report with `spool.occurrences.read` to compare the original build with a later regression.
+
+This patch updates Vite to 8.2.6, Babel’s semver 6 dependencies to 6.3.2 and the agent SDK’s cross-spawn dependency to 7.1.1.
+
+### Updating an existing installation
+
+No migration or SDK update is required. Use current project rights and company policy. Discovery uses `spool:evidence` and changes require `spool:issues`. Read the latest `revision` for assignment and `priority_version` for priority. Retry only with the same arguments and idempotency key. Leave pending approvals with their designated reviewers.
+
+### Rollback
+
+Return to signed v0.7.75 on the same stores. The new triage tools and queue filters become unavailable. Keep migrations, assignments, priorities, event IDs, history, approvals and action receipts. Do not restore a snapshot or replay events or actions.
+
 ## 0.7.75 — 2026-12-20
 
 Use `spool.occurrences.read` with the project and the SDK’s event UUID to find the exact retained occurrence from a support case. The result separates the original release and build from the issue’s current state, resolution boundary and active regression. It omits the error message, stack and user details.
