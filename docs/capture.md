@@ -43,6 +43,34 @@ init({ endpoint: "http://127.0.0.1:8787", project: "web-app", ingestKey: 'YOUR_I
 
 It listens for errors and unhandled promise rejections in the browser, next to anything else you already use. Add explicit labels with `breadcrumb('checkout', 'payment submitted')`; Spool never collects form values, requests or console output on its own, and it removes common secrets before anything leaves the page.
 
+### Show an error reference
+
+After the browser SDK initialization above, report a caught error once and
+pass the panel for that failure to `showFailure`. Use the result of the same
+capture call so concurrent failures each get the right reference.
+
+```js
+import { captureException } from '@just-every/spool';
+
+async function showFailure(error, panel) {
+  panel.textContent = 'Something went wrong.';
+  const { outcome, eventId } = await captureException(error);
+  if (outcome === 'accepted' || outcome === 'duplicate') {
+    panel.textContent = `Something went wrong. Error reference ${eventId}`;
+  }
+}
+```
+
+The SDK generates a random UUIDv4 and sends it as `eventId` through ordinary
+project intake. A retry of the identical envelope can return `duplicate`.
+An ID alone says nothing about acceptance. Keep the generic message on
+filtering, rejection, conflict, a dropped report or an uncertain delivery.
+Keep personal data and credentials out of release and build names. Never
+display the exception, full response or a key. Support can use the known
+project and [look up the reference through MCP](AGENT-DOOR.md#find-an-error-from-a-reported-reference)
+while the occurrence is retained. A reference proves neither identity nor a
+billing outcome.
+
 ### What leaves the browser
 
 The native SDK and downloaded helper mask patterns such as email addresses and password assignments in messages and explicit breadcrumbs. They keep useful paths and strip queries and fragments from recognized URLs. For example, `GET /order?p=blue#summary failed` becomes `GET /order failed`. Spool checks native intake again. The checks recognize common browser filenames and hash routes such as `checkout.html?blue` and `#/order?p=blue`. Ambiguous text such as `read/write#EIO` can remain.

@@ -63,6 +63,51 @@ Send a JSON-RPC `tools/call` with these parameters, using a fresh `idempotency_k
 
 Record `structuredContent.outcome: "verified"` with its project, release, build, `sampleId` and `checkedAt`. The server checks the active project key, native normalization, intake filters and registered release/build against its own synthetic envelope. No issue, occurrence or alert is created. Use the signed-in **Verify intake quietly** action for the same receipt in the workbench. An application posting to `/api/ingest/{project}` always enters ordinary capture and alert admission, including when its payload resembles a setup sample.
 
+## Find an error from a reported reference
+
+Use the application's project and the [reference shown after capture](capture.md#show-an-error-reference).
+On the installation's HTTP `/mcp` door, send these `tools/call` parameters with
+a current `spool:evidence` grant. Replace the sample UUID with the exact
+lowercase `eventId`. No issue ID is needed.
+
+```json
+{
+  "name": "spool.occurrences.read",
+  "arguments": {
+    "project": "web-app",
+    "eventId": "97e61b73-83a4-4c92-91bf-390ca29c49da"
+  }
+}
+```
+
+Read `structuredContent` as follows.
+
+* `eventId`, `occurrence` and `received` (Unix milliseconds) identify the retained
+  receipt. Top-level `release` and `build` belong to that capture. A duplicate
+  delivery of the same envelope points to the same occurrence.
+* `issue.id` is its current group, including any grouping correction.
+  `issue.state` is current. `issue.resolution_mode` describes the reopening
+  rule and `issue.resolution_release` names the resolution boundary when
+  available. A boundary can remain on a reopened issue.
+* `issue.regression` gives the active regression's release and build, or
+  `null` when there is no active regression alert. For example, an event in
+  1.0.0 can belong to an issue that reopened in 1.1.0. A delayed 1.0.0 event
+  does not change which release reopened it. Missing or withheld labels are
+  `null`.
+
+The UUID is a lookup hint only. It grants no access, identifies no person and
+proves no billing or payment outcome. Use the known project only. The same
+UUID can occur in another project. Standard read policy, sponsor access,
+consent, Pause and Stop still apply. Project agent keys stay project-bound.
+
+This read accepts the native SDK's UUIDv4 format. Missing or malformed input
+returns `invalid_arguments`. A filtered, missing, expired or inaccessible
+occurrence can return `not_found`. Stop there. Do not search messages, try
+other projects or infer what happened from missing evidence. The list tool
+ignores undeclared selectors. This lookup reads only the currently retained
+row, with no fallback to historical receipts. After expiry, reuse of an ID
+can identify a different occurrence. Always generate a fresh ID per error.
+
 ## Supported triage work
 
 Read a sanitized issue, bounded packet, capture-loss/traffic context and native

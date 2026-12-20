@@ -39,7 +39,7 @@ export async function spoolTarget(env: Bindings, route: string, args: Record<str
   return {kind:'issue',id:found.issue};
  }
  const triage=installerGrantId(ctx.clientId);
- if(triage||route==='issue'){
+ if(triage||route==='issue'||route==='occurrence'){
   // Bind policy and replay to the exact project before looking up an issue.
   // Target resolution needs the retained id, not the issue list or event packet.
   await authorizeNative(env,'issues','GET',args,ctx);

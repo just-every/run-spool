@@ -17,7 +17,7 @@ export function browserError(request:Request,event:any,header?:{sdk?:{name?:stri
 // Limit candidate length and validate before replacing, so ordinary times
 // and stack coordinates survive. Keep an IP-hosted frame a usable URL.
 const literal=/(?:[\da-f]{0,4}:){2,8}(?:(?:\d{1,3}\.){3}\d{1,3}|[\da-f]{0,4})|(?:\d{1,3}\.){3}\d{1,3}/gi;
-function maskAddresses(text:string){
+export function maskAddresses(text:string){
  return text.replace(literal,part=>{
   if(validIpRange(part))return 'ip.invalid';
   if(part.startsWith(':')&&validIpRange(part.slice(1)))return ':ip.invalid';

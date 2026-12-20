@@ -1,6 +1,8 @@
 import { resolveMembership } from '../members/resolver';
 import { Hono } from 'hono';
 import { requestAuthority as ownerSession } from '../agent-door/native-authority';
+import { agentAuthority } from '../agent-door/context';
+import { retainedOccurrence } from './reference';
 import { agentProject } from '../agent-access';
 import { hash, scrub } from '../privacy';
 import { eventQuery } from './query';
@@ -46,7 +48,13 @@ async function records(c: any, feedback: boolean) {
  return c.json({ version: 1, project, rows, total: total.total, next: page.results.length > 25 ? btoa(JSON.stringify({ signature, received: last.received, id: last.id })) : null,
   bounds: { pageSize: 25 }, order, coverage: feedback ? 'Retained scrubbed descriptions and exact-occurrence association only; withdrawn reports are absent.' : 'Retained occurrence metadata only; source, local variables, user identity and attachments are excluded. Cursors observe current retained data.' });
 }
-routes.get('/:project/occurrences', c => records(c, false));
+routes.get('/:project/occurrences', async c => {
+ // Only the dedicated tool selects the exact projection. Never fall back to a list or text query.
+ if (agentAuthority(c.req.raw)?.operation.tool !== 'spool.occurrences.read') return records(c, false);
+ const eventId = c.req.query('eventId');
+ const match = eventId && await retainedOccurrence(c.env.DB, c.req.param('project'), eventId);
+ return match ? c.json(match) : c.json({ error: 'Occurrence not found' }, 404);
+});
 routes.get('/:project/issues/:issue/occurrences', c => records(c, false));
 routes.get('/:project/feedback-reports', c => records(c, true));
 export default routes;

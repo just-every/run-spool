@@ -34,6 +34,7 @@ export function nativePath(route:string,a:Args) {
  case 'repair-check':return `${p}/repairs/${e(a.id)}/checks`;
  case 'repair-fact':return `${p}/repairs/${e(a.id)}/facts`;
  case 'fix-advance':return `${p}/fixes/${e(a.id)}/advance`;
+ case 'occurrence':return `${p}/occurrences?eventId=${e(a.eventId)}`;
  case 'issue-search':case 'issue-export':case 'occurrences':case 'feedback-reports':case 'release-health':return `${p}/${route}`;
  case 'affected-users':return `${p}/issues/${e(a.issue)}/affected-users`;
  case 'notifications':return `${p}/alerts`;
@@ -113,6 +114,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  const response=ctx.agent?await withAgentAuthority(request,env,ctx as ToolContext,operation,work,labels):await withReviewerAuthority(request,env,ctx.person.id,work,labels);
  if(response.ok&&route==='issue-export'&&a.format==='csv')return {format:'csv',content:await response.text()};
  let value:any;try{value=await response.json();}catch{throw new ToolRefusal('native_unavailable');}
+ if(route==='occurrence'&&[401,403,404].includes(response.status))throw new ToolRefusal('not_found');
  if(!response.ok)throw new ToolRefusal([401,403,404].includes(response.status)?'not_found':response.status===409?'revision_conflict':'native_refused','Native action refused',{status:response.status,reason:typeof value?.error==='string'?value.error:undefined});
  if(route==='issues')value=value.map(issueProjection);
  if(['issue-search','issue-export'].includes(route)&&Array.isArray(value.rows))value={...value,rows:value.rows.map(issueProjection)};

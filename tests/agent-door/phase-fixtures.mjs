@@ -20,7 +20,8 @@ export default async function({request,origin,cookie,phase}){
  const fixture=await shopFixture();
  await json(path+'/releases','POST',{name:'1.0.0',build:'web-1'});
  await json(path+'/artifacts','POST',{release:'1.0.0',build:'web-1',debugId:'cart-map',map:fixture.broken});
- for(const eventId of ['cart-1','cart-2'])await json('/api/ingest/'+project,'POST',{version:1,eventId,release:'1.0.0',build:'web-1',environment:'production',type:fixture.type,message:fixture.message,frames:fixture.frames,breadcrumbs:[]},{Authorization:'Bearer '+created.ingestKey});
+ const reference=randomUUID();
+ for(const eventId of ['cart-1',reference])await json('/api/ingest/'+project,'POST',{version:1,eventId,release:'1.0.0',build:'web-1',environment:'production',type:fixture.type,message:fixture.message,frames:fixture.frames,breadcrumbs:[]},{Authorization:'Bearer '+created.ingestKey});
  const recipe=await json(path+'/reproducers','POST',{event:'cart-1',input:[{}]});
  const queued=await json(path+'/reproducers/'+recipe.id+'/runs','POST',{});
  const job=await json(new URL(queued.url).pathname,'GET',undefined,{Authorization:'Bearer '+queued.token});
@@ -36,5 +37,5 @@ export default async function({request,origin,cookie,phase}){
  const owner=await json('/auth/session');
  const internal=await json(path+'/alerting/destinations','POST',{label:'Current native Business owner',recipient:owner.operator.email});
  await json(path+'/alerting/rules','POST',{name:'Checkout failures',enabled:false,channel:'mail',destination:live.id,kinds:['new_issue'],windowMs:60000,threshold:2});
- return {values:{...projectSetup,project,member:member.id,memberVersion:member.version,reproducer:recipe.id,run:queued.run,internalDestination:internal.id},clients};
+ return {values:{...projectSetup,project,eventId:reference,member:member.id,memberVersion:member.version,reproducer:recipe.id,run:queued.run,internalDestination:internal.id},clients};
 }

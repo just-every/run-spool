@@ -23,6 +23,7 @@ import {auditRetirementContract} from './agent-door/audit-retirement-contract.mj
 import {agentRuntime} from './agent-door/runtime.mjs';
 import {installerTriage} from './agent-door/installer-triage.mjs';
 import {issueRecurrence} from './agent-door/recurrence.mjs';
+import {reportedReference} from './agent-door/reference.mjs';
 import {firstProject} from './agent-door/first-project.mjs';
 import {nativeSetup} from './agent-door/setup.mjs';
 import {externalInjectionContract} from './agent-door/external-injection-contract.mjs';
@@ -34,6 +35,7 @@ import {heldPolicy,autonomousPolicy,policyEnvelope} from '../src/modules/agent-d
 
 await installerTriage();
 await issueRecurrence();
+await reportedReference();
 await firstProject();
 await externalInjectionContract();
 await protocolContract();

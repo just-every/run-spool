@@ -6,7 +6,7 @@ import { liveInstallerCredential } from './installer/listing';
 
 const triageTools = new Set([
  'spool.projects.list', 'spool.issues.list', 'spool.issues.read', 'spool.packets.read', 'spool.outcomes.read',
- 'spool.issues.search', 'spool.issues.export', 'spool.occurrences.list', 'spool.feedback.read', 'spool.health.read',
+ 'spool.issues.search', 'spool.issues.export', 'spool.occurrences.list', 'spool.occurrences.read', 'spool.feedback.read', 'spool.health.read',
  'spool.affected.read', 'spool.notifications.read', 'spool.issues.update', 'spool.proposals.create',
  'spool.proposals.list', 'spool.proposals.read', 'spool.credentials.list',
 ]);

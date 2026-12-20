@@ -14,6 +14,15 @@ const variant=object({stack:{...text,description:'Required. JSON.stringify of pa
 const proposal={kind:{enum:['split','merge','rule']},source:str,revision:num,events:{type:'array',items:str,minItems:1,maxItems:200},target:str,targetRevision:num,policyRevision:num,rationale:text,variants:{type:'array',items:variant,minItems:1,maxItems:20},window:object({start:num,end:num}),policy:{type:'object'}};
 const grants={type:'array',items:object({project:str,role:{enum:['maintainer','member','read-only']}}),maxItems:100};
 const rule={name:str,enabled:bool,channel:{enum:['mail','webhook']},destination:str,kinds:{type:'array',items:{enum:['new_issue','regression','spike']}},windowMs:num,threshold:num,revision:num};
+const uuid={type:'string',pattern:'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'};
+const eventId={...uuid,description:'Exact lowercase UUIDv4 from an accepted native SDK capture. This lookup hint grants no authority and proves no billing outcome.'};
+const label={type:['string','null'],maxLength:200};
+export const occurrenceResult=object({
+ eventId,occurrence:{anyOf:[uuid,{const:'legacy'}]},received:num,release:label,build:label,
+ issue:object({id:{type:'string',pattern:'^[a-f0-9]{64}$'},state:{enum:['open','acknowledged','resolved','suppressed']},
+  resolution_mode:{enum:['plain','current','next','named',null]},resolution_release:label,
+  regression:{anyOf:[object({release:label,build:label}),{type:'null'}]}}),
+});
 const definitions=[
  ['projects.list','GET','projects',object({}),true,['standard'],['TEAM-001']],
  ['projects.connect','POST','connect',object({workspace:str,ownerName:str,projectId:str,name:str,release:str,build:str,ingestKeySha256:{type:'string',pattern:'^[0-9a-f]{64}$'},website:{type:'string',maxLength:1024}},['workspace','projectId','name','ingestKeySha256']),false,['access','security','live'],['TEAM-001','ERR-004','ALERT-001']],
@@ -26,6 +35,7 @@ const definitions=[
  ['issues.search','GET','issue-search',fields({q:text,sort:str,cursor},['project']),true,['standard'],['ERR-007']],
  ['issues.export','GET','issue-export',fields({q:text,sort:str,format:{enum:['json','csv']}},['project']),true,['standard'],['ERR-007']],
  ['occurrences.list','GET','occurrences',fields({issue:str,q:text,cursor,order:{enum:['oldest','newest']}},['project']),true,['standard'],['ERR-007']],
+ ['occurrences.read','GET','occurrence',fields({eventId}),true,['standard'],['ERR-007']],
  ['feedback.read','GET','feedback-reports',fields({issue:str,cursor,order:{enum:['oldest','newest']}},['project']),true,['standard'],['ERR-007']],
  ['health.read','GET','release-health',fields({from:num,to:num,environment:str},['project']),true,['standard'],['REL-001']],
  ['affected.read','GET','affected-users',fields({issue:str}),true,['standard'],['SDK-008']],
