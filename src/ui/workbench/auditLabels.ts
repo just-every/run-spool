@@ -1,6 +1,7 @@
 import { words } from './readable';
 
 const actions: Record<string, string> = {
+  'fix.delegate': 'Standing draft permission allowed', 'fix.withdraw': 'Standing draft permission withdrawn',
   'retention.policy': 'Retention settings updated', 'retention.hold': 'Retention hold changed', 'retention.scheduled': 'Expired records removed', 'retention.preview_or_apply': 'Retention reviewed',
   'billing.read': 'Billing viewed', 'identity.policy': 'User identity settings updated', 'identity.preview': 'User identity changes previewed', 'identity.erasure_preview': 'User erasure previewed',
   'project.create': 'Project created', 'credential.create': 'Project key created', 'credential.revoke': 'Project key revoked', 'credential.rate_limit': 'Key rate limit changed', 'credential.loader': 'Browser loader settings changed',

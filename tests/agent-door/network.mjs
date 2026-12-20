@@ -10,7 +10,7 @@ export default {async fetch(request,{fixture}){
  if(request.method==='GET'&&p==='/git/ref/heads/main')return Response.json({object:{sha}});
  if(request.method==='POST'&&p==='/git/refs'){const b=await request.json();return Response.json({ref:b.ref,object:{sha:b.sha}},{status:201});}
  if(request.method==='PUT'&&p.startsWith('/contents/.spool/reproducers/'))return Response.json({commit:{sha:head},content:{path:p.slice(10)}},{status:201});
- if(request.method==='POST'&&p==='/pulls'){const b=await request.json();if(b.draft!==true)return new Response('Draft required',{status:422});return Response.json({number:17,html_url:`https://github.com/${repo}/pull/17`,head:{sha:head}},{status:201});}
+ if(request.method==='POST'&&p==='/pulls'){const b=await request.json();if(b.draft!==true)return new Response('Draft required',{status:422});return Response.json({number:17,draft:b.draft,html_url:`https://github.com/${repo}/pull/17`,head:{sha:head}},{status:201});}
  if(request.method==='GET'&&p==='/pulls/17')return Response.json({number:17,state:'open',draft:true,merged:false,head:{sha:head}});
  if(request.method==='GET'&&p===`/commits/${head}/check-runs`)return Response.json({total_count:1,check_runs:[{name:'data schema',status:'completed',conclusion:'success'}]});
  return new Response('Undeclared provider operation',{status:502});

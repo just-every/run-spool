@@ -30,7 +30,11 @@ routes.get('/',async c=>{
   const loss=/^loss:(\d+):(.+)$/.exec(row.source_id);
   const captureLoss=loss&&isCaptureLoss(loss[2])?Number((await s(db,'SELECT count FROM outcomes WHERE project=? AND window=? AND reason=?',project,Number(loss[1]),loss[2]).first<any>())?.count??0):null;
   const held=row.source_id.startsWith('snooze:')?await s(db,'SELECT COUNT(*) n FROM alert_suppressed WHERE project=? AND snooze_id=? AND released_at IS NULL',project,row.source_id.slice(7)).first<any>():row.source_id.startsWith('held:')?await s(db,'SELECT COUNT(*) n FROM alert_suppressed WHERE project=? AND delivery_id=? AND released_at IS NULL',project,row.source_id.slice(5)).first<any>():null;
-  enriched.push({...row,attempts,notices,capture_loss:captureLoss,held_alerts:held?.n??null});
+  const session=c.get('ownerSession');
+  const canReconcile=session.kind!=='agent'&&session.kind!=='reviewer'&&(session.operator.role==='owner'||session.membership?.role==='admin');
+  const fix=canReconcile&&row.source==='fix'?await s(db,`SELECT issue,json_extract(grant_spec,'$.repository') repository,
+   json_extract(grant_spec,'$.branch') branch,json_extract(grant_spec,'$.file.path') file FROM fix_workflows WHERE project=? AND id=?`,project,row.source_id).first():null;
+  enriched.push({...row,attempts,notices,...fix?{fix}:{}, capture_loss:captureLoss,held_alerts:held?.n??null});
  }
  return c.json({alternate:{destination:alternateMember?'member:'+alternateMember.member:config?.destination??null,member:alternateMember?.member??null,channel:alternateMember?'mail':config?.channel??null,state:configured?'configured':alternateMember||config?.destination?'broken':'none',configured,label},rows:enriched});
 });

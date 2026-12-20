@@ -66,6 +66,19 @@ export class ProviderSession {
   // Hold a minted token before writing its receipt, so close() can always revoke it.
   if (step === 'mint_token') this.token = typeof parsed?.token === 'string' && parsed.token ? parsed.token : null;
   const summary = SUMMARY[step](parsed ?? {});
+  // A 2xx without a usable mutation identity is a lost answer, never
+  // evidence that it is safe to repeat a write or continue on that branch.
+  const sha=(value:unknown)=>typeof value==='string' && /^[a-f0-9]{40}$/.test(value);
+  const invalid=step==='read_base' && !sha(parsed?.object?.sha)
+   || step==='mint_token' && !this.token
+   || step==='create_branch' && (parsed?.ref!=='refs/heads/'+this.grant.branch || parsed?.object?.sha!==(body as any)?.sha)
+   || step==='commit_file' && (parsed?.content?.path!==this.grant.file.path || !sha(parsed?.commit?.sha))
+   || step==='open_draft_pull_request' && (!Number.isSafeInteger(parsed?.number) || parsed.number<1 || !sha(parsed.head?.sha)
+    || parsed.draft!==true || String(parsed.html_url).toLowerCase()!==`https://github.com/${this.grant.repository}/pull/${parsed.number}`.toLowerCase());
+  if(invalid){
+   await this.receipt(step,method,path,'failed',response.status,{reason:'invalid_provider_reply'});
+   throw new Error('GitHub returned an incomplete '+step+' receipt. Check Needs attention before retrying.');
+  }
   await this.receipt(step, method, path, 'succeeded', response.status, summary);
   return { body: parsed, summary };
  }
@@ -74,7 +87,7 @@ export class ProviderSession {
  async open() {
   const [, name] = this.grant.repository.split('/');
   const minted = await this.call('mint_token', 'POST', `/app/installations/${this.connection.installationId}/access_tokens`, { repositories: [name], permissions: FIX_PERMISSIONS });
-  const granted = { ...minted.body.permissions }; delete granted.metadata;
+  const granted = { ...minted.body.permissions }; if(granted.metadata==='read')delete granted.metadata;
   // Provably one repository: a missing, empty or wider list is not that proof.
   const repositories = Array.isArray(minted.body.repositories) ? minted.body.repositories.map((r: any) => String(r?.full_name ?? '')) : [];
   if (JSON.stringify(Object.entries(granted).sort()) !== JSON.stringify(Object.entries(FIX_PERMISSIONS).sort()) || repositories.length !== 1 || !sameRepository(repositories[0], this.grant.repository)) {

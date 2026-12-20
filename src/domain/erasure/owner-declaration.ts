@@ -34,6 +34,7 @@ export async function ownerDeclaration(db: D1Database,secret:string) {
   child('spool_members'),child('spool_local_owner_passkeys'),child('spool_local_invite_links','issuer'),
   {table:'spool_local_invite_links',from:'spool_member_invites',on:{invite:'id'}},
   child('spool_native_approvals','person'),
+  {table:'fix_delegations',from:'oa_operators',where:'person=? OR sponsor=? OR revoked_by=?',params:['id','id','id']},
   {table:'spool_team_digest_settings',from:'spool_members',on:{member:'id'}},
   {table:'spool_team_snoozes',from:'spool_members',on:{creator:'id'}},
   {table:'spool_team_mail',from:'spool_members',on:{member:'id'}},

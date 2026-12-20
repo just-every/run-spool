@@ -87,6 +87,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  const url=new URL(path,env.AUTH_ORIGIN);
  if(method==='GET'){
   const query=['state','limit','q','sort','cursor','order','from','to','environment','format'];
+  if(route==='fixes')query.push('id');
   const impact=route==='affected-users'&&a.release!==undefined;
   if(route==='issue-search'||impact)query.push('status','release');
   if(['occurrences','feedback-reports'].includes(route)||impact)query.push('issue');
@@ -124,6 +125,8 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  if(response.ok&&route==='issue-export'&&a.format==='csv')return {format:'csv',content:await response.text()};
  let value:any;try{value=await response.json();}catch{throw new ToolRefusal('native_unavailable');}
  if(route==='occurrence'&&[401,403,404].includes(response.status))throw new ToolRefusal('not_found');
+ if(!response.ok && (route==='fixes'||route==='fix-advance') && ['fix_workflow_budget','fix_outcome_uncertain'].includes(value?.code))
+  throw new ToolRefusal(value.code,value.error,{reason:value.error});
  if(!response.ok)throw new ToolRefusal([401,403,404].includes(response.status)?'not_found':response.status===409?'revision_conflict':'native_refused','Native action refused',{status:response.status,reason:typeof value?.error==='string'?value.error:undefined});
  if(route==='issue-assignment')return {issue:value.issue,member:value.member,revision:value.revision};
  if(route==='issues')value=value.map(issueProjection);

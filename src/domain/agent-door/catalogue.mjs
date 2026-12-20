@@ -98,7 +98,7 @@ const definitions=[
  ['repairs.record','POST','repairs',fields({issue:str,link:bounded(2048),note:bounded(1000,'; longer text goes in spool.issues.comment')},['project','issue','link']),false,['standard'],['ERR-008']],
  ['repairs.check','POST','repair-check',fields({id:str,revision:num,name:{...str,maxLength:80,description:'Up to 80 characters.'},outcome:{enum:['passed','failed','not_run']},note:bounded(300,'; longer text goes in spool.issues.comment')},['project','id','revision','name','outcome']),false,['standard'],['ERR-008','AI-004']],
  ['repairs.record_fact','POST','repair-fact',fields({id:str,revision:num,fact:{enum:['approved','merged','deployed','exercised']},release:str,note:bounded(1000,'; longer text goes in spool.issues.comment')},['project','id','revision','fact']),false,['standard'],['ERR-008']],
- ['fixes.read','GET','fixes',fields({issue:str}),true,['standard'],['AI-003']],
+ ['fixes.read','GET','fixes',fields({issue:str,id:str,cursor},['project','issue']),true,['standard'],['AI-003']],
  ['fixes.create','POST','fixes',fields({reproducer:str,run:str,repository:str,base:str,flow:str,durationMinutes:{type:'integer',minimum:1,maximum:10080}},['project','reproducer','run','repository','flow']),false,['standard'],['AI-003']],
  ['fixes.advance','POST','fix-advance',fields({id:str}),false,['external'],['AI-003']],
  ['releases.read','GET','releases',fields({}),true,['standard'],['REL-001']],
