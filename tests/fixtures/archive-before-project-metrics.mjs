@@ -8,7 +8,7 @@ export async function beforeProjectMetrics(manifest){
   .flatMap(({sql})=>[...sql.matchAll(/^CREATE (?:UNIQUE )?(?:INDEX|TABLE|VIEW|TRIGGER) (?:IF NOT EXISTS )?(\w+)/gm)].map(match=>match[1])));
  // Triggers a later migration dropped and created again keep the text of the last earlier migration that wrote them.
  const statement=(sql,name)=>new RegExp(`^CREATE TRIGGER (?:IF NOT EXISTS )?${name}\\b[\\s\\S]*?(?:;\\s+|\\n\\s*)END;`,'m').exec(sql)?.[0].replace('IF NOT EXISTS ','').replace(/;$/,'');
- const replaced=Object.fromEntries(migrations.filter(later).flatMap(({sql})=>[...sql.matchAll(/^DROP TRIGGER IF EXISTS (\w+);\s*CREATE TRIGGER \1\b/gm)].map(match=>match[1]))
+ const replaced=Object.fromEntries(migrations.filter(later).flatMap(({sql})=>[...sql.matchAll(/^DROP TRIGGER (?:IF EXISTS )?(\w+);\s*CREATE TRIGGER \1\b/gm)].map(match=>match[1]))
   .map(name=>[name,migrations.filter(migration=>!later(migration)).map(({sql})=>statement(sql,name)).filter(Boolean).at(-1)]).filter(([,sql])=>sql));
 
  // 0020 stored only the sector. Use its original DDL for the fixture's

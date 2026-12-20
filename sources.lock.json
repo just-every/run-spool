@@ -12211,7 +12211,7 @@
       "executable": false
     },
     "tests/fixtures/archive-before-project-metrics.mjs": {
-      "sha256": "c073ea1a8173fd0238c2a26a06a7baedb4c54e677220a20137a06a0dae8f19f3",
+      "sha256": "d06072e98f87e7d15562c03b8ae86600f14be318b64177c7acf43a0660111ff0",
       "executable": false
     },
     "tests/fixtures/archive-before-relay-privacy.mjs": {
