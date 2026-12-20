@@ -1,3 +1,17 @@
+## 0.7.77 — 2026-12-20
+
+Use `spool.affected.read` to rank issues by distinct known users or occurrence count for one project and capture release. Supply `from` and `to` in Unix milliseconds. Spool includes receipts at `from` and excludes those at `to`. A late event counts toward its own release when it arrives. Add a full issue ID to inspect one result.
+
+Totals cover the entire filtered interval and count each known user key once across issues. A null user count means unknown. Check unattributed events and retention coverage before drawing conclusions. Current grouping, state and regression can change between pages.
+
+### Updating an existing installation
+
+No migration, SDK update or new grant is required. Use existing `spool:evidence` access and company policy. Passing only project and issue still returns the issue’s full retained history.
+
+### Rollback
+
+Return to signed v0.7.76 on the same stores. Release interval queries become unavailable. Keep project and event IDs, grants, approvals, action receipts and histories. Do not restore a snapshot or replay events or actions.
+
 ## 0.7.76 — 2026-12-20
 
 Use `spool.issues.search` to page through a release queue by status. Find eligible project members with `spool.issues.assignees`, assign or clear responsibility with `spool.issues.assign` and set priority with `spool.issues.set_priority`. Read the issue back and use the SDK event UUID from the original report with `spool.occurrences.read` to compare the original build with a later regression.
