@@ -11,6 +11,7 @@ import { CheckInRoutes } from './CheckInRoutes';
 import { AuditHistory } from './AuditHistory';
 import { ReleasePolicy } from './ReleasePolicy';
 import { ReportsConfiguration } from './ReportsConfiguration';
+import { DraftPermissions } from './DraftPermissions';
 import { CommitSharing } from './CommitSharing';
 import { GroupingRules } from './GroupingRules';
 import { GroupingProposals } from './GroupingProposals';
@@ -118,6 +119,7 @@ export function SettingsView({ project, projects, keys, releases, request, run, 
     </div>
     <div id="settings-alerts" className="settings-section" hidden={active !== 'alerts'} tabIndex={-1}>
       {!!project && configure && <p><a className="inline-link" href={hrefFor(project, 'alerts')}>Alert rules and delivery</a></p>}
+      {!!project && access.role === 'owner' && active === 'alerts' && <DraftPermissions key={project} {...{project,request}} />}
     <details><summary>Details</summary>{!!project&&configure&&<SlackDestinationForm key={`slack:${project}`} project={project}/>}
     {access.role === 'owner' && <SchedulerStatus />}</details>
     </div>

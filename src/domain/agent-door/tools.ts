@@ -22,6 +22,9 @@ import { needsOwnerAlert, projectAnswers } from '../first-project.server';
 
 type Args=Record<string,any>;
 const queueHelp:Record<string,string>={
+ 'spool.fixes.read':'Inspect active capacity, draft outcomes and exact or standing repository permission for this agent. Pass id for one workflow or next as cursor for older history. Reconcile uncertain steps in Needs attention before retrying.',
+ 'spool.fixes.create':'Propose one draft data PR from a confirmed run. No provider write. Read proofReference and permission here or via spool.fixes.read. Ten active workflows per issue.',
+ 'spool.fixes.advance':'Use proofReference in params._meta["com.runeditrun/native-proof"]. Standing permission covers one draft data PR per proposal on the authorized repository and base. Company policy applies. No merge or deployment.',
  'spool.issues.list':'List up to 100 issues. Use spool.issues.search for the full queue.',
  'spool.affected.read':'Rank retained issues by known affected users (default) or occurrences. Supply project, release and [from,to) receipt milliseconds. Repeat with next as cursor or add issue for exact drill-down. Unattributed events have unknown users. Project and issue alone count all retained history.',
  'spool.issues.search':'Counts span whole issues even with filters. For release-window impact use spool.affected.read. Read priorities and current assigned_member IDs where available. Pass next as cursor with the same filters and sort until next is null.',
@@ -188,7 +191,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      const args={...a};if(route==='access-member'){const target=await member(env,String(a.id));if(!target)throw new ToolRefusal('not_found');args.id=target.id;}
      result=await nativeCall(env,route,method,args,c,name);
     }
-    const id=String(route==='issue-comment'?a.issue:result?.reproducer??result?.id??a.issue??a.id??a.name??'');
+    const id=String((route==='fixes'||route==='fix-advance')?result.id??a.id??'':route==='issue-comment'?a.issue:result?.reproducer??result?.id??a.issue??a.id??a.name??'');
     const area=route==='proposals'?'grouping-proposals':['reproducer-run','reproducer-claim'].includes(route)?'reproducers':route==='repair-check'||route==='repair-fact'?'repairs':route==='fix-advance'?'fixes':['issue','issue-comment','issue-assignment','issue-priority'].includes(route)?'issues':route;
     const resource=route==='projects'&&!readOnly?`spool://projects/${encodeURIComponent(id)}`:a.project&&id&&(!readOnly||['issue','packet','proposal'].includes(route))&&['issues','repairs','reproducers','fixes','grouping-proposals','releases','deployments'].includes(area)?`spool://projects/${encodeURIComponent(String(a.project))}/${area}/${encodeURIComponent(id)}`:null;
     if(!readOnly&&route==='alert')c.emit('alerts.changed',`spool://projects/${encodeURIComponent(String(a.project))}/alerts/${encodeURIComponent(String(a.id))}`);
@@ -207,7 +210,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    const summary:{target:{id?:string;name:string};items:string[];recipients?:string[];role?:string}={target:{...(targetId==null?{}:{id:String(targetId)}),name:String(a.name??a.project??a.id)},items:[name]};
    if(route==='fix-advance'){
     const row=await env.DB.prepare('SELECT grant_spec FROM fix_workflows WHERE project=? AND id=?').bind(a.project,a.id).first<any>();if(!row)throw new ToolRefusal('not_found');
-    const grant=JSON.parse(row.grant_spec);summary.target={id:String(a.id),name:grant.repository};summary.items=[grant.branch,grant.file.path,grant.file.sha256,grant.pullRequest.body,'GitHub draft data PR only; no merge or deploy'];
+    const grant=JSON.parse(row.grant_spec);summary.target={id:String(a.id),name:grant.repository};summary.items=[grant.branch,'Base '+grant.base,grant.file.path,grant.file.sha256,grant.pullRequest.body,'GitHub draft data PR only; no merge or deploy'];
    }else if(route==='alert-test'){
     const choices=await destinationChoices(env as Bindings&AlertEnvironment,String(a.project));const d=choices.find((d:any)=>d.id===a.id);if(!d)throw new ToolRefusal('not_found');
     summary.recipients=[String(d.channel==='mail'?(await findDestination(env as Bindings&AlertEnvironment,String(a.project),String(a.id),'mail')).recipient:d.label)];

@@ -73,7 +73,9 @@ try{
  const views=runtime=>archiveViews(runtime,p,reproduced.issue);
  const before=await views(app);
  restored=await executionRuntime(restoredState,15477,{GITHUB_CONNECTION:github.connection});await restored.json('/api/restore','POST',archive,{'X-Confirm-Restore':'yes'});
- const historical={reproducers:before.reproducers.map(row=>({...row,runs:row.runs.map(run=>({...run,historical:true}))})),workflows:before.workflows.map(row=>({...row,historical:true,status:'historical'}))};
+ const historical={reproducers:before.reproducers.map(row=>({...row,runs:row.runs.map(run=>({...run,historical:true}))})),workflows:before.workflows.map(({attention,...row})=>({...row,historical:true,status:'historical',activity:'history',nextAction:'Restored history only.'}))
+  .sort((a,b)=>b.states.proposed.at-a.states.proposed.at||b.id.localeCompare(a.id))};
+ assert.deepEqual((await restored.json(`${p}/fixes?issue=${reproduced.issue}`)).capacity,{active:0,limit:10},'historical rows hold no active slots');
  assert.deepEqual(await views(restored),historical,'all reproducer, run, workflow, receipt and exposure facts survive as inert history');
  assert.ok((await restored.json(`${p}/fixes?issue=${reproduced.issue}`)).workflows.every(row=>row.proofReference===null),'Restored history never restores live repository proof');
  const restoredData=(await archiveProjection(await restored.request('/api/archive'))).data;

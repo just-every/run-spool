@@ -47,7 +47,7 @@ async function readNativeResource(env:Bindings,uri:string,c:ResourceContext) {
    const tables:Record<string,string>={reproducers:'reproducers',repairs:'repairs',fixes:'fix_workflows'};
    if(tables[area]){
     const row=await env.DB.prepare(`SELECT issue FROM ${tables[area]} WHERE project=? AND id=?`).bind(project,id).first<{issue:string}>();if(!row)return null;
-    const list=await nativeCall(env,area,'GET',{project,issue:row.issue},ctx,'resources/read');
+    const list=await nativeCall(env,area,'GET',{project,issue:row.issue,...area==='fixes'?{id}:{}},ctx,'resources/read');
     value=(Array.isArray(list)?list:list[area==='fixes'?'workflows':area]).find((r:any)=>r.id===id);
    }else if(['releases','deployments'].includes(area)){
     const list=await nativeCall(env,area,'GET',{project},ctx,'resources/read');value=(Array.isArray(list)?list:list.deployments??list.rows??[]).find((r:any)=>(r.id??r.name)===id);

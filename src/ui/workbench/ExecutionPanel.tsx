@@ -25,6 +25,15 @@ export function ExecutionPanel({ project, issue, event, busy, request, run, init
   useEffect(() => { if (live) void load(initial); }, [project, issue, live, initial]);
   // Only this section reloads, so a once-shown run command survives the write.
   const write = (work: () => Promise<unknown>) => run(async () => { setProblem(''); try { await work(); } catch (error) { setProblem(String((error as Error).message)); } finally { await load(); } });
+  async function older() {
+    await run(async () => {
+      try {
+        const page = await request(`${root(project)}/fixes?issue=${encodeURIComponent(issue.id)}&cursor=${encodeURIComponent(fixes.next)}`);
+        const shown = new Set(fixes.workflows.map((w:any) => w.id));
+        setFixes({...fixes,next:page.next,workflows:[...fixes.workflows,...page.workflows.filter((w:any)=>!shown.has(w.id))]});
+      } catch (error) { setProblem((error as Error).message); }
+    });
+  }
   function record(form: FormEvent) {
     form.preventDefault();
     let args: unknown;
@@ -48,8 +57,15 @@ export function ExecutionPanel({ project, issue, event, busy, request, run, init
     {reproducers?.map(reproducer => <ReproducerCard key={reproducer.id} {...{ project, reproducer, releases, busy, write, request }} onTicket={setTicket} />)}
     {fixes && <><h3 className="execution-subtitle">Fix branches</h3>
       <GitHubConnectionSetup connection={fixes.connection} check={fixes.canCheckConnection ? () => request(`${root(project)}/fixes/connection-check`, 'POST') : undefined} />
+      <p>{fixes.capacity.active} of {fixes.capacity.limit} active workflows for this issue. Pending proposals, open drafts and uncertain steps count even after grant expiry. Completed history stays below.</p>
+      <button className="text-button" disabled={busy} onClick={() => void load()}>Refresh workflows</button>
+      {fixes.delegations?.map((permission:any)=><div key={permission.id} className="callout">
+        <p>Standing draft permission for {permission.label} ({permission.agent}, client {permission.client}, consent {permission.consent}) on {permission.repository} → {permission.base} across this project. {permission.connectionMatches?'':'Connection changed. '}Withdrawal leaves exact approvals and work already sent in place.</p>
+        <button className="text-button" disabled={busy} onClick={() => void write(() => request(`${root(project)}/fixes/delegations/${permission.id}/withdraw`, 'POST', {}))}>Withdraw draft permission</button>
+      </div>)}
       {!fixes.workflows.length && <p>Propose a fix branch from a run {branding.name} confirmed as reproduced.</p>}
-      {fixes.workflows.map((workflow: any) => <FixWorkflowCard key={workflow.id} {...{ project, workflow, busy, write, request }} />)}</>}
+      {fixes.workflows.map((workflow: any) => <FixWorkflowCard key={workflow.id} {...{ project, workflow, busy, write, request }} />)}
+      {fixes.next && <button className="text-button" disabled={busy} onClick={() => void older()}>Show older workflows</button>}</>}
   </section>;
 }
 

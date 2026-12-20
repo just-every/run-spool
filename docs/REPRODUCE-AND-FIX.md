@@ -42,21 +42,73 @@ If the selected release has no stored source, queueing refuses without creating 
 
 The sandbox runs on the machine where you run the command. Spool's own Worker never executes reproducer code, and the workerd Worker Loader binding that would let it is not part of the Base deployment contract.
 
-## 2. Fix branch under an exact, expiring grant
+## 2. Choose permission for the fix branch
+
+### Approve one exact grant
 
 From a run Spool confirmed as **Reproduced**, propose a fix branch: the repository (its owner and name), base branch, the affected flow your SDK reports, and how long the grant lasts (1 to 10,080 minutes). The proposal records the exact grant: the branch `spool/fix-…`, the one file it adds (`.spool/reproducers/<id>.json`, the reproducer record as data, by size and SHA-256), a draft pull request with a fixed title and body, the operations Spool may perform, the GitHub token permissions (`contents: write`, `pull_requests: write`, `checks: read`, this repository only) and what it never does (write the base or any other branch, merge, force-push or delete, tag, release, deploy). GitHub cannot limit `contents: write` to one branch; Spool refuses any write outside the grant, and repository rules should protect the base branch.
 
-Approving starts the grant's clock. Each step mints a GitHub App installation token for this repository with exactly those permissions, refuses and revokes it if GitHub returns anything broader, performs the step and revokes the token. Every provider call, failure and refusal leaves a receipt with the facts it established and never a token. A workflow holds at most 200 receipts. Each step first takes the workflow's step lease, in the same write as its claim and only when the budget can hold the whole step, so concurrent steps cannot both run and a step that might not fit is refused before anything is sent. No token is ever minted without a receipt, and a minted token is revoked even when the step fails. Repository names match GitHub's canonical name in any case. Each owner-triggered step also writes a `fix_advanced` audit entry. After expiry, Spool refuses without contacting GitHub until you approve a renewed grant.
+Approving starts the grant's clock. Each step mints a GitHub App installation token for this repository with exactly those permissions, refuses and revokes it if GitHub returns anything broader, performs the step and revokes the token. Every provider call, failure and refusal leaves a receipt with the facts it established and never a token. A workflow holds at most 200 receipts. Each step first takes the workflow's step lease, in the same write as its claim and only when the budget can hold the whole step, so concurrent steps cannot both run and a step that might not fit is refused before anything is sent. Spool records the attempt before sending and tries to revoke a minted token even after a failed step or a withdrawal. A lost reply can leave the outcome uncertain. Repository names match GitHub's canonical name in any case. Each owner-triggered step also writes a `fix_advanced` audit entry. After expiry, Spool refuses without contacting GitHub until you approve a renewed grant.
 
-States are recorded independently: **proposed** and **approved** by you; **merged** only from a receipt of GitHub's pull request state (Spool never merges); **deployed** only when a deployment manifest registered for this repository names the merge commit, or a compare receipt shows the deployed commit contains it.
+Spool records each state independently. A person or agent can propose a workflow. A person approves an exact grant. Spool records **merged** only from a receipt of GitHub's pull request state and **deployed** only when a deployment manifest registered for this repository names the merge commit, or a compare receipt shows the deployed commit contains it.
 
 ### GitHub connection setup
 
-The installation operator supplies the optional `GITHUB_CONNECTION` secret through the [GitHub connection guide](GITHUB-CONNECTION.md). It covers both the hosted rer deploy command and the private local settings file. An installation owner can use **Check connection** under **Fix branches** to verify access to the App installation. Repository access and writes still require the exact approved grant.
+The installation operator supplies the optional `GITHUB_CONNECTION` secret through the [GitHub connection guide](GITHUB-CONNECTION.md). It covers both the hosted rer deploy command and the private local settings file. An installation owner can use **Check connection** under **Fix branches** to verify access to the App installation. The executor verifies repository access for each step under the chosen native permission.
 
 Without the connection, an approved workflow stops at **Approved, awaiting connection**, with no provider request and no receipt; approval still starts the grant's expiry clock. The initial branch contains only the reproducer record as data. You supply the code fix; Spool never merges, releases or deploys.
 
 — Run Edit Run fleet, 2026-11-18.
+
+### Allow recurring draft data PRs
+
+On an agent-prepared proposal, the installation owner can expand **Review
+standing draft permission**. Verify the Business, preparing agent, sponsor,
+client, consent, project, repository, base branch and configured GitHub App
+installation. Check **Allow recurring draft data PRs until withdrawn**, then
+choose **Allow standing draft permission**. This sends nothing to GitHub.
+An absent, invalid or demo connection offers no standing permission.
+
+This covers matching unapproved proposals across issues in the project,
+including the one being reviewed. Each needs its own confirmed run and
+generated branch, file digest and draft request. The permission lasts until
+withdrawn. Each attempt is limited by its proposal duration and the five-minute
+step lease. Only the data draft is delegated. The existing exact grant remains
+available for individual decisions and later provider reads. The agent still
+needs [current authority and company policy](AGENT-DOOR.md#propose-a-draft-data-pr).
+A changed connection cannot use the saved permission.
+
+Use **Withdraw draft permission** on the issue or in **Settings → Alerts &
+integrations → Agent draft permissions**. The latter works without finding
+the original issue, even after Stop or disconnection. Withdrawal blocks future
+sends under that permission, including held approvals. It leaves independent
+one-off grants intact. Already dispatched requests may finish. Review those
+outcomes before starting another proposal.
+
+### Recover an interrupted step
+
+Open **Alerts → Needs attention** after the scheduled scan, or refresh the
+issue's workflows. Inspect the branch, file, pull request and provider
+receipts. Wait for live steps to finish. A missing response proves neither
+success nor failure. For a lost token response, confirm revocation or expiry
+with the provider before clearing the item.
+
+* For a confirmed acceptance, enter a short evidence code such as
+  `draft_verified`. Supply the branch SHA, file commit SHA or draft number
+  and head SHA as requested. **Reconcile accepted** records the verified
+  result without sending again. It works after withdrawal.
+* If an attempted write did not land, inspect the provider for any partial
+  effects before choosing **Authorize resend**. An expired lease without a
+  known step needs this explicit decision. This schedules no GitHub request.
+  A subsequent explicit advance needs current permission and policy.
+* If the outcome remains unclear, leave it open. A workflow with uncertain
+  work still occupies a slot even when a merge was observed.
+
+An issue holds ten active workflows. Unapproved proposals, expired but
+unmerged workflows, open drafts, live leases and uncertain operations count.
+A recorded merge frees the slot once work settles. Refreshing checks on a
+completed workflow temporarily needs a slot. **Show older workflows** reads
+retained history. Restored history has no authority and takes no slots.
 
 ## 3. Did the fix reach the affected users?
 
@@ -89,3 +141,41 @@ Reproducers, runs, fix workflows, receipts and exposure reports travel in owner 
 Python and Go capture is evidence only. Reproducer requests explicitly return unsupported for either language, including deceptive JavaScript file extensions and debug IDs.
 
 See [supported languages](SUPPORTED-LANGUAGES.md) for the exact native/Sentry Python and Go grammars, limits, repository path mapping, privacy and unavailable symbolication.
+
+## Adopting and withdrawing recurring draft permission
+
+Qualification recorded 2026-12-20T18:44:59Z UTC on synthetic local stores.
+The starting Worker was built from `a667ffb74bfe23dab508ca1fb0caf4f90edccb58`.
+
+**Adoption.** Quiesce writers, keep a matched backup of the Worker, configuration,
+database and migration ledger, and apply `0134_fix_delegation.sql` after 0133
+before starting the new Worker. No backfill or grant conversion is needed.
+Review existing uncertain steps. Use the native controls above only for agents
+and repositories you intend to authorize. Company policy and the provider
+installation remain independent controls.
+
+**Undo.** Withdraw each permission in Settings while the new Worker is serving.
+Stop new work, let admitted calls settle, and reconcile outstanding results.
+For a code rollback, keep the migrated database and ledger together. The old
+Worker can read the original workflow columns and receipts and cannot use
+standing proof. It lacks the new controls and still reads the entire history
+at once. The active limit remains in the database. Avoid restoring an older
+database over later work, dropping the grant history or replaying migration
+0032. A rollback cannot undo a provider effect. Review any existing draft
+and branch directly with the repository operator.
+
+**Local proof.** Keep the original emitted `dist` tree separately, build the
+candidate, and pass the original `server/wrangler.json` path to
+`node tests/execution/delegation-upgrade.mjs`. The fixture uses the real
+Worker, migrations, runner and an inert provider. Ten observed merges with
+expired one-minute grants produce HTTP 409 on the original Worker. After
+migration, the agent creates workflow eleven, keeping all original receipts.
+The test also switches Workers on the retained store and restores private
+archives from both generations into empty stores.
+
+Run the neighboring `delegation.mjs`, `delegation-races.mjs`,
+`delegation-sponsor.mjs` and `delegation-ui.mjs` with Node for authority,
+limits, interrupted calls and browser controls. The execution journey expects
+all restored workflows to be historical in proposal order, with no active
+attention, live grant or consumed slot. These checks establish local behavior
+only. They do not qualify a live GitHub installation or hosted rollout.

@@ -1,16 +1,18 @@
-# Spool 0.7.77
+# Spool 0.7.78
 
-Use `spool.affected.read` to rank issues by distinct known users or occurrence count for one project and capture release. Supply `from` and `to` in Unix milliseconds. Spool includes receipts at `from` and excludes those at `to`. A late event counts toward its own release when it arrives. Add a full issue ID to inspect one result.
+An installation owner can let a specific agent open recurring draft data pull requests for a project, connected repository and base branch. Review the agent’s proposal under **Reproduce and fix**. You can still approve just one grant. Each draft needs a confirmed reproduction, current access and company policy approval. Permission covers a generated branch and one reproducer JSON file. It cannot change application code, merge or deploy.
 
-Totals cover the entire filtered interval and count each known user key once across issues. A null user count means unknown. Check unattributed events and retention coverage before drawing conclusions. Current grouping, state and regression can change between pages.
+After ten completed fixes, you can propose another on the same issue. Pending, running and uncertain work still counts toward the ten active slots. Check the provider before reconciling an uncertain result in the issue or in **Alerts → Needs attention**.
+
+The generated Managed workflow now calls the supported project builder and uses the Node version selected from the project. Existing copies keep their own workflow.
 
 ### Updating an existing installation
 
-No migration, SDK update or new grant is required. Use existing `spool:evidence` access and company policy. Passing only project and issue still returns the issue’s full retained history.
+Pause writes and preserve the Worker, bindings, stores and migration ledger together. Apply `0134_fix_delegation.sql` before starting this Worker. It grants no permissions. To withdraw future access, use **Settings → Alerts & integrations → Agent draft permissions**. Withdrawal leaves one-off approvals and work already sent in place. Restored archives carry history without live delegation.
 
 ### Rollback
 
-Return to signed v0.7.76 on the same stores. Release interval queries become unavailable. Keep project and event IDs, grants, approvals, action receipts and histories. Do not restore a snapshot or replay events or actions.
+Pause agent work, withdraw standing permissions and reconcile outstanding operations before switching to signed v0.7.77. Keep migration 0134, the ledger, receipts and all current stores. The active capacity rule remains in the database. Defer erasure and archive transfers until the newer Worker is back. Do not restore an old snapshot or replay provider actions.
 
 ### Known limits
 

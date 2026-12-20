@@ -12,9 +12,9 @@ const repositoryPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,
 const refPattern = /^(?!.*\.\.)(?!.*\/\/)(?!\/)(?!.*\/$)(?!.*\.lock$)[A-Za-z0-9._/-]{1,200}$/;
 
 export function proposalInput(body: any) {
- if (typeof body.repository !== 'string' || !repositoryPattern.test(body.repository) || /\.git$/.test(body.repository)) throw new Error('Repository must be owner/name');
+ if (typeof body.repository !== 'string' || !repositoryPattern.test(body.repository) || /(?:\.git|\/\.{1,2})$/i.test(body.repository)) throw new Error('Repository must be owner/name');
  const base = body.base === undefined ? 'main' : body.base;
- if (typeof base !== 'string' || !refPattern.test(base)) throw new Error('Base branch name is invalid');
+ if (typeof base !== 'string' || !refPattern.test(base) || base.split('/').some(part=>part.startsWith('.'))) throw new Error('Base branch name is invalid');
  const duration = body.durationMinutes === undefined ? 60 : body.durationMinutes;
  if (!Number.isSafeInteger(duration) || duration < 1 || duration > 10080) throw new Error('Grant duration must be 1 to 10080 minutes');
  return { repository: body.repository as string, base: base as string, flow: identity(body.flow, 'flow'), durationMinutes: duration as number };

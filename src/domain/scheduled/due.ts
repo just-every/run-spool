@@ -22,8 +22,11 @@ const followUp = `CASE
  WHEN EXISTS(SELECT 1 FROM deployment_notices n JOIN deployment_runs r ON r.project=n.project AND r.id=n.deployment
   WHERE r.historical=0 AND r.deadline<=?1 AND (n.state IN ('blocked','uncertain','rejected','pending') OR ${lastStep}='timed_out')
   AND ${attention('n.project', 'deployment', 'n.deployment')}) THEN 1
- WHEN EXISTS(SELECT 1 FROM fix_leases l WHERE l.until<=?1 AND ${attention('l.project', 'fix', 'l.workflow')}) THEN 1
- WHEN EXISTS(SELECT 1 FROM follow_up_fix_steps f WHERE f.state IN ('uncertain','rejected') AND ${attention('f.project', 'fix', 'f.workflow')}) THEN 1
+ WHEN EXISTS(SELECT 1 FROM fix_leases l WHERE l.until<=?1 AND NOT EXISTS(
+  SELECT 1 FROM follow_up_attention fa WHERE fa.project=l.project AND fa.source='fix' AND fa.source_id=l.workflow AND fa.state='uncertain')) THEN 1
+ WHEN EXISTS(SELECT 1 FROM follow_up_fix_steps f WHERE f.state IN ('uncertain','rejected') AND NOT EXISTS(
+  SELECT 1 FROM follow_up_attention fa WHERE fa.project=f.project AND fa.source='fix' AND fa.source_id=f.workflow
+  AND (f.state='rejected' OR fa.state='uncertain'))) THEN 1
  WHEN EXISTS(SELECT 1 FROM alert_snoozes z WHERE z.historical=0 AND z.until<=?1
   AND EXISTS(SELECT 1 FROM alert_suppressed x WHERE x.snooze_id=z.id AND x.released_at IS NULL) AND ${attention('z.project', 'alert', "'snooze:'||z.id")}) THEN 1
  WHEN EXISTS(SELECT 1 FROM alert_suppressed x JOIN alert_history h ON h.id=x.delivery_id WHERE x.released_at IS NULL AND h.historical=0

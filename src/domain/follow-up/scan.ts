@@ -84,7 +84,8 @@ export async function scanFollowUp(env:Environment,time:number) {
   s(env.DB,`UPDATE follow_up_attention SET state=(SELECT CASE h.state WHEN 'uncertain' THEN 'uncertain' WHEN 'blocked' THEN 'blocked' WHEN 'rejected' THEN 'failed' WHEN 'cancelled' THEN 'canceled' WHEN 'accepted' THEN 'completed' ELSE 'queued' END FROM alert_history h WHERE h.id=source_id),updated=?,revision=revision+1
   WHERE source='alert' AND historical=0 AND state='queued' AND EXISTS(SELECT 1 FROM alert_history h WHERE h.id=source_id AND h.state NOT IN ('pending','queued','sending','retrying'))`,time),
   s(env.DB,`UPDATE follow_up_attention SET state='uncertain',reason='provider_uncertain',updated=?,revision=revision+1
-  WHERE source='fix' AND historical=0 AND state<>'uncertain' AND EXISTS(SELECT 1 FROM follow_up_fix_steps f WHERE f.workflow=source_id AND f.state='uncertain')`,time),
+  WHERE source='fix' AND historical=0 AND state<>'uncertain' AND (EXISTS(SELECT 1 FROM follow_up_fix_steps f WHERE f.workflow=source_id AND f.state='uncertain')
+   OR EXISTS(SELECT 1 FROM fix_leases l WHERE l.workflow=source_id AND l.until<=?))`,time,time),
   s(env.DB,`UPDATE follow_up_attention SET state=(SELECT CASE n.state WHEN 'uncertain' THEN 'uncertain' WHEN 'blocked' THEN 'blocked' WHEN 'rejected' THEN 'failed' ELSE 'overdue' END FROM deployment_notices n WHERE n.project=follow_up_attention.project AND n.deployment=source_id),updated=?,revision=revision+1
   WHERE source='deployment' AND historical=0 AND state='queued' AND EXISTS(SELECT 1 FROM deployment_notices n WHERE n.project=follow_up_attention.project AND n.deployment=source_id AND n.state<>'pending')`,time),
   s(env.DB,`UPDATE follow_up_attention SET state='completed',updated=?,revision=revision+1 WHERE source='alert' AND state='blocked' AND source_id LIKE 'alternate:%'

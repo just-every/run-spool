@@ -240,22 +240,46 @@ Pause, revocation or native narrowing can stop it before execution. A different
 agent or consent cannot take over its queued run or erasure continuation; a
 current person retains native completion authority.
 
-An existing GitHub App connection and a person's exact native repository grant
-are required for the fix workflow. `spool.fixes.advance` requests native
-`repository_grant` proof. The person approves the saved grant on the issue's
-native workflow card and shares its non-secret `proofReference`. The client
-retries using `params._meta["com.runeditrun/native-proof"]`. The reference is
-bound to the originating agent, sponsor and consent, the current native
-approval, and expiry. Company approval is separate from this native consent.
+### Propose a draft data PR
 
-The GitHub executor adds `.spool/reproducers/{id}.json` as data to a bounded fix
-branch and draft pull request. It does not generate a tested source repair,
-merge, deploy or execute GitLab operations. Each provider step retains the
-native lease, receipts, uncertain-outcome custody and token revocation. Agent
-preparation, native repository consent and company approvers are named separately.
-Archives retain named consent history, while live proof references are excluded;
-restoring history does not restore provider authority.
-An absent connection is visibly unavailable.
+1. Use `spool.fixes.create` with `spool:fixes`, the project, reproducer,
+   confirmed run, repository, base, flow and a new `idempotency_key`. This
+   records an inert proposal. Keep its workflow `id`. A retry with the same
+   arguments and key returns the original answer.
+2. Use `spool.fixes.read` with `spool:evidence`, project, issue and optionally
+   workflow `id` for a fresh decision. The first page includes active work,
+   `capacity` and up to ten historical workflows. Pass `next` as `cursor` for
+   older history. Read `activity`, `nextAction`, `states` and `receipts`.
+3. With both scopes, the preparing Business agent can discover a usable
+   `proofReference` and `permission.kind` on the workflow. For `exact`, a
+   person approved the saved grant on the issue card, subject to its expiry.
+   For `standing`, the installation owner explicitly allowed recurring draft
+   data PRs for this agent, sponsor, client and consent on this project,
+   repository, base and GitHub App connection. The choice starts off. Only
+   the native owner can make or withdraw it. A standing decision leaves the
+   one-off approval fields empty. Once recorded, an exact grant governs that
+   workflow, including renewal after expiry.
+4. Call `spool.fixes.advance` with project, workflow `id` and a fresh
+   `idempotency_key`. Supply the non-secret `repository_grant` reference in
+   `params._meta["com.runeditrun/native-proof"]`. Missing proof needs a
+   native decision. The external action still requires current access,
+   provider consent and company policy. Wait for any separate company
+   approval. Pause, Stop, loss of authority and withdrawal can prevent a
+   pending request from running. Never retry an uncertain write under a
+   fresh proposal. Ask the operator to [reconcile the original workflow](REPRODUCE-AND-FIX.md#recover-an-interrupted-step).
+
+The GitHub executor writes only the generated branch and
+`.spool/reproducers/{id}.json` data file, then opens one draft. Standing
+permission ends there for that proposal. An exact grant covers later reads
+of the PR, checks and deployment comparisons. Spool never supplies a code
+repair, merges, deploys or invokes GitLab. Named preparation, native permission
+use, company approvers and provider receipts are distinct. Live permissions,
+proof references and leases stay out of private archives.
+
+A `fix_workflow_budget` refusal means this issue already has ten active
+workflows. An expired grant alone frees no slot. A confirmed merge clears
+the slot after outstanding provider work is settled. History remains
+readable. Recheck capacity after reconciliation before starting new work.
 
 Recognized archives from before agent attribution retain their original schema,
 inventory and checksum checks. Restore adds only the historical person-owned

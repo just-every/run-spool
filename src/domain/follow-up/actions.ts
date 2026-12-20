@@ -75,14 +75,39 @@ export async function attentionAction(c:any,row:Attention,body:any,resend:boolea
   if(!notice||(!resend&&notice.state!=='uncertain'&&!(body.state==='accepted'&&row.state==='overdue'))||(resend&&!['blocked','rejected','uncertain'].includes(notice.state)))return c.json({error:'This deadline notice has no reconcilable send.'},409);
   if(resend||notice.state==='uncertain')statements.push(s(db,'UPDATE deployment_notices SET state=?,updated=? WHERE project=? AND deployment=?',resend?'pending':body.state,time,row.project,row.source_id));
  }else{
+  const session=c.get('ownerSession');
+  if(session.kind==='agent'||session.kind==='reviewer'||(session.operator.role!=='owner'&&session.membership?.role!=='admin'))
+   return c.json({error:'Native repository operator required'},403);
   const steps=(await s(db,"SELECT * FROM follow_up_fix_steps WHERE workflow=? AND state IN ('running','uncertain','rejected') ORDER BY started,id",row.source_id).all<any>()).results;
   if(steps.some(step=>step.state==='running'))return c.json({error:'The provider step still holds a live boundary.'},409);
   const workflow=await s(db,'SELECT * FROM fix_workflows WHERE id=? AND project=?',row.source_id,row.project).first<any>();
   if(!workflow)return c.json({error:'Workflow no longer exists'},409);
+  const lease=await s(db,'SELECT until FROM fix_leases WHERE workflow=?',workflow.id).first<any>();
+  if(lease && lease.until>time)return c.json({error:'Wait for the live workflow step to finish.'},409);
+  // Fence the observed attempt set as well as the attention revision. A
+  // decision from an old tab must never clear a newer interrupted send.
+  statements.push(s(db,`INSERT INTO spool_authority_guards SELECT CASE WHEN
+   EXISTS(SELECT 1 FROM fix_workflows WHERE id=? AND revision=?)
+   AND (SELECT until FROM fix_leases WHERE workflow=?) IS ?
+   AND (SELECT json_group_array(id) FROM (SELECT id FROM follow_up_fix_steps WHERE workflow=?
+    AND state IN ('running','uncertain','rejected') ORDER BY started,id))=?
+   THEN 1 ELSE 0 END`,workflow.id,workflow.revision,workflow.id,lease?.until??null,workflow.id,JSON.stringify(steps.map(step=>step.id))));
   if(!resend&&!steps.length)return c.json({error:'An expired lease does not identify the provider effect. Inspect the provider and explicitly authorize a resend.'},409);
   if(!resend&&body.state==='accepted')for(const step of steps.filter(step=>step.state==='uncertain')){
    const result=fixResult(step,body,workflow);
-   if(result)statements.push(s(db,'INSERT INTO fix_receipts VALUES(?,?,?,?,?,?,?,?,?,?)',crypto.randomUUID(),workflow.id,row.project,step.step,step.method,step.target,'succeeded',200,JSON.stringify(result),time));
+   // A crash can leave both the original success and an unfinished intent.
+   // A later decision may confirm that receipt but never rewrite its identity.
+   const prior=result && await s(db,"SELECT detail FROM fix_receipts WHERE workflow=? AND step=? AND outcome='succeeded' ORDER BY at DESC LIMIT 1",workflow.id,step.step).first<any>();
+   if(prior){
+    const recorded=JSON.parse(prior.detail);
+    if(Object.entries(result).some(([key,value])=>recorded[key]!==value))
+     return c.json({error:'The result differs from the original provider receipt.'},409);
+   }
+   if(result && 'number' in result){
+    if(workflow.pull_number && workflow.pull_number!==result.number)return c.json({error:'The recorded pull request differs.'},409);
+    statements.push(s(db,'UPDATE fix_workflows SET pull_number=?,pull_url=?,head_sha=?,revision=revision+1,updated=? WHERE id=? AND pull_number IS NULL',result.number,result.url,result.head,time,workflow.id));
+   }
+   if(result&&!prior)statements.push(s(db,'INSERT INTO fix_receipts VALUES(?,?,?,?,?,?,?,?,?,?)',crypto.randomUUID(),workflow.id,row.project,step.step,step.method,step.target,'succeeded',200,JSON.stringify(result),time));
   }
   statements.push(s(db,'DELETE FROM fix_leases WHERE workflow=? AND until<=?',row.source_id,time));
   statements.push(s(db,"UPDATE follow_up_fix_steps SET state=?,evidence=?,finished=COALESCE(finished,?) WHERE workflow=? AND state IN ('uncertain','rejected')",resend?'authorized':body.state==='accepted'?'completed':'rejected',body.evidence,time,row.source_id));
