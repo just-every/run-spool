@@ -5,9 +5,15 @@ import { maskAddresses } from '../scrubbing/browser';
 
 // Withhold unsafe labels in full. A partially scrubbed value could be
 // mistaken for a real release or build identifier.
-function label(value: unknown) {
+export function captureLabel(value: unknown) {
  if (typeof value !== 'string' || !value || value === absentDist || /^[a-f0-9]{64}$/i.test(value)) return null;
  return maskAddresses(text(value)) === value ? value : null;
+}
+
+export function activeRegression(value: string | null) {
+ const attention = object(value);
+ const regression = attention?.kind === 'regression' ? object(attention.payload?.release) : null;
+ return regression ? {release:captureLabel(regression.name), build:captureLabel(regression.build)} : null;
 }
 
 // Read the retained occurrence and its current group in one snapshot. No
@@ -24,14 +30,12 @@ export async function retainedOccurrence(db: D1Database, project: string, eventI
    issue:string; state:string; mode:string|null; boundary:string|null; attention:string|null;
   }>();
  if (!row) return null;
- const attention = object(row.attention);
- const regression = attention?.kind === 'regression' ? object(attention.payload?.release) : null;
  return {
   eventId:row.id, occurrence:row.occurrence, received:row.received,
-  release:label(row.release), build:label(row.build),
+  release:captureLabel(row.release), build:captureLabel(row.build),
   issue:{
-   id:row.issue, state:row.state, resolution_mode:row.mode, resolution_release:label(row.boundary),
-   regression:regression ? {release:label(regression.name), build:label(regression.build)} : null,
+   id:row.issue, state:row.state, resolution_mode:row.mode, resolution_release:captureLabel(row.boundary),
+   regression:activeRegression(row.attention),
   },
  };
 }

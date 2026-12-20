@@ -17,12 +17,49 @@ const rule={name:str,enabled:bool,channel:{enum:['mail','webhook']},destination:
 const uuid={type:'string',pattern:'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'};
 const eventId={...uuid,description:'Exact lowercase UUIDv4 from an accepted native SDK capture. This lookup hint grants no authority and proves no billing outcome.'};
 const label={type:['string','null'],maxLength:200};
+const issueId={type:'string',pattern:'^[a-f0-9]{64}$'};
+const issueState={enum:['open','acknowledged','resolved','suppressed']};
+const regression={anyOf:[object({release:label,build:label}),{type:'null'}]};
 export const occurrenceResult=object({
  eventId,occurrence:{anyOf:[uuid,{const:'legacy'}]},received:num,release:label,build:label,
- issue:object({id:{type:'string',pattern:'^[a-f0-9]{64}$'},state:{enum:['open','acknowledged','resolved','suppressed']},
+ issue:object({id:issueId,state:issueState,
   resolution_mode:{enum:['plain','current','next','named',null]},resolution_release:label,
-  regression:{anyOf:[object({release:label,build:label}),{type:'null'}]}}),
+  regression}),
 });
+// Keep the original single-issue read. Any window option requires the
+// complete scope, even when an issue was also supplied.
+const impactSort={enum:['affectedUsers','occurrences']};
+const impactLimit={type:'integer',minimum:1,maximum:25};
+const issueStatus={enum:['all',...issueState.enum]};
+const affectedInput={
+ ...fields({
+  issue:{...str,description:'Exact full issue id. Omit to rank all matching issues in the release window.'},
+  release:{...str,description:'Exact capture release across builds. Supply with from and to.'},
+  from:{...num,maximum:Number.MAX_SAFE_INTEGER,description:'Inclusive receipt time in Unix milliseconds.'},
+  to:{...num,maximum:Number.MAX_SAFE_INTEGER,description:'Exclusive receipt time in Unix milliseconds.'},
+  status:issueStatus,sort:impactSort,limit:impactLimit,cursor,
+ },['project']),
+ oneOf:[
+  {required:['issue'],maxProperties:2},
+  {required:['release','from','to'],properties:{issue:issueId}},
+ ],
+};
+const affectedCounts={events:num,affectedUsers:{type:['integer','null'],minimum:1},unattributed:num};
+const impactCounts={...affectedCounts,historicalEvents:num};
+export const affectedResult={type:'object',oneOf:[
+ object({version:{const:1},...affectedCounts,reason:text,definition:text}),
+ object({
+  version:{const:2},scope:object({project:str,release:label,from:num,to:num,issue:{anyOf:[issueId,{type:'null'}]},status:issueStatus}),
+  sort:impactSort,limit:impactLimit,next:{anyOf:[cursor,{type:'null'}]},
+  totals:object({issues:num,...impactCounts}),
+  issues:{type:'array',maxItems:25,items:object({
+   id:issueId,state:issueState,priority:{enum:['low','medium','high']},activeRegression:regression,
+   ...impactCounts,firstReceived:num,lastReceived:num,
+  })},
+  coverage:object({releaseRegistered:bool,projectEventsWithoutRelease:num,projectRemovalCutoff:{anyOf:[num,{type:'null'}]},
+   retentionMayOverlap:bool,events:text,affectedUsers:text,current:text}),
+ }),
+]};
 const definitions=[
  ['projects.list','GET','projects',object({}),true,['standard'],['TEAM-001']],
  ['projects.connect','POST','connect',object({workspace:str,ownerName:str,projectId:str,name:str,release:str,build:str,ingestKeySha256:{type:'string',pattern:'^[0-9a-f]{64}$'},website:{type:'string',maxLength:1024}},['workspace','projectId','name','ingestKeySha256']),false,['access','security','live'],['TEAM-001','ERR-004','ALERT-001']],
@@ -32,13 +69,13 @@ const definitions=[
  ['issues.read','GET','issue',fields({issue:str}),true,['standard'],['ERR-007']],
  ['packets.read','GET','packet',fields({issue:str}),true,['standard'],['ERR-007','AI-001']],
  ['outcomes.read','GET','outcomes',fields({}),true,['standard'],['ERR-008']],
- ['issues.search','GET','issue-search',fields({q:text,status:{enum:['all','open','acknowledged','resolved','suppressed']},release:str,sort:{enum:['priority','latest','occurrences']},cursor},['project']),true,['standard'],['ERR-007']],
+ ['issues.search','GET','issue-search',fields({q:text,status:issueStatus,release:str,sort:{enum:['priority','latest','occurrences']},cursor},['project']),true,['standard'],['ERR-007']],
  ['issues.export','GET','issue-export',fields({q:text,sort:str,format:{enum:['json','csv']}},['project']),true,['standard'],['ERR-007']],
  ['occurrences.list','GET','occurrences',fields({issue:str,q:text,cursor,order:{enum:['oldest','newest']}},['project']),true,['standard'],['ERR-007']],
  ['occurrences.read','GET','occurrence',fields({eventId}),true,['standard'],['ERR-007']],
  ['feedback.read','GET','feedback-reports',fields({issue:str,cursor,order:{enum:['oldest','newest']}},['project']),true,['standard'],['ERR-007']],
  ['health.read','GET','release-health',fields({from:num,to:num,environment:str},['project']),true,['standard'],['REL-001']],
- ['affected.read','GET','affected-users',fields({issue:str}),true,['standard'],['SDK-008']],
+ ['affected.read','GET','affected-users',affectedInput,true,['standard'],['SDK-008']],
  ['notifications.read','GET','notifications',fields({}),true,['standard'],['ALERT-001']],
  ['proposals.list','GET','proposals',fields({}),true,['standard'],['AI-005']],
  ['proposals.read','GET','proposal',fields({id:str}),true,['standard'],['AI-005']],

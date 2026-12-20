@@ -110,6 +110,63 @@ can identify a different occurrence. Always generate a fresh ID per error.
 
 ## Supported triage work
 
+### Rank issues in a release window
+
+To decide what to fix first, call `spool.affected.read` through HTTP MCP with
+`spool:evidence` for the authorized project. Use the exact release name and
+two Unix millisecond timestamps. For the last hour, take `to` once with
+`Date.now()` and set `from` to `to - 3600000`. Example `tools/call` parameters
+for a fixed hour follow.
+
+```json
+{
+  "name": "spool.affected.read",
+  "arguments": {
+    "project": "checkout",
+    "release": "1.1.0",
+    "from": 1797768000000,
+    "to": 1797771600000,
+    "sort": "affectedUsers",
+    "limit": 25
+  }
+}
+```
+
+Read `structuredContent.scope` back. The window includes receipts at `from`
+and excludes those at `to`. Each event must match both the release and the
+window. This covers all builds and environments, including retained imports
+(counted separately in `historicalEvents`). An older release received late
+counts toward its own release in the receipt window.
+
+* `issues` ranks by distinct known users, then events. Try
+  `sort: "occurrences"` to put event volume first, especially when identity
+  is sparse. Ties use the other measure, latest matching receipt and full
+  issue ID, all descending. Optional `status` selects the current issue
+  state and defaults to `all`.
+* `events` includes `unattributed` occurrences. `affectedUsers` counts
+  distinct retained native client IDs or policy-permitted Sentry user keys.
+  These identifiers can represent installations or shared accounts.
+  A null count means unknown. Report both figures when some events lack
+  identity. Use `totals` for the entire query. Adding per-issue counts can
+  double-count users.
+* Check `coverage` for release registration, project events without a release
+  in the interval and possible retention gaps. `projectRemovalCutoff` is
+  the greatest project cutoff recorded with actual removals. It cannot
+  say which releases lost evidence. A quiet window leaves upstream sampling,
+  missing capture and repair success unknown.
+* Pass `next` back as `cursor` with the same scope, sort and limit (1–25)
+  until null. Pages read current retained data. Restart if capture, grouping,
+  policy or retention changes during the read.
+* For one result, omit the cursor and add `issue` set to its exact
+  `issues[].id`. Keep the release and interval. Read `spool.issues.read`
+  with the same project and ID for context and current revision.
+  `activeRegression` gives the current reopening release and build, which
+  may differ from the window and from `last_release`. Withheld labels are null.
+
+The original `spool.affected.read` with only project and issue covers all
+retained history for that issue. Likewise, filtering `spool.issues.search`
+by release selects issues whose counts still cover their full history.
+
 ### Work the queue through HTTP MCP
 
 Start with `server/discover` and `tools/list` at `/mcp`. Use the company's

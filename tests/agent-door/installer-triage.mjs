@@ -54,6 +54,11 @@ export async function installerTriage() {
   assert.deepEqual(grant.credential.scopes,scopes);
   const foreign = await call('spool.issues.list',{project:neighbor});
   assert.equal(foreign._meta?.['com.runeditrun/error']?.code,'not_found');
+  const window={project,release:'1.0',from:0,to:Date.now()+1};
+  const impact=(await call('spool.affected.read',window)).structuredContent;
+  assert.deepEqual(impact.issues.map(i=>[i.id,i.events,i.affectedUsers,i.unattributed]),[[captured.issue,1,null,1]]);
+  const outside=await call('spool.affected.read',{...window,project:neighbor});
+  assert.equal(outside._meta['com.runeditrun/error'].code,'not_found');
   const peers=await call('spool.issues.assignees',{project:neighbor});
   assert.equal(peers._meta['com.runeditrun/error'].code,'not_found');
   const {members}=(await call('spool.issues.assignees',{project})).structuredContent;
@@ -72,6 +77,7 @@ export async function installerTriage() {
   assert.equal((await call('spool.occurrences.read',{project,eventId})).structuredContent.build,'client-42');
   await app.json('/api/projects/'+project+'/keys/'+encodeURIComponent(grant.credential.hash),'DELETE');
   assert.equal((await call('spool.issues.list',{project},401)).httpStatus,401);
+  assert.equal((await call('spool.affected.read',window,401)).httpStatus,401);
   assert.equal((await call('spool.issues.assign',assign,401)).httpStatus,401);
  } finally {
   await app.stop();

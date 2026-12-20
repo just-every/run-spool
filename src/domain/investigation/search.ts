@@ -1,4 +1,5 @@
-import { showTriageFields } from '../agent-door/context';
+import { releaseImpact } from './release-impact';
+import { agentAuthority, showTriageFields } from '../agent-door/context';
 import { assignedMemberSql, issueAssigneeSql } from '../operators/assignment';
 import { resolveMembership } from '../members/resolver';
 import {pendingReview} from '../review/model';
@@ -100,6 +101,12 @@ async function search(c:any,exporting=false){
  const next=page.results.length>size?btoa(JSON.stringify({signature:signature??await signCursor(),rank:last.rank,last_seen:last.last_seen,id:last.id})):null;
  return c.json({version:1,rows,total:totals.total,...matchingEvents?{matchingEvents:matchingEvents.total}:{},...c.get('agent')?{}:{reviewPending:totals.reviewPending},next,facets:{statuses:statusRows.map(({value,count})=>({value,count})),releases:releases.results,environments:environments.results,tags:tags.results.slice(0,1000),tagsComplete:tags.results.length<=1000},coverage:'Full retained project corpus. Counts are whole-issue retained occurrences. Priority sorts high, medium, then low; active regressions and new issues break ties before latest receipt. Viewing is browser-local.'});
 }
-routes.get('/:project/issue-search',c=>search(c));
+routes.get('/:project/issue-search',async c=>{
+ // Only the admitted MCP operation can select this projection. It needs no
+ // index maintenance, whole-issue fields, event text or tag facets.
+ if(agentAuthority(c.req.raw)?.operation.tool==='spool.affected.read')
+  return c.json(await releaseImpact(c.env.DB,c.req.param('project'),c.req.query()));
+ return search(c);
+});
 routes.get('/:project/issue-export',c=>search(c,true));
 export default routes;
