@@ -263,7 +263,8 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      const args={...a};if(route==='access-member'){const target=await member(env,String(a.id));if(!target)throw new ToolRefusal('not_found');args.id=target.id;}
      result=await nativeCall(env,route,method,args,c,name);
      if(route==='projects'&&readOnly)result=await markErasing(env.DB,result);
-     if(route==='packet'&&a.detail!=='full')result=packetSummary(result);
+     // Command-line clients older than the short form call with a project agent key and no detail.
+     if(route==='packet'&&(a.detail??(localCredentialId(c.clientId)?'full':'summary'))==='summary')result=packetSummary(result);
      if(readOnly)result=withIssueLinks(env.AUTH_ORIGIN,route,a.project,result);
     }
     const id=String((route==='fixes'||route==='fix-advance')?result.id??a.id??'':route==='issue-comment'?a.issue:result?.reproducer??result?.id??a.issue??a.id??a.name??'');

@@ -77,7 +77,7 @@ const definitions=[
  ['projects.verify_intake','POST','intake-proof',fields({release:str,build:str,ingestKeySha256:keyDigest}),false,['standard'],['ERR-004']],
  ['issues.list','GET','issues',fields({state:{enum:['open','all']},limit:{type:'integer',minimum:1,maximum:100}},['project']),true,['standard'],['ERR-007']],
  ['issues.read','GET','issue',fields({issue:str}),true,['standard'],['ERR-007']],
- ['packets.read','GET','packet',fields({issue:issueName,detail:{enum:['summary','full'],description:'Defaults to summary.'}},['project','issue']),true,['standard'],['ERR-007','AI-001']],
+ ['packets.read','GET','packet',fields({issue:issueName,detail:{enum:['summary','full'],description:'Defaults to summary, or to full for a project agent key.'}},['project','issue']),true,['standard'],['ERR-007','AI-001']],
  ['outcomes.read','GET','outcomes',fields({}),true,['standard'],['ERR-008']],
  ['issues.search','GET','issue-search',fields({q:eventSearch,status:issueStatus,release:str,sort:{enum:['priority','latest','occurrences']},cursor},['project']),true,['standard'],['ERR-007']],
  ['issues.export','GET','issue-export',fields({q:eventSearch,sort:str,format:{enum:['json','csv']}},['project']),true,['standard'],['ERR-007']],

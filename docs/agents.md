@@ -31,7 +31,7 @@ Then:
 
 1. Call `tools/list`. Each tool says what it does and when to use it.
 2. Choose the `project`. A business token can list them with `spool.projects.list`. An agent key works only for the project it was created in, so give your agent that project's ID too.
-3. Find the error with `spool.issues.search`, then read its evidence with `spool.packets.read`.
+3. Find the error with `spool.issues.search`, then read its evidence with `spool.packets.read`. With an agent key, pass `detail: "summary"` for a short answer.
 
 Every change also needs a new `idempotency_key`. Repeat the same key and arguments only to retry that change.
 

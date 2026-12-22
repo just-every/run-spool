@@ -56,7 +56,7 @@ Call `spool.credentials.create` with `project`, `kind` (`ingest` or `deploy`), `
 
 1. Create or connect the project as above. In the app, use the installation's origin as `endpoint` with the project ID, ingest key, release and build. See [Connect your app](capture.md).
 2. Add a deploy key. Put it in the build's environment and [upload the source maps](capture.md#3-upload-the-source-maps) before serving the build. The upload also registers the release.
-3. After an error arrives, read `spool.packets.read`. `events[0].currentLookup[].original` holds the original file, line, column and function. The answer is short: the newest event in full and a line for each of the nine before it. Pass `detail: "full"` for the evidence of all ten. If nothing arrives, `spool.outcomes.read` counts refusals by reason.
+3. After an error arrives, read `spool.packets.read`. `events[0].currentLookup[].original` holds the original file, line, column and function. The answer is short: the newest event in full and a line for each of the nine before it. Pass `detail: "full"` for the evidence of all ten; a project agent key gets that by default. If nothing arrives, `spool.outcomes.read` counts refusals by reason.
 4. Assign the issue with `spool.issues.assign` and record the pull request with `spool.repairs.record`.
 5. Build and upload the fixed release. Once it is live, use `spool.repairs.record_fact` with `deployed` and its release, and resolve the issue. Use the affected flow in that release, then record `exercised` with what you did.
 6. Read `spool.repairs.read`. `observation.verdict` is measured by Spool. A healthy release sends no errors, so capture stays unproven until one event arrives. If `no_capture_from_release` remains, send one deliberate error with `captureException` from the fixed release. It opens its own issue and can alert people. `no_recurrence_after_exercise` means the flow was recorded as used, capture works and the failure has not returned. `recurred` means it came back.
@@ -447,8 +447,8 @@ trust and keep the existing native person and project-client boundaries.
 
 The `spool-agent` CLI and stdio MCP package retain the four historical evidence
 aliases and inert proposal submission. Their schemas and effects come from the
-shared production registry. Their packet is always the full one. Run them from
-a checkout of the release your Spool serves. Existing exact-project API aliases use that same
+shared production registry. A project agent key gets the full packet unless it
+asks for `detail: "summary"`, so an older checkout of either keeps working. Existing exact-project API aliases use that same
 door. Canonical list results use an `items` array inside an object; compatibility
 clients retain their historical responses. Pagination cursors are opaque and
 valid only for their original query and order; compatibility aliases preserve

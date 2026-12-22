@@ -19,8 +19,6 @@ export async function legacyAgentResponse(request:Request,env:Bindings):Promise<
  const args:Record<string,unknown>={project};
  if(request.method==='GET'&&tail.length===3&&tail[0]==='issues'){
   name={packet:'packets.read',occurrences:'occurrences.list','affected-users':'affected.read'}[tail[2]];args.issue=decodeURIComponent(tail[1]);
-  // The packet route and the command line keep the whole packet.
-  if(tail[2]==='packet')args.detail='full';
  }
  if(request.method==='POST'&&tail.join('/')==='grouping-proposals'){
   name='proposals.create';Object.assign(args,await request.json(),{project,idempotency_key:request.headers.get('idempotency-key')});
@@ -35,7 +33,8 @@ export async function legacyAgentResponse(request:Request,env:Bindings):Promise<
  if(message.error)return Response.json({code:message.error.data?.code??'agent_refused'},{status:response.ok?403:response.status});
  const value=message.result?.structuredContent;
  if(name==='issues.export'&&value?.format==='csv'&&typeof value.content==='string')return new Response(value.content,{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="spool-issues.csv"','Cache-Control':'no-store'}});
- // This route keeps the owner API's row shape. The extra evidence belongs to the MCP tool.
+ // These routes keep the owner API's row shape. The extra evidence and links belong to the MCP tools.
  if(name==='occurrences.list')value.rows=value.rows.map(({function:_function,file,steps,issue_url,...row}:any)=>row);
+ if(name==='feedback.read')value.rows=value.rows.map(({issue_url,...row}:any)=>row);
  return Response.json(Array.isArray(value?.items)?value.items:value??{code:'agent_pending'},{status:request.method==='POST'?201:200});
 }
