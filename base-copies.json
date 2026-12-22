@@ -4709,6 +4709,7 @@
     "migrations/core/0090_business_settings.sql",
     "migrations/core/0097_business_people.sql",
     "migrations/core/0098_agent_door.sql",
-    "src/modules/egress-service/tls/spool-egress.ts"
+    "src/modules/egress-service/tls/spool-egress.ts",
+    "src/modules/erasure/schema.mjs"
   ]
 }
