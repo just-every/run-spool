@@ -4,14 +4,22 @@ import { prepareRelease } from './releases/admission';
 import { readGroupingPolicy } from './grouping/policy';
 import { hash, normalize, scrub, type Envelope } from './privacy';
 
-async function captureEvidence(db: D1Database, project: string, input: Envelope, clean = scrub) {
+async function captureIdentity(db: D1Database, project: string, input: Envelope, clean = scrub) {
  const policy=await readGroupingPolicy(db,project);
  const grouping=policy.revision?policy:undefined;
  const event=normalize(input.sentry?{...input,grouping:undefined,sentry:{...input.sentry,grouping}}:{...input,grouping},clean);
  const fingerprint=await captureGrouping(db,project,event);
  const issue=await hash(project+':'+fingerprint.fingerprint);
- const diagnosis=JSON.stringify(await diagnose(db,project,event));
- return {...fingerprint,event,issue,diagnosis,groupingRevision:policy.revision};
+ return {...fingerprint,event,issue,groupingRevision:policy.revision};
+}
+async function captureEvidence(db: D1Database, project: string, input: Envelope, clean = scrub) {
+ const identity=await captureIdentity(db,project,input,clean);
+ return {...identity,diagnosis:JSON.stringify(await diagnose(db,project,identity.event))};
+}
+/** Whether this capture would be the first occurrence of its issue. */
+export async function unseenError(db:D1Database,project:string,input:Envelope,clean=scrub) {
+ const {issue}=await captureIdentity(db,project,input,clean);
+ return !await db.prepare('SELECT 1 FROM issues WHERE id=? AND count>0').bind(issue).first();
 }
 type CaptureReady = {
  evidence:Awaited<ReturnType<typeof captureEvidence>>;

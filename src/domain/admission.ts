@@ -13,7 +13,8 @@ import { inboundDomainFences, type DomainDecision } from './filters/domains';
 import type { InboundPolicy } from './filters/types';
 import { policyMatch, matchArgs } from './suppression/policy-match';
 import { normalize, scrub, type Envelope } from './privacy';
-import { prepareCapture, type CapturePlan } from './capture-evidence';
+import { prepareCapture, unseenError, type CapturePlan } from './capture-evidence';
+import { minuteBudget, unseenReserve } from './capture-reserve';
 import type { AlertEnvironment } from './alerts/types';
 import { ingestOrigin } from './origins';
 import { admissionAlerts, receivedAtSql } from './alerts/admission';
@@ -99,13 +100,13 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
     const scrubbed=preScrubbed?null:await prepareScrubbing(db,project,event,identity?.scrubbingKey),privacy=preScrubbed??scrubbed!;if(scrubbed)event=normalize(scrubbed.document);
     const matches=captureFilterMatches(c,scope,event);
     if(matches.length){await ingestBatch(c,scope,[outcomeStatement(db,project,'filtered'),...matches.map(id=>outcomeStatement(db,project,'filtered:'+id))]);return c.json({outcome:'filtered',reason:'inbound_filter',filters:matches},202)}
-    const precheck=(await stmt(db,`SELECT e.digest,e.issue,
-     CASE WHEN e.id IS NULL THEN (SELECT COALESCE(SUM(count),0) FROM outcomes WHERE project=?1 AND window>=?3
-      AND reason IN ('accepted','rejected','invalid','oversized','rate_limited','budget','unregistered_release_or_build','missing_release_register_required')) END AS total
-     FROM (SELECT 1) LEFT JOIN events e ON e.project=?1 AND e.id=?2`,project,event.eventId,Math.floor(Date.now()/60000)*60000)
-     .first<{digest:string|null;issue:string|null;total:number}>())!;
+    const precheck=(await stmt(db,`SELECT e.digest,e.issue,o.total,o.total-o.limited AS spent
+     FROM (SELECT COALESCE(SUM(count),0) total,COALESCE(SUM(CASE WHEN reason='rate_limited' THEN count END),0) limited FROM outcomes WHERE project=?1 AND window>=?3
+      AND reason IN ('accepted','rejected','invalid','oversized','rate_limited','budget','unregistered_release_or_build','missing_release_register_required')) o
+     LEFT JOIN events e ON e.project=?1 AND e.id=?2`,project,event.eventId,Math.floor(Date.now()/60000)*60000)
+     .first<{digest:string|null;issue:string|null;total:number;spent:number}>())!;
     if(precheck.digest!==null)return await duplicate(precheck);
-    if(precheck.total>=120){await record('rate_limited');c.header('Retry-After','60');return c.json({outcome:'dropped',reason:'minute_budget',retryAfter:60},429)}
+    if(precheck.total>=minuteBudget&&(precheck.spent>=minuteBudget+unseenReserve||!await unseenError(db,project,event,clean))){await record('rate_limited');c.header('Retry-After','60');return c.json({outcome:'dropped',reason:'minute_budget',retryAfter:60},429)}
     const planned=preScrubbed?.planCapture;
     const prepared=planned ? await planned(project,event).then(plan=>'refusal' in plan?plan:{...plan,jobs:[releasePolicyFence(db,project,plan.policyRevision)]})
       : await prepareCapture(db,project,event,sentryIntake,clean);

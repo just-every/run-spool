@@ -215,6 +215,11 @@ migrationFile=resolve(temporary,'all-migrations.sql');await writeFile(migrationF
   const expected=outcomeTotals(beforeBurst.data.outcomes);expected['budget:accepted']=admittedCount;expected['budget:rate_limited']=burst.length-admittedCount;assert.deepEqual(outcomeTotals(afterBurst.data.outcomes),expected,'every minute refusal is counted exactly once');
   const budgetOutcomes=await json('/api/projects/budget/outcomes');assert.ok(!budgetOutcomes.rows.some(r=>r.reason==='storage_failure'));
   await nativeRefusal({snapshot:()=>json('/api/archive'),send:()=>req('/api/ingest/budget','POST',{...event,eventId:'after-minute-limit'},{Cookie:'',Authorization:`Bearer ${budgetProject.ingestKey}`}),project:'budget',status:429,outcome:'dropped',reason:'minute_budget',counter:'rate_limited',retry:true});
+  // The flood leaves room for an error nobody has seen, but not for its repeats.
+  const unseen=eventId=>req('/api/ingest/budget','POST',{...event,eventId,type:'UnseenError',frames:[{...event.frames[0],function:'unseenDuringFlood'}]},{Cookie:'',Authorization:`Bearer ${budgetProject.ingestKey}`});
+  const surfaced=await unseen('unseen-first');assert.equal(surfaced.status,201,'an unseen error is kept during a flood of a known one');
+  assert.notEqual((await surfaced.json()).issue,budgetGroups[0].id);
+  const repeated=await unseen('unseen-again');assert.equal(repeated.status,429);assert.equal((await repeated.json()).reason,'minute_budget');
  }finally{if(!process.argv.includes('--probe-request-path'))await json('/__fixture/clock','POST',{now:null});}
  const older=await json('/api/ingest/web','POST',{...event,eventId:'retention-old',message:'RETENTION_OLD_CONTEXT',frames:[{...event.frames[0],function:'retentionCase'}]},auth);await new Promise(r=>setTimeout(r,20));const retentionCutoff=Date.now();await new Promise(r=>setTimeout(r,20));await json('/api/ingest/web','POST',{...event,eventId:'retention-new',message:'RETAINED_NEW_CONTEXT',frames:[{...event.frames[0],function:'retentionCase'}]},auth);
  await json('/api/ingest/web','POST',{...event,eventId:'long-title',message:'x'.repeat(1000),frames:[{...event.frames[0],function:'longTitle'}]},auth);
