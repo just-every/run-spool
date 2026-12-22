@@ -15,7 +15,8 @@ export const knownAuditKinds = ['import_known', 'import_continued'];
 const linked = (kind: string, project: string, issue: string) => `(SELECT json_extract(link.detail,'$.known') FROM audit link
  WHERE link.project=${project} AND link.kind='${kind}' AND json_extract(link.detail,'$.issue')=+(${issue}) ORDER BY link.created DESC,link.rowid DESC LIMIT 1)`;
 /** The imported issue this live issue continues. */
-export const importedIssueSql = (issue = 'i') => linked('import_known', issue + '.project', issue + '.id');
+export const importedInSql = (project: string, issue: string) => linked('import_known', project, issue);
+export const importedIssueSql = (issue = 'i') => importedInSql(issue + '.project', issue + '.id');
 /** The live issue that continues this imported issue. */
 export const continuedInSql = (project: string, issue: string) => linked('import_continued', project, issue);
 export const continuedIssueSql = (issue = 'i') => continuedInSql(issue + '.project', issue + '.id');
@@ -79,15 +80,17 @@ export function continueKnownError(db: D1Database, project: string, issue: strin
 }
 
 const linkBatch = 1000;
+// An erasure deletes in several steps; a project being erased gets no new link and loses none here.
+const erasing = (project: string) => `EXISTS(SELECT 1 FROM rer_erasure_operations o WHERE o.entity='project' AND o.phase<>'complete' AND json_extract(o.subject,'$.id')=${project})`;
 /** After an import is applied or undone: an issue Sentry also received while both were
  * connected joins the live issue that already holds it, and a removed one leaves it. */
 export async function linkLiveIssues(db: D1Database) {
-  const stale = `kind IN ('import_known','import_continued') AND EXISTS(SELECT 1 FROM projects p WHERE p.id=audit.project AND p.id GLOB 'sentry-*')
+  const stale = `kind IN ('import_known','import_continued') AND EXISTS(SELECT 1 FROM projects p WHERE p.id=audit.project AND p.id GLOB 'sentry-*' AND NOT ${erasing('p.id')})
    AND NOT EXISTS(SELECT 1 FROM issues i WHERE i.id=json_extract(audit.detail,CASE audit.kind WHEN 'import_known' THEN '$.known' ELSE '$.issue' END))`;
   await db.prepare(`DELETE FROM audit WHERE ${stale}`).run();
   const { results } = await db.prepare(`SELECT x.project,x.id imported,i.id issue FROM issues x CROSS JOIN sentry_import_targets m ON m.kind='issue' AND m.id=x.id
    JOIN json_each(m.source,'$.known') k ON k.value GLOB 'i:*' CROSS JOIN issues i ON i.id=substr(k.value,3) AND i.project=x.project
-   WHERE x.algorithm='sentry-import-v1' AND ${importedIssueSql('i')} IS NULL GROUP BY i.id ORDER BY x.project,i.id`).all<{ project: string; imported: string; issue: string }>();
+   WHERE x.algorithm='sentry-import-v1' AND ${importedIssueSql('i')} IS NULL AND NOT ${erasing('x.project')} GROUP BY i.id ORDER BY x.project,i.id`).all<{ project: string; imported: string; issue: string }>();
   if (!results.length) return;
   const actor = await serviceActor(db, 'business-import'), time = Date.now();
   for (const project of new Set(results.map(row => row.project))) {
@@ -99,7 +102,7 @@ export async function linkLiveIssues(db: D1Database) {
       // The second insert follows the first, so a link another request made in between adds neither half.
       const link = (n: number, kind: string, own: string, other: string, open: string) => s(db, `INSERT INTO audit(id,project,kind,detail,created)
        SELECT json_extract(l.value,'$.ids[${n}]'),?1,'${kind}',json_object('issue',json_extract(l.value,'$.${own}'),'known',json_extract(l.value,'$.${other}')),?2 FROM json_each(?3) l
-       WHERE EXISTS(SELECT 1 FROM issues i JOIN issues x ON x.id=json_extract(l.value,'$.imported') AND +x.project=?1 WHERE i.id=json_extract(l.value,'$.issue') AND +i.project=?1) AND ${open}`, project, time, rows);
+       WHERE EXISTS(SELECT 1 FROM issues i JOIN issues x ON x.id=json_extract(l.value,'$.imported') AND +x.project=?1 WHERE i.id=json_extract(l.value,'$.issue') AND +i.project=?1) AND NOT ${erasing('?1')} AND ${open}`, project, time, rows);
       await auditedBatch(db, [
         link(0, 'import_continued', 'imported', 'issue', "NOT EXISTS(SELECT 1 FROM audit a WHERE a.project=?1 AND a.kind='import_known' AND json_extract(a.detail,'$.issue')=json_extract(l.value,'$.issue'))"),
         link(1, 'import_known', 'issue', 'imported', "EXISTS(SELECT 1 FROM audit a WHERE a.id=json_extract(l.value,'$.ids[0]'))"),

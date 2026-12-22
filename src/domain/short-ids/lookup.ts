@@ -32,10 +32,11 @@ export async function resolveIssue(db: D1Database, project: string, value: strin
  if (!isShortId(value)) return null;
  const lookup = db.prepare(`SELECT s.issue,s.short_id,s.short_id<>${primaryShortIdSql('i')} alias FROM issue_short_ids s JOIN issues i ON i.id=s.issue AND i.project=s.project WHERE s.short_id=? AND s.project=?`).bind(normalizeShortId(value), project);
  // Sentry's short ID of an issue imported into this project answers as that issue's own first ID, so it follows a merge,
- // or as the live issue that continues it once the error happened here.
- const sentry = db.prepare(`SELECT s.issue,s.short_id,s.short_id<>${primaryShortIdSql('i')} alias FROM issues x JOIN sentry_import_targets m ON m.kind='issue' AND m.id=x.id
-  JOIN issue_short_ids s ON s.project=x.project AND s.assigned=COALESCE(${continuedIssueSql('x')},x.id) JOIN issues i ON i.id=s.issue AND i.project=s.project
-  WHERE x.project=? AND json_extract(m.source,'$.shortId')=? ORDER BY s.number LIMIT 1`).bind(project, normalizeShortId(value));
+ // or as the live issue that continues it once the error happened here. The named issue is found first, so
+ // that only one looks up what continues it.
+ const sentry = db.prepare(`WITH named AS MATERIALIZED (SELECT x.id,x.project FROM issues x JOIN sentry_import_targets m ON m.kind='issue' AND m.id=x.id WHERE x.project=? AND json_extract(m.source,'$.shortId')=?)
+  SELECT s.issue,s.short_id,s.short_id<>${primaryShortIdSql('i')} alias FROM named x CROSS JOIN issue_short_ids s ON s.project=x.project AND s.assigned=COALESCE(${continuedIssueSql('x')},x.id)
+  JOIN issues i ON i.id=s.issue AND i.project=s.project ORDER BY s.number LIMIT 1`).bind(project, normalizeShortId(value));
  const find = async () => await lookup.first<{ issue: string; short_id: string; alias: number }>() ?? await sentry.first<{ issue: string; short_id: string; alias: number }>();
  let row = await find();
  if (!row) {

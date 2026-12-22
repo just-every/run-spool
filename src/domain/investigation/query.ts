@@ -1,5 +1,5 @@
 import branding from '../../branding.json' with { type: 'json' };
-import { continuedInSql } from '../sentry-import/known-errors';
+import { importedInSql } from '../sentry-import/known-errors';
 import { latestReleaseSql } from '../releases/order';
 import { priorities } from '../issue-priority/model';
 // Agent packets omit SDK source lines and frame locals (sentry/agent-evidence.ts); an agent's
@@ -30,9 +30,10 @@ export function eventQuery(query: string, agent = false) {
    case 'text': contains(`json_extract(e.payload,'$.message')||' '||json_extract(e.payload,'$.type')||' '||e.issue||' '||json_extract(e.payload,'$.frames')||' '||COALESCE(${exceptions},'')`,value);
     // TEAM-004: an exact short ID or alias, in any case, finds the issue it resolves to.
     // An imported issue's Sentry short ID finds it too, through its own first ID, so it follows a merge,
-    // or finds the live issue that continues it.
+    // or finds the live issues that continue it. Each event looks up its own issue's IDs: the other
+    // way round, every event would read every imported issue.
     clauses.push(`(${clauses.pop()} OR EXISTS(SELECT 1 FROM issue_short_ids s WHERE s.short_id=upper(?) AND s.project=e.project AND s.issue=e.issue)
-     OR EXISTS(SELECT 1 FROM sentry_import_targets m JOIN issue_short_ids s ON s.assigned=COALESCE(${continuedInSql('e.project','m.id')},m.id) WHERE m.kind='issue' AND json_extract(m.source,'$.shortId')=upper(?) AND s.project=e.project AND s.issue=e.issue))`);args.push(value,value);
+     OR EXISTS(SELECT 1 FROM issue_short_ids s CROSS JOIN sentry_import_targets m ON m.kind='issue' AND m.id=COALESCE(${importedInSql('s.project','s.assigned')},s.assigned) WHERE s.project=e.project AND s.issue=e.issue AND json_extract(m.source,'$.shortId')=upper(?)))`);args.push(value,value);
     titles.push(`(instr(lower(i.title),lower(?))>0 OR EXISTS(SELECT 1 FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=i.id AND json_extract(m.source,'$.shortId')=upper(?)))`);titleArgs.push(value,value);break;
    case '!has':if(value!=='release')throw new Error('Only !has:release is supported');clauses.push("e.release=''");break;
    case 'has':if(value!=='release')throw new Error('Only has:release is supported');clauses.push("e.release<>''");break;
