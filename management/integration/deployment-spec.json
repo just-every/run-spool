@@ -772,8 +772,8 @@
     {
       "binding": "DB",
       "name": "0135_unseen_error_reserve.sql",
-      "sha256": "4309dff514654e03bf32df28493966d823b8d991cf035970d752875a344b0688",
-      "sql": "-- A burst of a known error fills the 120 occurrences a project admits each\n-- minute. Errors with no occurrence yet get 20 more, so they are not lost in it.\nDROP TRIGGER minute_capacity;\nCREATE TRIGGER minute_capacity BEFORE INSERT ON events WHEN NEW.historical=0 AND (SELECT COUNT(*) FROM events WHERE project=NEW.project AND historical=0 AND received>=CAST(NEW.received/60000 AS INTEGER)*60000)>=CASE WHEN (SELECT count FROM issues WHERE id=NEW.issue)=0 THEN 140 ELSE 120 END BEGIN SELECT RAISE(ABORT,'minute_budget'); END;\n"
+      "sha256": "94d012ea1bc4f84af4d499a7a06993fdfede7de9a90da9ace817a599ed2ab830",
+      "sql": "-- A burst of a known error fills the 120 occurrences a project admits each\n-- minute. Errors with no occurrence yet get 20 more, so they are not lost in it.\nDROP TRIGGER minute_capacity;\nCREATE TRIGGER minute_capacity BEFORE INSERT ON events WHEN NEW.historical=0 AND (SELECT COUNT(*) FROM events WHERE project=NEW.project AND historical=0 AND received>=CAST(NEW.received/60000 AS INTEGER)*60000)>=CASE WHEN (SELECT count FROM issues WHERE id=NEW.issue)=0 THEN 140 ELSE 120 END BEGIN SELECT RAISE(ABORT,'minute_budget'); END;\n-- A new error asks which imported issue already holds it. This index alone answers\n-- that: it carries every imported issue's keys, so no source record is read.\nCREATE INDEX sentry_import_targets_known ON sentry_import_targets(kind,json_extract(source,'$.known'),id) WHERE kind='issue';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

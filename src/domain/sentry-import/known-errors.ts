@@ -22,13 +22,15 @@ export const continuedIssueSql = (issue = 'i') => continuedInSql(issue + '.proje
 
 export interface KnownError { imported: string; from: string; state: string; resolved: number | null; latest: number | null }
 
-/** Where a held source map puts a live event: its in-app files and the lines around the failure. */
+/** Where a held source map puts a live event: its in-app files and the lines around the failure. The
+ * innermost in-app frame has to be a mapped one: a caller's line never stands for the line that failed. */
 async function mappedPlace(db: D1Database, project: string, event: Envelope, diagnosis: any[]): Promise<{ files: string[]; lines: string[] } | undefined> {
   if (!diagnosis.some(row => row.status === 'mapped')) return undefined;
   const sent = event.sentry!.exceptions.at(-1)?.stacktrace?.frames ?? [];
   const inApp = (at: any) => sent.find(frame => (frame.abs_path ?? frame.filename) === at.file && frame.lineno === at.line && (frame.colno ?? 0) - 1 === at.column)?.in_app !== false;
-  const frames = diagnosis.filter(row => row.status === 'mapped' && inApp(row.generated) && !vendored(row.original.file));
-  if (!frames.length) return undefined;
+  const app = diagnosis.filter(row => inApp(row.generated) && !(row.status === 'mapped' && vendored(row.original.file)));
+  if (app[0]?.status !== 'mapped') return undefined;
+  const frames = app.filter(row => row.status === 'mapped');
   const { original, artifactDigest } = frames[0];
   const artifact = await s(db, 'SELECT payload FROM artifacts WHERE project=? AND release=? AND build=? AND digest=? LIMIT 1', project, event.release, event.build, artifactDigest).first<{ payload: string }>();
   const map = artifact && new AnyMap(JSON.parse(artifact.payload)), source = map ? map.resolvedSources.findIndex(name => sourceMapFile(name ?? '') === original.file) : -1;
@@ -36,18 +38,22 @@ async function mappedPlace(db: D1Database, project: string, event: Envelope, dia
   return { files: frames.map(row => row.original.file), lines: [-2, -1, 0].map(at => text[original.line + at] ?? '') };
 }
 
-/** Only an imported project's first capture of an issue asks. When several imported
- * issues match, the one people would least like to miss decides. */
+/** Only an imported project's first capture of an issue asks. The same event's own group or fingerprint
+ * decides before the same place in the source. When several imported issues match equally, the one people
+ * would least like to miss decides. The index holds every issue's keys, so no source record is read. */
 export async function knownError(db: D1Database, project: string, event: Envelope, issue: string, diagnosis: string): Promise<KnownError | null> {
   if (!event.sentry || !project.startsWith('sentry-') || await s(db, 'SELECT 1 FROM issues WHERE id=?', issue).first()) return null;
-  const keys = liveKeys(event, issue, await mappedPlace(db, project, event, JSON.parse(diagnosis)));
+  const [exact, place = exact] = liveKeys(event, issue, await mappedPlace(db, project, event, JSON.parse(diagnosis)));
+  const held = "json_extract(m.source,'$.known')";
   return s(db, `WITH matched AS (
-    SELECT x.id imported,COALESCE(${continuedIssueSql('x')},x.id) held,m.source FROM issues x CROSS JOIN sentry_import_targets m ON m.kind='issue' AND m.id=x.id
-    WHERE x.project=? AND x.algorithm='sentry-import-v1' AND EXISTS(SELECT 1 FROM json_each(m.source,'$.known') k WHERE k.value IN (SELECT value FROM json_each(?))))
+    SELECT x.id imported,COALESCE(${continuedIssueSql('x')},x.id) held,m.source,
+     CASE WHEN instr(${held},?1) OR substr(?2,1,2)='f:' THEN 0 ELSE 1 END rank
+    FROM sentry_import_targets m CROSS JOIN issues x ON x.id=m.id
+    WHERE m.kind='issue' AND ${held}>'' AND (instr(${held},?1) OR instr(${held},?2)) AND x.project=?3 AND x.algorithm='sentry-import-v1')
    SELECT f.imported,i.id "from",i.state,i.latest_release_seq latest,
     CASE WHEN i.state<>'resolved' THEN NULL WHEN i.id=f.imported THEN COALESCE((SELECT r.seq FROM releases r WHERE r.project=i.project AND r.name=json_extract(f.source,'$.resolution.release')),i.resolved_seq) ELSE i.resolved_seq END resolved
-   FROM matched f JOIN issues i ON i.id=f.held AND i.project=?
-   ORDER BY CASE i.state WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,i.last_seen DESC,i.id LIMIT 1`, project, JSON.stringify(keys), project).first<KnownError>();
+   FROM matched f JOIN issues i ON i.id=f.held AND i.project=?3
+   ORDER BY f.rank,CASE i.state WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,i.last_seen DESC,i.id LIMIT 1`, exact, place, project).first<KnownError>();
 }
 
 const fact = (db: D1Database, project: string, kind: string, issue: string, known: string, time: number, when: string, ...args: unknown[]) =>
@@ -55,7 +61,8 @@ const fact = (db: D1Database, project: string, kind: string, issue: string, know
 
 /** Runs inside the admission batch, after the live issue's row and before its event. */
 export function continueKnownError(db: D1Database, project: string, issue: string, known: KnownError, time: number): D1PreparedStatement[] {
-  const fresh = 'EXISTS(SELECT 1 FROM issues i WHERE i.id=? AND i.project=? AND i.revision=0 AND i.count=0)', own = [issue, project], { from, imported } = known;
+  // An import undone since the match was read leaves nothing to continue.
+  const fresh = 'EXISTS(SELECT 1 FROM issues i JOIN issues x ON x.id=? AND x.project=i.project WHERE i.id=? AND i.project=? AND i.revision=0 AND i.count=0)', { from, imported } = known, own = [imported, issue, project];
   return [
     fact(db, project, 'import_known', issue, imported, time, fresh, ...own),
     fact(db, project, 'import_continued', imported, issue, time, fresh, ...own),
@@ -71,6 +78,7 @@ export function continueKnownError(db: D1Database, project: string, issue: strin
   ];
 }
 
+const linkBatch = 1000;
 /** After an import is applied or undone: an issue Sentry also received while both were
  * connected joins the live issue that already holds it, and a removed one leaves it. */
 export async function linkLiveIssues(db: D1Database) {
@@ -79,11 +87,23 @@ export async function linkLiveIssues(db: D1Database) {
   await db.prepare(`DELETE FROM audit WHERE ${stale}`).run();
   const { results } = await db.prepare(`SELECT x.project,x.id imported,i.id issue FROM issues x CROSS JOIN sentry_import_targets m ON m.kind='issue' AND m.id=x.id
    JOIN json_each(m.source,'$.known') k ON k.value GLOB 'i:*' CROSS JOIN issues i ON i.id=substr(k.value,3) AND i.project=x.project
-   WHERE x.algorithm='sentry-import-v1' AND ${importedIssueSql('i')} IS NULL GROUP BY i.id`).all<{ project: string; imported: string; issue: string }>();
-  const actor = results.length ? await serviceActor(db, 'business-import') : undefined, time = Date.now();
-  for (const { project, imported, issue } of results) {
-    const when = `NOT EXISTS(SELECT 1 FROM audit WHERE project=? AND kind='import_known' AND json_extract(detail,'$.issue')=?) AND (SELECT count(*) FROM issues WHERE project=? AND id IN (?,?))=2`, args = [project, issue, project, issue, imported];
-    await auditedBatch(db, [fact(db, project, 'import_continued', imported, issue, time, when, ...args), fact(db, project, 'import_known', issue, imported, time, when, ...args)],
-      { actor: actor!, action: 'grouping.apply', subject: await auditSubject(db, 'issue', issue, project), projectLabel: await projectAuditLabel(db, project) });
+   WHERE x.algorithm='sentry-import-v1' AND ${importedIssueSql('i')} IS NULL GROUP BY i.id ORDER BY x.project,i.id`).all<{ project: string; imported: string; issue: string }>();
+  if (!results.length) return;
+  const actor = await serviceActor(db, 'business-import'), time = Date.now();
+  for (const project of new Set(results.map(row => row.project))) {
+    const links = results.filter(row => row.project === project), subject = await auditSubject(db, 'project', project, project), projectLabel = await projectAuditLabel(db, project);
+    // One batch holds many links: a long parallel run can have received hundreds of issues before the copy that names them.
+    for (let at = 0; at < links.length; at += linkBatch) {
+      const rows = JSON.stringify(links.slice(at, at + linkBatch).map(row => ({ ...row, ids: [crypto.randomUUID(), crypto.randomUUID()] })));
+      // Both issues are found by id: a unary plus keeps the project from choosing a scan of all its issues.
+      // The second insert follows the first, so a link another request made in between adds neither half.
+      const link = (n: number, kind: string, own: string, other: string, open: string) => s(db, `INSERT INTO audit(id,project,kind,detail,created)
+       SELECT json_extract(l.value,'$.ids[${n}]'),?1,'${kind}',json_object('issue',json_extract(l.value,'$.${own}'),'known',json_extract(l.value,'$.${other}')),?2 FROM json_each(?3) l
+       WHERE EXISTS(SELECT 1 FROM issues i JOIN issues x ON x.id=json_extract(l.value,'$.imported') AND +x.project=?1 WHERE i.id=json_extract(l.value,'$.issue') AND +i.project=?1) AND ${open}`, project, time, rows);
+      await auditedBatch(db, [
+        link(0, 'import_continued', 'imported', 'issue', "NOT EXISTS(SELECT 1 FROM audit a WHERE a.project=?1 AND a.kind='import_known' AND json_extract(a.detail,'$.issue')=json_extract(l.value,'$.issue'))"),
+        link(1, 'import_known', 'issue', 'imported', "EXISTS(SELECT 1 FROM audit a WHERE a.id=json_extract(l.value,'$.ids[0]'))"),
+      ], { actor, action: 'grouping.apply', subject, projectLabel });
+    }
   }
 }

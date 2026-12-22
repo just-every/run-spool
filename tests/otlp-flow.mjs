@@ -68,6 +68,8 @@ export async function otlpFlow({req,json,origin}){
     assert.equal(limited.status,200);
   }
   assert.equal(limited.status,429);assert.ok(Number(limited.headers.get('retry-after'))>0);
+  // The spent budget still refuses an error the project holds, and keeps a little room for one it has never seen.
+  const spent=await req('/api/ingest/otlp-budget','POST',{version:1,eventId:'native-first-seen',release:'otlp@1',build:'one',environment:'test',type:'Error',message:'native shares budget',frames:[{file:'https://app.example/native.js',line:1,column:0,function:'native'}],breadcrumbs:[]},budgetHeaders);assert.equal(spent.status,201);
   const native={version:1,eventId:'native-shared-budget',release:'otlp@1',build:'one',environment:'test',type:'Error',message:'native shares budget',frames:[{file:'https://app.example/native.js',line:1,column:0,function:'native'}],breadcrumbs:[]};
   const nativeLimited=await req('/api/ingest/otlp-budget','POST',native,budgetHeaders);assert.equal(nativeLimited.status,429);
   await json('/api/projects/otlp/browser-origins','DELETE',{origin:foreign});assert.equal((await send(batch([log('removed-origin')]),{Origin:foreign})).status,403);
