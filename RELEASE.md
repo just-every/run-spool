@@ -1,27 +1,24 @@
-# Spool 0.7.79
+# Spool 0.7.80
 
-An agent can now set Spool up by itself, match a customer's report to its error, check the fix and give a correct weekly count of people.
+A project erasure now finishes by itself, and the rest of the installation keeps working while it runs.
 
-- **Set up without a trip to Settings.** An agent creates a project with `spool.projects.create`, finishes it with one `spool.projects.connect` call, and adds a build key with the new `spool.credentials.create` so errors point at the original source. The agent makes each key itself and sends only its SHA-256. A refused setup call says why and what to do next. Imported and restored projects connect the same way. See [Add an ingest or deploy key](docs/AGENT-DOOR.md#add-an-ingest-or-deploy-key).
-- **Match a report to its error.** `spool.occurrences.list` filters by `release`, `from` and `to`. Each row shows the top function and the last steps, and the answer repeats the filters it used. See [Match a problem report and follow its fix](docs/AGENT-DOOR.md#match-a-problem-report-and-follow-its-fix).
-- **Check the fix.** Issue search and export show the release each fix was recorded in and how often the error came back. Reads, issue notes and repair records accept the short IDs people quote.
-- **Count people once.** `spool.affected.read` with `from` and `to` and no `release` counts each known person once across every release in the period.
+**What went wrong.** On hosted Cloudflare one erasure could stay at "deleting" for good. A single step made about 1,900 database calls for a nearly empty project, where a hosted request may make 1,000, so every step ended before it deleted anything. The scheduled run then stopped trying without saying so, and the agent that had started the erasure was told it did not exist. Until it finished, `spool.projects.list` and most other calls were refused for every agent.
 
-**Check earlier answers.** `spool.occurrences.list` used to ignore `release`, `from` and `to`. An earlier answer with those filters covered everything, not only the release or period asked for. Ask again if you relied on one.
+- **An erasure that is stuck today finishes after this update.** The scheduled run picks it up within a minute. You do not need to start it again or change the database.
+- **How long one takes.** A nearly empty project is gone in one scheduled run, about a minute. A project with 9,900 events took three runs, and one with 10,000 events that are all different errors took nine, so about nine minutes. We measured this on a local installation that enforces the hosted database call limit.
+- **Other projects stay open.** `spool.projects.list` marks the project with `erasing_since`. Calls about other projects work as usual. A call about the project being erased is refused, naming the project and since when.
+- **The agent that started an erasure can follow it.** `spool.privacy.continue` works after the agent's consent is renewed. Another agent is told the erasure does not exist, now also after it has finished and when a person started it in Settings.
+- **You can see what holds an erasure.** A yes given at the start is not asked for again. Pausing agents, revoking the agent or its consent, a policy that now blocks deletion, or a sponsor who is no longer an active owner still holds it. The receipt and **Settings** say which and since when, and an owner can choose **Finish it now**.
 
-**More access for existing agents.** Agents that already hold the `spool:projects` scope can now create ingest and deploy keys, subject to your company's policy. Agent keys still need a person.
+Erasing an owner had the same fault and is fixed too. While an owner is being erased, agents can still only manage erasures. Workers Free allows 50 database calls a request, which is too few for any erasure. See [Who finishes it, and what holds it](docs/PROJECT-ERASURE.md#who-finishes-it-and-what-holds-it).
 
-**Search matches what agents may see.** Issue search and export could reveal that an issue contained a value withheld from a company agent. They now use only the evidence that agent can read. Agents can no longer use `review:pending` in issue search.
+### Updating from 0.7.79
 
-**New projects start without a key.** `spool.projects.create` no longer stores a key that nobody holds.
+Preserve the Worker and bindings and deploy 0.7.80 over the same stores. There is no migration. An erasure that is still running continues with the next scheduled run; read it with `spool.privacy.continue` or in **Settings**. Refresh tool discovery with `tools/list` to read the new descriptions.
 
-### Updating from 0.7.78
+### Returning to 0.7.79
 
-Preserve the Worker and bindings and deploy 0.7.79 over the same stores. There is no migration and no stored data changes. Refresh tool discovery with `tools/list` to see `spool.credentials.create`. To have a person approve each new key, hold security changes in your company's policy.
-
-### Returning to 0.7.78
-
-Restore the 0.7.78 Worker and bindings over the same stores and refresh tool discovery. Keys an agent added stay valid until you revoke them, so revoke any you do not want in **Settings** or with `spool.credentials.update`. A project an agent created but did not connect has no key, and 0.7.78 cannot finish it through the agent door: add a key in **Settings**. In 0.7.78 `spool.occurrences.list` ignores `release`, `from` and `to` again.
+Let a running erasure finish first: 0.7.79 brings the hang back, and with it the refused project list. Then restore the 0.7.79 Worker and bindings over the same stores and refresh tool discovery. If an erasure that a person started is still open and shows what holds it, an owner has to finish it in 0.7.80 before you go back.
 
 ### Known limits
 
