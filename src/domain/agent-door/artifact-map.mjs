@@ -51,12 +51,13 @@ const addressMention = (column) => `EXISTS(
 )`
 // Each row's JSON is read once and every text in it is looked up in one set, so
 // the cost follows the rows, never the rows times the subject's identifiers.
-// Addresses and names need their boundary rules, and only a person has them.
+// An address below a project is looked up by the project's own address.
+// Mail addresses and names need their boundary rules, and only a person has them.
 const identifiers = "SELECT value FROM json_each(?1) WHERE type='text' UNION ALL SELECT 'person:'||value FROM json_each(?1) WHERE type='text'"
 const spelled = "(SELECT count(*) FROM json_each(?1) WHERE type='object' OR (type='text' AND instr(value,'@')>0))>0"
 export const mentions=(table,columns)=>`(${columns.map(column=>{
  const value=table+'.'+column;
- return `EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(${value}) THEN ${value} ELSE json_quote(${value}) END) cell WHERE cell.type='text' AND (cell.value IN (${identifiers}) OR (substr(cell.value,1,8)='spool://' AND EXISTS(SELECT 1 FROM json_each(?1) subject WHERE subject.type='text' AND substr(subject.value,1,8)='spool://' AND instr(cell.value,subject.value||'/')=1)))) OR (${spelled} AND EXISTS(SELECT 1 FROM json_each(?1) subject WHERE (subject.type='text' AND instr(subject.value,'@')>0 AND ${addressMention(value)}) OR (subject.type='object' AND ${textMention(value)})))`;
+ return `EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(${value}) THEN ${value} ELSE json_quote(${value}) END) cell WHERE cell.type='text' AND (cell.value IN (${identifiers}) OR (substr(cell.value,1,17)='spool://projects/' AND instr(substr(cell.value,18),'/')>0 AND substr(cell.value,1,16+instr(substr(cell.value,18),'/')) IN (${identifiers})))) OR (${spelled} AND EXISTS(SELECT 1 FROM json_each(?1) subject WHERE (subject.type='text' AND instr(subject.value,'@')>0 AND ${addressMention(value)}) OR (subject.type='object' AND ${textMention(value)})))`;
 }).join(' OR ')})`;
 const calls=mentions('agent_door_calls',['key','outcome']);
 const approvals=mentions('agent_door_approvals',['saved','approvals','result']);
