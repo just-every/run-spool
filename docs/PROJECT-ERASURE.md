@@ -62,7 +62,9 @@ and Settings, where an owner sees an open erasure and can finish it now.
 
 `spool.privacy.continue` belongs to the person and the agent that started the
 erasure. A consent is renewed with ordinary use, so it does not identify them;
-another person or agent is told the erasure does not exist.
+another person or agent is told the erasure does not exist, also once it is
+complete, and an erasure started in Settings belongs to no agent. A finished
+erasure keeps only the ids of that person and agent.
 
 While a project is being erased, `spool.projects.list` still lists it with
 `erasing_since`. A call that names the project, or a record of it, is refused

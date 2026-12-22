@@ -3079,7 +3079,7 @@
       "executable": false
     },
     "docs/PROJECT-ERASURE.md": {
-      "sha256": "a2ec91ab11d56c27ae90d3712a4a59eb74fe95be2ff726c1996d257595a7185c",
+      "sha256": "34d3024d29f63c5c633634717f825ca8cf22a9ceace4b2230f5c84e3c7fb1984",
       "executable": false
     },
     "docs/REPORTS.md": {
@@ -6423,7 +6423,7 @@
       "executable": false
     },
     "src/domain/erasure/custody.ts": {
-      "sha256": "53347e2e92c50aee597d56fbae3a12e54f7cc54e7503fd617d0c1c1a68f907a4",
+      "sha256": "f1d643c2ec17076e9d242262a700d3b2149034c6e6556319490deb2220fc8f42",
       "executable": false
     },
     "src/domain/erasure/declaration.ts": {
@@ -6471,7 +6471,7 @@
       "executable": false
     },
     "src/domain/erasure/routes.ts": {
-      "sha256": "406ff15d1a98ec0150be6fadb11bb11a5f0d7533d6e686abf9f88cd02686a394",
+      "sha256": "01f1e2ac24d26e516cff67a05cb00325098c80bd91859a4a3b5d91a9dfc4a0d0",
       "executable": false
     },
     "src/domain/erasure/service.ts": {
@@ -11759,7 +11759,7 @@
       "executable": false
     },
     "tests/agent-door/hosted-erasure.mjs": {
-      "sha256": "94be70e3a6f21f2c6f28fa4b22ff84d9c542b4fc5436f037f5f9c229cb3c8628",
+      "sha256": "79e72b843d0c4617c3f49ab46d501ace1662e1004a01598b5a946f44046e9db2",
       "executable": false
     },
     "tests/agent-door/initialize.mjs": {

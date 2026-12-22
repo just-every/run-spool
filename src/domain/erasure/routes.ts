@@ -72,10 +72,10 @@ erasureReceiptRoutes.get('/:id', async c => {
 // Explicit owner-only continuation: GET remains a side-effect-free status read.
 erasureReceiptRoutes.post('/:id/resume', async c => {
  try {
-  // An agent continues only what it asked for, for the same person. Its consent is
-  // renewed with every sign-in, so the consent it started under identifies nobody.
+  // An agent continues and reads only what it asked for, for the same person. Its
+  // consent is renewed with every sign-in, so it identifies nobody.
   const actor = agentAuthority(c.req.raw), { accepted } = await erasureCustody(c.env.DB, c.req.param('id'));
-  if (actor && accepted && (accepted.person.id !== actor.context.person.id || accepted.agent.id !== actor.context.agent.id)) return c.json({ error: 'Erasure not found' }, 404);
+  if (actor && (accepted?.person.id !== actor.context.person.id || accepted.agent.id !== actor.context.agent.id)) return c.json({ error: 'Erasure not found' }, 404);
   const receipt = await resumeProjectErasure(actor ? ownerDatabase(c.env.DB, actor) : c.env.DB, c.req.param('id'), c.env.SESSION_SECRET);
   c.header('Cache-Control', 'no-store');
   return c.json(receiptView(receipt), receipt.phase === 'complete' ? 200 : 202);

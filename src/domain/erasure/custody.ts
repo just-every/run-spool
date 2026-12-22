@@ -15,7 +15,7 @@ const stops: Record<string, string> = {
 };
 
 /** Private custody of one open project erasure: who accepted it, when an agent
- * asked, and what stopped it, if anything did. Removed when the erasure completes. */
+ * asked, and what stopped it, if anything did. */
 export async function erasureCustody(db: D1Database, id: string): Promise<{ accepted: Accepted | null; stopped: Stopped | null }> {
  const row = await db.prepare('SELECT principal FROM spool_erasure_agents WHERE operation=?').bind(id).first<{ principal: string }>();
  if (!row) return { accepted: null, stopped: null };
@@ -32,9 +32,11 @@ export async function recordStop(db: D1Database, id: string, reason: string, det
   .bind(JSON.stringify({ reason, since: new Date().toISOString(), ...detail ? { detail } : {} } satisfies Stopped), id).run();
 }
 
-/** A committed step is progress; a completed erasure keeps no custody. */
+/** A committed step is progress. A completed erasure keeps only the two ids that
+ * say whose receipt it is, so it stays closed to every other agent. */
 export async function recordProgress(db: D1Database, id: string, complete: boolean) {
- await db.prepare(complete ? 'DELETE FROM spool_erasure_agents WHERE operation=?'
+ await db.prepare(complete ? `UPDATE spool_erasure_agents SET actor='{}',
+   principal=json_object('person',json_object('id',json_extract(principal,'$.person.id')),'agent',json_object('id',json_extract(principal,'$.agent.id'))) WHERE operation=?`
   : "UPDATE spool_erasure_agents SET principal=json_remove(principal,'$.stopped') WHERE operation=? AND json_type(principal,'$.stopped') IS NOT NULL").bind(id).run();
 }
 

@@ -62,6 +62,11 @@ export async function hostedErasure(){
   assert.equal(code(await carryOn(second.id,peer)),'not_found');
   assert.equal(done(await carryOn(second.id,{consent:'renewed-consent'})).phase,'complete');
   assert.equal(done(await carryOn(second.id,{consent:'renewed-consent'})).phase,'complete','a finished erasure stays readable');
+  assert.equal(code(await carryOn(second.id,peer)),'not_found','only to the agent that asked for it');
+  const settings=`/api/projects/${await create('Erased in Settings')}/erasure`,{planHash}=await app.json(settings);
+  const personal=await app.json(settings,'POST',{confirm:settings.split('/')[3],planHash});
+  assert.equal(code(await carryOn(personal.id)),'not_found','an erasure a person started belongs to no agent');
+  await sweep();assert.equal((await receipt(personal.id)).phase,'complete');
 
   // Pause holds an erasure and says so; ending it lets the scheduled run finish without another request.
   const third=await erase(await create('Paused project'));
@@ -96,7 +101,8 @@ export async function hostedErasure(){
    assert.equal(state.phase==='complete',left.n===0&&state.deleted.events===9000,'complete means gone');
   }while(state.phase!=='complete'&&runs<10);
   assert.equal(state.phase,'complete');assert.ok(runs>1);
-  assert.equal((await app.DB.prepare('SELECT count(*) n FROM spool_erasure_agents').first()).n,0,'a finished erasure keeps no private custody');
+  const custody=(await app.DB.prepare('SELECT principal,actor FROM spool_erasure_agents').all()).results;
+  assert.ok(custody.length&&custody.every(row=>row.actor==='{}'&&Object.keys(JSON.parse(row.principal)).join()==='person,agent'),'a finished erasure keeps only whose receipt it is');
   console.log(`Hosted erasure: small in one scheduled run (${spent.calls} D1 calls), 9,000 occurrences in ${runs}, other projects readable throughout.`);
  }finally{await app.stop();}
 }
