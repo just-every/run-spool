@@ -1,6 +1,6 @@
 import { statement, quote, guard, insist, ErasureError } from './sql.mjs';
 import { rootStatements } from './root.mjs';
-import { readScope, scopeStatements } from './scope.mjs';
+import { readScope, scopeStatements, retainStatements } from './scope.mjs';
 import { verificationStatements, childAbsenceStatements } from './verification.mjs';
 import { collect, matchSql, checkDeclared } from './plan.mjs';
 import { auditStatements } from './audit.mjs';
@@ -72,7 +72,7 @@ async function sliceStep(ctx, d, op, entries, { first = null, rest = null } = {}
   const plan = await slicePlan(db, d, JSON.parse(op.subject), entries);
   const batch = [db.prepare('PRAGMA defer_foreign_keys=ON'),
     guard(db, "EXISTS(SELECT 1 FROM rer_erasure_operations WHERE id=? AND step=? AND phase='deleting')", id, op.step),
-    ...await fence.transfers()];
+    ...await fence.transfers(), ...await retainStatements(db, d, id)];
   batch.push(...await scopeStatements(db, d, first ?? plan, id, first ? [...entries, first.root] : entries, { whole: Boolean(first) }));
   if (first) batch.push(...await firstStatements(ctx, d, plan, op.label, { id: op.id, at: op.requested_at }));
   batch.push(...await verificationStatements(db, d, plan, id, op.label));
@@ -117,7 +117,7 @@ export async function step(ctx, d, id, { rows = 500 } = {}) {
   if (!final) return sliceStep(ctx, d, op, take, { first: op.step === 0 ? plan : null, rest: plan.order.slice(rows) });
   const batch = [db.prepare('PRAGMA defer_foreign_keys=ON'),
     guard(db, "EXISTS(SELECT 1 FROM rer_erasure_operations WHERE id=? AND step=? AND phase='deleting')", id, op.step),
-    ...await fence.transfers()];
+    ...await fence.transfers(), ...await retainStatements(db, d, id)];
   batch.push(...await scopeStatements(db, d, plan, id, [...take, plan.root]));
   if (op.step === 0) batch.push(...await firstStatements(ctx, d, plan, op.label, { id: op.id, at: op.requested_at }));
   batch.push(...await verificationStatements(db, d, plan, id, op.label));

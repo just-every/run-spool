@@ -1,6 +1,6 @@
 import { quote, statement, chunks } from './sql.mjs';
 import { matchSql } from './plan.mjs';
-import { tableKeys } from './schema.mjs';
+import { retainedCondition } from './scope.mjs';
 
 const verify = (db, kind, condition, ...values) => statement(db, `INSERT INTO rer_erasure_guard(value,${kind}) SELECT 1,CASE WHEN (${condition}) THEN 1 ELSE 0 END`, ...values);
 
@@ -59,10 +59,7 @@ export async function verificationStatements(db, d, plan, id, label, { final = f
       out.push(verify(db, 'retained', `EXISTS(SELECT 1 FROM ${quote(d.root.table)} WHERE ${[...pk.map(c => `${quote(c)} IS ?`), ...identity.map(c => `${quote(c)} IS ?`), ...Object.keys(set).map(c => `${quote(c)} IS ?`)].join(' AND ')})`, ...pk.map(c => plan.subject[c]), ...identity.map(c => (plan.rootIdentity ?? plan.root.row)[c]), ...Object.values(set)));
     }
   }
-  for (const { table } of d.retain) {
-    const { pk } = await tableKeys(db, table);
-    out.push(verify(db, 'retained', `NOT EXISTS(SELECT 1 FROM rer_erasure_scope s WHERE s.operation=? AND s.kind='retain' AND s.table_name=? AND NOT EXISTS(SELECT 1 FROM ${quote(table)} t WHERE ${pk.map(c => `t.${quote(c)} IS json_extract(s.key_json,'$.${c}')`).join(' AND ')}))`, id, table));
-  }
+  for (const { table } of d.retain) out.push(verify(db, 'retained', await retainedCondition(db, table), id, table));
   return out;
 }
 

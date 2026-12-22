@@ -17,7 +17,7 @@ import { advertiseOwnerBinding, bindOwner, OWNER_SPONSOR_BINDING_PATH } from './
 import { policyAdoptedData } from './policy-event.ts'
 import { INSTALLER_GRANT_PATH, issueInstallerGrant, validateInstaller } from './installer-grants.ts'
 
-export { REPLAY_WINDOW_MS, expireReplayCalls, agentErasureStatements, checkAgentArtifacts } from './erasure.ts'
+export { REPLAY_WINDOW_MS, expireReplayCalls, agentErasureStatements, checkAgentArtifacts, relatedDecisions } from './erasure.ts'
 export type { AgentArtifactMap, AgentArtifact, Tombstone } from './erasure.ts'
 export { CORE_CAPABILITIES, OPTIONAL_CAPABILITIES } from './capabilities.mjs'
 export type { Capability } from './capabilities.mjs'

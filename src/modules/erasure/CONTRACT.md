@@ -22,7 +22,7 @@ outside D1 and R2.
   redaction, an audit reference or a retained exception). Otherwise the call
   refuses with `undeclared_dependent:<child>:<parent>` (409) and changes
   nothing. This includes product tables named `rer_*`. Destructive FK actions
-  into retained/redacted/audit rows are refused; retained keys are verified
+  into retained/redacted/audit rows are refused; retained rows are counted before and
   after effects, so `ON DELETE` actions never remove a promised retained row.
 - **ERASE-003 — Preview without values.** `preview` returns counts per deleted,
   redacted and audited table, the blob count, the retained exceptions, a hold

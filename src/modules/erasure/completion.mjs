@@ -1,6 +1,6 @@
 import { statement, guard, insist, ErasureError } from './sql.mjs';
 import { collect, checkDeclared } from './plan.mjs';
-import { readScope, readRedaction, scopeStatements, forgetScope } from './scope.mjs';
+import { readScope, readRedaction, scopeStatements, retainStatements, forgetScope } from './scope.mjs';
 import { rootValues, rootStatements } from './root.mjs';
 import { cleanupStatements, deletionStatements } from './cascade.mjs';
 import { verificationStatements, rootGoneStatement } from './verification.mjs';
@@ -34,7 +34,7 @@ export async function settle(ctx, d, id) {
   const deleted = JSON.parse(op.deleted), take = plan.order.slice(0, 500), final = take.length === plan.order.length;
   const newBlobs = take.some(e => d.edges.some(edge => edge.table === e.table && edge.blob && e.row[edge.blob.keyColumn] != null));
   const batch = [db.prepare('PRAGMA defer_foreign_keys=ON'), guard(db, "EXISTS(SELECT 1 FROM rer_erasure_operations WHERE id=? AND step=? AND phase='blobs')", id, op.step),
-    ...await fence.transfers(), ...await scopeStatements(db, d, plan, id, [...take, ...(plan.root ? [plan.root] : [])]),
+    ...await fence.transfers(), ...await retainStatements(db, d, id), ...await scopeStatements(db, d, plan, id, [...take, ...(plan.root ? [plan.root] : [])]),
     ...await verificationStatements(db, d, plan, id, op.label), ...cleanupStatements(ctx, d, plan, op.label),
     ...await deletionStatements(ctx, d, plan, take, id, deleted)];
   if (final) {

@@ -49,23 +49,31 @@ const addressMention = (column) => `EXISTS(
   )
   SELECT 1 FROM hits WHERE pos>0 AND ${addressBoundary('pos-1', -1)} AND ${addressBoundary('pos+length(source)', 1)}
 )`
-export const mentions=(table,columns)=>`EXISTS(SELECT 1 FROM json_each(?1) subject WHERE ${columns.map(column=>{
+// Each row's JSON is read once and every text in it is looked up in one set, so
+// the cost follows the rows, never the rows times the subject's identifiers.
+// Addresses and names need their boundary rules, and only a person has them.
+const identifiers = "SELECT value FROM json_each(?1) WHERE type='text' UNION ALL SELECT 'person:'||value FROM json_each(?1) WHERE type='text'"
+const spelled = "(SELECT count(*) FROM json_each(?1) WHERE type='object' OR (type='text' AND instr(value,'@')>0))>0"
+export const mentions=(table,columns)=>`(${columns.map(column=>{
  const value=table+'.'+column;
- return `(subject.type='text' AND EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(${value}) THEN ${value} ELSE json_quote(${value}) END) cell WHERE cell.type='text' AND (cell.value=subject.value OR cell.value='person:'||subject.value OR (substr(subject.value,1,8)='spool://' AND (cell.value=subject.value OR instr(cell.value,subject.value||'/')=1))))) OR (subject.type='text' AND instr(subject.value,'@')>0 AND ${addressMention(value)}) OR (subject.type='object' AND ${textMention(value)})`;
+ return `EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(${value}) THEN ${value} ELSE json_quote(${value}) END) cell WHERE cell.type='text' AND (cell.value IN (${identifiers}) OR (substr(cell.value,1,8)='spool://' AND EXISTS(SELECT 1 FROM json_each(?1) subject WHERE subject.type='text' AND substr(subject.value,1,8)='spool://' AND instr(cell.value,subject.value||'/')=1)))) OR (${spelled} AND EXISTS(SELECT 1 FROM json_each(?1) subject WHERE (subject.type='text' AND instr(subject.value,'@')>0 AND ${addressMention(value)}) OR (subject.type='object' AND ${textMention(value)})))`;
 }).join(' OR ')})`;
 const calls=mentions('agent_door_calls',['key','outcome']);
 const approvals=mentions('agent_door_approvals',['saved','approvals','result']);
 const reviews=mentions('agent_door_reviews',['saved','marked_by']);
 const audits=mentions('agent_door_audit',['row','evidence']);
-const decisions=`SELECT decision_id FROM agent_door_calls WHERE ${calls} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE ${approvals} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews WHERE ${reviews} UNION SELECT id FROM agent_door_audit WHERE ${audits}`;
-const match=(sql)=>({sql,params:['values']});
+// The audit is the longest table and the only one no index can search, so the
+// decisions about the subject are read once and handed to every selection as ?2.
+const related=`SELECT decision_id FROM agent_door_calls WHERE ${calls} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE ${approvals} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews WHERE ${reviews} UNION SELECT id FROM agent_door_audit WHERE ${audits}`;
+const decisions='SELECT value FROM json_each(?2)';
+const match=(sql)=>({sql,params:sql.includes('?2')?['values','decisions']:['values']});
 export const installerGrantTable='agent_door_installer_grants';
 export const installerGrantBindings='spool_installer_grant_bindings';
 export const installerIssueTarget='spool_installer_issue_target';
 export const installerReplayRetention={table:'spool_installer_request_receipts',reason:'One-way request digests and expiry times preserve the signed-request replay window. Later issuance prunes expired digests. They contain no project or personal values.'};
 export const installerGrantTables=[installerGrantTable,installerGrantBindings,installerIssueTarget,installerReplayRetention.table];
 const highWaterReason='Private Business and installation policy high-water mark. It retains sequence, revision, time and authority digests to reject stale adoption after erasure.';
-export function nativeAgentArtifacts(operator=false) {return {artifacts:[
+export function nativeAgentArtifacts(operator=false) {return {decisions:{sql:related,params:['values']},artifacts:[
  qualificationArtifact,
  {table:'agent_door_retired_refs',columns:['digest','marker'],unrelated:'Value-free suppression digests and erasure markers; they hold no personal value.'},
  {table:'agent_door_effect_head',columns:['id','business','installation','seq','revision','authority','iat'],unrelated:highWaterReason},

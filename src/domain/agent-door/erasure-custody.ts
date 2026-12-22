@@ -1,4 +1,4 @@
-import { ToolRefusal, type AgentDoorOptions, type ToolContext } from '../../modules/agent-door/index.ts';
+import { relatedDecisions, ToolRefusal, type AgentDoorOptions, type ToolContext } from '../../modules/agent-door/index.ts';
 import { readNativeApproval } from '../../modules/agent-door/native-approval-read.ts';
 import { digest } from '../../modules/agent-door/execution.ts';
 import { targetIdentity } from '../../modules/import-kit/src/d1/erasure-index.ts';
@@ -28,16 +28,17 @@ export async function erasureCustody(db: D1Database, ctx: ToolContext, project: 
   .bind(subjects, targetIdentity('spool-owner', 'project', project));
 
  const tables = projectAgentArtifacts.artifacts.filter(item => 'match' in item);
+ const decisions = await relatedDecisions(db, projectAgentArtifacts, { values: subjects });
  const queries = tables.map(({ table, match }) => {
   const decision = decisionColumn[table];
   if (!decision) throw new ToolRefusal('erasure_evidence_unavailable');
   return db.prepare(`WITH this_request AS (
-   SELECT id FROM agent_door_audit WHERE agent=?2 AND json_extract(row,'$.tool')='spool.privacy.erase'
-    AND json_extract(row,'$.idempotency_key')=?3
-   UNION SELECT decision_id FROM agent_door_calls WHERE agent=?2 AND key=?3
+   SELECT id FROM agent_door_audit WHERE agent=?3 AND json_extract(row,'$.tool')='spool.privacy.erase'
+    AND json_extract(row,'$.idempotency_key')=?4
+   UNION SELECT decision_id FROM agent_door_calls WHERE agent=?3 AND key=?4
   ) SELECT * FROM ${table} WHERE (${match.sql})
     AND NOT EXISTS (SELECT 1 FROM this_request WHERE this_request.id=${table === 'agent_door_audit' ? table + '.' : ''}${decision})
-    ORDER BY rowid`).bind(subjects, ctx.agent.id, ctx.idempotencyKey);
+    ORDER BY rowid`).bind(subjects, decisions, ctx.agent.id, ctx.idempotencyKey);
  });
  const [external, ...history] = await db.batch([uncertain, ...queries]);
  if (external.results.length) throw new ToolRefusal('erasure_evidence_unavailable');
