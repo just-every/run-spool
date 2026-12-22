@@ -2655,7 +2655,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "768d6d74e85bf8546807115d07034d4fd21007a2d8b4135ca44835556cd91fa3",
+      "sha256": "a0731ea06b64784f94cf13d28a629179918e6570a27cf99169091e767f356a24",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2663,7 +2663,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "748466ab329cf65939296cd01f8ee65409a1ca144a140619284c9d701466bc27",
+      "sha256": "b3a61348d4e779ef88fa1993a88f198dad926f9b6a009e8e45c5abd4a4902fec",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4655,11 +4655,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "ab0bae9bb597d0ff89b7221efe5a903648fafc126147662e730b742eae2c8f06",
+      "sha256": "919e6302c55265d64bdebe0705a8ecac717a7d0cb9a83398594d4a216d14064f",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "2c480686ea252710b1dfbe1ab3f628d5faa567ebe9f13d22d078aedb2df7b88a",
+      "sha256": "6ca23a6b84963e79b584097c8c117bf90a8dd6f962f5b50ee4d68ca8aa766cc7",
       "executable": false
     },
     "rer-project.json": {
@@ -5819,7 +5819,7 @@
       "executable": false
     },
     "src/domain/agent-door/artifact-map.mjs": {
-      "sha256": "a33e1e456b6ce2276d6521bfc4e56f61bbea9deb37bd4e56ee80c521d58203af",
+      "sha256": "d770cfb907cd3ea294c8ceb63626c2540cd8483c015caeae74b90d9e61e41afb",
       "executable": false
     },
     "src/domain/agent-door/artifacts.ts": {
@@ -8231,7 +8231,7 @@
       "executable": false
     },
     "src/modules/agent-door/erasure.ts": {
-      "sha256": "d425b7120c337645d15b7037ff8de551c3057151376b75d897d804d21be37980",
+      "sha256": "238a1bdaf52da51bb957f20989bf948bc6585fc0a06860bbff0a77e62159824a",
       "executable": false
     },
     "src/modules/agent-door/errors.ts": {
@@ -8939,7 +8939,7 @@
       "executable": false
     },
     "src/modules/erasure/scope.mjs": {
-      "sha256": "88559edd911bb9227e90ac820fe619aca06a1f7fef8823b4b1f3482097c0c30a",
+      "sha256": "1e0d109f0310e2534c00ffe1ec5430f765b9ce1f6c25be43cf037df2c808884d",
       "executable": false
     },
     "src/modules/erasure/sql.mjs": {

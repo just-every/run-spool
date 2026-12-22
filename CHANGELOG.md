@@ -5,15 +5,15 @@ A project erasure now also finishes on an installation with a long agent history
 **On 0.7.80, do not erase a project before you have this update.** Version 0.7.80 made an erasure finish by itself, but we had measured it only with a short agent history. On an installation with 51,000 agent audit entries the erasure stayed at its first step, and Spool stopped answering for some seconds after most scheduled runs.
 
 - **What went wrong.** Before it deleted anything, the erasure searched the complete agent audit many times, partly inside the step that changes data, and copied the key of every record it keeps. We measured this on a local installation with a similar number of records. That it is what overloaded the hosted database is likely, not proved.
-- **The audit is now read in short pages before the step.** The step itself reads only the entries added since. Kept records are counted in the first and last step and no longer copied.
-- **Measured** on a local installation with 51,413 audit, 51,413 usage, 13,277 history and 3,248 event records, both versions side by side:
+- **The audit is now read in short pages before the step.** The step itself reads only the entries added since, and the calls that had not ended when the audit was read: if one of them ends by naming the project, the step is refused and runs again. Kept records are counted in the first and last step and no longer copied.
+- **Measured** on a local installation with 51,413 audit, 51,413 usage, 13,277 history and 3,248 event records, 2,056 of the calls not ended or failed, both versions with the same data:
 
 | | 0.7.80 | 0.7.81 |
 | --- | --- | --- |
-| Longest step | 14.1 s | 0.16 s |
-| Longest single read | 8.7 s | 0.11 s |
-| Database rows read | 56.8 million | 1.7 million |
-| Database rows written | 361,487 | 3,342 |
+| Longest step | 13.0 s | 0.11 s |
+| Longest single read | 7.9 s | 0.04 s |
+| Database rows read | 61.8 million | 2.0 million |
+| Database rows written | 361,487 | 3,336 |
 
 - **A failing database is no longer silent.** `stopped` in the receipt and in **Settings** now says when the database failed during a step, or when a step ended without saying why, and when the next try comes. The scheduled run waits 2 minutes after a failure, then 4, 8, 16, 32 and at most 60. **Finish it now** and `spool.privacy.continue` do not wait.
 - **A click on Create deploy key is no longer lost** while Settings is still loading. The other key buttons had the same fault.

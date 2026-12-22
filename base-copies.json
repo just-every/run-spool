@@ -2319,7 +2319,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/erasure.ts": {
-          "sha256": "d425b7120c337645d15b7037ff8de551c3057151376b75d897d804d21be37980",
+          "sha256": "238a1bdaf52da51bb957f20989bf948bc6585fc0a06860bbff0a77e62159824a",
           "mode": "100644"
         },
         "src/modules/agent-door/events.ts": {
@@ -2895,7 +2895,7 @@
           "mode": "100644"
         },
         "src/modules/erasure/scope.mjs": {
-          "sha256": "88559edd911bb9227e90ac820fe619aca06a1f7fef8823b4b1f3482097c0c30a",
+          "sha256": "1e0d109f0310e2534c00ffe1ec5430f765b9ce1f6c25be43cf037df2c808884d",
           "mode": "100644"
         },
         "src/modules/erasure/sql.mjs": {
