@@ -165,7 +165,7 @@ Preserve API objects verbatim in `response`. Projects need `id`, `slug`, `name`,
 
 The importer bounds one uploaded file to 2 MiB, 1,000 source records and 100 collections/pages per collection; a larger export arrives in parts (below). Unsupported collections and fields remain explicitly accounted for as omissions; invalid supported records are shown as rejections. Duplicates with identical source identities collapse; conflicting duplicates fail. Review every rejection before applying.
 
-Imported projects receive deterministic namespaced IDs and no credentials. Vendor issue IDs remain in import provenance; imported vendor groups do not claim equivalence to Spool's generated-frame grouping. Counts represent the exported/admitted historical event subset. History is inert: no alert, webhook, email, ingest grant, session or live admission is created. Native issue state can be triaged after import. Existing unrelated projects remain unchanged.
+Imported projects receive deterministic namespaced IDs and no credentials. Vendor issue IDs remain in import provenance; imported vendor groups do not claim equivalence to Spool's generated-frame grouping. When a live error matches a captured event, its native issue continues the imported one and links to it; the two counts stay separate. See [Move in from Sentry](SENTRY-MOVE-IN.md). Counts represent the exported/admitted historical event subset. History is inert: no alert, webhook, email, ingest grant, session or live admission is created. Native issue state can be triaged after import. Existing unrelated projects remain unchanged.
 
 ## Review, apply, inspect and undo
 

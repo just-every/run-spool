@@ -1,3 +1,4 @@
+import { continuedIssueSql } from './sentry-import/known-errors';
 // Issue attention is independent of the bounded project activity feed. Read the
 // accepted alert payload, never the release of a later ordinary occurrence.
 export const issueAttentionSql = `(SELECT json_object(
@@ -17,5 +18,7 @@ export const clientDroppedSql = `COALESCE((SELECT d.dropped FROM issue_client_dr
 
 // Native empty aggregates keep correction provenance but are not triage work.
 // Imported issue-only exports remain inspectable even without collected events.
+// Once a live issue continues an imported one, that live issue is the triage work.
+export const importedAlgorithmSql = (alias='i') => `${alias}.algorithm IN ('sentry-import-v1','rollbar-import-v1')`;
 export const listedIssueSql = (alias='i') =>
- `(${alias}.count>0 OR ${alias}.algorithm IN ('sentry-import-v1','rollbar-import-v1'))`;
+ `(CASE WHEN ${importedAlgorithmSql(alias)} THEN ${continuedIssueSql(alias)} IS NULL ELSE ${alias}.count>0 END)`;

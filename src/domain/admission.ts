@@ -21,6 +21,7 @@ import { startCaptureHistory, rememberUnsuppressedCapture } from './alerts/captu
 import { mintAdmission } from './dev-credentials';
 import { credentialDigest, mintedByCurrentPerson } from './credential-fence';
 import { assignShortId } from './short-ids/assign';
+import { continueKnownError, knownError } from './sentry-import/known-errors';
 const observeReleaseSql = `UPDATE issue_resolutions SET observed_seq=(SELECT CASE WHEN ${newerReleaseSql('issue_resolutions.project','incoming','issue_resolutions.observed_seq')} THEN incoming.release_seq ELSE issue_resolutions.observed_seq END FROM events incoming WHERE incoming.project=issue_resolutions.project AND incoming.id=? AND incoming.occurrence=?) WHERE project=? AND issue=?`;
 const advanceIssueSql = `UPDATE issues AS i SET count=count+1,last_seen=?,revision=revision+1,state=CASE WHEN state='resolved' AND EXISTS(SELECT 1 FROM events incoming WHERE incoming.project=i.project AND incoming.id=? AND incoming.occurrence=? AND ${regressionSql()} AND NOT EXISTS(SELECT 1 FROM event_suppressions receipt WHERE receipt.project=incoming.project AND receipt.event=incoming.id AND receipt.occurrence=incoming.occurrence)) THEN 'open' ELSE state END WHERE id=?`;
 
@@ -117,17 +118,20 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
     const releaseSequence=registeredRelease?`(SELECT seq FROM releases WHERE project=? AND name=?)`:'0';
     const releaseArgs=registeredRelease?[project,registeredRelease]:[];
     const {algorithm,basis,fingerprint,route,issue,diagnosis,groupingRevision}=evidence;
+    // An error the project's Sentry import already holds continues it, in the state people left it.
+    const known=await knownError(db,project,event,issue,diagnosis);
     const time=Date.now(),originGuard=scope.foreign?crypto.randomUUID():null,alertId=crypto.randomUUID(),occurrence=crypto.randomUUID();
     const {statements:alertStatements,routing}=admissionAlerts(db,{alertId,project,issue,eventId:event.eventId,occurrence,release:event.release,build:event.build,sequence:0,time,origin:c.env.ALERT_PUBLIC_ORIGIN??c.env.AUTH_ORIGIN});
     const jobs=[spendKeyEvent(db,project,scope.keyHash),...privacy.jobs,...prepared.jobs,groupingPolicyFence(db,project,groupingRevision),
       ...(originGuard?[stmt(db,'INSERT INTO browser_origin_guards VALUES(?,?,?)',originGuard,project,scope.foreign)]:[]),
-      stmt(db,"INSERT INTO issues(id,project,fingerprint,algorithm,title,state,revision,count,first_seen,last_seen) VALUES(?,?,?,?,?,'open',0,0,?,?) ON CONFLICT(id) DO NOTHING",issue,project,fingerprint,algorithm,clean(event.type+': '+event.message),time,time),
+      stmt(db,"INSERT INTO issues(id,project,fingerprint,algorithm,title,state,revision,count,first_seen,last_seen,resolved_seq,latest_release_seq) VALUES(?,?,?,?,?,?,0,0,?,?,?,?) ON CONFLICT(id) DO NOTHING",issue,project,fingerprint,algorithm,clean(event.type+': '+event.message),known?.state??'open',time,time,known?.resolved??null,known?.state==='resolved'?Math.max(known.resolved??0,known.latest??0):0),
       ...assignShortId(db,project,issue,time),
       ...(route?[
        stmt(db,'INSERT INTO grouping_routes VALUES(?,?,?,?) ON CONFLICT(project,fingerprint) DO NOTHING',project,route.fingerprint,issue,basis),
        stmt(db,'INSERT INTO spool_authority_guards(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM grouping_routes WHERE project=? AND fingerprint=? AND issue=? AND basis=?) THEN 1 ELSE 0 END',project,route.fingerprint,issue,basis),
       ]:[]),
-      startCaptureHistory(db,project,issue,time),
+      // Its history began in Sentry, so this installation claims no complete record of it.
+      ...known?continueKnownError(db,project,issue,known,time):[startCaptureHistory(db,project,issue,time)],
       stmt(db,`INSERT INTO events(id,project,issue,release,release_seq,build,environment,payload,digest,diagnostic,received,occurrence,historical) VALUES(?,?,?,?,${releaseSequence},?,?,?,?,?,${receivedAtSql},?,0)`,event.eventId,project,issue,event.release,...releaseArgs,event.build,event.environment,JSON.stringify(event),digest,diagnosis,occurrence),
       ...identity?eventIdentityStatements(db,identity,event.eventId,occurrence):[],
       stmt(db,`INSERT INTO event_suppressions SELECT e.project,e.id,e.occurrence,(SELECT json_group_array(json_object('id',p.id,'revision',p.revision,'field',p.field,'mode',p.mode,'value',p.value)) FROM suppression_policies p WHERE ${policyMatch}) FROM events e WHERE e.project=? AND e.id=? AND EXISTS(SELECT 1 FROM suppression_policies p WHERE ${policyMatch})`,...matchArgs(project,fingerprint,event.release,event.message),project,event.eventId,...matchArgs(project,fingerprint,event.release,event.message)),

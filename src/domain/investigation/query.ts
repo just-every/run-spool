@@ -1,4 +1,5 @@
 import branding from '../../branding.json' with { type: 'json' };
+import { continuedInSql } from '../sentry-import/known-errors';
 import { latestReleaseSql } from '../releases/order';
 import { priorities } from '../issue-priority/model';
 // Agent packets omit SDK source lines and frame locals (sentry/agent-evidence.ts); an agent's
@@ -14,6 +15,8 @@ const agentVisible={
 export function eventQuery(query: string, agent = false) {
  if(query.length>1000)throw new Error('Search is limited to 1000 characters');
  const terms=query.match(/(?:[^\s"]|"[^"]*")+/g)??[], clauses:string[]=[], args:any[]=[];
+ // An imported issue outlives its events; words then search its own title and Sentry short ID.
+ const titles:string[]=[],titleArgs:any[]=[];
  let usesLatest=false,reviewPending=false;
  const issuePriorities:string[]=[];
  const {exceptions,stacktrace}=agent?agentVisible:stored;
@@ -26,9 +29,11 @@ export function eventQuery(query: string, agent = false) {
    case 'review':if(value!=='pending'||agent)throw new Error('Owner review:pending is the only review filter');reviewPending=true;break;
    case 'text': contains(`json_extract(e.payload,'$.message')||' '||json_extract(e.payload,'$.type')||' '||e.issue||' '||json_extract(e.payload,'$.frames')||' '||COALESCE(${exceptions},'')`,value);
     // TEAM-004: an exact short ID or alias, in any case, finds the issue it resolves to.
-    // An imported issue's Sentry short ID finds it too, through its own first ID, so it follows a merge.
+    // An imported issue's Sentry short ID finds it too, through its own first ID, so it follows a merge,
+    // or finds the live issue that continues it.
     clauses.push(`(${clauses.pop()} OR EXISTS(SELECT 1 FROM issue_short_ids s WHERE s.short_id=upper(?) AND s.project=e.project AND s.issue=e.issue)
-     OR EXISTS(SELECT 1 FROM sentry_import_targets m JOIN issue_short_ids s ON s.assigned=m.id WHERE m.kind='issue' AND json_extract(m.source,'$.shortId')=upper(?) AND s.project=e.project AND s.issue=e.issue))`);args.push(value,value);break;
+     OR EXISTS(SELECT 1 FROM sentry_import_targets m JOIN issue_short_ids s ON s.assigned=COALESCE(${continuedInSql('e.project','m.id')},m.id) WHERE m.kind='issue' AND json_extract(m.source,'$.shortId')=upper(?) AND s.project=e.project AND s.issue=e.issue))`);args.push(value,value);
+    titles.push(`(instr(lower(i.title),lower(?))>0 OR EXISTS(SELECT 1 FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=i.id AND json_extract(m.source,'$.shortId')=upper(?)))`);titleArgs.push(value,value);break;
    case '!has':if(value!=='release')throw new Error('Only !has:release is supported');clauses.push("e.release=''");break;
    case 'has':if(value!=='release')throw new Error('Only has:release is supported');clauses.push("e.release<>''");break;
    case 'release': usesLatest ||= value==='latest';clauses.push(value==='latest'?`e.release=${latestReleaseSql('e.project')}`:'e.release=?');if(value!=='latest')args.push(value);break;
@@ -46,5 +51,5 @@ export function eventQuery(query: string, agent = false) {
     clauses.push(`EXISTS(SELECT 1 FROM json_each(e.payload,'$.sentry.tags') tag WHERE tag.key=? AND CAST(tag.value AS TEXT)=?)`);args.push(key,value);
   }
  }
- return {sql:clauses.length?clauses.map(value=>`(${value})`).join(' AND '):'1',args,usesLatest,reviewPending,issuePriorities,hasEventTerms:clauses.length>0};
+ return {sql:clauses.length?clauses.map(value=>`(${value})`).join(' AND '):'1',args,usesLatest,reviewPending,issuePriorities,hasEventTerms:clauses.length>0,...titles.length&&titles.length===clauses.length?{title:{sql:titles.join(' AND '),args:titleArgs}}:{}};
 }

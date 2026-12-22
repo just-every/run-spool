@@ -9,7 +9,7 @@ import { commitResolutionSql } from '../commits/sharing';
 // Lifetime facts survive retention. Without them, a legacy retention gap is
 // unknown history, never proof that a later capture is the issue's first.
 const firstUnsuppressedAlert = `NOT EXISTS(SELECT 1 FROM alerts previous WHERE previous.project=i.project AND previous.issue=i.id AND previous.kind='new_issue')
- AND NOT ${captureFact('capture_unsuppressed', 'i.id')}
+ AND NOT ${captureFact('capture_unsuppressed', 'i.id')} AND NOT ${captureFact('import_known', 'i.id')}
  AND (${captureFact('capture_history_started', 'i.id')} OR NOT EXISTS(
   SELECT 1 FROM audit gap WHERE gap.project=i.project AND gap.kind='retention_gap'
    AND json_extract(gap.detail,'$.removed')>0 AND (gap.created>=i.first_seen OR EXISTS(

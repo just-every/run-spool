@@ -3,6 +3,8 @@ import { eventId as bugsnagEventId } from '../bugsnag-import/event';
 import { validateRollbarTarget, importedAlgorithm } from '../rollbar-import/archive.ts';
 import { canonical, hash, identity } from '../privacy';
 import { storedLabel } from './issue-label';
+import { storedDecision } from './issue-decision';
+import { knownKeyLimit, knownKeyPattern } from './known-keys';
 export const importedTables:Record<string,string[]>={sentry_project_aliases:['id','project'],sentry_import_targets:['kind','id','revision','source']};
 export function legacyImportDefaults(data:any){return {...data,events:data.events.map((event:any)=>({...event,historical:0})),sentry_project_aliases:data.projects.map((project:any,index:number)=>({id:index+1,project:project.id})),sentry_import_targets:[]}}
 export async function validateImportedRows(data:any){
@@ -17,7 +19,7 @@ export async function validateImportedRows(data:any){
       const key=JSON.stringify([row.kind,row.id]);if(metadata.has(key))throw new Error('Archive duplicate import target');metadata.set(key,source);
       continue;
     }
-    const {shortId,count,assignedTo,userCount,preferences,platform,directoryTeam,...named}=source??{},label=Object.fromEntries(Object.entries({shortId,count,assignedTo,userCount}).filter(([,value])=>value!==undefined));
+    const {shortId,count,assignedTo,userCount,preferences,platform,directoryTeam,known,priority,archived,resolution,...named}=source??{},label=Object.fromEntries(Object.entries({shortId,count,assignedTo,userCount}).filter(([,value])=>value!==undefined));
     if(!source||!['id,organization,project','id,organization,project,vendor'].includes(Object.keys(named).sort().join())||Object.values({...named,...label}).some(value=>typeof value!=='string'||!value||value.length>200))throw new Error('Archive import source');
     // Only a Sentry issue carries Sentry's short ID and total, exactly as the importer keeps them.
     if(Object.keys(label).length&&(row.kind!=='issue'||source.vendor!==undefined||!storedLabel(label)))throw new Error('Archive import source');
@@ -28,6 +30,8 @@ export async function validateImportedRows(data:any){
       typeof directoryTeam.team!=='string'||!directoryTeam.team||directoryTeam.team.length>100))throw new Error('Archive imported project team');
     if(preferences!==undefined&&(row.kind!=='issue'||source.vendor!==undefined||!preferences||typeof preferences!=='object'||Array.isArray(preferences)
       ||Object.entries(preferences).some(([id,pref])=>!/^[a-f0-9]{64}$/.test(id)||(pref!=='subscribed'&&pref!=='unsubscribed'))))throw new Error('Archive issue preferences');
+    if([known,priority,archived,resolution].some(value=>value!==undefined)&&(row.kind!=='issue'||source.vendor!==undefined||!storedDecision(source)
+      ||known!==undefined&&(!Array.isArray(known)||!known.length||known.length>knownKeyLimit||known.some(key=>typeof key!=='string'||!knownKeyPattern.test(key)))))throw new Error('Archive issue decision');
     if(canonical(source)!==row.source)throw new Error('Archive import source encoding');
     const key=JSON.stringify([row.kind,row.id]);if(metadata.has(key))throw new Error('Archive duplicate import target');metadata.set(key,source);
     const vendor=source.vendor??'sentry';if(!['sentry','bugsnag'].includes(vendor))throw new Error('Archive import vendor');

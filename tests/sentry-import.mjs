@@ -1,4 +1,5 @@
 import { companyMoveFlow } from './sentry-import/company-move.mjs';
+import { knownErrorsFlow } from './sentry-import/working-company/known-errors.mjs';
 import { alertRulesImport } from './sentry-import/alert-rules.mjs';
 import { schemaPages } from './sentry-import/schema-pages.mjs';
 import { fieldAccounting } from './sentry-import/field-accounting.mjs';
@@ -20,6 +21,7 @@ import { readableImport, unknownTimes, refusedImportReads } from './sentry-impor
 // development mode intentionally suppresses mail and cannot prove member reads.
 await schemaPages();
 await companyMoveFlow();
+await knownErrorsFlow();
 const worker=await admissionRuntime({}, {port:15523,hostedMail:true}),{origin}=worker;
 let stopping;
 const stopWorker=()=>stopping??=worker.close();

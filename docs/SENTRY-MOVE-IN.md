@@ -2,6 +2,52 @@
 
 Use this installation’s Business agent to stage, preview, apply, reconcile, replay or undo a Sentry move. Your Business policy governs the work. Importing a retained event does not trigger an alert. Importing people sends no invitation or email.
 
+## Before you start
+
+Ask for read access to the Sentry organization (`org:read`, `project:read`, `event:read`, `member:read` and `team:read`) and the slug. Then collect:
+
+- the [organization capture](https://github.com/just-every/run-spool/blob/main/tools/sentry-move-in.md#detailed-organizational-capture), with **the latest event of every issue**. Spool recognizes a known error from that event. An issue without one still comes across, and its error is announced as new when it next arrives.
+- each project's settings from [Retrieve a Project](https://docs.sentry.io/api/projects/retrieve-a-project/). They hold the scrubbing rules, which no list response carries.
+- the notes on issues that have any (`numComments` above zero), from the issue's comments endpoint.
+- source maps for every app version your customers still use. Without them a minified error in a new build cannot be matched to the one Sentry held.
+
+Ask the people who triage what they rely on that nobody wrote down, such as which issues matter and what an archive date means to them.
+
+## The order of a move
+
+1. Preview, apply and reconcile every part. The same files again change nothing.
+2. Prepare the privacy rules. **The owner saves them before any app sends here.** Data that arrives earlier is stored as it was sent.
+3. Copy the notes with `spool.issues.comment`. Start each one with its Sentry author and date, and use the Sentry note ID in `idempotency_key` so a second run adds nothing. Do this after reconciling: an issue somebody has worked on here reads as `mismatched` in a later reconcile, and a catch-up keeps the work.
+4. Register the releases in use and upload their source maps.
+5. The owner makes one ingest key per project. Change the DSN in the next release of each app.
+6. While both products receive events, import a fresh capture with `--catchup` as often as you like. An event both received counts once.
+
+```sh
+node scripts/sentry-privacy.mjs draft --organization "$ORG" --file project-settings.json > privacy.json
+# The owner reads privacy.json, including every "review" line, then saves it:
+node scripts/sentry-privacy.mjs save --endpoint "$SPOOL" --session-env SPOOL_OWNER_SESSION --file privacy.json
+```
+
+`project-settings.json` is a list of Retrieve a Project responses, or `{"organization": …, "projects": […]}` when the organization has rules of its own. The draft sends nothing. Saving leaves a project alone when it already has rules here.
+
+## What people will notice
+
+An error Sentry already held opens one issue here in the state people left it. It keeps its priority, stays archived or resolved, and sends no new-issue alert. The issue shows Sentry's total beside what Spool received, and links to the imported history, where copied notes stay. An agent reads that issue's ID in `imported_issue`. An archive that ends on a date or after more events ends here too. "Until it escalates" uses the busiest hour Sentry reported, because Sentry does not export its forecast. A resolved error counts as a regression only from a later release than the one it was fixed in. An error Spool cannot match is announced as new.
+
+## What only the owner can do
+
+- Give read access to Sentry.
+- Save the prepared privacy rules.
+- Make the ingest keys, and release the apps with the new DSN.
+- Tell people to sign in once. The Business import already added the eligible ones, without sending an invitation, but an issue can only be assigned to someone who has signed in. Who held it in Sentry stays visible on the issue.
+- Approve the alert rules, choose where they go and switch them on. They arrive disabled. Spool's own rule that emails the owner about new errors is on from the start.
+
+## When Sentry can be switched off
+
+Apps already installed keep sending to the old address, and Spool cannot receive that traffic. Keep Sentry open until its projects have received nothing for as long as you support old versions. Then take a last capture, import it with `--catchup`, reconcile it and close the account.
+
+Session replays, performance data, attachments, the issue activity log, ownership rules and saved searches do not come across. Keep a copy of anything you need from them.
+
 ## Get the source
 
 In Sentry, open **Explore → Errors → Export CSV**. Select individual events and include `id`, `issue`, `project`, `timestamp` and `title`. You can include `environment`, `release` and `level`. Save the original CSV. Use your Sentry organization slug when you open the preview. See [Sentry Errors, Export CSV](https://docs.sentry.io/product/errors/#export-csv).
@@ -28,6 +74,8 @@ node scripts/sentry-import.mjs apply --endpoint "$SPOOL" --agent-token-env SPOOL
 node scripts/sentry-import.mjs reconcile --endpoint "$SPOOL" --agent-token-env SPOOL_IMPORT_TOKEN \
   --format csv --organization "$ORG" --plan "$PLAN"
 ```
+
+A preview you do not apply holds its place: cancel it with `undo` before the next preview. Undo works newest first, including a repeat that changed nothing.
 
 To undo, call the same script with `undo`, the same origin, source format, organization and plan, and a current agent token. Undo checks native data before removing imported rows. Changes to live data or membership can prevent reversal. For the organization API capture, use the same commands with `--format json`. A completed roster appears in **Settings → Members**. Active directory members use normal Spool sign-in on their next visit. Pending, expired, inactive, suspended and identity-restricted people are visible under **Imported roster and ownership**. The company’s existing owner stays in place.
 

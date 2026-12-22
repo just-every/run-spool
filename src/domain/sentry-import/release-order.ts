@@ -16,11 +16,14 @@ export interface Held {
   highest: {project:string; seq:number}[];
   events: HeldEvent[];
   eventStats: HeldEventStats[];
-  preferences: {id:string; preferences:string}[];
+  /** What earlier parts stored on an issue that a later capture may not carry again. */
+  stored: {id:string; preferences:string|null; known:string|null}[];
+  /** Captured events this installation already received live. */
+  live: {project:string; id:string; issue:string}[];
   occupiedProjects: ReadonlySet<string>;
 }
 
-export const nothingHeld: Held = { releases: [], highest: [], events: [], eventStats: [], preferences: [], occupiedProjects:new Set() };
+export const nothingHeld: Held = { releases: [], highest: [], events: [], eventStats: [], stored: [], live: [], occupiedProjects:new Set() };
 
 // These lookups start with an exact active target. Its owning plan must belong
 // to this installation and namespace, even when another source imports here.
@@ -64,7 +67,7 @@ const captured = `captured AS (
 export async function heldRecords(db:D1Database,installation:string,namespace:string,records:ParsedRecord[],checkOccupied:boolean):Promise<Held> {
   const organization=(records[0].payload as any).organization.slug;
   const keys=captureKeys(records,organization), scope=[installation,namespace];
-  const [releases,highest,events,eventStats,preferences,occupied] = await db.batch([
+  const [releases,highest,events,eventStats,stored,live,occupied] = await db.batch([
     db.prepare(`SELECT r.project,r.name,r.seq,r.build,${owned('release','json_array(r.project,r.name)')} AS imported
       FROM json_each(?) k CROSS JOIN releases r WHERE r.project=json_extract(k.value,'$[0]') AND r.name=json_extract(k.value,'$[1]')
       AND ${owned('project','r.project')}`).bind(...scope,keys.releases,...scope),
@@ -78,14 +81,16 @@ export async function heldRecords(db:D1Database,installation:string,namespace:st
       WHERE e.project=w.project AND e.issue=w.id AND (e.project,e.id) NOT IN (SELECT project,id FROM captured)
       GROUP BY e.issue`).bind(keys.issues,...scope,keys.events),
     db.prepare(`WITH ${wantedIssues}
-      SELECT m.id,json_extract(m.source,'$.preferences') AS preferences
+      SELECT m.id,json_extract(m.source,'$.preferences') AS preferences,json_extract(m.source,'$.known') AS known
       FROM wanted w CROSS JOIN sentry_import_targets m
-      WHERE m.kind='issue' AND m.id=w.id AND json_type(m.source,'$.preferences')='object'`).bind(keys.issues,...scope),
+      WHERE m.kind='issue' AND m.id=w.id AND (json_type(m.source,'$.preferences')='object' OR json_type(m.source,'$.known')='array')`).bind(keys.issues,...scope),
+    db.prepare(`WITH ${captured} SELECT e.project,e.id,e.issue FROM captured k CROSS JOIN events e
+      WHERE e.project=k.project AND e.id=k.id AND e.historical=0`).bind(keys.events),
     db.prepare(`SELECT n.id FROM json_each(?) k CROSS JOIN projects n WHERE n.id=k.value AND ?
       AND NOT ${owned('project','n.id')}`).bind(keys.projects,Number(checkOccupied),...scope),
   ]);
   return {releases:releases.results as unknown as HeldRelease[],highest:highest.results as Held['highest'],events:events.results as HeldEvent[],
-    eventStats:eventStats.results as HeldEventStats[],preferences:preferences.results as Held['preferences'],
+    eventStats:eventStats.results as HeldEventStats[],stored:stored.results as Held['stored'],live:live.results as Held['live'],
     occupiedProjects:new Set((occupied.results as {id:string}[]).map(row=>row.id))};
 }
 

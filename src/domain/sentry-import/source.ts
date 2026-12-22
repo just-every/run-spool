@@ -2,10 +2,11 @@ import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/i
 import { sentryRuleKinds } from './alert-rules';
 import { importableTag } from './event';
 import { sentryIssueLabel } from './issue-label';
+import { decisionFields } from './issue-decision';
 import type { Json, ParsedRecord } from '../../modules/import-kit/src/types.ts';
 export const importFormat = 'spool-sentry-org-export';
 // Re-plan earlier mappings when a catch-up brings richer evidence or roster state.
-export const mappingVersion = 'spool-sentry-org-v8';
+export const mappingVersion = 'spool-sentry-org-v9';
 export function sourceText(value: unknown, field: string): string {
   if (typeof value !== 'string' || !value.trim() || value.length > 200 || /[\u0000-\u001f]/.test(value)) throw new Error(`Invalid ${field}`);
   return value;
@@ -137,7 +138,8 @@ export function canMatchViewerAddress(data:any) {
 export function sentryFieldAccounting(kind:string,data:any,rejection:string|undefined,mapping:string|undefined):FieldDisposition[] {
  if(rejection)return sourceLeaves(data).map(({path,bytes,redacted})=>({path,bytes,disposition:redacted?'redacted':'rejected',reason:redacted?'Credential removed before upload; only an exporter marker remains.':'Record rejected; no native effects.'}));
  // Owner history reads immutable plans, including those written by older versions.
- const richHistory=mapping===mappingVersion||mapping==='spool-sentry-org-v7';
+ const viewerHistory=mapping===mappingVersion||mapping==='spool-sentry-org-v8';
+ const richHistory=viewerHistory||mapping==='spool-sentry-org-v7';
  const retained=new Set<string>(),changed=new Set<string>();
  const keep=(...paths:string[])=>paths.forEach(path=>retained.add('/'+path));
  const transform=(...paths:string[])=>paths.forEach(path=>changed.add('/'+path));
@@ -153,6 +155,7 @@ export function sentryFieldAccounting(kind:string,data:any,rejection:string|unde
   if(label.count)(label.count===data.count?keep:transform)('count');
   if(richHistory&&label.userCount)transform('userCount');
   if(richHistory&&label.assignedTo)transform('assignedTo/type','assignedTo/name');
+  if(mapping===mappingVersion)for(const [field,value] of decisionFields(data))for(const leaf of sourceLeaves(value))transform(field+leaf.path);
   const field=['lastRelease','release','firstRelease'].find(key=>data[key]!=null);
   if(field)transform(typeof data[field]==='object'?field+'/version':field);
  }
@@ -161,9 +164,9 @@ export function sentryFieldAccounting(kind:string,data:any,rejection:string|unde
   keep('id','user/id');transform('email','name','orgRole','pending','expired','dateCreated');
   if(richHistory)transform('user/isActive','user/isSuspended','user/isManaged',
    'flags/sso:linked','flags/sso:invalid','flags/idp:provisioned','flags/member-limit:restricted');
-  if(mapping===mappingVersion)transform('flags/idp:role-restricted','flags/partnership:restricted');
+  if(viewerHistory)transform('flags/idp:role-restricted','flags/partnership:restricted');
   if(richHistory&&canMatchViewerAddress(data))data.user.emails.forEach((_:unknown,i:number)=>transform(`user/emails/${i}/email`,`user/emails/${i}/is_verified`));
-  if(mapping===mappingVersion&&canMatchViewerAddress(data)&&!data.user.emails.length&&typeof data.user.email==='string')transform('user/email');
+  if(viewerHistory&&canMatchViewerAddress(data)&&!data.user.emails.length&&typeof data.user.email==='string')transform('user/email');
  }
  if(kind==='teams'){
   keep('id','slug','name');transform('dateCreated');

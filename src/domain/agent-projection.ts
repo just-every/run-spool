@@ -59,6 +59,8 @@ export function issueProjection(row: any) {
   ...(row.regressions !== undefined ? { regressions: number(row.regressions) } : {}),
   ...(row.client_dropped !== undefined ? { client_dropped: number(row.client_dropped) } : {}),
   ...(row.sentry_short_id !== undefined ? { sentry_short_id: text(row.sentry_short_id) } : {}),
+  ...(row.imported_issue !== undefined ? { imported_issue: text(row.imported_issue) } : {}),
+  ...(row.continued_in !== undefined ? { continued_in: text(row.continued_in) } : {}),
   ...(row.sentry_count !== undefined ? { sentry_count: number(row.sentry_count) } : {}),
   ...(row.releases !== undefined ? { releases: JSON.stringify(Array.isArray(releases) ? releases.map(value => text(value)) : []) } : {}),
  };

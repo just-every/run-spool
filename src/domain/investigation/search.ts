@@ -6,7 +6,7 @@ import {pendingReview} from '../review/model';
 import { Hono } from 'hono';
 import { requestAuthority as ownerSession } from '../agent-door/native-authority';
 import { agentProject } from '../agent-access';
-import { issueAttentionSql, clientDroppedSql, decodeIssueAttention, listedIssueSql } from '../issue-attention';
+import { issueAttentionSql, clientDroppedSql, decodeIssueAttention, importedAlgorithmSql, listedIssueSql } from '../issue-attention';
 import { issueProjection } from '../agent-projection';
 import { ownerIssue } from '../stored-text';
 import { hash } from '../privacy';
@@ -49,7 +49,11 @@ async function search(c:any,exporting=false){
  // A facet row already satisfies the event predicate. Only the issue-only
  // reads need the separate existence check.
  const facetFilter=where.join(' AND '),facetArgs=[...args];
- if(query.hasEventTerms||release!=='all'){where.push(`EXISTS(SELECT 1 FROM events e WHERE e.project=i.project AND e.issue=i.id AND ${query.sql}${release!=='all'?' AND e.release=?':''})`);args.push(...query.args,...release!=='all'?[release]:[])}
+ if(query.hasEventTerms||release!=='all'){
+  const title=release==='all'?query.title:undefined;
+  where.push(`(EXISTS(SELECT 1 FROM events e WHERE e.project=i.project AND e.issue=i.id AND ${query.sql}${release!=='all'?' AND e.release=?':''})${title?` OR (${importedAlgorithmSql('i')} AND NOT EXISTS(SELECT 1 FROM events e WHERE e.project=i.project AND e.issue=i.id) AND ${title.sql})`:''})`);
+  args.push(...query.args,...release!=='all'?[release]:[],...title?.args??[]);
+ }
  const filtered=`FROM issues i WHERE ${where.join(' AND ')}`;
  const db:D1Database=c.env.DB;
  const signCursor=()=>hash(JSON.stringify([project,q,state,release,sort,c.req.query('assignee')??'all']));

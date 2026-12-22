@@ -1,5 +1,6 @@
 import { isShortId, normalizeShortId } from '../short-ids/format';
 import { scrub } from '../privacy';
+import { continuedIssueSql, importedIssueSql } from './known-errors';
 
 export type SentryIssueLabel = { shortId?: string; count?: string; userCount?: string; assignedTo?: string };
 /** Sentry's own name for an issue (CHARGEDESK-WEB-DC) and its event total in
@@ -32,8 +33,10 @@ export const storedLabel = (label: Record<string, unknown>) => Object.keys(label
   && (label.count === undefined || typeof label.count === 'string' && totalPattern.test(label.count))
   && (label.userCount === undefined || typeof label.userCount === 'string' && totalPattern.test(label.userCount))
   && (label.assignedTo === undefined || typeof label.assignedTo === 'string' && /^(user|team) · [^\x00-\x1f\x7f]{1,190}$/.test(label.assignedTo));
-/** The label as an issue read shows it: the Sentry short ID and total, from the issue's own source record. */
-export const sentryLabelSql = (issue: string) => `(SELECT json_extract(m.source,'$.shortId') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_short_id,
- (SELECT json_extract(m.source,'$.count') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_count,
- (SELECT json_extract(m.source,'$.userCount') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_user_count,
- (SELECT json_extract(m.source,'$.assignedTo') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue}.id) sentry_assignee`;
+/** The label as an issue read shows it: the Sentry short ID and total, from the issue's own source record
+ * or, for a live issue that continues an imported one, from that one's. */
+export const sentryLabelSql = (issue: string) => {
+  const label = (name: string) => `(SELECT json_extract(m.source,'$.${name}') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=COALESCE(${importedIssueSql(issue)},${issue}.id))`;
+  return `${label('shortId')} sentry_short_id, ${label('count')} sentry_count, ${label('userCount')} sentry_user_count, ${label('assignedTo')} sentry_assignee,
+ ${importedIssueSql(issue)} imported_issue, ${continuedIssueSql(issue)} continued_in`;
+};

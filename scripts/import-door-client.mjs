@@ -4,6 +4,11 @@ const CHUNK = 65_536;
 export const MAX_BUNDLE_BYTES = 2 * 1024 * 1024;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
+/** What to do about a refusal that waits for another import. */
+const nextSteps = {
+  namespace_has_pending_import: 'an earlier preview of this source is not applied yet; apply it, or cancel it with undo --plan and that preview\'s planId, then preview again',
+  import_superseded: 'a later import of this source holds these records; use its planId, and undo newest first',
+};
 /** Keep import credentials at the exact app origin. */
 export function importEndpoint(value) {
   let endpoint;
@@ -40,7 +45,7 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
       const code = typeof result?.error === 'string' && /^[a-z0-9_]{1,80}$/i.test(result.error) ? result.error : undefined;
       if(response.status===409 && code==='import_lineage_verification_pending' && Number.isSafeInteger(result.details?.remaining)
         && result.details.remaining>0 && result.details.remaining<remaining) {remaining=result.details.remaining;continue;}
-      if (!response.ok) throw Object.assign(new Error(`Spool import refused (HTTP ${response.status}${code ? `: ${code}` : ''})`), { status: response.status, code });
+      if (!response.ok) throw Object.assign(new Error(`Spool import refused (HTTP ${response.status}${code ? `: ${code}` : ''})${nextSteps[code] ? `: ${nextSteps[code]}` : ''}`), { status: response.status, code });
       return result;
     }
   }

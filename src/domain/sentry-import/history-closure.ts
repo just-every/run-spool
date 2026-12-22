@@ -39,7 +39,7 @@ function historyEffects(snapshot: Readonly<DoorSnapshot>) {
    else if (kind==='import-proposal' && before===null && native.id===id && native.kind===proposalKinds[entry.source.kind] &&
     native.version===1 && native.state==='pending') effects.push({kind,id,before,native,project,source:canonicalJson(source),rule:historicalRule(item)});
    else if (kind==='issue' && entry.source.kind==='issues' && native.id===id && native.state==='open' &&
-    native.revision===1 && native.resolved_seq===null && native.latest_release_seq===0) effects.push({kind,id,before,native,project});
+    native.revision===1 && native.resolved_seq===null && native.latest_release_seq===0) effects.push({kind,id,before,native,project,source:canonicalJson({priority:source.priority??null})});
    else if (kind==='event' && entry.source.kind==='events' && before===null && id===JSON.stringify([project,text(native.id)]) &&
     native.historical===1 && native.release==='' && native.release_seq===0) {
     const payload=eventPayload(native.payload);
@@ -147,10 +147,10 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
      json_extract(w.native,'$.last_seen')=max(w.prior_seen,w.latest)),0) OR
     (w.applied AND NOT coalesce((${equals(issueColumns,'i','w.original')}),0)))) OR
    (w.prior IS NULL AND w.applied AND NOT EXISTS(SELECT 1 FROM issue_priorities p WHERE
-    p.issue=w.id AND p.project=w.project AND p.manual IS NULL AND p.automatic=coalesce(w.published_peak,1))) OR
+    p.issue=w.id AND p.project=w.project AND p.manual IS json_extract(w.source,'$.priority') AND p.automatic=coalesce(w.published_peak,1))) OR
    (w.prior IS NOT NULL AND NOT EXISTS(SELECT 1 FROM json_each(?) stable JOIN issue_priorities p ON p.issue=w.id AND p.project=w.project
     WHERE json_extract(stable.value,'$.issue')=w.id AND p.automatic IS json_extract(stable.value,'$.automatic')
-    AND p.manual IS json_extract(stable.value,'$.manual') AND p.automatic>=coalesce(w.highest,1))) OR
+    AND (p.manual IS json_extract(stable.value,'$.manual') OR p.manual IS json_extract(w.source,'$.priority')) AND p.automatic>=coalesce(w.highest,1))) OR
    (w.prior IS NULL AND CASE ${issueChildren.map(table=>`WHEN EXISTS(SELECT 1 FROM ${table} c WHERE c.issue=w.id) THEN 1`).join(' ')} ELSE 0 END)
   ) THEN 0
   ${effects.some(e=>e.kind==='import-proposal')?`WHEN EXISTS(${proposalConflicts}) THEN 0`:''}

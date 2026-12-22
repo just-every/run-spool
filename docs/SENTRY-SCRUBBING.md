@@ -4,6 +4,10 @@ In **Project settings → Privacy & filtering → Server scrubbing**, choose the
 
 A policy contains additional sensitive fields, exceptions within its own scope, and custom rules. Custom methods run before additional sensitive-field masking within each scope; the installation layer completes before the project layer. Default masking then protects every remaining secret-named field. A custom rule selects a kept field and matches a built-in credit-card, IP, email, password, authentication-token or US Social Security number pattern, or a bounded custom expression. Methods remove the field, mask it, hash it with the project's private key, or replace it. Removing the required native message leaves an empty string. Protocol identities such as release, environment and event identifiers are outside selectors.
 
+## Bring rules from Sentry
+
+`node scripts/sentry-privacy.mjs draft` prepares each project's policy from Sentry's own project settings, and lists every rule that has no equivalent. Two differences matter. Sentry hides a field whose name or text only contains a sensitive word, while Spool matches the exact name. A Sentry advanced rule changes the matching part of a text, while Spool changes the whole text. The owner saves the draft before the first event arrives. See [Move in from Sentry](SENTRY-MOVE-IN.md).
+
 ## Browser error capture
 
 In the project scope, choose **Prevent storing IP addresses** to drop the Sentry user IP and mask recognizable IPv4 and IPv6 literals in incoming error values. **Omit user ID, email and username** drops the other three Sentry user fields. With both on, these errors contribute no Sentry user identity. Neither choice changes the existing identity policy or converts old records.

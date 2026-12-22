@@ -22,7 +22,7 @@ function disposition(kind,path) {
  if(kind==='teams'&&path==='/dateCreated'||kind==='projects'&&/^\/teams\/\d+\/(id|slug)$/.test(path))return 'transformed';
  if(kind==='keys'&&['/public','/secret','/dsn/secret','/dsn/cdn'].includes(path))return 'redacted';
  const exact={projects:['/id','/slug','/platform'],releases:['/version'],issues:['/id','/shortId','/count']};
- const converted={projects:['/name','/dateCreated'],releases:['/dateCreated'],issues:['/title','/status','/firstSeen','/lastSeen','/userCount','/assignedTo/name','/assignedTo/type'],events:['/eventID','/groupID','/platform','/dist','/environment','/release/version','/dateCreated','/entries/0/type','/entries/0/data/values/1/type','/entries/0/data/values/1/value','/entries/1/type']};
+ const converted={projects:['/name','/dateCreated'],releases:['/dateCreated'],issues:['/title','/status','/firstSeen','/lastSeen','/userCount','/assignedTo/name','/assignedTo/type','/priority'],events:['/eventID','/groupID','/platform','/dist','/environment','/release/version','/dateCreated','/entries/0/type','/entries/0/data/values/1/type','/entries/0/data/values/1/value','/entries/1/type']};
  if(exact[kind]?.includes(path))return 'mapped';
  if(converted[kind]?.includes(path))return 'transformed';
  if(kind==='releases'&&/^\/projects\/\d+\/slug$/.test(path))return 'mapped';
@@ -38,6 +38,12 @@ async function mappingCompatibility() {
   assert.equal(history('spool-sentry-org-v6').find(f=>f.path===path).disposition,'unmapped','original receipt keeps its mapping');
   assert.equal(history(mappingVersion).find(f=>f.path===path).disposition,'transformed');
  }
+ const decided={id:'i2',priority:'low',status:'ignored',substatus:'archived_until_condition_met',statusDetails:{ignoreUntil:'2026-12-23T09:00:00Z'}};
+ for(const path of ['/priority','/statusDetails/ignoreUntil']){
+  assert.equal(sentryFieldAccounting('issues',decided,undefined,'spool-sentry-org-v8').find(f=>f.path===path).disposition,'unmapped','a saved plan keeps its own account');
+  assert.equal(sentryFieldAccounting('issues',decided,undefined,mappingVersion).find(f=>f.path===path).disposition,'transformed');
+ }
+ assert.equal(sentryFieldAccounting('issues',decided,undefined,mappingVersion).find(f=>f.path==='/substatus').disposition,'unmapped','a field the decision did not use is not claimed');
  const {apiEvent}=await importSource(new URL('../../src/domain/sentry-import/event.ts',import.meta.url));
  const event={eventID:'1'.repeat(32),dateCreated:'2026-12-01T12:00:00Z',entries:[],message:'A synthetic warning',
   tags:[{key:'level',value:'warning'},{key:'sentry:user',value:'internal-person-42'}]};

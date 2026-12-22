@@ -1,5 +1,6 @@
 import { afterRosterWrite, beforeRosterWrite, removeRosterMember, rosterEdit } from './roster-targets';
 import { importedAlertPrefix } from '../alerts/import-state';
+import { archiveReason, importedSuppression, type IssueDecision } from './issue-decision';
 import type { D1TargetAdapter, D1Database, D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 import { jsonChunks } from '../../modules/import-kit/src/d1/sets.ts';
 import type { TargetRow } from '../../modules/import-kit/src/types.ts';
@@ -46,6 +47,19 @@ export function removeSentryTarget(destination:string,kind:string,id:string,remo
       // Prefixes have no project FK. Remove only this deleted imported project's
       // prefix, so undo restores its auxiliary graph as well as its four targets.
       ...kind==='project'?[sql('DELETE FROM short_id_prefixes WHERE project=? AND NOT EXISTS(SELECT 1 FROM projects WHERE id=?)',id,id)]:[]];
+}
+/** Priority and the archive's end live beside the issue row; deleting the issue removes both. */
+function writeIssueDecision(native:any,source:any):D1Sql[] {
+  if(native.algorithm!=='sentry-import-v1'||source?.vendor)return [];
+  const {priority,archived}=(source??{}) as IssueDecision,id=importedSuppression(native.id);
+  const value=(mode:string)=>archived?.mode===mode?archived.value:null,deadline=value('until');
+  return [
+    sql('UPDATE issue_priorities SET manual=? WHERE project=? AND issue=?',priority??null,native.project,native.id),
+    sql('DELETE FROM issue_suppressions WHERE id=?',id),
+    ...archived?[sql(`INSERT INTO issue_suppressions(id,project,issue,mode,reason,deadline,occurrence_target,user_target,window_ms,forecast,started,state,ended,historical,observed_count)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,'active',NULL,0,0)`,id,native.project,native.id,archived.mode,archiveReason(archived),deadline,value('count'),value('users'),
+      archived.mode==='escalating'?3600000:null,value('escalating'),Math.min(native.last_seen,...deadline===null?[]:[deadline-1]))]:[],
+  ];
 }
 function address(destination:string,kind:string,id:string){
   if(destination!=='spool-owner')throw new Error('Invalid import destination');
@@ -138,7 +152,7 @@ export const sentryTargets:D1TargetAdapter={
       ) THEN 1 ELSE 0 END`,importedAlertPrefix,row.targetId,native.payload),
       sql('DELETE FROM spool_authority_guards WHERE rowid=last_insert_rowid()'),
     ] : [];
-    return [...alertFence,...beforeRosterWrite(row),sql(`INSERT INTO ${a.table}(${a.columns.join(',')}) VALUES(${a.columns.map(()=>'?').join(',')}) ON CONFLICT(${a.keys.join(',')}) DO UPDATE SET ${a.columns.filter(key=>!a.keys.includes(key)).map(key=>`${key}=excluded.${key}`).join(',')}`,...a.columns.map(key=>native[key])),...afterRosterWrite(row),
+    return [...alertFence,...beforeRosterWrite(row),sql(`INSERT INTO ${a.table}(${a.columns.join(',')}) VALUES(${a.columns.map(()=>'?').join(',')}) ON CONFLICT(${a.keys.join(',')}) DO UPDATE SET ${a.columns.filter(key=>!a.keys.includes(key)).map(key=>`${key}=excluded.${key}`).join(',')}`,...a.columns.map(key=>native[key])),...row.targetKind==='issue'?writeIssueDecision(native,value.source):[],...afterRosterWrite(row),
       value.source===null?sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',row.targetKind,row.targetId):sql('INSERT INTO sentry_import_targets(kind,id,revision,source) VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET revision=excluded.revision,source=excluded.source',row.targetKind,row.targetId,row.revision,canonicalJson(value.source))];
   },
   remove:removeSentryTarget,

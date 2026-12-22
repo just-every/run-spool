@@ -1,5 +1,6 @@
 import branding from '../../branding.json';
 import { listedIssueSql } from '../issue-attention';
+import { captureFact } from './capture-history';
 import { activeTeamRecipient } from '../members/notifications';
 import { scrub } from '../privacy';
 import { primaryShortIdSql } from '../short-ids/lookup';
@@ -24,7 +25,7 @@ export async function queueTeamDigests(env:AlertEnvironment,time:number) {
   for(const {project} of projects){
    const [issues,usage,attention,held]=await Promise.all([
     s(env.DB,`WITH work AS (
-     SELECT i.id,i.title,i.state,${primaryShortIdSql('i')} short_id,i.first_seen>=? AND i.first_seen<? new_work,
+     SELECT i.id,i.title,i.state,${primaryShortIdSql('i')} short_id,i.first_seen>=? AND i.first_seen<? AND NOT ${captureFact('import_known','i.id')} new_work,
       EXISTS(SELECT 1 FROM alerts a WHERE a.project=i.project AND a.issue=i.id AND a.kind='regression' AND a.created>=? AND a.created<?) regressed,
       NOT EXISTS(SELECT 1 FROM issue_assignments x WHERE x.project=i.project AND x.issue=i.id) unowned
      FROM issues i WHERE i.project=? AND ${listedIssueSql('i')})

@@ -1,4 +1,5 @@
 import { importedAlertPrefix } from '../alerts/import-state.ts';
+import { importedPrioritySql, importedSuppression } from './issue-decision';
 import type { D1Database, D1Sql } from '../../modules/import-kit/src/d1/types';
 
 const owned = (kind: string, id: string) => `EXISTS(SELECT 1 FROM owned o WHERE o.kind='${kind}' AND o.id=${id})`;
@@ -20,7 +21,8 @@ const importOwned: Record<string,string> = {
   WHERE o.kind='import-proposal' AND m.kind='member' AND t.member=m.id
    AND json_extract(m.payload,'$.directory.state')='active'
    AND json_extract(g.value,'$.project')=p.id AND json_extract(g.value,'$.role')=t.role)`,
- issue_priorities:`t.manual IS NULL AND ${owned('issue','t.issue')}`,
+ issue_priorities:`t.manual IS ${importedPrioritySql('t.issue')} AND ${owned('issue','t.issue')}`,
+ issue_suppressions:`t.id='${importedSuppression('')}'||t.issue AND ${owned('issue','t.issue')}`,
  issue_activity:`t.kind='state' AND t.actor_kind='service' AND ${owned('issue','t.issue')}`,
  issue_short_ids:`t.assigned=t.issue AND ${owned('issue','t.issue')}`,
  release_order_keys:release('t.release'),

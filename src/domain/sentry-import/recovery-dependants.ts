@@ -1,3 +1,4 @@
+import { importedPrioritySql, importedSuppression } from './issue-decision';
 import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 
 // The project fence covers whole-project deletion. A catch-up can also remove
@@ -6,7 +7,7 @@ import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 const issueDependants = [
  'issue_comments', 'issue_subscriptions', 'issue_suppressions', 'issue_recurrence_boundaries',
  'issue_assignments', 'issue_resolutions', 'repairs', 'reproducers', 'fix_workflows', 'grouping_routes', 'alerts',
-].map(table => `EXISTS(SELECT 1 FROM ${table} child WHERE child.issue=i.id)`);
+].map(table => `EXISTS(SELECT 1 FROM ${table} child WHERE child.issue=i.id${table==='issue_suppressions'?` AND child.id<>'${importedSuppression('')}'||i.id`:''})`);
 
 export function recoveryDependants(jobId:string): D1Sql {
  return {sql:`NOT EXISTS(
@@ -28,7 +29,7 @@ export function recoveryDependants(jobId:string): D1Sql {
    OR EXISTS(SELECT 1 FROM events e WHERE e.issue=i.id AND NOT EXISTS(
     SELECT 1 FROM remaining own WHERE own.kind='event' AND own.id=json_array(e.project,e.id)
      AND (own.created OR own.prior_issue<>i.id)))
-   OR EXISTS(SELECT 1 FROM issue_priorities child WHERE child.issue=i.id AND child.manual IS NOT NULL)
+   OR EXISTS(SELECT 1 FROM issue_priorities child WHERE child.issue=i.id AND child.manual IS NOT ${importedPrioritySql('i.id')})
    OR EXISTS(SELECT 1 FROM issue_activity child WHERE child.issue=i.id
     AND NOT (child.kind='state' AND child.actor_kind='service'))
    OR EXISTS(SELECT 1 FROM follow_up_alert_work child WHERE child.issue=i.id)

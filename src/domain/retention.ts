@@ -6,6 +6,7 @@ import { occurrenceKey, occurrenceKeys, type OccurrenceTable } from './occurrenc
 import { scrub } from './privacy';
 import { retentionAlertStatements } from './alerts/spikes';
 import { withdrawAlertEvidence, RETAINED_HEADLINE } from './alerts/retention';
+import { importedAlgorithmSql } from './issue-attention';
 import { retentionExposureStatements } from './exposure/retention';
 import { feedbackRetentionStatements } from './feedback/custody';
 import { commitRetentionStatements } from './commits/retention';
@@ -17,6 +18,10 @@ const predicates = {
  events: 'received<?',
  artifacts: 'created<? AND NOT EXISTS(SELECT 1 FROM events WHERE events.project=artifacts.project AND events.release=artifacts.release AND events.build=artifacts.build)',
 };
+// An imported issue's title came with the issue, and the tracker it came from still shows it once
+// its events have gone, so scheduled expiry keeps it. A native title is one of its events' text and
+// goes with them. The owner's own cutoff clears both.
+const expiredTitle = `CASE WHEN ${importedAlgorithmSql('issues')} THEN title ELSE ? END`;
 const transferInventory = "SELECT json_group_array(name) AS inventory FROM (SELECT name FROM sqlite_master WHERE type='table' AND (name GLOB 'rer_portability_snap_*' OR name GLOB 'rer_portability_stage_*') ORDER BY name)";
 async function erase(db: D1Database, source: string, table: OccurrenceTable, rows: Candidate[], project: string, cutoff: number) {
  const jobs: D1PreparedStatement[] = [];
@@ -65,7 +70,7 @@ export async function applyRetention(db: D1Database, project: string, cutoff: nu
    SELECT e.issue,json_extract(candidate.value,'$.title') title FROM json_each(?) candidate CROSS JOIN events e
    WHERE e.project=? AND e.id=json_extract(candidate.value,'$.id') AND e.occurrence=json_extract(candidate.value,'$.occurrence')
     AND e.id=(SELECT id FROM events WHERE project=e.project AND issue=e.issue ORDER BY received,id LIMIT 1)
-  ) UPDATE issues SET title=(SELECT title FROM headlines WHERE issue=issues.id) WHERE project=? AND id IN (SELECT issue FROM headlines)`, JSON.stringify(kept.slice(offset, offset + 50)), project, project));
+  ) UPDATE issues SET title=(SELECT title FROM headlines WHERE issue=issues.id) WHERE project=? AND id IN (SELECT issue FROM headlines)${limit?` AND NOT ${importedAlgorithmSql('issues')}`:''}`, JSON.stringify(kept.slice(offset, offset + 50)), project, project));
  }
  const copies = await db.prepare(transferInventory).first<{ inventory: string }>();
  const invalidation = await invalidateTransfersStatements(db);
@@ -94,9 +99,9 @@ export async function applyRetention(db: D1Database, project: string, cutoff: nu
   ...feedbackJobs,
   ...commitRetentionStatements(db,project,windows.commits,Date.now(),limit),
   ...eventJobs,
-  limit?statement(db, `UPDATE issues SET count=MAX(0,count-COALESCE(json_extract(?,'$."'||issues.id||'"'),0)),title=?,revision=revision+1
+  limit?statement(db, `UPDATE issues SET count=MAX(0,count-COALESCE(json_extract(?,'$."'||issues.id||'"'),0)),title=${expiredTitle},revision=revision+1
    WHERE project=? AND id IN (SELECT value FROM json_each(?))`, JSON.stringify(removedBy), RETAINED_HEADLINE, project, JSON.stringify(affected))
-   :statement(db, 'UPDATE issues SET count=(SELECT COUNT(*) FROM events WHERE project=issues.project AND issue=issues.id),title=?,revision=revision+1 WHERE project=? AND id IN (SELECT value FROM json_each(?))', RETAINED_HEADLINE, project, JSON.stringify(affected)),
+   :statement(db, `UPDATE issues SET count=(SELECT COUNT(*) FROM events WHERE project=issues.project AND issue=issues.id),title=?,revision=revision+1 WHERE project=? AND id IN (SELECT value FROM json_each(?))`, RETAINED_HEADLINE, project, JSON.stringify(affected)),
   limit?guard(db,`NOT EXISTS(SELECT 1 FROM events WHERE project=? AND ${selectedMatch})`,project,selected):guard(db, 'NOT EXISTS(SELECT 1 FROM events WHERE project=? AND received<?)', project, cutoff),
   ...headlines, ...mapJobs, ...exposureJobs,
   statement(db,'INSERT OR IGNORE INTO rer_portability_journal SELECT ?,? WHERE EXISTS(SELECT 1 FROM health_sessions WHERE project=? AND updated<?)',before.source_identity,sessionFence,project,windows.sessions),

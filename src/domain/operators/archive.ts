@@ -3,6 +3,7 @@ import { pathMappings } from '../path-mappings';
 import { canonical, grouping, hash, scrub } from '../privacy';
 import { deploymentInput, policyInput } from './validation';
 import { captureAuditKinds } from '../alerts/capture-history';
+import { knownAuditKinds } from '../sentry-import/known-errors';
 export const operatorTables:Record<string,string[]>={
  grouping_corrections:['id','project','kind','state','plan','created','updated'],
  event_grouping:['project','event','occurrence','original_issue','algorithm','basis','fingerprint','correction','direction'],
@@ -13,7 +14,7 @@ export const operatorTables:Record<string,string[]>={
  deployment_manifests:['project','release','environment','commit_sha','repository','deployed_at','created'],
 };
 export const operatorDefaults=(data:any)=>({...Object.fromEntries(Object.keys(operatorTables).map(name=>[name,[]])),...data});
-export const operatorAuditKinds=['issue_assigned','suppression_changed','grouping_applied','grouping_undone','deployment_registered',...captureAuditKinds];
+export const operatorAuditKinds=['issue_assigned','suppression_changed','grouping_applied','grouping_undone','deployment_registered',...captureAuditKinds,...knownAuditKinds];
 function assert(ok:unknown,message='Archive operator integrity'):asserts ok{if(!ok)throw new Error(message)}
 function fields(value:any,names:string[]){assert(value&&typeof value==='object'&&!Array.isArray(value)&&Object.keys(value).sort().join()===names.sort().join())}
 const integer=(n:any)=>Number.isSafeInteger(n)&&n>=0;
@@ -58,6 +59,10 @@ export async function validateOperators(data:any){
   if(captureAuditKinds.includes(r.kind)){
    fields(d,['issue']);const issue=issues.get(d.issue),key=JSON.stringify([r.project,d.issue,r.kind]);
    assert(uuid(r.id)&&issue?.project===r.project&&['js-frame-v1','python-frame-v1','go-frame-v1','sentry-chain-v1'].includes(issue.algorithm)&&!captureFacts.has(key));captureFacts.add(key);
+  }
+  if(knownAuditKinds.includes(r.kind)){
+   fields(d,['issue','known']);const [live,imported]=(r.kind==='import_known'?[d.issue,d.known]:[d.known,d.issue]).map((id:any)=>issues.get(id));
+   assert(uuid(r.id)&&live?.project===r.project&&imported?.project===r.project&&live.algorithm==='sentry-chain-v1'&&imported.algorithm==='sentry-import-v1');
   }
   if(r.kind==='issue_assigned'){fields(d,['issue','label','revision']);assert(issues.get(d.issue)?.project===r.project&&integer(d.revision)&&d.revision>0&&(d.label===null||typeof d.label==='string'&&d.label.length<=80&&scrub(d.label)===d.label))}
   if(r.kind==='suppression_changed'){fields(d,['policy','revision','field','mode','value','enabled']);assert(data.suppression_policies.some((p:any)=>p.id===d.policy&&p.project===r.project&&p.revision>=d.revision)&&integer(d.revision)&&d.revision>0&&[0,1].includes(d.enabled));policyInput({...d,enabled:d.enabled===1})}

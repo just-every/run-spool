@@ -11,6 +11,7 @@ import { ownerSession, ownerWrite } from '../../auth/session.server';
 import { ownerClaimConfig } from '../../editor/owner-claim-config.server';
 import type { ManagedBindings } from '../../editor/bindings';
 import { parseSentryOrganization, mappingVersion, sourceText } from './source';
+import { linkLiveIssues } from './known-errors';
 import { heldRecords, nothingHeld, type Held } from './release-order';
 import { organizationMapping } from './mapping';
 import { sentryTargets } from './targets';
@@ -263,6 +264,10 @@ export async function importDoorResponse(request: Request, env: ManagedBindings)
  const kid=path.startsWith(grantPrefix)?delegatedToken(request):null;
  const response = path.startsWith(grantPrefix) ? await (kid ? delegatedImport(request,env,kid) : grantResponse(request,env)) : path.startsWith(operatorPrefix) ? await operatorResponse(request, env) : null;
  // Imported issues take short IDs in first-seen order; issues an undo removed release theirs (TEAM-004).
- if (!kid && response?.ok && request.method === 'POST' && (action==='apply'||action==='undo')) await ensureShortIds(env.DB);
+ if (response?.ok && request.method === 'POST' && (action==='apply'||action==='undo')) {
+  if (!kid) await ensureShortIds(env.DB);
+  const {job}=await response.clone().json<{job?:{state:string}}>();
+  if (job && ['completed','undone','rolled_back'].includes(job.state)) await linkLiveIssues(env.DB);
+ }
  return response;
 }
