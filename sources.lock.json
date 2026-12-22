@@ -2663,7 +2663,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "b243f57e0cae4ad42acf10b86a6bda74ba7ccaf1caa1e34c5723c19d9cfda486",
+      "sha256": "748466ab329cf65939296cd01f8ee65409a1ca144a140619284c9d701466bc27",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4655,11 +4655,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "61e937adb087dcce3d5b4fd84f5ad9f26ea30aba18b769c2898c5d46809d081d",
+      "sha256": "ab0bae9bb597d0ff89b7221efe5a903648fafc126147662e730b742eae2c8f06",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "155288bca533441a2a4568cb3489b30210a2f9e25d6bf06bbd8128c1ac41dd8d",
+      "sha256": "2c480686ea252710b1dfbe1ab3f628d5faa567ebe9f13d22d078aedb2df7b88a",
       "executable": false
     },
     "rer-project.json": {
@@ -5819,7 +5819,7 @@
       "executable": false
     },
     "src/domain/agent-door/artifact-map.mjs": {
-      "sha256": "53d8bd2c3f03b7372573ace521e2daaccaf8e4f9a9ca896ad7e70ba12d874d20",
+      "sha256": "a33e1e456b6ce2276d6521bfc4e56f61bbea9deb37bd4e56ee80c521d58203af",
       "executable": false
     },
     "src/domain/agent-door/artifacts.ts": {

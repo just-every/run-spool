@@ -4,14 +4,14 @@ A project erasure now also finishes on an installation with a long agent history
 
 **On 0.7.80, do not erase a project before you have this update.** Version 0.7.80 made an erasure finish by itself, but we had measured it only with a short agent history. On an installation with 51,000 agent audit entries the erasure stayed at its first step, and Spool stopped answering for some seconds after most scheduled runs.
 
-- **What went wrong.** Before it deleted anything, the erasure searched the complete agent audit many times, partly inside the step that changes data, and copied the key of every record it keeps. We measured this on a local installation with the same number of records. That it is what overloaded the hosted database is likely, not proved.
+- **What went wrong.** Before it deleted anything, the erasure searched the complete agent audit many times, partly inside the step that changes data, and copied the key of every record it keeps. We measured this on a local installation with a similar number of records. That it is what overloaded the hosted database is likely, not proved.
 - **The audit is now read in short pages before the step.** The step itself reads only the entries added since. Kept records are counted in the first and last step and no longer copied.
-- **Measured** on a local installation with 51,410 audit, 51,410 usage, 13,271 history and 3,244 event records:
+- **Measured** on a local installation with 51,413 audit, 51,413 usage, 13,277 history and 3,248 event records, both versions side by side:
 
 | | 0.7.80 | 0.7.81 |
 | --- | --- | --- |
-| Longest step | 18.1 s | 0.26 s |
-| Longest single read | 11.0 s | 0.29 s |
+| Longest step | 14.1 s | 0.16 s |
+| Longest single read | 8.7 s | 0.11 s |
 | Database rows read | 56.8 million | 1.7 million |
 | Database rows written | 361,487 | 3,342 |
 
