@@ -54,7 +54,14 @@ every step the scheduled run checks for:
 | `policy_blocked` | company policy now blocks deletion | by itself when policy allows it |
 | `agent_revoked`, `consent_revoked` | the agent or the consent was revoked | an owner finishes it |
 | `sponsor_unavailable` | the person who asked is no longer an active owner | an owner finishes it |
-| `step_failed` | a step failed and changed nothing | tried again every minute |
+| `step_failed` | a step failed and changed nothing | tried again, see below |
+| `database_failed` | the database refused or lost a step, which changed nothing | tried again, see below |
+| `step_unfinished` | a step ended without saving why, as when the database is overloaded | tried again, see below |
+
+After a failed step the scheduled run waits 2 minutes, then 4, 8, 16, 32 and at
+most 60, so that a step the database cannot carry leaves it free for everyone
+else. The receipt names the time of the next try. A step that commits ends the
+wait, and **Finish it now** or `spool.privacy.continue` never waits.
 
 The receipt carries `stopped` with that reason, since when and a sentence, or
 null. The same receipt answers `spool.privacy.continue`, `GET /api/erasures`

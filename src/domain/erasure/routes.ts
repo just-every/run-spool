@@ -8,7 +8,7 @@ import { ErasureError } from '../../modules/erasure/index.mjs';
 import { hash } from '../privacy';
 import { deniedResponse } from '../denied-response';
 import { erasureExceptions } from './declaration';
-import { erasureCustody } from './custody';
+import { databaseFailed, erasureCustody, recordStop } from './custody';
 import { projectErasureService, startProjectErasure, resumeProjectErasure, projectReceipt, receiptView } from './service';
 
 // Owner-only ERASE-001 (Base BASE-DATA-003) project erasure. These routers check their own
@@ -83,6 +83,10 @@ erasureReceiptRoutes.post('/:id/resume', async c => {
   if (error instanceof ErasureError && error.code === 'erasure_busy') {
    const receipt = await (await projectErasureService(c.env.DB,c.env.SESSION_SECRET)).receipt(c.req.param('id'));
    return c.json(await projectReceipt(c.env.DB, receipt), receipt.phase === 'complete' ? 200 : 202);
+  }
+  if (databaseFailed(error)) {
+   await recordStop(c.env.DB, c.req.param('id'), 'database_failed').catch(() => {});
+   return c.json({ error: 'The database failed during this step, so nothing was changed. The erasure stays open and the scheduled run tries it again.' }, 503);
   }
   return failure(c, error);
  }

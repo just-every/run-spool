@@ -1,6 +1,6 @@
 import { statement, guard, insist, ErasureError } from './sql.mjs';
 import { collect, checkDeclared } from './plan.mjs';
-import { readScope, readRedaction, scopeStatements, retainStatements, forgetScope } from './scope.mjs';
+import { readScope, readRedaction, scopeStatements, retainStatements, retainedChecks, forgetScope } from './scope.mjs';
 import { rootValues, rootStatements } from './root.mjs';
 import { cleanupStatements, deletionStatements } from './cascade.mjs';
 import { verificationStatements, rootGoneStatement } from './verification.mjs';
@@ -48,8 +48,8 @@ export async function settle(ctx, d, id) {
     batch.push(guard(db, 'NOT EXISTS(SELECT 1 FROM rer_erasure_blobs WHERE operation=?)', id), completeStatement(db, id, new Date().toISOString()),
       ...cleanupStatements(ctx, d, plan, op.label), ...await verificationStatements(db, d, plan, id, op.label, { final: true }));
     if (!d.root.redact) batch.push(rootGoneStatement(db, d, plan));
-    batch.push(forgetScope(db, id));
-  }
+    batch.push(...await retainedChecks(db, d, id), forgetScope(db, id));
+  } else batch.push(...await retainedChecks(db, d, id));
   batch.push(db.prepare('DELETE FROM rer_erasure_guard'));
   try { await db.batch(batch); }
   catch (error) {

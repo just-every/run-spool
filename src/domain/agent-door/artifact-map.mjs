@@ -62,9 +62,9 @@ const calls=mentions('agent_door_calls',['key','outcome']);
 const approvals=mentions('agent_door_approvals',['saved','approvals','result']);
 const reviews=mentions('agent_door_reviews',['saved','marked_by']);
 const audits=mentions('agent_door_audit',['row','evidence']);
-// The audit is the longest table and the only one no index can search, so the
-// decisions about the subject are read once and handed to every selection as ?2.
-const related=`SELECT decision_id FROM agent_door_calls WHERE ${calls} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE ${approvals} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews WHERE ${reviews} UNION SELECT id FROM agent_door_audit WHERE ${audits}`;
+// The audit is the longest table and no index can search it, so the decisions about
+// the subject are read once, the audit's in pages, and every selection gets them as ?2.
+const related=`SELECT decision_id FROM agent_door_calls WHERE ${calls} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_approvals WHERE ${approvals} UNION SELECT json_extract(saved,'$.decision_id') FROM agent_door_reviews WHERE ${reviews}`;
 const decisions='SELECT value FROM json_each(?2)';
 const match=(sql)=>({sql,params:sql.includes('?2')?['values','decisions']:['values']});
 export const installerGrantTable='agent_door_installer_grants';
@@ -73,17 +73,17 @@ export const installerIssueTarget='spool_installer_issue_target';
 export const installerReplayRetention={table:'spool_installer_request_receipts',reason:'One-way request digests and expiry times preserve the signed-request replay window. Later issuance prunes expired digests. They contain no project or personal values.'};
 export const installerGrantTables=[installerGrantTable,installerGrantBindings,installerIssueTarget,installerReplayRetention.table];
 const highWaterReason='Private Business and installation policy high-water mark. It retains sequence, revision, time and authority digests to reject stale adoption after erasure.';
-export function nativeAgentArtifacts(operator=false) {return {decisions:{sql:related,params:['values']},artifacts:[
+export function nativeAgentArtifacts(operator=false) {return {decisions:{sql:related,params:['values'],log:{table:'agent_door_audit',key:'sequence',id:'id',where:audits}},artifacts:[
  qualificationArtifact,
  {table:'agent_door_retired_refs',columns:['digest','marker'],unrelated:'Value-free suppression digests and erasure markers; they hold no personal value.'},
  {table:'agent_door_effect_head',columns:['id','business','installation','seq','revision','authority','iat'],unrelated:highWaterReason},
  {table:'agent_door_state',columns:['id','envelope','local_document','local_revision','local_paused','decision_lock','decision_until'],...operator?{retire:{refs:'policyRefs'}}:{unrelated:'Installation policy without selected-subject references is retained. The native hook retires matching references in the same transaction; revision, Pause and admission-lease metadata remain.'}},
  {table:'agent_door_agents',columns:['id','name','specialist','sponsor','sponsor_name','revoked','window','requests','tombstone'],...operator?{match:match(mentions('agent_door_agents',['sponsor','sponsor_name']))}:{unrelated:'Non-person agent identities and native sponsors belong to installation authority, not the erased project.'}},
  {table:'agent_door_calls',columns:['agent','key','digest','decision_id','created_at','state','outcome','expires_at'],match:match(`decision_id IN (${decisions})`)},
- {table:'agent_door_audit',columns:['sequence','id','at','agent','classes','row','evidence'],match:match(`id IN (${decisions}) OR json_extract(row,'$.decision_id') IN (${decisions}) OR json_extract(row,'$.replay_of') IN (${decisions})`)},
+ {table:'agent_door_audit',appended:'sequence',columns:['sequence','id','at','agent','classes','row','evidence'],match:match(`id IN (${decisions}) OR json_extract(row,'$.decision_id') IN (${decisions}) OR json_extract(row,'$.replay_of') IN (${decisions})`)},
  {table:'agent_door_approvals',columns:['id','state','saved','approvals','result','version'],match:match(`json_extract(saved,'$.decision_id') IN (${decisions}) OR ${approvals}`)},
  {table:'agent_door_reviews',columns:['id','state','saved','marked_by','marked_at'],match:match(`json_extract(saved,'$.decision_id') IN (${decisions}) OR ${reviews}`)},
- {table:'agent_door_events',columns:['sequence','id','uri','event'],match:match(`${mentions('agent_door_events',['uri','event'])} OR json_extract(event,'$.decision_id') IN (${decisions})`)},
+ {table:'agent_door_events',appended:'sequence',columns:['sequence','id','uri','event'],match:match(`${mentions('agent_door_events',['uri','event'])} OR json_extract(event,'$.decision_id') IN (${decisions})`)},
  {table:'agent_door_usage',columns:['decision_id','at','seed','specialist','agent','classes'],match:match(`decision_id IN (${decisions})`)},
  {table:'agent_door_replay_aliases',columns:['agent','alias','call_id','tombstone'],unrelated:'Installation-private HMAC aliases and value-free tombstones only; native exports and restore exclude this custody.'},
  {table:'agent_door_relay',columns:['sequence','decision_id','business'],unrelated:'Value-free decision IDs and installation Business ID; projections are read from the erasure-aware audit. Business custody is external and retires through tombstone pulls, stop, authority and unreachable rules.'},

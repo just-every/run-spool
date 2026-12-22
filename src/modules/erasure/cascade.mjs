@@ -1,6 +1,6 @@
 import { statement, quote, guard, insist, ErasureError } from './sql.mjs';
 import { rootStatements } from './root.mjs';
-import { readScope, scopeStatements, retainStatements } from './scope.mjs';
+import { readScope, scopeStatements, retainStatements, retainedChecks } from './scope.mjs';
 import { verificationStatements, childAbsenceStatements } from './verification.mjs';
 import { collect, matchSql, checkDeclared } from './plan.mjs';
 import { auditStatements } from './audit.mjs';
@@ -72,13 +72,14 @@ async function sliceStep(ctx, d, op, entries, { first = null, rest = null } = {}
   const plan = await slicePlan(db, d, JSON.parse(op.subject), entries);
   const batch = [db.prepare('PRAGMA defer_foreign_keys=ON'),
     guard(db, "EXISTS(SELECT 1 FROM rer_erasure_operations WHERE id=? AND step=? AND phase='deleting')", id, op.step),
-    ...await fence.transfers(), ...await retainStatements(db, d, id)];
+    ...await fence.transfers(), ...await retainStatements(db, d, id, Boolean(first))];
   batch.push(...await scopeStatements(db, d, first ?? plan, id, first ? [...entries, first.root] : entries, { whole: Boolean(first) }));
   if (first) batch.push(...await firstStatements(ctx, d, plan, op.label, { id: op.id, at: op.requested_at }));
   batch.push(...await verificationStatements(db, d, plan, id, op.label));
   batch.push(...cleanupStatements(ctx, d, plan, op.label, { relabel: false }));
   batch.push(...await deletionStatements(ctx, d, plan, entries, id, deleted));
   batch.push(...await verificationStatements(db, d, plan, id, op.label, { intake: false }));
+  batch.push(...await retainedChecks(db, d, id, Boolean(first)));
   if (rest) batch.push(...queueStatements(db, id, rest));
   else batch.push(consumeStatement(db, id, entries.at(-1).seq));
   batch.push(progressStatement(db, id, op.step, deleted), db.prepare('DELETE FROM rer_erasure_guard'));
@@ -124,7 +125,7 @@ export async function step(ctx, d, id, { rows = 500 } = {}) {
   batch.push(...cleanupStatements(ctx, d, plan, op.label));
   batch.push(...await deletionStatements(ctx, d, plan, take, id, deleted));
   batch.push(...await finalStatements(ctx, d, plan, id, op.label, now, deleted));
-  batch.push(clearQueue(db, id), progressStatement(db, id, op.step, deleted), db.prepare('DELETE FROM rer_erasure_guard'));
+  batch.push(...await retainedChecks(db, d, id), clearQueue(db, id), progressStatement(db, id, op.step, deleted), db.prepare('DELETE FROM rer_erasure_guard'));
   try { await db.batch(batch); }
   catch (error) {
     if (/erasure_scope_changed/.test(String(error?.message ?? error))) return 'changed';

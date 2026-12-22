@@ -12,7 +12,7 @@ import { nativeProject } from '../sentry-import/mapping';
 import { projectErasure, erasureExceptions } from './declaration';
 import { ownerErasureService } from './owner-service';
 import { businessCustodyEdges } from './business-custody';
-import { erasureCustody, recordProgress, stoppedView, type Stopped } from './custody';
+import { erasureCustody, recordProgress, stoppedView, type Stopped, type Tries } from './custody';
 
 const IMPORT_DESTINATION = 'spool-owner';
 
@@ -23,9 +23,9 @@ export async function projectErasureService(db: D1Database, secret: string) {
 }
 
 // Counts, times, what is holding it and declared exceptions only: no label, subject or stored value.
-export function receiptView(receipt: any, stopped: Stopped | null = null) {
+export function receiptView(receipt: any, stopped: Stopped | null = null, tries: Tries | null = null) {
  const { id, phase, planned, deleted, retained, blobs, requestedAt, committedAt, completedAt, seconds } = receipt;
- return { id, phase, planned, deleted, retained, blobs, requestedAt, committedAt, completedAt, seconds, stopped: stoppedView(stopped), exceptions: receipt.entity === 'end-user' ? [
+ return { id, phase, planned, deleted, retained, blobs, requestedAt, committedAt, completedAt, seconds, stopped: stoppedView(stopped, tries), exceptions: receipt.entity === 'end-user' ? [
   'Only exact retained event identities and literally equal session DIDs are matched; the retained-scope list names uncorrelatable stores.',
   'The existing portability redaction checkpoint refuses pre-erasure archives here, or with a trusted later journal on a fresh installation.',
   'Downloaded copies, delivered messages, provider backups and future captures are outside this operation.',
@@ -100,7 +100,8 @@ export async function startProjectErasure(db: D1Database, project: string, planH
 
 /** The receipt as its owner and the agent that asked for it read it. */
 export async function projectReceipt(db: D1Database, receipt: { id: string }) {
- return receiptView(receipt, (await erasureCustody(db, receipt.id)).stopped);
+ const { stopped, tries } = await erasureCustody(db, receipt.id);
+ return receiptView(receipt, stopped, tries);
 }
 
 export async function resumeProjectErasure(db: D1Database, id: string, secret: string) {

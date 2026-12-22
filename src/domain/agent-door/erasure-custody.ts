@@ -27,8 +27,8 @@ export async function erasureCustody(db: D1Database, ctx: ToolContext, project: 
   OR EXISTS(SELECT 1 FROM audit WHERE project IS NULL AND detail='{"erasure":"pending"}')`)
   .bind(subjects, targetIdentity('spool-owner', 'project', project));
 
- const tables = projectAgentArtifacts.artifacts.filter(item => 'match' in item);
- const decisions = await relatedDecisions(db, projectAgentArtifacts, { values: subjects });
+ const tables = projectAgentArtifacts.artifacts.flatMap(item => 'match' in item && item.match ? [{ table: item.table, match: item.match }] : []);
+ const { ids: decisions } = await relatedDecisions(db, projectAgentArtifacts, { values: subjects });
  const queries = tables.map(({ table, match }) => {
   const decision = decisionColumn[table];
   if (!decision) throw new ToolRefusal('erasure_evidence_unavailable');

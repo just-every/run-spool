@@ -20,11 +20,17 @@ export interface AgentArtifact {
   columns: readonly string[]
   match?: { sql: string; params: readonly string[] }
   unrelated?: string
+  /** An integer key in whose order rows are only ever added, never changed or removed by the application. Such a log is
+   * searched in pages before the erasure step, and the step itself searches only the rows added since. */
+  appended?: string
   retire?: { refs: string }
 }
-/** `decisions` selects one column of decision ids about the subject. It runs once, and a match may then name the
- * JSON list as the parameter `decisions` instead of repeating the search of the whole audit in every selection. */
-export interface AgentArtifactMap { artifacts: readonly AgentArtifact[]; decisions?: { sql: string; params: readonly string[] } }
+/** `decisions` selects the ids of the decisions about the subject, once; `log` names the appended table that holds more
+ * of them. A match binds the complete JSON list as the parameter `decisions` instead of repeating the search. */
+export interface AgentArtifactMap {
+  artifacts: readonly AgentArtifact[]
+  decisions?: { sql: string; params: readonly string[]; log?: { table: string; key: string; id: string; where: string } }
+}
 export interface AgentErasureOptions {
   secret: string
   /** The existing native subject/installation fence. Native effects must enforce it in their transaction too. */
@@ -111,11 +117,37 @@ function replacements(table: string, row: Row, tombstone: Tombstone): Row {
   throw new Error('agent_erasure_unsupported_table:' + table)
 }
 const ordered = (sql: string) => 'WITH related(id) AS (' + sql + ') SELECT DISTINCT id FROM related WHERE id IS NOT NULL ORDER BY id'
-/** The decision ids about one subject, as the JSON list a match binds. */
+// One page is one short read, so other requests get their turn at the database between pages.
+const LOG_PAGE = 5000
+interface Log { table: string; key: string; before: number; last: number }
+async function openLog(db: D1Database, table: string, key: string): Promise<Log> {
+  const ends = await db.prepare(`SELECT (SELECT min(${quote(key)}) FROM ${quote(table)}) AS first,(SELECT max(${quote(key)}) FROM ${quote(table)}) AS last`).first<{ first: number | null; last: number | null }>()
+  return { table, key, before: (ends?.first ?? 1) - 1, last: ends?.last ?? 0 }
+}
+async function readLog<T>(db: D1Database, { table, key, before, last }: Log, select: string, where: string, values: Cell[]) {
+  const found: T[] = []
+  for (let from = before; from < last; from += LOG_PAGE) {
+    found.push(...(await db.prepare(`SELECT ${select} FROM ${quote(table)} WHERE ${quote(key)}>${from} AND ${quote(key)}<=${Math.min(from + LOG_PAGE, last)} AND (${where})`).bind(...values).all<T>()).results)
+  }
+  return found
+}
+const subjectValues = (params: readonly string[], subject: Record<string, Cell>) => params.map(key => {
+  if (!(key in subject)) throw new Error('agent_erasure_subject_value:' + key)
+  return subject[key]!
+})
+const unchanged = (db: D1Database, condition: string, ...values: Cell[]) => db.prepare('SELECT CASE WHEN ' + condition + ' THEN 1 ELSE json_extract(\'[]\', \'$[agent_erasure_scope_changed\') END').bind(...values)
+const sameIds = (sql: string) => '(SELECT json_group_array(id) FROM (' + ordered(sql) + '))=?'
+const nothingAdded = ({ table, key, last }: Log, where: string) => `NOT EXISTS(SELECT 1 FROM ${quote(table)} WHERE ${quote(key)}>${last} AND (${where}))`
+/** The decision ids about one subject as the JSON list a match binds, and the checks that repeat inside the step. */
 export async function relatedDecisions(db: D1Database, map: AgentArtifactMap, subject: Record<string, Cell>) {
-  const { sql, params } = map.decisions!
-  for (const key of params) if (!(key in subject)) throw new Error('agent_erasure_subject_value:' + key)
-  return JSON.stringify((await db.prepare(ordered(sql)).bind(...params.map(key => subject[key]!)).all<{ id: string }>()).results.map(row => row.id))
+  const { sql, params, log } = map.decisions!, values = subjectValues(params, subject)
+  const opened = log && await openLog(db, log.table, log.key)
+  const direct = (await db.prepare(ordered(sql)).bind(...values).all<{ id: string }>()).results.map(row => row.id)
+  const logged = opened ? await readLog<{ id: string }>(db, opened, quote(log!.id) + ' AS id', log!.where, values) : []
+  return {
+    ids: JSON.stringify([...new Set([...direct, ...logged.map(row => row.id)])].sort()),
+    checks: [unchanged(db, sameIds(sql), ...values, JSON.stringify(direct)), ...opened ? [unchanged(db, nothingAdded(opened, log!.where), ...values)] : []],
+  }
 }
 /** Compile redaction into the seed's EXISTING native-erasure transaction.
  * The snapshot guard refuses a changed selection, rather than erasing a stale read.
@@ -139,28 +171,27 @@ export async function agentErasureStatements(input: {
   }
   const out: D1PreparedStatement[] = []
   if (map.decisions) {
-    const { sql, params } = map.decisions, ids = await relatedDecisions(db, map, subject)
+    const { ids, checks } = await relatedDecisions(db, map, subject)
     subject = { ...subject, decisions: ids }
-    out.push(db.prepare('SELECT CASE WHEN (SELECT json_group_array(id) FROM (' + ordered(sql) + '))=? THEN 1 ELSE json_extract(\'[]\', \'$[agent_erasure_scope_changed\') END')
-      .bind(...params.map(key => subject[key]!), ids))
+    out.push(...checks)
   }
   // Materialize every selection before changing a table another selection joins.
-  const selections = await Promise.all(map.artifacts.filter(item => item.match).map(async item => {
-    const params = item.match!.params.map(key => {
-      if (!(key in subject)) throw new Error('agent_erasure_subject_value:' + key)
-      return subject[key]!
-    })
-    const rows = (await db.prepare('SELECT rowid AS _rowid,* FROM ' + quote(item.table) + ' WHERE ' + item.match!.sql).bind(...params).all<Row>()).results
-    return { item, params, rows }
-  }))
+  const selections: { item: AgentArtifact; params: Cell[]; rows: Row[]; log?: Log }[] = []
+  for (const item of map.artifacts.filter(item => item.match)) {
+    const params = subjectValues(item.match!.params, subject), select = 'rowid AS _rowid,*', where = item.match!.sql
+    const log = item.appended ? await openLog(db, item.table, item.appended) : undefined
+    const rows = log ? await readLog<Row>(db, log, select, where, params)
+      : (await db.prepare('SELECT ' + select + ' FROM ' + quote(item.table) + ' WHERE ' + where).bind(...params).all<Row>()).results
+    selections.push({ item, params, rows, log })
+  }
   // No new guard table: use SQLite's malformed-JSON assertion inside the native batch.
-  for (const { item, params, rows } of selections) {
-    out.push(db.prepare('SELECT CASE WHEN (SELECT json_group_array(rowid) FROM (SELECT rowid FROM ' + quote(item.table) + ' WHERE ' + item.match!.sql + ' ORDER BY rowid))=? THEN 1 ELSE json_extract(\'[]\', \'$[agent_erasure_scope_changed\') END')
-      .bind(...params, JSON.stringify(rows.map(row => row._rowid).sort((a, b) => Number(a) - Number(b)))))
+  for (const { item, params, rows, log } of selections) {
+    out.push(log ? unchanged(db, nothingAdded(log, item.match!.sql), ...params)
+      : unchanged(db, '(SELECT json_group_array(rowid) FROM (SELECT rowid FROM ' + quote(item.table) + ' WHERE ' + item.match!.sql + ' ORDER BY rowid))=?',
+        ...params, JSON.stringify(rows.map(row => row._rowid).sort((a, b) => Number(a) - Number(b)))))
     for (const row of rows) {
       const equal = item.columns.map(column => quote(column) + ' IS ?').join(' AND ')
-      out.push(db.prepare('SELECT CASE WHEN EXISTS(SELECT 1 FROM ' + quote(item.table) + ' WHERE rowid=? AND ' + equal + ') THEN 1 ELSE json_extract(\'[]\', \'$[agent_erasure_scope_changed\') END')
-        .bind(row._rowid!, ...item.columns.map(column => row[column]!)))
+      out.push(unchanged(db, 'EXISTS(SELECT 1 FROM ' + quote(item.table) + ' WHERE rowid=? AND ' + equal + ')', row._rowid!, ...item.columns.map(column => row[column]!)))
     }
   }
   if (refs.length || selections.some(selection => selection.rows.length)) out.push(...await input.checkpoint())

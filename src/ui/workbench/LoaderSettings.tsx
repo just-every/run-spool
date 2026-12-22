@@ -5,10 +5,17 @@ import type { LoaderOptions } from '../../domain/loader/options';
 
 export function LoaderSettings({ project, keyHash, request, run, busy }: { project: string; keyHash: string; request: Request; run: Run; busy: boolean }) {
  const [snapshot, setSnapshot] = useState<{ revision: number; settings: LoaderOptions; versions: string[] } | null>(null);
- const [publicKey, setPublicKey] = useState(''), [endpoint, setEndpoint] = useState(''), [saved, setSaved] = useState(false), [matches, setMatches] = useState(false);
+ const [publicKey, setPublicKey] = useState(''), [endpoint, setEndpoint] = useState(''), [saved, setSaved] = useState(false), [failure, setFailure] = useState(''), [matches, setMatches] = useState(false);
  const path = `/api/projects/${project}/keys/${keyHash}/loader`;
- useEffect(() => { setEndpoint(location.origin); void run(async () => setSnapshot(await request(path))); }, [path]);
+ // Reading must not take the workbench's busy lock: that would disable the buttons beside it just as someone clicks one.
+ useEffect(() => {
+  let active = true;
+  setEndpoint(location.origin);
+  request(path).then(value => { if (active) setSnapshot(value); }, error => { if (active) setFailure(error instanceof Error ? error.message : 'Browser loader settings could not be read.'); });
+  return () => { active = false; };
+ }, [path, request]);
  useEffect(() => { let active = true; setMatches(false); if (/^[a-f0-9]{64}$/.test(publicKey)) void crypto.subtle.digest('SHA-256', new TextEncoder().encode(publicKey)).then(bytes => { if (active) setMatches([...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('') === keyHash); }); return () => { active = false; }; }, [publicKey, keyHash]);
+ if (failure) return <p role="alert">{failure}</p>;
  if (!snapshot) return <p>Loading browser loader settings…</p>;
  const change = (name: keyof LoaderOptions, value: string | number | boolean) => { setSaved(false); setSnapshot({ ...snapshot, settings: { ...snapshot.settings, [name]: value } }); };
  return <section aria-label="Browser loader settings"><h3>Browser loader</h3><p>The loader ships this installation’s official Sentry browser SDK. Tracing, replay and feedback are off until you enable them. Settings take effect on the next script load.</p>

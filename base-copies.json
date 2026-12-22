@@ -2319,7 +2319,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/erasure.ts": {
-          "sha256": "c9258ca853b682e4c44c7b9f4156f1bf321aadfe5bd93e11516c52d61ca6c50e",
+          "sha256": "d425b7120c337645d15b7037ff8de551c3057151376b75d897d804d21be37980",
           "mode": "100644"
         },
         "src/modules/agent-door/events.ts": {
@@ -2863,11 +2863,11 @@
           "mode": "100644"
         },
         "src/modules/erasure/cascade.mjs": {
-          "sha256": "2205882b2fde756d67ed18b46f45733f2f6911e07bd4a1a69496270df68fac76",
+          "sha256": "52fe1214995db9bc3ab4e96a7620a3dbcce42b9de537291c7164490464f5037c",
           "mode": "100644"
         },
         "src/modules/erasure/completion.mjs": {
-          "sha256": "635bc26861042f4ca07b7863bb3b8599366e51aa6b84fddcdda211c99b9740f1",
+          "sha256": "65b6e17d3ed9da1cc466c21850451f53346d2a4db23417f85067d5beeab5f891",
           "mode": "100644"
         },
         "src/modules/erasure/fence.mjs": {
@@ -2879,7 +2879,7 @@
           "mode": "100644"
         },
         "src/modules/erasure/index.mjs": {
-          "sha256": "7ff344d57f5e6c5f2d042e7fd2c17bc9a49fb16463de9a644e918bcf6f5edf2e",
+          "sha256": "2f18ff750b12b64aa31579be99605db1342c8e6a0ea1b08b1b36c9bec66d8102",
           "mode": "100644"
         },
         "src/modules/erasure/order.mjs": {
@@ -2895,7 +2895,7 @@
           "mode": "100644"
         },
         "src/modules/erasure/scope.mjs": {
-          "sha256": "1971e02892e093f9770727044bf884485bc293a3cab54ba3446c08d5fadb469f",
+          "sha256": "88559edd911bb9227e90ac820fe619aca06a1f7fef8823b4b1f3482097c0c30a",
           "mode": "100644"
         },
         "src/modules/erasure/sql.mjs": {
@@ -2903,7 +2903,7 @@
           "mode": "100644"
         },
         "src/modules/erasure/verification.mjs": {
-          "sha256": "bd1f6ca698b1c2c075bb2ac2cc7b5df14e1b6d8fad72f7adc362bd34377e16c3",
+          "sha256": "c7cda140f26c2bac4dec52f8a8475e0625cf9f521f5e42b65e4611813ff39f43",
           "mode": "100644"
         }
       }

@@ -15,6 +15,10 @@ async function plantOccurrences(app,project,count){
  for(let from=0;from<count;from+=500)await app.DB.prepare(`INSERT INTO events(id,project,issue,release,release_seq,build,environment,payload,digest,diagnostic,received,occurrence) ${range(from,from+500)} SELECT 'synthetic-'||i,?,printf('%064x',i/10),'1.0.0',1,'web','test','{}','synthetic','{}',?+i*1000,'synthetic-'||i FROM s`).bind(project,start).run();
 }
 
+// The agent audit of an installation at work for months, most of it about other projects.
+const plantHistory=(app,project,count)=>app.DB.prepare(`INSERT INTO agent_door_audit(id,at,agent,classes,row,evidence) WITH RECURSIVE s(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM s WHERE i<${count})
+ SELECT 'history-'||i,?,'history','[]',json_object('id','history-'||i,'decision','allowed','classes',json('[]'),'about',CASE i%1000 WHEN 0 THEN ? ELSE 'other-project' END),NULL FROM s`).bind(new Date().toISOString(),project).run();
+
 /** An agent erases a small and a large project within hosted D1's limits. The scheduled run alone
  * finishes both, while another agent goes on reading and everything that holds an erasure shows in its receipt. */
 export async function hostedErasure(){
@@ -84,8 +88,18 @@ export async function hostedErasure(){
   const released=await receipt(third.id);assert.equal(released.phase,'complete');assert.equal(released.stopped,null);
   await app.adopt();
 
+  // A database that cannot carry a step: the receipt says so, the scheduled run leaves it alone for a while, and an owner need not wait.
+  const fifth=await erase(await create('Failing database'));
+  await app.DB.prepare("CREATE TRIGGER synthetic_outage BEFORE UPDATE ON rer_erasure_operations BEGIN SELECT RAISE(ABORT,'synthetic outage'); END").run();
+  await assert.rejects(sweep());
+  const failing=await receipt(fifth.id);
+  assert.equal(failing.phase,'deleting');assert.deepEqual(failing.deleted,{});assert.equal(failing.stopped.reason,'database_failed');
+  await app.DB.prepare('DROP TRIGGER synthetic_outage').run();await sweep();
+  assert.equal((await receipt(fifth.id)).stopped.message,failing.stopped.message,'the next run waits as the receipt says');
+  assert.equal(done(await carryOn(fifth.id)).phase,'complete');
+
   // A large project takes several scheduled runs, each within the limits, and is complete only once it is gone.
-  const large=await create('Large project');await plantOccurrences(app,large,9000);
+  const large=await create('Large project');await plantOccurrences(app,large,9000);await plantHistory(app,large,12_000);
   const fourth=await erase(large);
   await elsewhere(large,fourth.requestedAt);
   let runs=0,state;
