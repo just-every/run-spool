@@ -50,6 +50,7 @@ export async function protocolContract(){
    const names=first.tools.map(tool=>tool.name);
    assert.ok(names.length>0,'The compatibility comparison uses an offered, nonempty native catalogue');
    assert.deepEqual(names,[...names].sort());assert.equal(new Set(names).size,names.length);
+   for(const tool of first.tools)assert.doesNotMatch(tool.description,/^undefined/,`${tool.name} says what it does and when to use it`);
    console.log(`PROBE BASE-AGENT-001 1 ${phase}: signed modern discovery before initialize -> supported versions, capabilities, serverInfo and specialist instructions`);
 
    for(const legacyClient of [false,true]){
