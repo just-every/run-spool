@@ -19,6 +19,8 @@ export async function legacyAgentResponse(request:Request,env:Bindings):Promise<
  const args:Record<string,unknown>={project};
  if(request.method==='GET'&&tail.length===3&&tail[0]==='issues'){
   name={packet:'packets.read',occurrences:'occurrences.list','affected-users':'affected.read'}[tail[2]];args.issue=decodeURIComponent(tail[1]);
+  // The packet route and the command line keep the whole packet.
+  if(tail[2]==='packet')args.detail='full';
  }
  if(request.method==='POST'&&tail.join('/')==='grouping-proposals'){
   name='proposals.create';Object.assign(args,await request.json(),{project,idempotency_key:request.headers.get('idempotency-key')});

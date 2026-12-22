@@ -11,6 +11,7 @@ import { catalogue, occurrenceResult, affectedResult } from './catalogue.mjs';
 import { nativeCall,authorizeNative } from './native';
 import { spoolTarget } from './targets';
 import { withIssueLinks } from './issue-links';
+import { packetSummary } from './packet-summary';
 import { markErasing } from './erasure-fence';
 import { erasureApprovalItems, erasureEffectProducer } from './erasure-effects';
 import { repairLink,boundedText,overRepairLimit } from '../repairs/input';
@@ -51,7 +52,7 @@ const toolHelp:Record<string,string>={
  'spool.issues.discussion':'Read comments and activity. Pass next as cursor to read older activity.',
  'spool.issues.comment':'Add a private note to the issue timeline. Nobody outside the project is told. Read notes with spool.issues.discussion; issue search does not cover them.',
  'spool.issues.export':'Export up to 10000 matching issues in one read, as json or csv. Same q as spool.issues.search. Rows carry state, first and last seen and resolution_release. json adds regressions, csv any resolving commit. Includes titles, so check them for personal data before sharing.',
- 'spool.packets.read':'Read the evidence for one issue by id or short id: the ten newest events with frames, steps and tags, first and last release, linked commits, repairs, affected users and what is missing (gaps, loss). Use it to work out a cause. events[].currentLookup[].original gives the original source file, line, column and function of each frame when a source map matches; otherwise status says why not. For older or particular events use spool.occurrences.list. For state and revision alone use the smaller spool.issues.read.',
+ 'spool.packets.read':'Read the evidence for one issue by id or short id: its newest event with frames, steps and tags, a line for each of the nine before it, first and last release, linked commits, repairs, affected users and what is missing (gaps). Use it to work out a cause. Pass detail full only when the newest event is not enough: it gives the same evidence for all ten, grouping and recent loss, and can be ten times longer. events[0].currentLookup[].original gives the original source file, line, column and function of each frame when a source map matches; otherwise status says why not. For older or particular events use spool.occurrences.list. For state and revision alone use the smaller spool.issues.read.',
  'spool.occurrences.list':'List single occurrences, 25 per page, with receipt time, release, top reported function and the last reported steps. To match a problem report, use its time with from and to and compare the steps. Several matches prove nothing about which one a person met. To check a fix, use issue, the fixed release and from. A captured tag in q, such as customer:NAME, shows whether one customer is affected: compare total with and without it. User identity is never returned. The answer repeats the filters it applied; unknown arguments are ignored. For source lines use spool.packets.read. For an SDK eventId use spool.occurrences.read.',
  'spool.feedback.read':'Read what customers wrote, 25 a page. association attached means the report names an exact event, with its issue in issueId. Pass issue for one issue. Reporter contact details are not returned. Nothing here sends a reply.',
  'spool.outcomes.read':'Count what intake accepted, filtered, rate limited or refused in the last 24 hours, by reason, for the whole project, with sending origins. Check it when an expected error does not arrive, and before trusting a count from a busy period: refused events belong to no issue and are missing from every total.',
@@ -259,6 +260,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      const args={...a};if(route==='access-member'){const target=await member(env,String(a.id));if(!target)throw new ToolRefusal('not_found');args.id=target.id;}
      result=await nativeCall(env,route,method,args,c,name);
      if(route==='projects'&&readOnly)result=await markErasing(env.DB,result);
+     if(route==='packet'&&a.detail!=='full')result=packetSummary(result);
      if(readOnly)result=withIssueLinks(env.AUTH_ORIGIN,route,a.project,result);
     }
     const id=String((route==='fixes'||route==='fix-advance')?result.id??a.id??'':route==='issue-comment'?a.issue:result?.reproducer??result?.id??a.issue??a.id??a.name??'');

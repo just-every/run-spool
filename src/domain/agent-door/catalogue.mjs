@@ -10,7 +10,7 @@ const bool={type:'boolean'};
 const object=(properties,required=Object.keys(properties))=>({type:'object',properties,required,additionalProperties:false});
 const fields=(properties,required)=>object({project:str,...properties},required??['project',...Object.keys(properties)]);
 // The native proposal check reports the exact missing stack before admission.
-const variant=object({stack:{...text,description:'Required. JSON.stringify of packet.events[i].event.frames.'},release:str,route:text},['release','route']);
+const variant=object({stack:{...text,description:'Required. JSON.stringify of events[i].event.frames from spool.packets.read. Events after the first carry frames only with detail full.'},release:str,route:text},['release','route']);
 const proposal={kind:{enum:['split','merge','rule']},source:str,revision:num,events:{type:'array',items:str,minItems:1,maxItems:200},target:str,targetRevision:num,policyRevision:num,rationale:text,variants:{type:'array',items:variant,minItems:1,maxItems:20},window:object({start:num,end:num}),policy:{type:'object'}};
 const grants={type:'array',items:object({project:str,role:{enum:['maintainer','member','read-only']}}),maxItems:100};
 const rule={name:str,enabled:bool,channel:{enum:['mail','webhook']},destination:str,kinds:{type:'array',items:{enum:['new_issue','regression','spike']}},windowMs:num,threshold:num,revision:num};
@@ -77,7 +77,7 @@ const definitions=[
  ['projects.verify_intake','POST','intake-proof',fields({release:str,build:str,ingestKeySha256:keyDigest}),false,['standard'],['ERR-004']],
  ['issues.list','GET','issues',fields({state:{enum:['open','all']},limit:{type:'integer',minimum:1,maximum:100}},['project']),true,['standard'],['ERR-007']],
  ['issues.read','GET','issue',fields({issue:str}),true,['standard'],['ERR-007']],
- ['packets.read','GET','packet',fields({issue:str}),true,['standard'],['ERR-007','AI-001']],
+ ['packets.read','GET','packet',fields({issue:issueName,detail:{enum:['summary','full'],description:'Defaults to summary.'}},['project','issue']),true,['standard'],['ERR-007','AI-001']],
  ['outcomes.read','GET','outcomes',fields({}),true,['standard'],['ERR-008']],
  ['issues.search','GET','issue-search',fields({q:eventSearch,status:issueStatus,release:str,sort:{enum:['priority','latest','occurrences']},cursor},['project']),true,['standard'],['ERR-007']],
  ['issues.export','GET','issue-export',fields({q:eventSearch,sort:str,format:{enum:['json','csv']}},['project']),true,['standard'],['ERR-007']],

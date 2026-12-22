@@ -17,6 +17,8 @@ export async function startMcp(config){
   const tools=Object.entries(aliases).flatMap(([name,native])=>{
    const tool=listed.tools.find(t=>t.name===native);if(!tool)return [];
    const properties={...tool.inputSchema.properties};delete properties.project;
+   // get_packet always returns the whole packet.
+   if(name==='get_packet')delete properties.detail;
    // This compatibility transport returns markdown content, so the native
    // structured output schema does not describe its response.
    const {outputSchema,...description}=tool;
