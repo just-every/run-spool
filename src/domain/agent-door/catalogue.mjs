@@ -18,6 +18,12 @@ const uuid={type:'string',pattern:'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][
 const eventId={...uuid,description:'Exact lowercase UUIDv4 from an accepted native SDK capture. This lookup hint grants no authority and proves no billing outcome.'};
 const label={type:['string','null'],maxLength:200};
 const issueId={type:'string',pattern:'^[a-f0-9]{64}$'};
+const shortIdSource='^[A-Za-z0-9][A-Za-z0-9_-]*-[0-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{1,13}$';
+// The rules live in eventQuery (src/domain/investigation/query.ts).
+const eventSearch={...text,description:'Space-separated terms that must all match one event. Plain words search type, message and stack. Fields: after: and before: (ISO receipt time, before is exclusive), release: (or release:latest), environment:, message:, error.type:, error.value:, function:, stack:, priority:. Quote values with spaces. Any other key:value matches a custom tag, so a misspelled field finds nothing.'};
+// An issue named by its full id or by the short id people quote, such as CHECKOUT-1A.
+const issueName={...str,description:'Full id or short id.'};
+const receiptTime=hint=>({...num,maximum:Number.MAX_SAFE_INTEGER,description:hint+' receipt time in Unix milliseconds.'});
 const issueState={enum:['open','acknowledged','resolved','suppressed']};
 const regression={anyOf:[object({release:label,build:label}),{type:'null'}]};
 export const occurrenceResult=object({
@@ -33,15 +39,15 @@ const impactLimit={type:'integer',minimum:1,maximum:25};
 const issueStatus={enum:['all',...issueState.enum]};
 const affectedInput={
  ...fields({
-  issue:{...str,description:'Exact full issue id, never a short id. Alone it counts all retained history. In a window it needs release.'},
+  issue:{...str,description:'Full id or short id. Alone it counts all retained history. In a window it needs release. Omit to rank all matching issues in the window.'},
   release:{...str,description:'Exact capture release across builds. Supply with from and to. Omit to count people once across every release in the window.'},
-  from:{...num,maximum:Number.MAX_SAFE_INTEGER,description:'Inclusive receipt time in Unix milliseconds.'},
-  to:{...num,maximum:Number.MAX_SAFE_INTEGER,description:'Exclusive receipt time in Unix milliseconds.'},
+  from:receiptTime('Inclusive'),
+  to:receiptTime('Exclusive'),
   status:issueStatus,sort:impactSort,limit:impactLimit,cursor,
  },['project']),
  oneOf:[
   {required:['issue'],maxProperties:2},
-  {required:['release','from','to'],properties:{issue:issueId}},
+  {required:['release','from','to'],properties:{issue:{anyOf:[issueId,{type:'string',pattern:shortIdSource}]}}},
   {required:['from','to'],not:{anyOf:[{required:['release']},{required:['issue']}]}},
  ],
 };
@@ -70,9 +76,9 @@ const definitions=[
  ['issues.read','GET','issue',fields({issue:str}),true,['standard'],['ERR-007']],
  ['packets.read','GET','packet',fields({issue:str}),true,['standard'],['ERR-007','AI-001']],
  ['outcomes.read','GET','outcomes',fields({}),true,['standard'],['ERR-008']],
- ['issues.search','GET','issue-search',fields({q:text,status:issueStatus,release:str,sort:{enum:['priority','latest','occurrences']},cursor},['project']),true,['standard'],['ERR-007']],
- ['issues.export','GET','issue-export',fields({q:text,sort:str,format:{enum:['json','csv']}},['project']),true,['standard'],['ERR-007']],
- ['occurrences.list','GET','occurrences',fields({issue:str,q:text,cursor,order:{enum:['oldest','newest']}},['project']),true,['standard'],['ERR-007']],
+ ['issues.search','GET','issue-search',fields({q:eventSearch,status:issueStatus,release:str,sort:{enum:['priority','latest','occurrences']},cursor},['project']),true,['standard'],['ERR-007']],
+ ['issues.export','GET','issue-export',fields({q:eventSearch,sort:str,format:{enum:['json','csv']}},['project']),true,['standard'],['ERR-007']],
+ ['occurrences.list','GET','occurrences',fields({issue:issueName,q:eventSearch,release:{...str,description:'Exact capture release.'},from:receiptTime('Inclusive'),to:receiptTime('Exclusive'),cursor,order:{enum:['oldest','newest']}},['project']),true,['standard'],['ERR-007']],
  ['occurrences.read','GET','occurrence',fields({eventId}),true,['standard'],['ERR-007']],
  ['feedback.read','GET','feedback-reports',fields({issue:str,cursor,order:{enum:['oldest','newest']}},['project']),true,['standard'],['ERR-007']],
  ['health.read','GET','release-health',fields({from:num,to:num,environment:str},['project']),true,['standard'],['REL-001']],
@@ -85,7 +91,7 @@ const definitions=[
  ['issues.assignees','GET','assignment-members',fields({}),true,['standard'],['TEAM-003']],
  ['issues.assign','PATCH','issue-assignment',fields({issue:str,revision:num,member:{...str,type:['string','null'],description:'Exact id from spool.issues.assignees, or null to clear responsibility. No access change.'}}),false,['standard'],['TEAM-003']],
  ['issues.set_priority','PUT','issue-priority',fields({issue:str,priority:{enum:['high','medium','low']},version:{type:'string',minLength:1,maxLength:2048,description:'Copy priority_version from spool.issues.read.'}}),false,['standard'],['ERR-006','TEAM-003']],
- ['issues.comment','POST','issue-comment',fields({issue:str,body:{type:'string',minLength:1,maxLength:4000}}),false,['standard'],['ERR-006','TEAM-003']],
+ ['issues.comment','POST','issue-comment',fields({issue:issueName,body:{type:'string',minLength:1,maxLength:4000,description:'Private project note. Write times as ISO dates: long digit runs, including Unix milliseconds, are stored as [number].'}}),false,['standard'],['ERR-006','TEAM-003']],
  ['issues.discussion','GET','issue-discussion',fields({issue:str,cursor},['project','issue']),true,['standard'],['ERR-007','TEAM-003']],
  ['grouping.read','GET','corrections',fields({}),true,['standard'],['ERR-006','AI-005']],
  ['grouping.preview','POST','grouping-preview',fields(proposal,['project','kind','source','revision']),false,['standard'],['ERR-006','AI-005']],
@@ -96,7 +102,7 @@ const definitions=[
  ['reproducers.run','POST','reproducer-run',fields({id:str,release:str},['project','id']),false,['standard'],['AI-002']],
  ['reproducers.claim','POST','reproducer-claim',fields({id:str}),false,['standard'],['AI-002']],
  ['repairs.read','GET','repairs',fields({issue:str,id:str},['project','issue']),true,['standard'],['ERR-008','AI-004']],
- ['repairs.record','POST','repairs',fields({issue:str,link:bounded(2048),note:bounded(1000,'; longer text goes in spool.issues.comment')},['project','issue','link']),false,['standard'],['ERR-008']],
+ ['repairs.record','POST','repairs',fields({issue:issueName,link:bounded(2048),note:bounded(1000,'; longer text goes in spool.issues.comment')},['project','issue','link']),false,['standard'],['ERR-008']],
  ['repairs.check','POST','repair-check',fields({id:str,revision:num,name:{...str,maxLength:80,description:'Up to 80 characters.'},outcome:{enum:['passed','failed','not_run']},note:bounded(300,'; longer text goes in spool.issues.comment')},['project','id','revision','name','outcome']),false,['standard'],['ERR-008','AI-004']],
  ['repairs.record_fact','POST','repair-fact',fields({id:str,revision:num,fact:{enum:['approved','merged','deployed','exercised']},release:str,note:bounded(1000,'; longer text goes in spool.issues.comment')},['project','id','revision','fact']),false,['standard'],['ERR-008']],
  ['fixes.read','GET','fixes',fields({issue:str,id:str,cursor},['project','issue']),true,['standard'],['AI-003']],

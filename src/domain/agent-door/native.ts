@@ -90,6 +90,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
   if(route==='fixes')query.push('id');
   const impact=route==='affected-users'&&a.from!==undefined;
   if(route==='issue-search'||impact)query.push('status','release');
+  if(route==='occurrences')query.push('release');
   if(['occurrences','feedback-reports'].includes(route)||impact)query.push('issue');
   for(const key of query)if(a[key]!==undefined)url.searchParams.set(key,String(a[key]));
  }
