@@ -2655,7 +2655,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "a88763e6a0ea4eec3d98da96a3240c0b30f5d393f4ccf74acec7567d31e984f8",
+      "sha256": "768d6d74e85bf8546807115d07034d4fd21007a2d8b4135ca44835556cd91fa3",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2663,7 +2663,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "c108f417b23c5d22e682e44605ff1b44fddc5478962673305d1af15d173297cb",
+      "sha256": "b243f57e0cae4ad42acf10b86a6bda74ba7ccaf1caa1e34c5723c19d9cfda486",
       "executable": false
     },
     "CLAUDE.md": {
@@ -3079,7 +3079,7 @@
       "executable": false
     },
     "docs/PROJECT-ERASURE.md": {
-      "sha256": "34d3024d29f63c5c633634717f825ca8cf22a9ceace4b2230f5c84e3c7fb1984",
+      "sha256": "90710905567a7045a90a07be7a641225dae6fcb8e8ab558db6aafce8a6c684e9",
       "executable": false
     },
     "docs/REPORTS.md": {
@@ -4655,11 +4655,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "693826cb011beda5d7945aafaa8fe3bf1a50fe898c85cbc8e33b8f1e9a1d6527",
+      "sha256": "61e937adb087dcce3d5b4fd84f5ad9f26ea30aba18b769c2898c5d46809d081d",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "6c31841919313b86a45a636aea4c0b364db1c191db7475709a666ffdb6f915be",
+      "sha256": "155288bca533441a2a4568cb3489b30210a2f9e25d6bf06bbd8128c1ac41dd8d",
       "executable": false
     },
     "rer-project.json": {
@@ -5819,7 +5819,7 @@
       "executable": false
     },
     "src/domain/agent-door/artifact-map.mjs": {
-      "sha256": "c6e80bbdfdec6d1d4bee43001ba828e367bc2d531fbf801feaab947263ad26bb",
+      "sha256": "53d8bd2c3f03b7372573ace521e2daaccaf8e4f9a9ca896ad7e70ba12d874d20",
       "executable": false
     },
     "src/domain/agent-door/artifacts.ts": {
@@ -5835,7 +5835,7 @@
       "executable": false
     },
     "src/domain/agent-door/erasure-custody.ts": {
-      "sha256": "895c01894967d82e5aa3858b02252f0ccc9ba04061bc799391f8a569d6d6b202",
+      "sha256": "8846e5b74d2d4ee5f10a06dd342d9c8fba4f7e1157ba50c5cc7c9ba50cda8fac",
       "executable": false
     },
     "src/domain/agent-door/erasure-effects.ts": {
@@ -6423,7 +6423,7 @@
       "executable": false
     },
     "src/domain/erasure/custody.ts": {
-      "sha256": "f1d643c2ec17076e9d242262a700d3b2149034c6e6556319490deb2220fc8f42",
+      "sha256": "94cb90c9c3cee59f19a9ff44b0de8a260db6668e9b57651539811391d5522e51",
       "executable": false
     },
     "src/domain/erasure/declaration.ts": {
@@ -6471,15 +6471,15 @@
       "executable": false
     },
     "src/domain/erasure/routes.ts": {
-      "sha256": "01f1e2ac24d26e516cff67a05cb00325098c80bd91859a4a3b5d91a9dfc4a0d0",
+      "sha256": "0d88f2277532dc7c3193d611999f5395dd4f4ba206367a835ccff35f4474e34b",
       "executable": false
     },
     "src/domain/erasure/service.ts": {
-      "sha256": "192a93b32c9e021cd75429c1e27456d6f106dc486d8c4bb097b50615c03ff4bd",
+      "sha256": "618b7a86a0f9c8a6007cba6486212dd55e900d97c87d01653aa44f01ac255d84",
       "executable": false
     },
     "src/domain/erasure/sweep.ts": {
-      "sha256": "74a3d4d1bfce0df45e89962aefc91071a802138c2a854faa28ce396aaed6fee3",
+      "sha256": "1f2cf56a14874ceb6dcc1c4254b78c73f2b6072839c97839f740e379bb51e372",
       "executable": false
     },
     "src/domain/execution-archive.ts": {
@@ -8231,7 +8231,7 @@
       "executable": false
     },
     "src/modules/agent-door/erasure.ts": {
-      "sha256": "c9258ca853b682e4c44c7b9f4156f1bf321aadfe5bd93e11516c52d61ca6c50e",
+      "sha256": "d425b7120c337645d15b7037ff8de551c3057151376b75d897d804d21be37980",
       "executable": false
     },
     "src/modules/agent-door/errors.ts": {
@@ -8871,11 +8871,11 @@
       "executable": false
     },
     "src/modules/erasure/cascade.mjs": {
-      "sha256": "2205882b2fde756d67ed18b46f45733f2f6911e07bd4a1a69496270df68fac76",
+      "sha256": "52fe1214995db9bc3ab4e96a7620a3dbcce42b9de537291c7164490464f5037c",
       "executable": false
     },
     "src/modules/erasure/completion.mjs": {
-      "sha256": "635bc26861042f4ca07b7863bb3b8599366e51aa6b84fddcdda211c99b9740f1",
+      "sha256": "65b6e17d3ed9da1cc466c21850451f53346d2a4db23417f85067d5beeab5f891",
       "executable": false
     },
     "src/modules/erasure/CONTRACT.md": {
@@ -8895,7 +8895,7 @@
       "executable": false
     },
     "src/modules/erasure/index.mjs": {
-      "sha256": "7ff344d57f5e6c5f2d042e7fd2c17bc9a49fb16463de9a644e918bcf6f5edf2e",
+      "sha256": "2f18ff750b12b64aa31579be99605db1342c8e6a0ea1b08b1b36c9bec66d8102",
       "executable": false
     },
     "src/modules/erasure/order.mjs": {
@@ -8927,7 +8927,7 @@
       "executable": false
     },
     "src/modules/erasure/schema.mjs": {
-      "sha256": "4690e28fa462860f8ff8f6f945bec00b7ab6709015d786a35c4220042727d84f",
+      "sha256": "3a15cab458cced59f738a0287f922a548335cfc3801bd5e7ab3bda487a228732",
       "executable": false
     },
     "src/modules/erasure/schema/erasure-rates.sql": {
@@ -8939,7 +8939,7 @@
       "executable": false
     },
     "src/modules/erasure/scope.mjs": {
-      "sha256": "1971e02892e093f9770727044bf884485bc293a3cab54ba3446c08d5fadb469f",
+      "sha256": "88559edd911bb9227e90ac820fe619aca06a1f7fef8823b4b1f3482097c0c30a",
       "executable": false
     },
     "src/modules/erasure/sql.mjs": {
@@ -8947,7 +8947,7 @@
       "executable": false
     },
     "src/modules/erasure/verification.mjs": {
-      "sha256": "bd1f6ca698b1c2c075bb2ac2cc7b5df14e1b6d8fad72f7adc362bd34377e16c3",
+      "sha256": "c7cda140f26c2bac4dec52f8a8475e0625cf9f521f5e42b65e4611813ff39f43",
       "executable": false
     },
     "src/modules/import-kit/schema/importer-verification-receipt.schema.json": {
@@ -11411,7 +11411,7 @@
       "executable": false
     },
     "src/ui/workbench/LoaderSettings.tsx": {
-      "sha256": "9dd7f2254e5c933f03355ad1a04d8799cf6ce747e61a2693ee2458d7ccf7098f",
+      "sha256": "538cdd836bd4336300f2e8a4d0eeb2c10bffaa0ea2120f6d19aa9dc8aff29c90",
       "executable": false
     },
     "src/ui/workbench/localEndpoint.tsx": {
@@ -11759,7 +11759,7 @@
       "executable": false
     },
     "tests/agent-door/hosted-erasure.mjs": {
-      "sha256": "79e72b843d0c4617c3f49ab46d501ace1662e1004a01598b5a946f44046e9db2",
+      "sha256": "740c40027d618a8afa9c100e9194b165b91cf67473d9fbf3add7bc13e715c4a2",
       "executable": false
     },
     "tests/agent-door/initialize.mjs": {
