@@ -201,14 +201,15 @@ try {
   await page.route(origin+'/api/projects',route=>route.fulfill({status:503,contentType:'text/plain',body:'Unavailable'}));
   await page.reload();await expect(page.getByRole('alert')).toContainText(/unavailable/i);
   await recoveryScreens('unavailable-workspace');
-  await page.unroute(origin+'/api/projects');await page.getByRole('button',{name:'Try again',exact:true}).click();
+  // Turning a route off drops a request the browser is holding at that moment, so the page settles first.
+  await page.waitForLoadState('networkidle');await page.unroute(origin+'/api/projects');await page.getByRole('button',{name:'Try again',exact:true}).click();
   await page.locator('.mapped-frame').first().waitFor();await page.getByLabel('Comment',{exact:true}).waitFor();await page.waitForLoadState('networkidle');
   const packetUrl=origin+'/api/projects/cedar/issues/'+admitted.issue+'/packet';
   await page.route(packetUrl,route=>route.fulfill({status:503,contentType:'text/plain',body:'Unavailable'}));
   await page.reload();await expect(page.getByRole('heading',{name:'Issue evidence unavailable',exact:true})).toBeVisible();
   await expect(page.getByRole('alert').filter({hasText:'Evidence unavailable.'})).toContainText(/unavailable/i);
   assert.equal(await page.locator('.issue').count(),0);await recoveryScreens('unavailable-issue');
-  await page.unroute(packetUrl);await page.getByRole('button',{name:'Retry evidence',exact:true}).click();
+  await page.waitForLoadState('networkidle');await page.unroute(packetUrl);await page.getByRole('button',{name:'Retry evidence',exact:true}).click();
   await page.locator('.mapped-frame').first().waitFor();await page.getByLabel('Comment',{exact:true}).waitFor();await page.waitForLoadState('networkidle');
   await page.waitForURL(url=>url.searchParams.has('event')&&url.searchParams.has('occurrence'));
   const retainedDestination=page.url(),retainedIssues=await api('/api/projects/cedar/issues');
