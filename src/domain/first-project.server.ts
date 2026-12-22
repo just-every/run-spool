@@ -53,6 +53,7 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
  // Its first connection finishes it; any key, live or retired, is a retry.
  const unconnected = !!agent && !!existing && !existing.keyed;
  if (unconnected && existing.name !== label) throw new AuthError('project_conflict',409);
+ if (unconnected && await db.prepare('SELECT 1 FROM credentials WHERE hash=?').bind(digest).first()) throw new AuthError('key_conflict',409);
  if (existing && !unconnected) {
   // A retry never reactivates a retired key or restores a removed origin.
   const same = org && existing.name === label && await db.prepare(`SELECT 1 FROM credentials
@@ -91,7 +92,7 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
     crypto.randomUUID(), project, destination, time, time),
   );
  }
- if (origin && origin !== env.AUTH_ORIGIN) statements.push(s(db,'INSERT INTO browser_origins VALUES(?,?,?)',project,origin,Date.now()));
+ if (origin && origin !== env.AUTH_ORIGIN) statements.push(s(db,'INSERT INTO browser_origins VALUES(?,?,?) ON CONFLICT(project,origin) DO NOTHING',project,origin,Date.now()));
  if (agent) await ownerBatch(db,agent,statements);
  else {
   if (policy) statements.push(await initialPolicyStatement(db,policy));
