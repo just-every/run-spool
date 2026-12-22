@@ -21,18 +21,24 @@ const retainedRows = async (db, table) => {
   const { pk } = await tableKeys(db, table), key = pk.length === 1 ? quote(pk[0]) : null;
   return { table: quote(table), last: key ? `max(${key})` : 'NULL', within: key ? ` AND ${key}<=json_extract(s.row_json,'$.last')` : '' };
 };
-/** Retained tables hold the whole installation's history. A batch counts them when
- * it starts and again after its effects; no key is copied. The highest key keeps a
- * row the batch adds from standing in for one that is gone. A slice deletes only
- * declared rows, so it counts only the tables a trigger could remove a row from:
- * its cost follows the slice, not the history. */
-async function countedTables(db, d, whole) {
-  const reachable = whole ? null : await triggerRemovals(db);
-  return d.retain.map(r => r.table).filter(table => whole || reachable.has(table));
+/** Retained tables hold the whole installation's history. A batch deletes only
+ * declared rows, so only a trigger could remove a retained one. Tables a trigger
+ * deletes from are compared key by key, because a row added in the same batch could
+ * stand in for a lost one in a count. The others are counted when the batch starts
+ * and again after its effects, and a slice leaves them out: its cost follows the
+ * slice, not the history. */
+async function retainedTables(db, d, whole) {
+  const removals = await triggerRemovals(db);
+  return d.retain.map(r => ({ table: r.table, exact: removals.has(r.table) })).filter(({ exact }) => whole || exact);
 }
 export async function retainStatements(db, d, id, whole = true) {
   const out = [statement(db, "DELETE FROM rer_erasure_scope WHERE operation=? AND kind='retain'", id)];
-  for (const table of await countedTables(db, d, whole)) {
+  for (const { table, exact } of await retainedTables(db, d, whole)) {
+    if (exact) {
+      const { pk } = await tableKeys(db, table), key = `json_object(${pk.flatMap(c => ["'" + c.replaceAll("'", "''") + "'", quote(c)]).join(',')})`;
+      out.push(statement(db, `INSERT INTO rer_erasure_scope SELECT ?,'retain',?,${key},'{}' FROM ${quote(table)}`, id, table));
+      continue;
+    }
     const rows = await retainedRows(db, table);
     out.push(statement(db, `INSERT INTO rer_erasure_scope SELECT ?,'retain',?,'{}',json_object('rows',count(*),'last',${rows.last}) FROM ${rows.table}`, id, table));
   }
@@ -40,7 +46,12 @@ export async function retainStatements(db, d, id, whole = true) {
 }
 export async function retainedChecks(db, d, id, whole = true) {
   const out = [];
-  for (const table of await countedTables(db, d, whole)) {
+  for (const { table, exact } of await retainedTables(db, d, whole)) {
+    if (exact) {
+      const { pk } = await tableKeys(db, table);
+      out.push(statement(db, `INSERT INTO rer_erasure_guard(value,retained) SELECT 1,CASE WHEN (NOT EXISTS(SELECT 1 FROM rer_erasure_scope s WHERE s.operation=? AND s.kind='retain' AND s.table_name=? AND NOT EXISTS(SELECT 1 FROM ${quote(table)} t WHERE ${pk.map(c => `t.${quote(c)} IS json_extract(s.key_json,'$.${c}')`).join(' AND ')}))) THEN 1 ELSE 0 END`, id, table));
+      continue;
+    }
     const rows = await retainedRows(db, table);
     out.push(statement(db, `INSERT INTO rer_erasure_guard(value,retained) SELECT 1,CASE WHEN (EXISTS(SELECT 1 FROM rer_erasure_scope s WHERE s.operation=? AND s.kind='retain' AND s.table_name=? AND (SELECT count(*) FROM ${rows.table} WHERE 1${rows.within})>=json_extract(s.row_json,'$.rows'))) THEN 1 ELSE 0 END`, id, table));
   }

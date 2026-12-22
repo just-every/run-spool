@@ -14,22 +14,24 @@ export async function expireReplayCalls(rt: { options: { db: D1Database }; now()
 export interface Tombstone { erasure_id: string; at: string }
 type Cell = string | number | null
 type Row = Record<string, Cell>
+/** `open` selects the rows the application may still write again. Leave it out only when a row is never updated. */
+export interface AppendedLog { key: string; open?: string }
 /** SQL is seed-owned, bound to one native subject's identifiers. Never accept it from a request. */
 export interface AgentArtifact {
   table: string
   columns: readonly string[]
   match?: { sql: string; params: readonly string[] }
   unrelated?: string
-  /** An integer key in whose order rows are only ever added, never changed or removed by the application. Such a log is
-   * searched in pages before the erasure step, and the step itself searches only the rows added since. */
-  appended?: string
+  /** A log: its integer key only grows and no row is removed. It is searched in pages before the erasure step, and the
+   * step itself searches the rows added since and the rows that could still change when they were read. */
+  appended?: AppendedLog
   retire?: { refs: string }
 }
 /** `decisions` selects the ids of the decisions about the subject, once; `log` names the appended table that holds more
  * of them. A match binds the complete JSON list as the parameter `decisions` instead of repeating the search. */
 export interface AgentArtifactMap {
   artifacts: readonly AgentArtifact[]
-  decisions?: { sql: string; params: readonly string[]; log?: { table: string; key: string; id: string; where: string } }
+  decisions?: { sql: string; params: readonly string[]; log?: AppendedLog & { table: string; id: string; where: string } }
 }
 export interface AgentErasureOptions {
   secret: string
@@ -119,16 +121,21 @@ function replacements(table: string, row: Row, tombstone: Tombstone): Row {
 const ordered = (sql: string) => 'WITH related(id) AS (' + sql + ') SELECT DISTINCT id FROM related WHERE id IS NOT NULL ORDER BY id'
 // One page is one short read, so other requests get their turn at the database between pages.
 const LOG_PAGE = 5000
-interface Log { table: string; key: string; before: number; last: number }
-async function openLog(db: D1Database, table: string, key: string): Promise<Log> {
+interface Log extends AppendedLog { table: string; before: number; last: number; unsettled: number[] }
+async function openLog(db: D1Database, table: string, { key, open }: AppendedLog): Promise<Log> {
   const ends = await db.prepare(`SELECT (SELECT min(${quote(key)}) FROM ${quote(table)}) AS first,(SELECT max(${quote(key)}) FROM ${quote(table)}) AS last`).first<{ first: number | null; last: number | null }>()
-  return { table, key, before: (ends?.first ?? 1) - 1, last: ends?.last ?? 0 }
+  return { table, key, open, before: (ends?.first ?? 1) - 1, last: ends?.last ?? 0, unsettled: [] }
 }
-async function readLog<T>(db: D1Database, { table, key, before, last }: Log, select: string, where: string, values: Cell[]) {
-  const found: T[] = []
+async function readLog<T>(db: D1Database, log: Log, select: string, where: string, values: Cell[]) {
+  const { table, key, open, before, last } = log, found: Array<T & { _key: number }> = []
   for (let from = before; from < last; from += LOG_PAGE) {
-    found.push(...(await db.prepare(`SELECT ${select} FROM ${quote(table)} WHERE ${quote(key)}>${from} AND ${quote(key)}<=${Math.min(from + LOG_PAGE, last)} AND (${where})`).bind(...values).all<T>()).results)
+    const page = (columns: string, condition: string) => db.prepare(`SELECT ${quote(key)} AS _key${columns} FROM ${quote(table)} WHERE ${quote(key)}>${from} AND ${quote(key)}<=${Math.min(from + LOG_PAGE, last)} AND (${condition})`)
+    // Open rows first: one that is written between the two reads is then either found here or searched again in the step.
+    if (open) log.unsettled.push(...(await page('', open).all<{ _key: number }>()).results.map(row => row._key))
+    found.push(...(await page(',' + select, where).bind(...values).all<T & { _key: number }>()).results)
   }
+  const selected = new Set(found.map(row => row._key))
+  log.unsettled = log.unsettled.filter(value => !selected.has(value))
   return found
 }
 const subjectValues = (params: readonly string[], subject: Record<string, Cell>) => params.map(key => {
@@ -137,16 +144,18 @@ const subjectValues = (params: readonly string[], subject: Record<string, Cell>)
 })
 const unchanged = (db: D1Database, condition: string, ...values: Cell[]) => db.prepare('SELECT CASE WHEN ' + condition + ' THEN 1 ELSE json_extract(\'[]\', \'$[agent_erasure_scope_changed\') END').bind(...values)
 const sameIds = (sql: string) => '(SELECT json_group_array(id) FROM (' + ordered(sql) + '))=?'
-const nothingAdded = ({ table, key, last }: Log, where: string) => `NOT EXISTS(SELECT 1 FROM ${quote(table)} WHERE ${quote(key)}>${last} AND (${where}))`
+// The list is bound last, so the condition keeps its own parameters.
+const nothingNew = (db: D1Database, { table, key, last, unsettled }: Log, where: string, values: Cell[]) =>
+  unchanged(db, `NOT EXISTS(SELECT 1 FROM ${quote(table)} WHERE (${where}) AND (${quote(key)}>${last} OR ${quote(key)} IN (SELECT value FROM json_each(?${values.length + 1}))))`, ...values, JSON.stringify(unsettled))
 /** The decision ids about one subject as the JSON list a match binds, and the checks that repeat inside the step. */
 export async function relatedDecisions(db: D1Database, map: AgentArtifactMap, subject: Record<string, Cell>) {
   const { sql, params, log } = map.decisions!, values = subjectValues(params, subject)
-  const opened = log && await openLog(db, log.table, log.key)
+  const opened = log && await openLog(db, log.table, log)
   const direct = (await db.prepare(ordered(sql)).bind(...values).all<{ id: string }>()).results.map(row => row.id)
   const logged = opened ? await readLog<{ id: string }>(db, opened, quote(log!.id) + ' AS id', log!.where, values) : []
   return {
     ids: JSON.stringify([...new Set([...direct, ...logged.map(row => row.id)])].sort()),
-    checks: [unchanged(db, sameIds(sql), ...values, JSON.stringify(direct)), ...opened ? [unchanged(db, nothingAdded(opened, log!.where), ...values)] : []],
+    checks: [unchanged(db, sameIds(sql), ...values, JSON.stringify(direct)), ...opened ? [nothingNew(db, opened, log!.where, values)] : []],
   }
 }
 /** Compile redaction into the seed's EXISTING native-erasure transaction.
@@ -186,7 +195,7 @@ export async function agentErasureStatements(input: {
   }
   // No new guard table: use SQLite's malformed-JSON assertion inside the native batch.
   for (const { item, params, rows, log } of selections) {
-    out.push(log ? unchanged(db, nothingAdded(log, item.match!.sql), ...params)
+    out.push(log ? nothingNew(db, log, item.match!.sql, params)
       : unchanged(db, '(SELECT json_group_array(rowid) FROM (SELECT rowid FROM ' + quote(item.table) + ' WHERE ' + item.match!.sql + ' ORDER BY rowid))=?',
         ...params, JSON.stringify(rows.map(row => row._rowid).sort((a, b) => Number(a) - Number(b)))))
     for (const row of rows) {
