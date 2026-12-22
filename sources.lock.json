@@ -2663,7 +2663,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "6a8b3e0c5348850499caca2c948354fd6a59ee1d19d059293b89588b90bb0d30",
+      "sha256": "2c07ea0122827006db03c69b9feca1f657f86af7a4784a3888ccbeabd428f8f7",
       "executable": false
     },
     "CLAUDE.md": {
@@ -4323,7 +4323,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "63b49b3a6a0f2dcd4b57421533ed8b45d9607c715fdf89f7a2eebea0299fee69",
+      "sha256": "b401b1c3605b787f5cc356d25afdaef1aa580e8f05e08c88d86c97f12dede935",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4655,11 +4655,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "bf63ce6ec037f275972a7ec0f55b8cbdfbfb54ada2e180e740dd5ae08da97c28",
+      "sha256": "6af5aa812b9c182afb63f520db773e99e500d32ab864fde3411d2cadef2d82b0",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "c7a3d315d253ea14db6a2074f1789f7fe555a5675e1d1ea3777fb927caed8d76",
+      "sha256": "1ea482088201218160252ba62dfea65bf9ed1205dd6b80a25238bf143bb913e1",
       "executable": false
     },
     "rer-project.json": {
@@ -5547,7 +5547,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "9a6edf36d6c7b7dab6c4b4f9873fd4d4e2588d93b7285b154734520a378e02ab",
+      "sha256": "849db95caf4af8ba03631d70a82cff71bcaa434c3bd17ceaacd39d945cc8e806",
       "executable": false
     },
     "src/archive-evidence.d.ts": {
@@ -6579,7 +6579,7 @@
       "executable": false
     },
     "src/domain/first-project.server.ts": {
-      "sha256": "2a9d09b2de6250213dcf6956ea6875508b0940bc338a341e7938188aa1f04a93",
+      "sha256": "b5bab22660d7d3ee163dac9daff98cccadd28146fd0f342c8b9542a51c3f5bf5",
       "executable": false
     },
     "src/domain/fixes/archive.ts": {
@@ -11847,7 +11847,7 @@
       "executable": false
     },
     "tests/agent-door/shop-week.mjs": {
-      "sha256": "1046dacd8f3b174f05a5fd86c8f1e97f27cc08b2ed2a8a14a3d6b118f872003e",
+      "sha256": "098dcbe5adeddefbcd0f9ef219a9fcd25dc283f5522385c3df38b1b73978af9c",
       "executable": false
     },
     "tests/agent-door/specialist.mjs": {

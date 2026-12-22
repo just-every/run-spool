@@ -1,3 +1,28 @@
+## 0.7.79 — 2026-12-22
+
+An agent can now set Spool up by itself, match a customer's report to its error, check the fix and give a correct weekly count of people.
+
+- **Set up without a trip to Settings.** An agent creates a project with `spool.projects.create`, finishes it with one `spool.projects.connect` call, and adds a build key with the new `spool.credentials.create` so errors point at the original source. The agent makes each key itself and sends only its SHA-256. A refused setup call says why and what to do next. Imported and restored projects connect the same way. See [Add an ingest or deploy key](docs/AGENT-DOOR.md#add-an-ingest-or-deploy-key).
+- **Match a report to its error.** `spool.occurrences.list` filters by `release`, `from` and `to`. Each row shows the top function and the last steps, and the answer repeats the filters it used. See [Match a problem report and follow its fix](docs/AGENT-DOOR.md#match-a-problem-report-and-follow-its-fix).
+- **Check the fix.** Issue search and export show the release each fix was recorded in and how often the error came back. Reads, issue notes and repair records accept the short IDs people quote.
+- **Count people once.** `spool.affected.read` with `from` and `to` and no `release` counts each known person once across every release in the period.
+
+**Check earlier answers.** `spool.occurrences.list` used to ignore `release`, `from` and `to`. An earlier answer with those filters covered everything, not only the release or period asked for. Ask again if you relied on one.
+
+**More access for existing agents.** Agents that already hold the `spool:projects` scope can now create ingest and deploy keys, subject to your company's policy. Agent keys still need a person.
+
+**Search matches what agents may see.** Issue search and export could reveal that an issue contained a value withheld from a company agent. They now use only the evidence that agent can read. Agents can no longer use `review:pending` in issue search.
+
+**New projects start without a key.** `spool.projects.create` no longer stores a key that nobody holds.
+
+### Updating from 0.7.78
+
+Preserve the Worker and bindings and deploy 0.7.79 over the same stores. There is no migration and no stored data changes. Refresh tool discovery with `tools/list` to see `spool.credentials.create`. To have a person approve each new key, hold security changes in your company's policy.
+
+### Returning to 0.7.78
+
+Restore the 0.7.78 Worker and bindings over the same stores and refresh tool discovery. Keys an agent added stay valid until you revoke them, so revoke any you do not want in **Settings** or with `spool.credentials.update`. A project an agent created but did not connect has no key, and 0.7.78 cannot finish it through the agent door: add a key in **Settings**. In 0.7.78 `spool.occurrences.list` ignores `release`, `from` and `to` again.
+
 ## 0.7.78 — 2026-12-20
 
 An installation owner can let a specific agent open recurring draft data pull requests for a project, connected repository and base branch. Review the agent’s proposal under **Reproduce and fix**. You can still approve just one grant. Each draft needs a confirmed reproduction, current access and company policy approval. Permission covers a generated branch and one reproducer JSON file. It cannot change application code, merge or deploy.
