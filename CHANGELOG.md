@@ -1,3 +1,23 @@
+## 0.7.81 — 2026-12-22
+
+A project erasure now also finishes on an installation with a long agent history.
+
+**What went wrong.** Version 0.7.80 made an erasure finish by itself, but it searched the complete agent audit about sixteen times for each erasure and copied the key of every record it keeps. On an installation with 51,000 audit entries the hosted database was overloaded each minute, and the erasure stayed at its first step. We had measured 0.7.80 only on installations with a short agent history.
+
+- **The audit is read twice for one erasure, whatever the project holds:** once to find the project's entries and once to check them in the step that changes them. The cost no longer grows with the number of issues in the project.
+- **Kept records are counted, not copied.** Each step counts them before and after its changes and stops if one is missing.
+- **Measured:** with 51,000 audit entries, the longest step went from 4.6 to 0.5 seconds and the complete erasure from 10.3 to 2.0 seconds on a local database. Both versions left the same audit, usage and event records.
+
+An erasure that is open today continues with the next scheduled run after this update. You do not need to start it again or change the database. Previewing or starting an erasure through an agent uses the same shorter search.
+
+### Updating from 0.7.80
+
+Preserve the Worker and bindings and deploy 0.7.81 over the same stores. There is no migration. An erasure that is still running continues with the next scheduled run; read it with `spool.privacy.continue` or in **Settings**.
+
+### Returning to 0.7.80
+
+Restore the 0.7.80 Worker and bindings over the same stores. An erasure that is still running continues there, but on an installation with a long agent history it can overload the database again, so let it finish first.
+
 ## 0.7.80 — 2026-12-22
 
 A project erasure now finishes by itself, and the rest of the installation keeps working while it runs.
