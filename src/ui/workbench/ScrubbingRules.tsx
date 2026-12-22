@@ -2,6 +2,7 @@ import './scrubbing.css';
 import {useDraft} from './shared';
 import {ScrubbingRefusal,refusalMessage,type RefusalTarget} from '../../domain/scrubbing/refusal';
 import {scrubbingPolicy} from '../../domain/scrubbing/policy';
+import {holdsRule,suggestedRule,withoutSuggestion} from '../../domain/scrubbing/suggestion';
 import {useEffect, useRef, useState} from 'react';
 import type {Request, Run} from './shared';
 import {ScrubbingRuleRow, type ScrubbingPolicy, type ScrubbingRule} from './ScrubbingRuleRow';
@@ -55,6 +56,7 @@ function ScrubbingEditor({root, scope, request, run, busy, draftKey}: {
   const [error, setError] = useState('');
   const [refused,setRefused]=useState<{code:string;target?:RefusalTarget}|null>(null);
   const [status, setStatus] = useState('');
+  const [suggestion, setSuggestion] = useState('');
   const [pending, setPending] = useState(false);
   const generation = useRef(0), live = useRef(true);
   const disabled = busy || pending;
@@ -64,9 +66,18 @@ function ScrubbingEditor({root, scope, request, run, busy, draftKey}: {
     request(root).then((value: Current) => {
       if (!live.current) return;
       setCurrent(value); setError('');
+      const rule = scope === 'project' ? suggestedRule(location.search) : null;
+      if (!rule) return;
+      window.history.replaceState(window.history.state, '', withoutSuggestion(location.href));
+      if (holdsRule(value.policy, rule)) return setSuggestion('This suggested rule is already saved.');
+      setDraft(kept => {
+        const draft = kept ?? {...draftOf(value.policy, scope), revision: value.revision};
+        return {...draft, rules: [...draft.rules.filter(row => row.id !== rule.id), rule]};
+      });
+      setSuggestion(`This link suggests the last custom rule below, for ${rule.selector}. Nothing is saved yet. Check it, then preview scrubbing and save.`);
     }).catch(error => { if (live.current) setError(message(error)); });
     return () => { live.current = false; generation.current++; };
-  }, [root, request]);
+  }, [root, scope, request]);
 
   const action = (work: () => Promise<void>) => {
     if (pending) return;
@@ -107,7 +118,7 @@ function ScrubbingEditor({root, scope, request, run, busy, draftKey}: {
       setPreview(null);
       const value: Current = await request(root, 'PUT', {revision: approved.revision, policy: policyOf(draft), token: approved.token});
       if (!live.current) return;
-      setCurrent({...current, ...value}); setDraft(null);
+      setCurrent({...current, ...value}); setDraft(null); setSuggestion('');
       setStatus('Saved');
     });
   };
@@ -123,6 +134,7 @@ function ScrubbingEditor({root, scope, request, run, busy, draftKey}: {
   const browser=draft.browser;
   const canSave = preview?.result.token && !preview.result.refusal && preview.draft === JSON.stringify(draft);
   return <>
+    {suggestion && <p role="status">{suggestion}</p>}
     {scope === 'project' && <div className="callout">
       <h3>Installation protection</h3>
       <p>Applies to every project before project rules.</p>

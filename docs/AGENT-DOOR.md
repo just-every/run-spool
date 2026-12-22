@@ -315,6 +315,17 @@ person and agent that started it, under a renewed consent too; what still holds
 it is in [PROJECT-ERASURE.md](PROJECT-ERASURE.md). A current person retains
 native completion authority.
 
+### Suggest a scrubbing rule
+
+When an error shows private data, call `spool.privacy.propose_rule` with
+`project`, `selector`, `pattern` and `method`. It checks the rule against the
+project's current policy, counts its matches in the 100 newest occurrences and
+returns a `url`. It stores nothing. The owner or a project maintainer opens the
+link, previews the rule in Settings and saves it. Call the tool again to see
+`saved: true`. Describe the shape of the private value in `regex`; the link
+carries that text, so never put the value itself in it. See
+[server scrubbing rules](SENTRY-SCRUBBING.md).
+
 ### Propose a draft data PR
 
 1. Use `spool.fixes.create` with `spool:fixes`, the project, reproducer,

@@ -28,6 +28,8 @@ export function nativePath(route:string,a:Args) {
  case 'project-origins':return `${p}/browser-origins`;
  case 'intake-proof':return `${p}/intake-proof`;
  case 'issues':case 'outcomes':case 'releases':case 'deployments':return `${p}/${route}`;
+ // Suggesting a rule needs only the evidence it is based on.
+ case 'scrubbing-proposal':return `${p}/issues`;
  case 'issue':return `${p}/issues/${e(a.issue)}`;
  case 'packet':return `${p}/issues/${e(a.issue)}/packet`;
  case 'assignment-members':return `${p}/assignment-members`;

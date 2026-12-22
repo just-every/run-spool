@@ -8,6 +8,10 @@ A policy contains additional sensitive fields, exceptions within its own scope, 
 
 `node scripts/sentry-privacy.mjs draft` prepares each project's policy from Sentry's own project settings, and lists every rule that has no equivalent. Two differences matter. Sentry hides a field whose name or text only contains a sensitive word, while Spool matches the exact name. A Sentry advanced rule changes the matching part of a text, while Spool changes the whole text. The owner saves the draft before the first event arrives. See [Move in from Sentry](SENTRY-MOVE-IN.md).
 
+## Rules an agent suggests
+
+An agent that sees private data in an error can check a rule with `spool.privacy.propose_rule` and give you its link. The link opens these settings with the rule added to your draft. Nothing is saved until you preview and save it here. The rule applies to later errors. It does not change the ones already kept.
+
 ## Browser error capture
 
 In the project scope, choose **Prevent storing IP addresses** to drop the Sentry user IP and mask recognizable IPv4 and IPv6 literals in incoming error values. **Omit user ID, email and username** drops the other three Sentry user fields. With both on, these errors contribute no Sentry user identity. Neither choice changes the existing identity policy or converts old records.

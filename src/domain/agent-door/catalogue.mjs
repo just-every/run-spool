@@ -131,6 +131,12 @@ const definitions=[
  ['retention.read','GET','retention',fields({}),true,['standard'],['GOV-002']],
  ['retention.preview','POST','retention-preview',fields({windows:{type:'object'}}),true,['standard'],['GOV-002']],
  ['retention.update','PUT','retention',fields({revision:num,windows:{type:'object'},at:num,token:str},['project','revision','windows','at','token']),false,['standard','destructive'],['GOV-002','SURFACE-003']],
+ ['privacy.propose_rule','GET','scrubbing-proposal',fields({
+  selector:{...str,description:'The field to scrub: $message, $exception.value, $breadcrumbs.message, $tags.name, $extra.name, $contexts.name.key, $user.email, $request.headers.name or $frame.vars.name.'},
+  pattern:{enum:['credit_card','ip_address','email','password','auth_token','us_ssn','regex']},
+  regex:{type:'string',minLength:1,maxLength:256,description:'Only with pattern regex. No groups, lookarounds or backreferences. Describe the shape of the private value; never quote the value itself.'},
+  method:{enum:['remove','mask','hash','replace']},replacement:{type:'string',maxLength:256,description:'Only with method replace.'},
+ },['project','selector','pattern','method']),true,['standard'],['SDK-003']],
  ['privacy.preview','GET','privacy',fields({}),true,['standard'],['BASE-DATA-003']],
  ['privacy.erase','POST','privacy',fields({planHash:str}),false,['destructive'],['BASE-DATA-003']],
  ['privacy.continue','POST','erasure-resume',object({id:str}),false,['destructive'],['BASE-DATA-003']],

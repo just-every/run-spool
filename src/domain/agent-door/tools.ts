@@ -12,6 +12,7 @@ import { nativeCall,authorizeNative } from './native';
 import { spoolTarget } from './targets';
 import { withIssueLinks } from './issue-links';
 import { packetSummary } from './packet-summary';
+import { proposeScrubbingRule } from './scrubbing-proposal';
 import { markErasing } from './erasure-fence';
 import { erasureApprovalItems, erasureEffectProducer } from './erasure-effects';
 import { repairLink,boundedText,overRepairLimit } from '../repairs/input';
@@ -92,7 +93,8 @@ const toolHelp:Record<string,string>={
  'spool.retention.preview':'Count what new retention periods would delete. Send all six windows, each 30 to 90 days, as spool.retention.read returns them. Nothing is deleted. The answer holds the at and token that spool.retention.update needs.',
  'spool.retention.update':'Save how many days each kind of record is kept, with the revision, windows, at and token from a spool.retention.preview made in the last five minutes. A shorter period permanently deletes older records.',
  'spool.witness.read':'Read a project\'s stored state in one answer: issues, repairs, alerts, deliveries, members and keys, up to 300 rows of each, without event content or secrets. Use it to audit what changes really did. For one issue use spool.packets.read. Needs an owner or admin sponsor.',
- 'spool.privacy.preview':'Preview erasing the ENTIRE project, with counts and the planHash that spool.privacy.erase needs. Owner sponsor only. It cannot remove one issue or person. For personal data in an error message, ask the owner to use Settings, Privacy & filtering: scrubbing for new events, and end-user erasure with Delete matching events for one person\'s stored events.',
+ 'spool.privacy.preview':'Preview erasing the ENTIRE project, with counts and the planHash that spool.privacy.erase needs. Owner sponsor only. It cannot remove one issue or person. For personal data in an error message, use spool.privacy.propose_rule for new events. For one person\'s stored events, ask the owner to use Settings, Privacy & filtering: end-user erasure with Delete matching events.',
+ 'spool.privacy.propose_rule':'Suggest a scrubbing rule when an error shows private data, such as a name in its message. It checks the rule, counts what it matches in the 100 newest occurrences and returns a url. Nothing changes until the owner or a project maintainer opens that url, previews the rule and saves it, so give them the url. If matchedFields is 0, fix the selector or pattern first. Call it again later: saved true means it was accepted. A saved rule covers later errors only.',
 };
 export const standard=():ClassAndFacts[]=>[{class:'standard',facts:{measure:1}}];
 const rank:Record<string,number>={'read-only':0,billing:0,member:1,maintainer:2,admin:3,owner:4};
@@ -251,6 +253,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    async run(a,c){
     let result:any;
     if(route==='witness')result=await nativeWitness(env,a,c);
+    else if(route==='scrubbing-proposal')result=await proposeScrubbingRule(env,a);
     else if(route==='credential'&&readOnly){
      const row=await env.DB.prepare('SELECT kind,project,revoked FROM credentials WHERE hash=?').bind(a.id).first<any>();
      if(!row)throw new ToolRefusal('not_found');

@@ -12,7 +12,7 @@ const nativeReads = new Set([
  'spool.releases.read', 'spool.deployments.read', 'spool.alerts.read', 'spool.alerts.destinations',
  'spool.followups.read', 'spool.access.read', 'spool.credentials.read',
  'spool.retention.read', 'spool.retention.preview', 'spool.witness.read', 'spool.issues.discussion',
- 'spool.projects.origins',
+ 'spool.projects.origins', 'spool.privacy.propose_rule',
 ]);
 
 // These internal records include project responsibility and priority. They

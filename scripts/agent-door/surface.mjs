@@ -93,6 +93,7 @@ add('erasable','projects.create',{name:'Disposable privacy probe'});
 add('erasure-preview','privacy.preview',{project:from('erasable','/id')});
 add('erase','privacy.erase',{project:from('erasable','/id'),planHash:from('erasure-preview','/planHash')},['destructive']);
 add('continue-erasure','privacy.continue',{id:from('erase','/id')},['destructive']);
+add('propose-rule','privacy.propose_rule',{project,selector:'$message',pattern:'email',method:'mask'});
 add('witness','witness.read',{project});
 // Leave active settings unchanged at the next policy phase's start.
 add('alert-final','alerts.read',{project});
