@@ -73,6 +73,9 @@ add('narrow-member','access.update',{id:fixture('member'),version:from('member-c
 add('credentials','credentials.list',{project});
 add('credential','credentials.read',{id:from('credentials','/items/0/hash')});
 add('revoke','credentials.update',{id:from('credentials','/items/0/hash')},['access','security']);
+add('deploy-key','credentials.create',{project,kind:'deploy',keySha256:fixture('deployDigest'),name:'Build source maps'},['access','security']);
+journey.at(-1).expect[0].facts.direction='widens';
+journey.at(-1).expect[1].facts.setting='project deploy credential';
 add('retention','retention.read',{project});
 // Native previews bind the saved inventory/token; the read-only fixture tool
 // below returns those exact production preview fields, not caller-made hashes.
@@ -101,7 +104,7 @@ for(const step of journey){
  else if(['proposal','preview'].includes(step.id))step.target={kind:'issue',id:issue};
  else if(a.project&&!a.id)step.target={kind:'project',id:a.project};
 }
-const tools=catalogue.map(({name,scope,readOnly,classes,clauses,inputSchema,proof,proofKind})=>({name,scope,readOnly,classes,clauses,...proof?{proof,proofKind}:{},...['spool.access.update','spool.projects.connect'].includes(name)?{sponsorEscalation:false}:{},...name==='spool.credentials.update'?{widens:false,narrowing:{effect:'revoke',target:'id'},inputSchema}:{}}));
+const tools=catalogue.map(({name,scope,readOnly,classes,clauses,inputSchema,proof,proofKind})=>({name,scope,readOnly,classes,clauses,...proof?{proof,proofKind}:{},...['spool.access.update','spool.projects.connect','spool.credentials.create'].includes(name)?{sponsorEscalation:false}:{},...name==='spool.credentials.update'?{widens:false,narrowing:{effect:'revoke',target:'id'},inputSchema}:{}}));
 tools.push({name:'spool.events.list',scope:'events:read',readOnly:true,classes:['standard'],clauses:['BASE-AGENT-010']});
 const resources=resourceTemplates;
 const surface={schema:'rer-agent-surface/1',seed:'spool',specialist:'triage engineer',capabilities:['tools','events','policy','pause','audit','idempotency'],tools:tools.sort((a,b)=>a.name.localeCompare(b.name)),resources,notTools,journey,

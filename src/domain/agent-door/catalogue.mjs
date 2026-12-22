@@ -67,11 +67,12 @@ export const affectedResult={type:'object',oneOf:[
    retentionMayOverlap:bool,events:text,affectedUsers:text,current:text}),
  }),
 ]};
+const keyDigest={type:'string',pattern:'^[0-9a-f]{64}$',description:'SHA-256 of a random 32-byte key written as lowercase hex text. Keep the key itself in private configuration.'};
 const definitions=[
  ['projects.list','GET','projects',object({}),true,['standard'],['TEAM-001']],
- ['projects.connect','POST','connect',object({workspace:str,ownerName:str,projectId:str,name:str,release:str,build:str,ingestKeySha256:{type:'string',pattern:'^[0-9a-f]{64}$'},website:{type:'string',maxLength:1024}},['workspace','projectId','name','ingestKeySha256']),false,['access','security','live'],['TEAM-001','ERR-004','ALERT-001']],
+ ['projects.connect','POST','connect',object({workspace:{...str,description:'Company name. Must match organization.name in spool.access.read once one exists.'},ownerName:str,projectId:{...str,description:'The id returned by spool.projects.create, or a new short id for the first project.'},name:{...str,description:'Exact current name when the project already exists.'},release:str,build:str,ingestKeySha256:keyDigest,website:{type:'string',maxLength:1024,description:'Exact origin of the browser app, such as https://shop.example. Browser events from other origins are refused.'}},['workspace','projectId','name','ingestKeySha256']),false,['access','security','live'],['TEAM-001','ERR-004','ALERT-001']],
  ['projects.create','POST','projects',object({name:str}),false,['standard'],['TEAM-001']],
- ['projects.verify_intake','POST','intake-proof',fields({release:str,build:str,ingestKeySha256:{type:'string',pattern:'^[0-9a-f]{64}$'}}),false,['standard'],['ERR-004']],
+ ['projects.verify_intake','POST','intake-proof',fields({release:str,build:str,ingestKeySha256:keyDigest}),false,['standard'],['ERR-004']],
  ['issues.list','GET','issues',fields({state:{enum:['open','all']},limit:{type:'integer',minimum:1,maximum:100}},['project']),true,['standard'],['ERR-007']],
  ['issues.read','GET','issue',fields({issue:str}),true,['standard'],['ERR-007']],
  ['packets.read','GET','packet',fields({issue:str}),true,['standard'],['ERR-007','AI-001']],
@@ -123,6 +124,7 @@ const definitions=[
  ['access.update','PUT','access-member',object({id:str,version:num,role:{enum:['admin','billing','member','read-only']},grants}),false,['access'],['TEAM-001']],
  ['credentials.list','GET','credentials',fields({}),true,['standard'],['ERR-004']],
  ['credentials.read','GET','credential',object({id:str}),true,['standard'],['ERR-004']],
+ ['credentials.create','POST','credential-create',fields({kind:{enum:['ingest','deploy'],description:'ingest sends events from the app. deploy registers releases and uploads source maps from the build.'},keySha256:keyDigest,name:{...str,maxLength:100}},['project','kind','keySha256']),false,['access','security'],['ERR-004']],
  ['credentials.update','DELETE','credential',object({id:str}),false,['access','security'],['ERR-004']],
  ['retention.read','GET','retention',fields({}),true,['standard'],['GOV-002']],
  ['retention.preview','POST','retention-preview',fields({windows:{type:'object'}}),true,['standard'],['GOV-002']],
@@ -132,7 +134,10 @@ const definitions=[
  ['privacy.continue','POST','erasure-resume',object({id:str}),false,['destructive'],['BASE-DATA-003']],
  ['witness.read','GET','witness',fields({}),true,['standard'],['ERR-010','AUDIT-001']],
 ];
-export const catalogue=definitions.map(([verb,method,route,inputSchema,readOnly,classes,clauses])=>({...verb==='fixes.advance'?{proof:'native',proofKind:'repository_grant'}:{},name:`spool.${verb}`,scope:readOnly?'spool:evidence':verb==='proposals.create'?'spool:propose':`spool:${verb.split('.')[0]}`,method,route,inputSchema,readOnly,classes,clauses}));
+// Issuing a key belongs with connecting a project. Existing spool:credentials
+// consents were given for revocation and must not gain it.
+const writeScope=verb=>({'proposals.create':'spool:propose','credentials.create':'spool:projects'})[verb]??`spool:${verb.split('.')[0]}`;
+export const catalogue=definitions.map(([verb,method,route,inputSchema,readOnly,classes,clauses])=>({...verb==='fixes.advance'?{proof:'native',proofKind:'repository_grant'}:{},name:`spool.${verb}`,scope:readOnly?'spool:evidence':writeScope(verb),method,route,inputSchema,readOnly,classes,clauses}));
 export const localScopes=['spool:evidence','spool:propose'];
 export const notTools=[
  {clauses:['ERR-001','SDK-001'],reason:'connector'},

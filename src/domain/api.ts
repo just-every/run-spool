@@ -17,7 +17,8 @@ import { reportingRoutes } from './dashboards/routes';
 import {projectScrubbingRoutes,installationScrubbingRoutes} from './scrubbing/routes';
 import {reviewRoutes} from './review/routes';
 import {retentionPolicyRoutes} from './retention-routes';
-import { newProject } from './project-create';
+import { keyStatements, newProject } from './project-create';
+import { mintedByCurrentPerson } from './credential-fence';
 import {identityPolicyRoutes,identityReadRoutes} from './identities/routes';
 import { endUserErasurePreviewRoutes } from './identities/erasure-preview';
 import sessionRoutes from './sessions/routes';
@@ -169,15 +170,28 @@ api.route('/api/projects/:project/commits',commitRoutes);
 api.route('/api/projects/:project/sentry-uploads',sentryUploadRoutes);
 api.get('/api/projects',async c=>c.json(await memberProjects(c.env.DB,c.get('session'))));
 api.post('/api/projects', async c => {
- const key = token(), devMinted = c.get('dev');
- const { id, name, prefix, statements } = await newProject(c.env.DB, await body(c), await hash(key), c.get('minter'), devMinted);
+ const agent = c.get('session').kind === 'agent', key = token(), devMinted = c.get('dev');
+ const { id, name, prefix, statements } = await newProject(c.env.DB, await body(c), agent ? null : await hash(key), c.get('minter'), devMinted);
  await write(c, statements);
+ if (agent) return c.json({id, name, shortIdPrefix:prefix, connected:false, next:'This project has no key yet. Call spool.projects.connect with this id as projectId and this name, or add a key with spool.credentials.create.'},201);
  return c.json({id, name, shortIdPrefix:prefix, defaultOnFilters, inboundPolicy:defaultInboundPolicy(), ingestKey:key, devMinted, dsn:await projectDsn(c.env.DB,c.env.AUTH_ORIGIN,id,key)},201);
 });
 api.get('/api/projects/:project/releases',async c=>{await readReleasePolicy(c.env.DB,c.req.param('project'));return c.json((await stmt(c.env.DB,`SELECT releases.*,
  (SELECT json_group_array(build) FROM (SELECT releases.build UNION SELECT b.build FROM release_builds b
   WHERE b.project=releases.project AND b.release=releases.name ORDER BY build)) builds,(SELECT auto_created FROM release_metadata m WHERE m.project=releases.project AND m.release=releases.name) auto_created,(SELECT first_seen FROM release_metadata m WHERE m.project=releases.project AND m.release=releases.name) first_seen,(SELECT environment FROM release_metadata m WHERE m.project=releases.project AND m.release=releases.name) first_environment,(SELECT sdk FROM release_metadata m WHERE m.project=releases.project AND m.release=releases.name) creating_sdk,(SELECT json_group_array(json_object('environment',environment,'commitSha',commit_sha,'repository',repository,'deployedAt',deployed_at,'pathMappings',json((SELECT payload FROM deployment_path_mappings m WHERE m.project=d.project AND m.release=d.release AND m.environment=d.environment)))) FROM deployment_manifests d WHERE d.project=releases.project AND d.release=releases.name) deployments,(SELECT released FROM sentry_releases x WHERE x.project=releases.project AND x.release=releases.name) finalized,(SELECT COUNT(*) FROM release_commits rc WHERE rc.project=releases.project AND rc.release=releases.name) commit_count,(SELECT json_group_array(json_object('id',id,'environment',environment,'name',name,'url',url,'started',started,'finished',finished)) FROM sentry_deploys sd WHERE sd.project=releases.project AND sd.release=releases.name) cli_deploys FROM releases WHERE project=? ORDER BY ${releaseOrderSql()}`,c.req.param('project')).all<{builds:string}>()).results.map(row=>({...row,builds:JSON.parse(row.builds) as string[]})))});
 api.get('/api/projects/:project/keys',async c=>c.json(await installerProjectKeys(c.env,c.req.param('project'))));
+api.post('/api/projects/:project/keys',async(c,next)=>{
+ // An agent keeps its own random key and registers only the digest, so no
+ // secret crosses the door. A retired key is never revived.
+ if(c.get('session').kind!=='agent')return next();
+ const b=await body(c,2048),project=c.req.param('project'),db=c.env.DB;
+ if(!['ingest','deploy'].includes(b.kind)||typeof b.keySha256!=='string'||!/^[0-9a-f]{64}$/.test(b.keySha256))throw new Error('Supply kind ingest or deploy and keySha256');
+ if(!canManageProjectKey(c.get('session'),b.kind))return c.json({error:'Project not found'},404);
+ const held=await stmt(db,`SELECT project=? AND kind=? AND revoked IS NULL AND minted_by=? AND ${mintedByCurrentPerson} same FROM credentials WHERE hash=?`,project,b.kind,c.get('minter')!.id,b.keySha256).first<{same:number}>();
+ if(held&&!held.same)return c.json({error:'key_conflict'},409);
+ if(!held)await write(c,[...keyStatements(db,project,b.kind,b.keySha256,c.get('minter'),false,now(),scrub(String(b.name??'').trim())),audit(db,project,'key_created',{hash:b.keySha256,kind:b.kind})]);
+ return c.json({id:b.keySha256,project,kind:b.kind,created:!held},201);
+});
 api.post('/api/projects/:project/keys',async c=>{const b=await body(c);if(!['ingest','agent','deploy'].includes(b.kind))throw new Error('Invalid grant kind');if(!canManageProjectKey(c.get('session'),b.kind))return c.json({error:'Project not found'},404);if(b.name!==undefined&&(typeof b.name!=='string'||b.name.trim().length>100))throw new Error('Use a key name of up to 100 characters');const name=scrub((b.name??'').trim());const t=token(),h=await hash(t);await write(c,[mintCredential(c,h,c.req.param('project'),b.kind,name),...c.get('dev')?[recordDevMint(c.env.DB,h)]:[],audit(c.env.DB,c.req.param('project'),'key_created',{hash:h,kind:b.kind})]);return c.json({key:t,hash:h,kind:b.kind,...b.kind==='ingest'?{dsn:await projectDsn(c.env.DB,c.env.AUTH_ORIGIN,c.req.param('project'),t)}:{}},201)});
 api.put('/api/projects/:project/keys/:hash',async c=>{const key=await stmt(c.env.DB,'SELECT kind FROM credentials WHERE project=? AND hash=?',c.req.param('project'),c.req.param('hash')).first<{kind:string}>();if(!key||!canManageProjectKey(c.get('session'),key.kind))return c.json({error:'Project not found'},404);const b=await body(c,2048);if(typeof b.name!=='string'||b.name.trim().length>100)throw new Error('Use a key name of up to 100 characters');await write(c,[stmt(c.env.DB,'UPDATE credentials SET name=? WHERE project=? AND hash=?',scrub(b.name.trim()),c.req.param('project'),c.req.param('hash')),audit(c.env.DB,c.req.param('project'),'key_named',{hash:c.req.param('hash')})]);return c.json({ok:true})});
 api.delete('/api/projects/:project/keys/:hash',async c=>{const key=await stmt(c.env.DB,'SELECT kind FROM credentials WHERE project=? AND hash=?',c.req.param('project'),c.req.param('hash')).first<{kind:string}>();if(!key||!canManageProjectKey(c.get('session'),key.kind))return c.json({error:'Project not found'},404);await write(c,[stmt(c.env.DB,'UPDATE credentials SET revoked=? WHERE project=? AND hash=?',now(),c.req.param('project'),c.req.param('hash')),audit(c.env.DB,c.req.param('project'),'key_revoked',{hash:c.req.param('hash')})]);return c.json({ok:true})});

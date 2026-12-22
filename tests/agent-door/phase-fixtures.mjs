@@ -10,7 +10,7 @@ export default async function({request,origin,cookie,phase}){
   return result.json();
  };
  const project='phase-'+randomUUID(),created=await json('/api/projects','POST',{id:project,name:'Checkout '+phase});
- const projectSetup={projectName:created.name,ingestDigest:createHash('sha256').update(created.ingestKey).digest('hex')};
+ const projectSetup={projectName:created.name,ingestDigest:createHash('sha256').update(created.ingestKey).digest('hex'),deployDigest:createHash('sha256').update(randomUUID()).digest('hex')};
  const path='/api/projects/'+project;
  const key=await json(path+'/keys','POST',{kind:'agent'}),hash=createHash('sha256').update(key.key).digest('hex');
  const clients={local:{token:key.key,clientId:'spool-key:'+hash,agent:{id:'spool-key:'+hash,name:'Spool project agent',specialist:'triage engineer'}}};

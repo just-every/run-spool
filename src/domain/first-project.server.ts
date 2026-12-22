@@ -16,7 +16,7 @@ import { identity } from './privacy';
 import { registrationStatements } from './sentry-cli/release';
 import { releaseIdentity } from './releases/identity';
 import { initialPolicy, initialPolicyStatement } from './first-project-policy.server';
-import { newProject } from './project-create';
+import { keyStatements, newProject } from './project-create';
 
 type Owner = { id: string; version: number; email: string; displayName: string };
 
@@ -47,8 +47,13 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
  const rename = ownerName !== owner.displayName;
  if (org && rename && owner.displayName !== 'Owner') throw new AuthError('setup_owner_name_conflict',409);
  if (org && org.name !== workspace) throw new AuthError('workspace_conflict',409);
- const existing = await db.prepare('SELECT name FROM projects WHERE id=?').bind(project).first<{name:string}>();
- if (existing) {
+ const existing = await db.prepare(`SELECT name,EXISTS(SELECT 1 FROM credentials WHERE project=projects.id) keyed,
+  EXISTS(SELECT 1 FROM alert_rules WHERE project=projects.id) alerting FROM projects WHERE id=?`).bind(project).first<{name:string;keyed:number;alerting:number}>();
+ // A project with no key on record was agent-created, imported or restored.
+ // Its first connection finishes it; any key, live or retired, is a retry.
+ const unconnected = !!agent && !!existing && !existing.keyed;
+ if (unconnected && existing.name !== label) throw new AuthError('project_conflict',409);
+ if (existing && !unconnected) {
   // A retry never reactivates a retired key or restores a removed origin.
   const same = org && existing.name === label && await db.prepare(`SELECT 1 FROM credentials
    JOIN spool_project_teams t ON t.project=credentials.project
@@ -59,9 +64,10 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
   if (!same) throw new AuthError('project_conflict',409);
   return {id:project,name:label,created:false};
  }
- if (await db.prepare('SELECT 1 FROM projects LIMIT 1').first()) throw new AuthError('first_project_already_exists',409);
+ if (!unconnected && await db.prepare('SELECT 1 FROM projects LIMIT 1').first()) throw new AuthError('first_project_already_exists',409);
  const statements = [
-  check(db,'NOT EXISTS(SELECT 1 FROM projects)'),
+  unconnected ? check(db,'EXISTS(SELECT 1 FROM projects WHERE id=? AND name=?) AND NOT EXISTS(SELECT 1 FROM credentials WHERE project=?)',project,label,project)
+   : check(db,'NOT EXISTS(SELECT 1 FROM projects)'),
   check(db, "EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND version=? AND email=? AND display_name=? AND role='owner' AND status='active')", owner.id,owner.version,owner.email,owner.displayName),
   check(db, "NOT EXISTS(SELECT 1 FROM rer_erasure_operations WHERE phase<>'complete')"),
  ];
@@ -72,9 +78,10 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
  if (org) statements.push(check(db,'EXISTS(SELECT 1 FROM spool_organizations WHERE id=? AND name=?)',org.id,workspace));
  else statements.push(...newOrganization(db, crypto.randomUUID(), workspace, {...owner,displayName:ownerName}, Date.now()));
  // A signed Business connection uses native sponsor authority even in preview.
- const prepared = await newProject(db,{id:project,name:label},digest,owner,!agent && env.AUTH_LOCAL==='true');
- statements.push(...prepared.statements, ...registrationStatements(db,project,release,build,Date.now()));
- if (needsOwnerAlert(env, project)) {
+ const prepared = unconnected ? keyStatements(db,project,'ingest',digest,owner,false,Date.now())
+  : (await newProject(db,{id:project,name:label},digest,owner,!agent && env.AUTH_LOCAL==='true')).statements;
+ statements.push(...prepared, ...registrationStatements(db,project,release,build,Date.now()));
+ if (needsOwnerAlert(env, project) && !existing?.alerting) {
   const destination = `ui-${crypto.randomUUID()}`, time = Date.now();
   statements.push(
    s(db, 'INSERT INTO alert_destinations(id,project,label,recipient,created) VALUES(?,?,?,?,?)',
@@ -92,7 +99,7 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
   const subject = await auditSubject(db,'installation','installation');
   await auditedBatch(db,[...statements,db.prepare('DELETE FROM spool_authority_guards')],{actor,subject,action:'project.create',projectLabel:null});
  }
- return {id:project,name:label,created:true};
+ return {id:project,name:label,created:!unconnected};
 }
 
 export function configuredProject(env: Bindings) {

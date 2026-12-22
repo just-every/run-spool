@@ -93,7 +93,7 @@ Open **Releases** and add the release name and build your application reports, s
 
 Spool matches each bundle to its source map using a **bundle debug ID**, a UUID stored in both the JavaScript bundle and its map. Use the plugin or command below to create that matching pair and upload the map. For a manual upload in **Releases**, use the ID from the prepared map's `debug_id` field (also written as `//# debugId=…` in the bundle), and select the same project, release and build your SDK reports. Typing a new ID into the upload form does not stamp your bundle. Spool keeps maps private and never fetches source files from the internet. The prepared-map picker on **Releases** accepts flat V3 maps up to 256 KiB. The project artifact-storage byte cap also applies.
 
-You can also upload maps from your build with a **deploy key** from **Settings**. A deploy key can only register releases and upload maps for its project. Keep the key in your build's environment, never in your application's source. With Vite or Rollup, add the SDK's plugin:
+You can also upload maps from your build with a **deploy key** from **Settings**. A company agent can [add one through its door](AGENT-DOOR.md#add-an-ingest-or-deploy-key). A deploy key can only register releases and upload maps for its project. Keep the key in your build's environment, never in your application's source. With Vite or Rollup, add the SDK's plugin:
 
 ```js
 import { spoolSourceMaps } from '@just-every/spool/vite';
