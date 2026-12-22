@@ -17,9 +17,10 @@ export async function scopeStatements(db, d, plan, id, entries = plan.entries, {
   }
   return out;
 }
+/** `within` keeps a row without a key: SQLite allows NULL in a TEXT primary key, and the first count includes it. */
 const retainedRows = async (db, table) => {
   const { pk } = await tableKeys(db, table), key = pk.length === 1 ? quote(pk[0]) : null;
-  return { table: quote(table), last: key ? `max(${key})` : 'NULL', within: key ? ` AND ${key}<=json_extract(s.row_json,'$.last')` : '' };
+  return { table: quote(table), last: key ? `max(${key})` : 'NULL', within: key ? ` AND (${key}>json_extract(s.row_json,'$.last')) IS NOT 1` : '' };
 };
 /** Retained tables hold the whole installation's history. A batch deletes only
  * declared rows, so only a trigger could remove a retained one. Tables a trigger

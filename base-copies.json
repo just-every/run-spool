@@ -2895,7 +2895,7 @@
           "mode": "100644"
         },
         "src/modules/erasure/scope.mjs": {
-          "sha256": "1e0d109f0310e2534c00ffe1ec5430f765b9ce1f6c25be43cf037df2c808884d",
+          "sha256": "34c75d76d23487b717cfb95f6c88855081bd4d3386d64b213ab1331fb93f381f",
           "mode": "100644"
         },
         "src/modules/erasure/sql.mjs": {

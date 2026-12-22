@@ -2655,7 +2655,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "a0731ea06b64784f94cf13d28a629179918e6570a27cf99169091e767f356a24",
+      "sha256": "d5f20cb43f6a1a46f2dbd33693b2d9e4492e407094ef83c751cfff8298ca7449",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -9019,7 +9019,7 @@
       "executable": false
     },
     "src/modules/erasure/scope.mjs": {
-      "sha256": "1e0d109f0310e2534c00ffe1ec5430f765b9ce1f6c25be43cf037df2c808884d",
+      "sha256": "34c75d76d23487b717cfb95f6c88855081bd4d3386d64b213ab1331fb93f381f",
       "executable": false
     },
     "src/modules/erasure/sql.mjs": {
