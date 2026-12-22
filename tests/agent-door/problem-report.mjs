@@ -9,7 +9,7 @@ export async function problemReport(){
  try{
   await app.json('/api/organization','POST',{id:'tickets',name:'Example Tickets'});
   const project='box-office',root='/api/projects/'+project;
-  const {ingestKey}=await app.json('/api/projects','POST',{id:project,name:'Box office'});
+  const created=await app.json('/api/projects','POST',{id:project,name:'Box office'}),{ingestKey}=created;
   for(const name of ['2.4.0','2.4.1'])await app.json(root+'/releases','POST',{name,build:'web-'+name});
   const capture=async(message,fn,breadcrumbs,release='2.4.0')=>{
    const eventId=randomUUID();
@@ -71,6 +71,10 @@ export async function problemReport(){
   const {key}=await app.json(root+'/keys','POST',{kind:'agent'});
   const alias=await app.json(root+'/occurrences?release=2.4.1','GET',undefined,{Cookie:'',Authorization:'Bearer '+key});
   assert.equal(alias.total,1);assert.deepEqual(Object.keys(alias.rows[0]),Object.keys(page.rows[0]));
+  // A search never confirms a local variable or source line that the packet withholds.
+  const dsn=new URL(created.dsn),sent=await fetch(`${app.origin}/api/${dsn.pathname.slice(1)}/envelope/?sentry_key=${dsn.username}&sentry_version=7`,{method:'POST',headers:{'Content-Type':'text/plain'},body:'{}\n{"type":"event"}\n'+JSON.stringify({event_id:randomUUID().replaceAll('-',''),platform:'javascript',release:'2.4.1',dist:'web-2.4.1',exception:{values:[{type:'SeatError',value:'Seat map unavailable',stacktrace:{frames:[{filename:'https://tickets.example/assets/map.js',function:'drawMap',lineno:3,colno:4,vars:{row:'withheld-local-value'}}]}}]}})});
+  assert.equal(sent.status,200);await sent.body?.cancel();
+  for(const name of ['issues.search','issues.export','occurrences.list'])assert.deepEqual([(await read(name,{q:'drawMap'})).total,(await read(name,{q:'withheld-local-value'})).total],[1,0],name);
  }finally{await app.stop();}
 }
 if(import.meta.main)await problemReport();
