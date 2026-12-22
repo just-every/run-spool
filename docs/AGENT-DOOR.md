@@ -104,9 +104,48 @@ This read accepts the native SDK's UUIDv4 format. Missing or malformed input
 returns `invalid_arguments`. A filtered, missing, expired or inaccessible
 occurrence can return `not_found`. Stop there. Do not search messages, try
 other projects or infer what happened from missing evidence. The list tool
-ignores undeclared selectors. This lookup reads only the currently retained
+ignores undeclared selectors and repeats the ones it used in `filters`. This lookup reads only the currently retained
 row, with no fallback to historical receipts. After expiry, reuse of an ID
 can identify a different occurrence. Always generate a fresh ID per error.
+
+## Match a problem report and follow its fix
+
+Problem reports can arrive anywhere: a feedback board, a mailbox or a chat.
+Spool needs no connection to that place. The agent carries a few facts between
+the two tools.
+
+1. If the report includes an error reference, use the lookup above. Otherwise
+   call `spool.occurrences.list` with `from` and `to` around the reported time
+   (Unix milliseconds, `to` is exclusive), and `release` if known. The same
+   window works in `q` as `after:2026-10-05T09:00Z before:2026-10-05T09:15Z`.
+2. Check `filters` in the answer first. An argument missing there was ignored,
+   and the rows and `total` cover more than you asked for. Follow `next` until
+   null before you say how many match.
+3. Compare each row's `steps`, `function` and `message` with what the person
+   described. One fitting row is good evidence. Several fitting issues, or
+   none, means the report is not matched. Ask the person for the time or the
+   error reference. Receipt time can trail the failure when a device was
+   offline.
+4. Put the link to the report and your reason in `spool.issues.comment`. Record
+   the occurrence and issue short id beside the report too, because issue
+   search does not cover notes. Write times as ISO dates. Long digit runs
+   are stored as `[number]`. Leave out names, addresses and message text.
+5. Record the change with `spool.repairs.record`, then each fact you have
+   evidence for with `spool.repairs.record_fact`. Resolve the issue with
+   `resolution: {"mode":"named","release":"2.4.1"}` so an old open tab does not
+   reopen it.
+6. After release, call `spool.occurrences.list` with `issue`, the fixed
+   `release` and `from`. Zero rows means something only if that release is in
+   use: repeat the call without `issue`. Read `spool.repairs.read` for the
+   observed outcome and `spool.notifications.read` for a return, on each
+   round, before you tell anyone it is fixed.
+
+Many people meet an error without reporting it. `spool.affected.read` counts
+them. Spool does not say who they are.
+
+`spool.issues.comment`, `spool.repairs.record` and every read that takes an
+`issue` accept a short id such as `CHECKOUT-1A`. Changes that need a revision
+use the full `id` returned with it by `spool.issues.read`.
 
 ## Supported triage work
 
