@@ -1,32 +1,38 @@
-# Spool 0.7.81
+# Spool 0.7.82
 
-A project erasure now also finishes on an installation with a long agent history, and it no longer keeps the database from everyone else.
+A company can now move in from Sentry without its old errors coming back as new, and an agent can run Spool from [the guide](docs/agents.md) alone.
 
-**On 0.7.80, do not erase a project before you have this update.** Version 0.7.80 made an erasure finish by itself, but we had measured it only with a short agent history. On an installation with 51,000 agent audit entries the erasure stayed at its first step, and Spool stopped answering for some seconds after most scheduled runs.
+**Moving in from Sentry**
 
-- **What went wrong.** Before it deleted anything, the erasure searched the complete agent audit many times, partly inside the step that changes data, and copied the key of every record it keeps. We measured this on a local installation with a similar number of records. That it is what overloaded the hosted database is likely, not proved.
-- **The audit is now read in short pages before the step.** The step itself reads only the entries added since, and the calls that had not ended when the audit was read: if one of them ends by naming the project, the step is refused and runs again. Kept records are counted in the first and last step and no longer copied.
-- **Measured** on a local installation with 51,413 audit, 51,413 usage, 13,277 history and 3,248 event records, 2,056 of the calls not ended or failed, both versions with the same data:
+- **Known errors stay known.** When an error Sentry already held happens again, its issue goes on in the state your team left it: resolved, archived or open. It raises no new-issue alert. A fixed error that comes back shows as a regression. Spool matches it by the group its captured event forms, by a custom fingerprint, or by the same error types, files and source text at the failing line. An error thrown below a known line stays its own issue.
+- **Decisions come along:** priority, archive conditions, and the release an issue was resolved in.
+- **Imported titles are kept** when scheduled retention removes the events, so an issue from last year is still found by a word or by its Sentry short ID. The owner's own cutoff and an erasure still clear them.
+- **Scrubbing settings:** `scripts/sentry-privacy.mjs` turns Sentry's into Spool rules, with a list of what needs a look. The owner reviews and saves them before the first event arrives.
+- [The move-in guide](docs/SENTRY-MOVE-IN.md) gives the order, the owner's part, and when Sentry can be switched off.
 
-| | 0.7.80 | 0.7.81 |
-| --- | --- | --- |
-| Longest step | 13.0 s | 0.11 s |
-| Longest single read | 7.9 s | 0.04 s |
-| Database rows read | 61.8 million | 2.0 million |
-| Database rows written | 361,487 | 3,336 |
+**For agents**
 
-- **A failing database is no longer silent.** `stopped` in the receipt and in **Settings** now says when the database failed during a step, or when a step ended without saying why, and when the next try comes. The scheduled run waits 2 minutes after a failure, then 4, 8, 16, 32 and at most 60. **Finish it now** and `spool.privacy.continue` do not wait.
-- **A click on Create deploy key is no longer lost** while Settings is still loading. The other key buttons had the same fault.
+- [The guide](docs/agents.md) gives the `/mcp` address, both kinds of token, the first calls, and what each refusal means. All 68 tools now say what they do and when to use them.
+- **More projects and websites.** An agent can add another project, and allow another website to send errors with `spool.projects.allow_origin`. Your company policy decides whether that is automatic, reviewed, needs approval, or is blocked.
+- **Full links.** Every read that names an issue gives the address that opens it.
+- **Scrubbing suggestions.** `spool.privacy.propose_rule` checks a rule and returns a link. The tool saves nothing. A person opens the link, previews the rule and saves it.
+- **Shorter evidence.** `spool.packets.read` now answers in short form: the newest event in full and one line for each of the nine before it. Pass `detail: "full"` for the evidence of all ten.
 
-An erasure that is open today continues with the next scheduled run after this update. You do not need to start it again or change the database. We have not timed this on hosted Cloudflare.
+**If your tools read `spool.packets.read`:** a tool or script that connects with a business token and uses the older events has to pass `detail: "full"`. Nothing changes for a project agent key: it still gets the full packet, so the command-line client and the stdio server you already run keep working.
 
-### Updating from 0.7.80
+**A flood no longer hides a new error.** A project still accepts 120 events a minute. It now accepts up to 20 more, only for errors it has never seen.
 
-Preserve the Worker and bindings and deploy 0.7.81 over the same stores. There is no migration. An erasure that is still running continues with the next scheduled run; read it with `spool.privacy.continue` or in **Settings**.
+**An erasure no longer stops at a kept record without a key.** The database allows such a record, and 0.7.81 took it for a missing one.
 
-### Returning to 0.7.80
+**Measured** on a local installation with 20,000 imported issues and 50,000 agent audit entries: the first capture of an error took 16 to 18 of the 1,000 database calls a hosted request may make, and finding its imported issue read one index. We have not timed this on hosted Cloudflare, or tried it with a real Sentry account.
 
-Let a running erasure finish first: on an installation with a long agent history 0.7.80 can overload the database. Then restore the 0.7.80 Worker and bindings over the same stores.
+### Updating from 0.7.81
+
+Preserve the Worker and bindings, apply `0135_unseen_error_reserve.sql` and deploy 0.7.82 over the same stores. The migration changes one trigger and adds one index. It changes no rows, and 0.7.81 keeps working after it. Refresh tool discovery with `tools/list`. If agent grants name single tools, approve `spool.projects.origins`, `spool.projects.allow_origin` and `spool.privacy.propose_rule` for the agents that should have them. A company that has already imported from Sentry runs the import once more, with a fresh capture and `--catchup`. That brings the decisions, and Spool then recognises known errors that have not happened here yet. An error that already came back as a new issue stays that issue.
+
+### Returning to 0.7.81
+
+Restore the 0.7.81 Worker and bindings over the same stores and leave migration 0135 in place. All issues and events stay, and an error that already happened here goes on in its issue. While 0.7.81 runs, an imported error that happens for the first time comes in as a new issue with an alert, the imported issues that had been continued show in the list again, and scheduled retention clears an imported title together with its last event. Restore an archive made by 0.7.82 only into 0.7.82.
 
 ### Known limits
 
