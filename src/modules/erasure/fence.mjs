@@ -4,8 +4,10 @@ import { insist } from './sql.mjs';
  * erasureStatements, and every commit drops in-flight transfer copies. */
 export function fenceCalls(portability) {
   insist(portability && typeof portability.erasureStatements === 'function' && typeof portability.invalidateTransfersStatements === 'function', 'portability_service');
+  let source;
   return {
-    row: (table, key) => portability.erasureStatements(table, key),
+    // One step fences up to hundreds of rows of the same installation: ask for its identity once.
+    row: async (table, key) => portability.erasureStatements(table, key, await (source ??= portability.sourceIdentity?.())),
     redaction: () => portability.redactionStatements(),
     transfers: () => portability.invalidateTransfersStatements(),
   };

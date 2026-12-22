@@ -1,5 +1,6 @@
 import { quote, statement, chunks } from './sql.mjs';
-import { matchSql, tableKeys } from './plan.mjs';
+import { matchSql } from './plan.mjs';
+import { tableKeys } from './schema.mjs';
 
 const verify = (db, kind, condition, ...values) => statement(db, `INSERT INTO rer_erasure_guard(value,${kind}) SELECT 1,CASE WHEN (${condition}) THEN 1 ELSE 0 END`, ...values);
 

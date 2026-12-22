@@ -65,7 +65,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     try { await captureFence(rt, name, declared, context(rt, principal, door, [])) }
     catch (cause) {
       if (cause instanceof ToolRefusal && cause.code === 'subject_erasure_in_progress') {
-        privateRefusal = true; status = 409; return refuse(cause.code)
+        privateRefusal = true; status = 409; return refuse(cause.code, cause.details)
       }
       throw cause
     }

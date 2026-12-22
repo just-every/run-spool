@@ -28,6 +28,12 @@ const quote = (name: string) => '"' + name.replaceAll('"','""') + '"';
 const contains = (value: unknown, needles: string[]) => typeof value === 'string' && needles.some(needle => value.includes(needle));
 const containsValue = (value: any, needles: string[]): boolean => typeof value==='string' ? contains(value,needles) : Array.isArray(value) ? value.some(item=>containsValue(item,needles)) : !!value && typeof value==='object' && Object.entries(value).some(([key,item])=>contains(key,needles)||containsValue(item,needles));
 export const sqlQuote = quote;
+/** The columns of many tables in one D1 call: a hosted request may make 1,000. */
+export async function tableColumns(db: D1Database, tables: string[]) {
+ type Column = { owner: string; name: string; type: string; pk: number };
+ const rows: Column[] = (await db.prepare('SELECT t.value AS owner,c.name,c.type,c.pk FROM json_each(?) t JOIN pragma_table_info(t.value) c ORDER BY t.key,c.cid').bind(JSON.stringify(tables)).all<Column>()).results;
+ return (table: string): Column[] => rows.filter(row => row.owner === table);
+}
 export type CaptureChange = { table: string; key: Record<string,unknown>; before: Record<string,unknown>; after: Record<string,unknown> };
 export async function ownerIdentifiers(db: D1Database, id: string) {
  const owner = await db.prepare('SELECT id,email,display_name FROM oa_operators WHERE id=?').bind(id).first<any>();
@@ -60,9 +66,9 @@ function replace(value: any, needles: string[]): any {
 export async function capturePlan(db: D1Database, needles: string[]) {
  const changes: CaptureChange[] = [], counts: Record<string,number> = {};
  let hold: string | null = needles.some(needle=>'[erased]'.includes(needle))?'identifier_collides_with_redaction_marker':null;
+ const schema = await tableColumns(db, Object.keys(ownerCaptureColumns));
  for (const [table, columns] of Object.entries(ownerCaptureColumns)) {
-  const info = (await db.prepare(`PRAGMA table_info(${quote(table)})`).all<any>()).results;
-  const keys = info.filter(row => row.pk).sort((a,b) => a.pk-b.pk).map(row => row.name);
+  const keys = schema(table).filter(row => row.pk).sort((a,b) => a.pk-b.pk).map(row => row.name);
   const rows = (await db.prepare(`SELECT * FROM ${quote(table)}`).all<any>()).results;
   for (const row of rows) {
    // Authored judgments and sponsored services leave through the owner graph.

@@ -37,6 +37,7 @@ export function ErasureReceipt({ receipt, progressError, onContinue }: { receipt
   return <section className="evidence" aria-labelledby="erasure-receipt">
     <h2 id="erasure-receipt" tabIndex={-1} ref={focusOnMount} aria-live="polite">{receipt.phase === 'complete' ? 'Project erased' : 'Erasure continuing'}</h2>
     <p role="status">{receipt.phase === 'complete' ? `${erasureTotal(receipt.deleted)} rows deleted in ${receipt.seconds} seconds.` : 'Erasure is in progress. This page follows each step; it also continues in the background if you leave.'}</p>
+    {receipt.stopped && <p role="alert">{receipt.stopped.message}</p>}
     {progressError && <p role="alert">{progressError} The erasure remains saved for the scheduled run.</p>}
     <ErasureCounts title="Deleted" counts={receipt.deleted} />
     <h3>Times</h3>

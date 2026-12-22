@@ -51,10 +51,10 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
    if (due.staleExports) await (await import('./domain/archive-sweep')).sweepStaleExports(env.DB,time);
   } finally {
    if (due.erasure) {
-    const [{spoolAgentDoor}, {continueErasures}] = await Promise.all([
-     import('./domain/agent-door/index.server'), import('./domain/erasure/service'),
+    const [{erasureStanding}, {continueErasures}] = await Promise.all([
+     import('./domain/agent-door/erasure-standing'), import('./domain/erasure/sweep'),
     ]);
-    await continueErasures(env.DB, Date.now() + 20_000,env.SESSION_SECRET,(id,principal,key)=>spoolAgentDoor(env).invoke('spool.privacy.continue',{id,idempotency_key:key},principal));
+    await continueErasures(env.DB, Date.now() + 20_000,env.SESSION_SECRET,accepted=>erasureStanding(env,accepted));
    }
   }
  }

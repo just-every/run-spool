@@ -1,10 +1,12 @@
 import { assertAuditAppendOnly } from './owner-erasure/helpers.mjs';
 import assert from 'node:assert/strict';
+import { hostedDatabase } from './project-erasure/hosted-d1.mjs';
 import { randomUUID } from 'node:crypto';
 import { runtime, successor, snapshot, eraseInput, confirmLatest } from './owner-erasure/helpers.mjs';
 
 export async function interruptedErasure() {
- const app=await runtime();
+ // Every request and scheduled run here stays within hosted D1's limits.
+ const app=await runtime({},{meterDatabase:hostedDatabase});
  try {
   const next=await successor(app),owner=await app.DB.prepare("SELECT * FROM oa_operators WHERE role='owner'").first();
   const project=await app.json('/api/projects',{id:'resume-proof',name:'Test owner and Quinn Otherperson'},201);

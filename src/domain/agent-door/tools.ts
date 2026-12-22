@@ -11,6 +11,7 @@ import { priorityVersionSql } from '../issue-priority/model';
 import { catalogue, occurrenceResult, affectedResult } from './catalogue.mjs';
 import { nativeCall,authorizeNative } from './native';
 import { spoolTarget } from './targets';
+import { markErasing } from './erasure-fence';
 import { erasureApprovalItems, erasureEffectProducer } from './erasure-effects';
 import { repairLink,boundedText,overRepairLimit } from '../repairs/input';
 import { scrub } from '../privacy';
@@ -24,7 +25,7 @@ import { needsOwnerAlert, projectAnswers } from '../first-project.server';
 
 type Args=Record<string,any>;
 const toolHelp:Record<string,string>={
- 'spool.projects.list':'List projects this sponsor can open. Use id as project in other tools.',
+ 'spool.projects.list':'List projects this sponsor can open. Use id as project in other tools. A project with erasing_since is being erased and refuses other calls.',
  'spool.projects.create':'Create an empty project. It has no key yet: finish with spool.projects.connect, passing the returned id as projectId and the same name.',
  'spool.projects.connect':'Connect an app to a first project, or to one from spool.projects.create that has no key yet. Generate the ingest key yourself and send only its SHA-256. Registers the release and build, allows the website and can route new-issue alerts to the owner. Then give the app this installation origin as endpoint, plus project, key, release and build.',
  'spool.projects.verify_intake':'Check that an ingest key and a registered release and build would be accepted. Creates no issue or alert. It does not test the app, its origin or its source maps.',
@@ -58,6 +59,8 @@ const toolHelp:Record<string,string>={
  'spool.releases.read':'List registered releases in order, with created time in Unix milliseconds, builds, observed deployments and commit_count. A return is judged by this order. Use the exact name in spool.affected.read and in a named resolution. For stored maps see mapStored in spool.repairs.read.',
  'spool.releases.record':'Register a release and build before its app sends events, so captures and resolutions can name it. Register releases in shipping order. Uploading source maps with a deploy key also registers them. This deploys nothing.',
  'spool.retention.read':'Read how many days each kind of record is kept and what the next cleanup would remove. Retention removes by age, never one issue or person.',
+ 'spool.privacy.erase':'Permanently erase the ENTIRE project, using the planHash from spool.privacy.preview. It returns a receipt id and finishes by itself, usually within minutes: no further call is needed. Read progress with spool.privacy.continue.',
+ 'spool.privacy.continue':'Read the receipt of an erasure you started, and take its next step now. Send a new idempotency_key each time. phase is complete once everything is gone; stopped says what is holding it, since when, and what to do.',
  'spool.privacy.preview':'Preview erasing the ENTIRE project, with counts and the planHash that spool.privacy.erase needs. Owner sponsor only. It cannot remove one issue or person. For personal data in an error message, ask the owner to use Settings, Privacy & filtering: scrubbing for new events, and end-user erasure with Delete matching events for one person\'s stored events.',
 };
 export const standard=():ClassAndFacts[]=>[{class:'standard',facts:{measure:1}}];
@@ -221,6 +224,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     }else{
      const args={...a};if(route==='access-member'){const target=await member(env,String(a.id));if(!target)throw new ToolRefusal('not_found');args.id=target.id;}
      result=await nativeCall(env,route,method,args,c,name);
+     if(route==='projects'&&readOnly)result=await markErasing(env.DB,result);
     }
     const id=String((route==='fixes'||route==='fix-advance')?result.id??a.id??'':route==='issue-comment'?a.issue:result?.reproducer??result?.id??a.issue??a.id??a.name??'');
     const area=route==='proposals'?'grouping-proposals':['reproducer-run','reproducer-claim'].includes(route)?'reproducers':route==='repair-check'||route==='repair-fact'?'repairs':route==='fix-advance'?'fixes':['issue','issue-comment','issue-assignment','issue-priority'].includes(route)?'issues':route;
@@ -293,7 +297,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='credential')summary.items=['Permanently retire this project credential','Later widening cannot revive it'];
    else if(route==='retention')summary.items=Object.entries(a.windows as object).map(([type,days])=>`${type}: ${days} days`);
    else if(route==='privacy')summary.items=erasureApprovalItems(c)??['Permanently erase the selected project',`Saved native plan ${String(a.planHash).slice(0,16)}`];
-   else if(route==='erasure-resume')summary.items=['Continue one bounded step of the accepted native erasure','Current sponsor, consent and policy are checked again'];
+   else if(route==='erasure-resume')summary.items=['Continue one bounded step of the accepted native erasure','The scheduled run finishes it by itself; continuing reads its receipt and takes the next step now'];
    else if(route==='alert')summary.items=[`${a.enabled?'Enable':'Disable'} “${scrub(String(a.name))}”`,`Destination ${a.destination}`,`Events: ${(a.kinds as string[]).join(', ')}`];
    else if(route==='followup')summary.items=[a.destination===null?'Remove the alternate follow-up destination':`Use native destination ${a.destination} for follow-up notices`];
    else summary.items=[name.split('.').slice(1).join(' ')];

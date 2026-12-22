@@ -5,7 +5,7 @@ import { wireDatabase } from '../d1-transport/index.mjs';
 import { insist, job } from './storage.mjs';
 import { createExport, advanceExport, exportStatus, downloadExport, abortExport } from './export.mjs';
 import { libraryImports, createImport, uploadPart, finalizeImport, importStatus, activeImport, abortImport, abortAbandonedImport } from './import.mjs';
-import { erasureStatements, redactionStatements, invalidateTransfersStatements } from './journal.mjs';
+import { sourceIdentity, erasureStatements, redactionStatements, invalidateTransfersStatements } from './journal.mjs';
 export { archiveLines } from './lines.mjs';
 export { excludedTables, excludedTable } from './catalogue.mjs';
 export { readArchive, makePart, MAX_LINE_BYTES, MAX_PART_BYTES } from './format.mjs';
@@ -35,6 +35,6 @@ export async function createPortability({db,buckets={},policy:input,migrations,m
     imports,
     status:lookup,
     actor,
-    erasureStatements:(table,key)=>erasureStatements(db,table,key),redactionStatements:()=>redactionStatements(db),invalidateTransfersStatements:()=>invalidateTransfersStatements(db),
+    sourceIdentity:()=>sourceIdentity(db),erasureStatements:(table,key,source)=>erasureStatements(db,table,key,source),redactionStatements:()=>redactionStatements(db),invalidateTransfersStatements:()=>invalidateTransfersStatements(db),
   };
 }

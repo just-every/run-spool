@@ -1,29 +1,19 @@
 import { deletionOrder } from './order.mjs';
 import { rootValues } from './root.mjs';
 import { redactionEndsRates } from './rate.mjs';
-import { all, statement, quote, insist, canonicalJson, sha256, chunks } from './sql.mjs';
+import { tableKeys, foreignKeys } from './schema.mjs';
+import { readAll, statement, quote, insist, canonicalJson, sha256, chunks } from './sql.mjs';
 
 const same = (a, b) => a.toLowerCase() === b.toLowerCase();
-
-export async function tableKeys(db, table) {
-  const columns = await all(db, `PRAGMA table_info(${quote(table)})`);
-  insist(columns.length > 0, 'unknown_table:' + table);
-  const pk = columns.filter(c => c.pk).sort((a, b) => a.pk - b.pk).map(c => c.name);
-  return { columns: columns.map(c => c.name), pk: pk.length ? pk : ['rowid'] };
-}
 
 /** Every table holding a foreign key into a deleted table must itself be declared,
  * so an ON DELETE action can never remove (or orphan) a row erasure did not fence. */
 export async function checkDeclared(db, d) {
   const declared = new Set([...d.tracked, ...d.redact.map(r => r.table), ...d.audit.map(a => a.table), ...d.retain.map(r => r.table)].map(t => t.toLowerCase()));
-  const tables = await all(db, "SELECT name,sql FROM sqlite_master WHERE type='table' AND sql IS NOT NULL ORDER BY name");
-  for (const table of tables.filter(t => /\bREFERENCES\b/i.test(t.sql))) {
-    for (const fk of await all(db, `PRAGMA foreign_key_list(${quote(table.name)})`)) {
-      if (d.tracked.some(t => same(t, fk.table))) {
-        insist(declared.has(table.name.toLowerCase()), `undeclared_dependent:${table.name}:${fk.table}`, 409);
-        if (d.deleted.some(t => same(t, fk.table)) && !d.deleted.some(t => same(t, table.name))) insist(!['CASCADE', 'SET NULL', 'SET DEFAULT'].includes(fk.on_delete), `unsafe_retained_fk:${table.name}:${fk.table}`, 409);
-      }
-    }
+  for (const fk of await foreignKeys(db)) {
+    if (!d.tracked.some(t => same(t, fk.table))) continue;
+    insist(declared.has(fk.owner.toLowerCase()), `undeclared_dependent:${fk.owner}:${fk.table}`, 409);
+    if (d.deleted.some(t => same(t, fk.table)) && !d.deleted.some(t => same(t, fk.owner))) insist(!['CASCADE', 'SET NULL', 'SET DEFAULT'].includes(fk.on_delete), `unsafe_retained_fk:${fk.owner}:${fk.table}`, 409);
   }
 }
 
@@ -46,12 +36,9 @@ export function matchSql(item, parents) {
   return chunks(tuples, 200).map(part => ({ where, values: [JSON.stringify(part)] }));
 }
 
-/** Reads rows of the item's table reachable from `parents` through one edge. */
-export async function matching(db, item, parents, select) {
-  const found = [];
-  for (const m of matchSql(item, parents)) found.push(...await all(db, `SELECT ${select} FROM ${quote(item.table)} WHERE ${m.where}`, ...m.values));
-  return found;
-}
+/** The reads of rows of the item's table reachable from `parents` through one edge. */
+export const matching = (db, item, parents, select) =>
+  matchSql(item, parents).map(m => statement(db, `SELECT ${select} FROM ${quote(item.table)} WHERE ${m.where}`, ...m.values));
 
 /** Closes the declared graph from one subject to a fixed point. Rows carry only
  * key, linking and blob-key columns: no personal value leaves this function. */
@@ -70,21 +57,23 @@ export async function collect(db, d, subject, remembered = []) {
   const known = new Map(d.tracked.map(t => [t, new Map()]));
   const remember = (table, row) => known.get(table).set(canonicalJson(row), row);
   for (const e of remembered) remember(e.table, e.row);
-  for (const [table, old] of known) {
+  const survivors = [...known].flatMap(([table, old]) => {
     const pk = keys.get(table).pk;
-    for (const part of chunks([...old.values()], 200)) {
-      const found = await all(db, `SELECT ${projection(columns.get(table))} FROM ${quote(table)} WHERE EXISTS(SELECT 1 FROM json_each(?) j WHERE ${pk.map((c, i) => `${quote(table)}.${c === 'rowid' ? 'rowid' : quote(c)} IS json_extract(j.value,'$[${i}]')`).join(' AND ')})`, JSON.stringify(part.map(row => pk.map(c => row[c]))));
-      for (const row of found) { remember(table, row); const key = keyOf(table, row); rows.get(table).set(canonicalJson(key), { table, key, row, depth: 1 }); }
-    }
+    return chunks([...old.values()], 200).map(part => ({ table, read: statement(db, `SELECT ${projection(columns.get(table))} FROM ${quote(table)} WHERE EXISTS(SELECT 1 FROM json_each(?) j WHERE ${pk.map((c, i) => `${quote(table)}.${c === 'rowid' ? 'rowid' : quote(c)} IS json_extract(j.value,'$[${i}]')`).join(' AND ')})`, JSON.stringify(part.map(row => pk.map(c => row[c])))) }));
+  });
+  for (const [i, found] of (await readAll(db, survivors.map(s => s.read))).entries()) {
+    const { table } = survivors[i];
+    for (const row of found) { remember(table, row); const key = keyOf(table, row); rows.get(table).set(canonicalJson(key), { table, key, row, depth: 1 }); }
   }
   if (root) remember(d.root.table, root);
   let frontier = new Map([...known].filter(([, r]) => r.size).map(([t, r]) => [t, [...r.values()]])), depth = 0;
   while (frontier.size) {
     const next = new Map(); depth++;
-    for (const edge of d.edges) {
-      const parents = frontier.get(edge.from);
-      if (!parents?.length) continue;
-      for (const row of await matching(db, edge, parents, projection(columns.get(edge.table)))) {
+    // Every edge of one round starts from the same frontier, so they are read together.
+    const reads = d.edges.flatMap(edge => matching(db, edge, frontier.get(edge.from) ?? [], projection(columns.get(edge.table))).map(read => ({ edge, read })));
+    for (const [i, found] of (await readAll(db, reads.map(r => r.read))).entries()) {
+      const { edge } = reads[i];
+      for (const row of found) {
         const key = keyOf(edge.table, row), id = canonicalJson(key);
         if (rows.get(edge.table).has(id)) continue;
         remember(edge.table, row);
@@ -105,11 +94,14 @@ export async function counts(db, d, plan) {
   const deleted = Object.fromEntries(d.deleted.map(t => [t, plan.rows.get(t).size]).filter(([, n]) => n));
   const parents = table => [...plan.rows.get(table).values()].map(e => e.row);
   const redacted = d.root.redact ? { [d.root.table]: plan.rows.get(d.root.table).size } : {}, audited = {};
-  for (const item of d.redact) for (const m of matchSql(item, parents(item.from))) {
-    redacted[item.table] = (redacted[item.table] ?? 0) + (await statement(db, `SELECT count(*) AS n FROM ${quote(item.table)} WHERE ${m.where}`, ...m.values).first()).n;
-  }
-  for (const item of d.audit) for (const part of chunks([...plan.rows.get(item.of).values()].map(e => Object.values(e.key)[0]), 200)) {
-    audited[item.table] = (audited[item.table] ?? 0) + (await statement(db, `SELECT count(*) AS n FROM ${quote(item.table)} WHERE ${quote(item.column)} IN (SELECT value FROM json_each(?))${item.where ? ` AND (${item.where})` : ''}`, JSON.stringify(part)).first()).n;
+  const reads = [
+    ...d.redact.flatMap(item => matching(db, item, parents(item.from), 'count(*) AS n').map(read => ({ into: redacted, table: item.table, read }))),
+    ...d.audit.flatMap(item => chunks([...plan.rows.get(item.of).values()].map(e => Object.values(e.key)[0]), 200).map(part => ({ into: audited, table: item.table,
+      read: statement(db, `SELECT count(*) AS n FROM ${quote(item.table)} WHERE ${quote(item.column)} IN (SELECT value FROM json_each(?))${item.where ? ` AND (${item.where})` : ''}`, JSON.stringify(part)) }))),
+  ];
+  for (const [i, [{ n }]] of (await readAll(db, reads.map(r => r.read))).entries()) {
+    const { into, table } = reads[i];
+    into[table] = (into[table] ?? 0) + n;
   }
   const blobKeys = new Set();
   for (const e of d.edges.filter(e => e.blob)) for (const x of plan.rows.get(e.table).values()) if (x.row[e.blob.keyColumn] != null) blobKeys.add(canonicalJson([e.blob.bucket, x.row[e.blob.keyColumn]]));

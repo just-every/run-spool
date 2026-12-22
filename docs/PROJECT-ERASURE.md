@@ -34,6 +34,42 @@ Anonymous requests get 401; any project grant (ingest, agent or deploy key)
 gets 403; a cross-origin write 403; an unknown project 404; a changed plan
 409 `plan_changed`; another erasure still running 409 `erasure_in_progress`.
 
+## Who finishes it, and what holds it
+
+An accepted erasure finishes by itself. The scheduled run continues every open
+erasure each minute, at most ten bounded steps per run, and needs no client, no
+new request and no database edit; an erasure left open by an earlier version is
+continued the same way.
+
+The yes is given when the erasure starts. The door checks the agent, its
+consent, the company policy and any approval then, and the plan hash binds what
+was agreed. Finishing carries out that decision and does not ask the door again,
+so an expired token, a renewed consent, an approval rule adopted later or an
+unreachable Business does not hold it. A yes that is taken back does. Before
+every step the scheduled run checks for:
+
+| `stopped.reason` | What holds it | How it goes on |
+| --- | --- | --- |
+| `agents_paused` | Pause or Stop | by itself when agents may act again |
+| `policy_blocked` | company policy now blocks deletion | by itself when policy allows it |
+| `agent_revoked`, `consent_revoked` | the agent or the consent was revoked | an owner finishes it |
+| `sponsor_unavailable` | the person who asked is no longer an active owner | an owner finishes it |
+| `step_failed` | a step failed and changed nothing | tried again every minute |
+
+The receipt carries `stopped` with that reason, since when and a sentence, or
+null. The same receipt answers `spool.privacy.continue`, `GET /api/erasures`
+and Settings, where an owner sees an open erasure and can finish it now.
+
+`spool.privacy.continue` belongs to the person and the agent that started the
+erasure. A consent is renewed with ordinary use, so it does not identify them;
+another person or agent is told the erasure does not exist.
+
+While a project is being erased, `spool.projects.list` still lists it with
+`erasing_since`. A call that names the project, or a record of it, is refused
+with `subject_erasure_in_progress` and the fields `project` and `since`. Calls
+about other projects stay open. An owner erasure rewrites attribution across the
+installation and still closes every agent call but erasure management.
+
 ## What it deletes
 
 `src/domain/erasure/declaration.ts` declares the cascade: the project and its
@@ -95,8 +131,24 @@ archive for erased values. The local pre-change POST took 90.34 seconds (75.29
 seconds from job creation to completion); the old request performed the whole
 erasure before sending headers. With accepted jobs and bounded continuation,
 the same local cap accepted in 0.729 seconds and completed in 29.766 seconds
-(28.975 seconds from job creation). Hosted D1 limits remain separately
-unmeasured.
+(28.975 seconds from job creation).
+
+Hosted D1 admits [1,000 calls per Worker invocation](https://developers.cloudflare.com/d1/platform/limits/)
+on Workers Paid; one `batch()` is one call. `tests/project-erasure/hosted-d1.mjs`
+refuses in a local store what hosted D1 refuses, and
+`tests/agent-door/hosted-erasure.mjs` erases a small and a 9,000-occurrence
+project through the agent door under it. Counts include the whole request or
+scheduled run:
+
+| | Before | Now |
+| --- | --- | --- |
+| an empty project with two releases, one scheduled run | 1,917 calls | 81, complete |
+| preview of that project | 1,873 | 71 |
+| 9,900 occurrences, one scheduled run | refused at 1,000 | 318 at most, complete in three |
+| owner erasure, 600 sessions, one request | 5,809 | 464 |
+| one end user's erasure, 40 events | 42 | 42 |
+
+Workers Free admits 50 calls, which no erasure fits.
 
 ## Base helper adoption
 
@@ -114,6 +166,17 @@ re-reads remembered rows. Unqualified, a key named like a `json_each` column
 (`id`) resolves to the JSON row, so the re-read matched every row of an integer
 `id` table; erasing one project then deleted every project's Sentry DSN alias.
 The adopted Base version retains that qualified-key fix.
+
+To keep a step within hosted D1's calls per invocation, `schema.mjs` (Spool's
+addition) reads every column and foreign key once per step; `plan.mjs`,
+`order.mjs` and `sql.mjs` read a step's rows in batches; `fence.mjs` and the
+portability journal read the source identity once per batch of tombstones
+instead of once per row. What a step deletes, its guards and its atomic batch
+are unchanged. `index.mjs` also tries a step again when its scope changed under
+it, and refuses with `erasure_scope_unstable` after three attempts, even when
+the caller asked for one step; that attempt used to end silently. The agent door's `pipeline.ts` and `transport.ts` pass a
+refusal's fields through, so the refusal can name the project. These belong in
+Base.
 
 The adopted portability copy runs the restore fence, including an explicit
 later journal, before any destination occupancy check, so an older archive is

@@ -54,15 +54,18 @@ export async function ownerBatch(db: D1Database, session: NativeAuthority, state
  catch (error) { if (/CHECK constraint failed: ok=1/.test(String(error))) throw new AuthError('authority_changed', 409); throw error; }
 }
 
+const readOnly = (statements: D1PreparedStatement[]) => statements.length > 0 && statements.every(item => /^\s*SELECT\b/i.test((item as { statement?: string }).statement ?? ''));
+
 // For writes that span several batches (retention, restore through Base's
 // portability engine): every batch commits only under the same check. Once one
 // is refused, later batches pass unchecked so the engine's own cleanup and abort
 // run before the refusal reaches the caller.
+// A batch of SELECTs commits nothing and stays an ordinary read.
 export function ownerDatabase(db: D1Database, session: NativeAuthority): D1Database {
  let refused = false;
  return new Proxy(db, { get(target, key) {
   if (key === 'batch') return async (statements: D1PreparedStatement[]) => {
-   if (refused) return target.batch(statements);
+   if (refused || readOnly(statements)) return target.batch(statements);
    try { return await ownerBatch(target, session, statements); }
    catch (error) { if (error instanceof AuthError) refused = true; throw error; }
   };

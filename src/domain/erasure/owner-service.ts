@@ -37,6 +37,7 @@ export async function ownerPreview(db: D1Database,id: string,secret:string) {
  const hold=extraHold ?? native.hold;
  return {service,native,captured,needles,intent,public:{deleted:native.deleted,redacted:{...native.redacted,...captured.counts},retained:native.retained,exceptions:ownerExceptions,planHash,hold,message:ownerHoldMessage(hold)}};
 }
+const REQUEST_STEPS=6;
 export async function eraseOwner(db: D1Database,session: any,input: any,until: number,secret:string) {
  const preview=await ownerPreview(db,session.operator.id,secret);
  if(preview.public.planHash!==input.planHash)throw new ErasureError('plan_changed',409);
@@ -50,7 +51,12 @@ export async function eraseOwner(db: D1Database,session: any,input: any,until: n
   db.prepare('DELETE FROM rer_erasure_guard'),
  ]);
  const opened=await preview.service.start('installation-owner',{id:session.operator.id},{planHash:preview.native.planHash});
- return preview.service.run(opened.id,{until,rows:500});
+ // One hosted request has a fixed number of D1 calls. A larger erasure answers
+ // 202 after these steps and the scheduled sweep finishes it.
+ let receipt=await preview.service.run(opened.id,{until:0,rows:500});
+ for(let step=1;receipt.phase!=='complete' && step<REQUEST_STEPS && Date.now()<=until;step++)
+  receipt=await preview.service.run(opened.id,{until:receipt.phase==='blobs'?until:0,rows:500});
+ return receipt;
 }
 export function ownerReceipt(receipt: any) {
  const {id,phase,planned,deleted,retained,blobs,requestedAt,committedAt,completedAt,seconds}=receipt;

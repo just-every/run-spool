@@ -34,7 +34,9 @@ export interface Receipt {
 }
 export interface D1Sql { sql: string; params: unknown[] }
 export interface PortabilityFence {
-  erasureStatements(table: string, primaryKey: Key): Promise<D1PreparedStatement[]>;
+  /** Optional: read once per step and passed to every `erasureStatements` of it. */
+  sourceIdentity?(): Promise<string>;
+  erasureStatements(table: string, primaryKey: Key, source?: string): Promise<D1PreparedStatement[]>;
   /** Required when any declaration uses root.redact. */
   redactionStatements?(): Promise<D1PreparedStatement[]>;
   invalidateTransfersStatements(): Promise<D1PreparedStatement[]>;

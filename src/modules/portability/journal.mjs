@@ -3,9 +3,12 @@ import { all, statement, state, insist, quote } from './storage.mjs';
 import { canonicalJson, sha256 } from './hash.mjs';
 import { sidecar } from './copies.mjs';
 export async function tombstone(source,table,key) { return sha256(canonicalJson([source,table,key])); }
-export async function erasureStatements(db,table,primaryKey) {
-  const s=await state(db), hash=await tombstone(s.source_identity,table,primaryKey);
-  return [statement(db,'INSERT OR IGNORE INTO rer_portability_journal VALUES(?,?)',s.source_identity,hash),
+export const sourceIdentity=async db=>(await state(db)).source_identity;
+/** A caller fencing many rows in one batch reads the source once and passes it. */
+export async function erasureStatements(db,table,primaryKey,source) {
+  source??=await sourceIdentity(db);
+  const hash=await tombstone(source,table,primaryKey);
+  return [statement(db,'INSERT OR IGNORE INTO rer_portability_journal VALUES(?,?)',source,hash),
     db.prepare('UPDATE rer_portability_state SET epoch=epoch+1 WHERE id=1'),
     statement(db,'INSERT INTO rer_portability_epochs SELECT source_identity,epoch FROM rer_portability_state WHERE id=1 ON CONFLICT(source) DO UPDATE SET epoch=MAX(epoch,excluded.epoch)')];
 }

@@ -1,7 +1,7 @@
 import { repositoryProof } from '../fixes/delegation';
 import branding from '../../branding.json' with { type: 'json' };
 import seed from '../../../seed.json' with { type: 'json' };
-import { nativeErasureFence } from './artifacts';
+import { nativeErasureFence } from './erasure-fence';
 import { createAgentDoor, settingsEffectAuthority, INSTALLER_GRANT_PATH, type Trust, type Principal, type AgentDoor, type AgentDoorOptions } from '../../modules/agent-door/index.ts';
 import type { Bindings } from '../../auth/bindings';
 import { localCredentialId } from './native-authority';

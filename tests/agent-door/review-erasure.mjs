@@ -52,6 +52,9 @@ export async function reviewErasureFlow(app,screens){
  await app.adopt(autonomousPolicy(),{paused:true});
  const paused=await app.call('spool.privacy.continue',{id:accepted.id,idempotency_key:randomUUID()});assert.equal(paused._meta['com.runeditrun/error'].code,'agents_paused');
  assert.ok((await app.json('/api/projects')).some(p=>p.id===disposable.id),'Pause leaves the accepted job unexecuted');
+ await app.schedule(Date.now());
+ assert.equal((await app.json('/api/erasures/'+accepted.id)).stopped.reason,'agents_paused','The scheduled run says what holds the accepted job');
+ await screens?.capture('erasure-held',`/projects/${project}/settings#settings-data`,'Agents are stopped. The erasure continues by itself');
  const completed=await app.json('/api/erasures/'+accepted.id+'/resume','POST',{});assert.equal(completed.phase,'complete','A real person retains native erasure authority');assert.ok((await app.DB.prepare("SELECT count(*) n FROM agent_door_events WHERE uri='' AND json_extract(event,'$.tombstone.erasure_id')=?").bind(accepted.id).first()).n>=1,'Native project erasure redacts retained private resource events in place');
  assert.ok(!(await app.json('/api/projects')).some(p=>p.id===disposable.id));
  const afterAudit=await auditRows();assert.deepEqual(afterAudit.slice(0,beforeAudit.length).map(row=>[row.id,row.sequence,row.at]),beforeAudit.map(row=>[row.id,row.sequence,row.at]),'Erasure retains the entire ordered decision chronology');

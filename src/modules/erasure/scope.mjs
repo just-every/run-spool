@@ -1,5 +1,5 @@
 import { all, statement, canonicalJson, quote } from './sql.mjs';
-import { tableKeys } from './plan.mjs';
+import { tableKeys } from './schema.mjs';
 
 /** Temporary private scope, cleared atomically at completion. It lets a later
  * batch find new copies through parents that an earlier batch already deleted. */

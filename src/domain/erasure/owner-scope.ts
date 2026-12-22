@@ -1,6 +1,6 @@
 import { reportingTables } from '../dashboards/archive';
 import { memberTables, teamAlertTables } from '../members/archive';
-import { ownerCaptureColumns, sqlQuote } from './owner-capture';
+import { ownerCaptureColumns, sqlQuote, tableColumns } from './owner-capture';
 import { qualificationTable } from './receiver-qualification.mjs';
 import { installerGrantTables } from '../agent-door/artifact-map.mjs';
 
@@ -23,14 +23,15 @@ export async function unsupportedOwnerSurface(db: D1Database, needles: string[])
   ['oa_auth_audit','actor_id<>?'],
   ['oc_owner_claims','operator_id<>?'],
  ];
+ const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all<any>()).results;
+ // D1 refuses to describe its own underscore tables, which hold no product data.
+ const schema=await tableColumns(db,tables.map(({name})=>name).filter(name=>!name.startsWith('_')));
  for(const [table,where] of unrelated) {
-  const info=(await db.prepare(`PRAGMA table_info(${sqlQuote(table)})`).all<any>()).results;
-  const text=info.filter(column=>/TEXT/i.test(column.type)).map(column=>`r.${sqlQuote(column.name)}`);
+  const text=schema(table).filter(column=>/TEXT/i.test(column.type)).map(column=>`r.${sqlQuote(column.name)}`);
   const matches=text.map(column=>`instr(${column},n.value)>0`).join(' OR ');
   const decoded=table===qualificationTable ? " OR EXISTS(SELECT 1 FROM json_tree(r.statement_json) j WHERE typeof(j.atom)='text' AND instr(j.atom,n.value)>0)" : '';
   if(await db.prepare(`SELECT 1 FROM ${sqlQuote(table)} r WHERE (${where}) AND EXISTS(SELECT 1 FROM json_each(?) n WHERE ${matches}${decoded}) LIMIT 1`).bind(...Array.from({length:(where.match(/\?/g)??[]).length},()=>id),JSON.stringify(needles)).first())return 'ambiguous_identity_attribution';
  }
- const tables=(await db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'").all<any>()).results;
  for(const {name} of tables) {
   if(covered.has(name) || installerGrantTables.includes(name) || name.startsWith('rer_portability_') || name.startsWith('_'))continue;
   // Original bytes may be chunked/binary, and immutable ledgers retain importer
@@ -39,15 +40,14 @@ export async function unsupportedOwnerSurface(db: D1Database, needles: string[])
    if(importCustodyRoots.includes(name) && await db.prepare(`SELECT 1 FROM ${sqlQuote(name)} LIMIT 1`).first())return 'shared_import_custody';
    continue;
   }
-  const info=(await db.prepare(`PRAGMA table_info(${sqlQuote(name)})`).all<any>()).results;
-  const columns=info.filter(column=>/TEXT|BLOB/i.test(column.type)).map(column=>column.name);
-  for(const column of columns) {
+  // One D1 call per table, whatever its number of columns.
+  const reads=schema(name).filter(column=>/TEXT|BLOB/i.test(column.type)).map(({name:column})=>{
    // json_each also has value/id/type columns; bind every inspected cell to
    // the stored row so a same-named column cannot resolve to the needle itself.
    const value=`CAST(r.${sqlQuote(column)} AS TEXT)`;
-   const found=await db.prepare(`SELECT 1 FROM ${sqlQuote(name)} r WHERE EXISTS(SELECT 1 FROM json_each(?) n WHERE instr(${value},n.value)>0 OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(${value}) THEN ${value} ELSE 'null' END) j WHERE typeof(j.atom)='text' AND instr(j.atom,n.value)>0)) LIMIT 1`).bind(JSON.stringify(needles)).first();
-   if(found)return 'identifier_in_unsupported_surface';
-  }
+   return db.prepare(`SELECT 1 FROM ${sqlQuote(name)} r WHERE EXISTS(SELECT 1 FROM json_each(?) n WHERE instr(${value},n.value)>0 OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(${value}) THEN ${value} ELSE 'null' END) j WHERE typeof(j.atom)='text' AND instr(j.atom,n.value)>0)) LIMIT 1`).bind(JSON.stringify(needles));
+  });
+  if(reads.length && (await db.batch(reads)).some(({results})=>results.length))return 'identifier_in_unsupported_surface';
  }
  return null;
 }

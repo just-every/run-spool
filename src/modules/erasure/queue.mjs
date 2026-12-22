@@ -1,5 +1,5 @@
 import { all, statement, canonicalJson } from './sql.mjs';
-import { tableKeys } from './plan.mjs';
+import { tableKeys } from './schema.mjs';
 import { foreignKeyLinks } from './order.mjs';
 
 /** What is left of a plan after its first step, in deletion order, held in the

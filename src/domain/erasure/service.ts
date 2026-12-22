@@ -12,6 +12,7 @@ import { nativeProject } from '../sentry-import/mapping';
 import { projectErasure, erasureExceptions } from './declaration';
 import { ownerErasureService } from './owner-service';
 import { businessCustodyEdges } from './business-custody';
+import { erasureCustody, recordProgress, stoppedView, type Stopped } from './custody';
 
 const IMPORT_DESTINATION = 'spool-owner';
 
@@ -21,10 +22,10 @@ export async function projectErasureService(db: D1Database, secret: string) {
  return createErasure({ db, portability: transfer, declarations: [declaration] });
 }
 
-// Counts, times and declared exceptions only: no label, subject or stored value.
-export function receiptView(receipt: any) {
+// Counts, times, what is holding it and declared exceptions only: no label, subject or stored value.
+export function receiptView(receipt: any, stopped: Stopped | null = null) {
  const { id, phase, planned, deleted, retained, blobs, requestedAt, committedAt, completedAt, seconds } = receipt;
- return { id, phase, planned, deleted, retained, blobs, requestedAt, committedAt, completedAt, seconds, exceptions: receipt.entity === 'end-user' ? [
+ return { id, phase, planned, deleted, retained, blobs, requestedAt, committedAt, completedAt, seconds, stopped: stoppedView(stopped), exceptions: receipt.entity === 'end-user' ? [
   'Only exact retained event identities and literally equal session DIDs are matched; the retained-scope list names uncorrelatable stores.',
   'The existing portability redaction checkpoint refuses pre-erasure archives here, or with a trusted later journal on a fresh installation.',
   'Downloaded copies, delivered messages, provider backups and future captures are outside this operation.',
@@ -97,7 +98,17 @@ export async function startProjectErasure(db: D1Database, project: string, planH
  return (await projectErasureService(db,secret)).start('project', { id: project }, { planHash });
 }
 
+/** The receipt as its owner and the agent that asked for it read it. */
+export async function projectReceipt(db: D1Database, receipt: { id: string }) {
+ return receiptView(receipt, (await erasureCustody(db, receipt.id)).stopped);
+}
+
 export async function resumeProjectErasure(db: D1Database, id: string, secret: string) {
+ const receipt = await stepProjectErasure(db, id, secret);
+ await recordProgress(db, id, receipt.phase === 'complete');
+ return receipt;
+}
+async function stepProjectErasure(db: D1Database, id: string, secret: string) {
  const erasure = await projectErasureService(db,secret);
  const operation = await db.prepare("SELECT phase FROM rer_erasure_operations WHERE id=? AND entity='project'").bind(id).first<{phase: string}>();
  if (!operation) throw new ErasureError('erasure_not_found', 404);
@@ -110,39 +121,7 @@ export async function resumeProjectErasure(db: D1Database, id: string, secret: s
 }
 
 // One bounded owner step, then, once its rows are gone, the blob phase under the sweep's deadline.
-async function stepOwnerErasure(db: D1Database, id: string, until: number, secret: string) {
+export async function stepOwnerErasure(db: D1Database, id: string, until: number, secret: string) {
  const erasure = await ownerErasureService(db,secret), after = await erasure.run(id, { until: 0, rows: STEP_ROWS });
  return after.phase === 'blobs' ? erasure.run(id, { until, rows: STEP_ROWS }) : after;
-}
-
-/** Scheduled continuation also finishes jobs after the client disconnects. It
- * shares the runtime with requests, so it commits one bounded step at a time
- * and gives waiting requests their turn after each: a local runtime (one
- * thread, D1 in process) answers no other request while the sweep's D1 calls
- * run, and closes a request it has held past its 15-second header timeout. */
-export async function continueErasures(db: D1Database, until: number, secret: string, invokeAgent?: (id:string,principal:any,key:string)=>Promise<any>) {
- const open = (await db.prepare("SELECT id,entity FROM rer_erasure_operations WHERE phase<>'complete' ORDER BY requested_at LIMIT 5").all<{ id: string; entity: string }>()).results;
- for (const { id,entity } of open) {
-  while (Date.now() <= until) {
-   try {
-    const saved=entity==='project'?await db.prepare('SELECT principal FROM spool_erasure_agents WHERE operation=?').bind(id).first<{principal:string}>():null;
-    let receipt;
-    if(saved){
-     if(!invokeAgent)break;
-     const progress=await db.prepare('SELECT phase,step FROM rer_erasure_operations WHERE id=?').bind(id).first<{phase:string;step:number}>();
-     const answer=await invokeAgent(id,JSON.parse(saved.principal),`erasure:${id}:${progress?.phase}:${progress?.step}`);
-     if(answer.outcome!=='done')break;
-     receipt=answer.result;
-     if(receipt.phase==='complete')await db.prepare('DELETE FROM spool_erasure_agents WHERE operation=?').bind(id).run();
-    }else receipt = entity === 'installation-owner' ? await stepOwnerErasure(db, id, until,secret) : await resumeProjectErasure(db, id,secret);
-    if (receipt.phase === 'complete') break;
-   } catch (error) {
-    // A client or another scheduled invocation owns this step. Its atomic
-    // guard keeps the job resumable; the next invocation reads fresh progress.
-    if (error instanceof ErasureError && error.code === 'erasure_busy') break;
-    throw error;
-   }
-   await new Promise(resolve => setTimeout(resolve, 0));
-  }
- }
 }

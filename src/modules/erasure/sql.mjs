@@ -5,6 +5,14 @@ export function insist(condition, code, status = 400) { if (!condition) throw ne
 export const quote = name => '"' + name.replaceAll('"', '""') + '"';
 export const statement = (db, sql, ...values) => values.length ? db.prepare(sql).bind(...values) : db.prepare(sql);
 export const all = async (db, sql, ...values) => (await statement(db, sql, ...values).all()).results;
+/** The rows of many reads, in order. D1 admits a fixed number of calls per Worker
+ * invocation and answers one batch as one call, so a graph is never read one
+ * statement at a time. */
+export async function readAll(db, reads) {
+  const found = [];
+  for (const part of chunks(reads, 200)) for (const { results } of await db.batch(part)) found.push(results);
+  return found;
+}
 // A failed guard aborts the whole D1 batch through the CHECK constraint.
 export const guard = (db, condition, ...values) =>
   statement(db, `INSERT INTO rer_erasure_guard(value) SELECT CASE WHEN (${condition}) THEN 1 ELSE 0 END`, ...values);

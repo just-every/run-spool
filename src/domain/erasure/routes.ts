@@ -8,7 +8,8 @@ import { ErasureError } from '../../modules/erasure/index.mjs';
 import { hash } from '../privacy';
 import { deniedResponse } from '../denied-response';
 import { erasureExceptions } from './declaration';
-import { projectErasureService, startProjectErasure, resumeProjectErasure, receiptView } from './service';
+import { erasureCustody } from './custody';
+import { projectErasureService, startProjectErasure, resumeProjectErasure, projectReceipt, receiptView } from './service';
 
 // Owner-only ERASE-001 (Base BASE-DATA-003) project erasure. These routers check their own
 // direct transport: any project grant (ingest, agent or deploy key) is refused
@@ -62,24 +63,26 @@ erasureReceiptRoutes.use('*', guard);
 erasureReceiptRoutes.get('/', async c => {
  const erasure = await projectErasureService(c.env.DB,c.env.SESSION_SECRET);
  const rows = (await c.env.DB.prepare("SELECT id FROM rer_erasure_operations WHERE entity='project' ORDER BY requested_at DESC LIMIT 20").all<{ id: string }>()).results;
- return c.json(await Promise.all(rows.map(async ({ id }) => receiptView(await erasure.receipt(id)))));
+ return c.json(await Promise.all(rows.map(async ({ id }) => projectReceipt(c.env.DB, await erasure.receipt(id)))));
 });
 erasureReceiptRoutes.get('/:id', async c => {
- try { return c.json(receiptView(await (await projectErasureService(c.env.DB,c.env.SESSION_SECRET)).receipt(c.req.param('id')))); } catch (error) { return failure(c, error); }
+ try { return c.json(await projectReceipt(c.env.DB, await (await projectErasureService(c.env.DB,c.env.SESSION_SECRET)).receipt(c.req.param('id')))); } catch (error) { return failure(c, error); }
 });
 
 // Explicit owner-only continuation: GET remains a side-effect-free status read.
 erasureReceiptRoutes.post('/:id/resume', async c => {
  try {
-  const actor=agentAuthority(c.req.raw),saved=await c.env.DB.prepare('SELECT principal FROM spool_erasure_agents WHERE operation=?').bind(c.req.param('id')).first<{principal:string}>();
-  if(actor&&saved){const principal=JSON.parse(saved.principal);if(principal.person.id!==actor.context.person.id||principal.agent.id!==actor.context.agent.id||principal.consent!==actor.context.consent)return c.json({error:'Erasure not found'},404);}
-  const receipt = await resumeProjectErasure(agentAuthority(c.req.raw)?ownerDatabase(c.env.DB,agentAuthority(c.req.raw)!):c.env.DB, c.req.param('id'),c.env.SESSION_SECRET);
+  // An agent continues only what it asked for, for the same person. Its consent is
+  // renewed with every sign-in, so the consent it started under identifies nobody.
+  const actor = agentAuthority(c.req.raw), { accepted } = await erasureCustody(c.env.DB, c.req.param('id'));
+  if (actor && accepted && (accepted.person.id !== actor.context.person.id || accepted.agent.id !== actor.context.agent.id)) return c.json({ error: 'Erasure not found' }, 404);
+  const receipt = await resumeProjectErasure(actor ? ownerDatabase(c.env.DB, actor) : c.env.DB, c.req.param('id'), c.env.SESSION_SECRET);
   c.header('Cache-Control', 'no-store');
   return c.json(receiptView(receipt), receipt.phase === 'complete' ? 200 : 202);
  } catch (error) {
   if (error instanceof ErasureError && error.code === 'erasure_busy') {
    const receipt = await (await projectErasureService(c.env.DB,c.env.SESSION_SECRET)).receipt(c.req.param('id'));
-   return c.json(receiptView(receipt), receipt.phase === 'complete' ? 200 : 202);
+   return c.json(await projectReceipt(c.env.DB, receipt), receipt.phase === 'complete' ? 200 : 202);
   }
   return failure(c, error);
  }

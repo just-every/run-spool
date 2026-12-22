@@ -10,6 +10,14 @@ import { erasureTotal } from './erasureLabels';
 export function ProjectErasure({ project, projectName, request, run, busy, onErased }: { project: string; projectName: string; request: Request; run: Run; busy: boolean; onErased: (receipt: any) => void }) {
   const [preview, setPreview] = useState<any>(null), [typed, setTyped] = useState(''), [receipt, setReceipt] = useState<any>(null);
   const [progressError, setProgressError] = useState(''), [reviewNotice, setReviewNotice] = useState('');
+  // One erasure runs at a time. An agent or an earlier visit may have started it, so Settings shows it and what holds it.
+  const [open, setOpen] = useState<any>(null), [startedHere, setStartedHere] = useState(true);
+  useEffect(() => {
+    let cancelled = false;
+    request('/api/erasures').then(rows => { if (!cancelled) setOpen(rows.find((row: any) => row.phase !== 'complete') ?? null); })
+      .catch(error => { if (!cancelled) setReviewNotice(error instanceof Error ? error.message : 'Running erasures could not be read.'); });
+    return () => { cancelled = true; };
+  }, [request]);
   useEffect(() => {
     if (!receipt || receipt.phase === 'complete' || progressError) return;
     let cancelled = false;
@@ -22,11 +30,17 @@ export function ProjectErasure({ project, projectName, request, run, busy, onEra
   }, [receipt, request, progressError]);
   // Once the erasure is complete the workbench takes the receipt: the project leaves the switcher and the app moves on.
   const handed = useRef(false);
-  useEffect(() => { if (receipt?.phase === 'complete' && !handed.current) { handed.current = true; onErased(receipt); } }, [receipt]);
-  if (receipt?.phase === 'complete') return null;
-  if (receipt) return <ErasureReceipt receipt={receipt} progressError={progressError} onContinue={() => onErased(receipt)} />;
+  // An erasure found running may be another project's, so it ends here and the workbench reads its projects again.
+  useEffect(() => { if (startedHere && receipt?.phase === 'complete' && !handed.current) { handed.current = true; onErased(receipt); } }, [receipt]);
+  if (startedHere && receipt?.phase === 'complete') return null;
+  if (receipt) return <ErasureReceipt receipt={receipt} progressError={progressError} onContinue={() => startedHere ? onErased(receipt) : window.location.assign('/')} />;
   return <section className="evidence" aria-labelledby="erasure-title">
     <h2 id="erasure-title">Erase this project</h2>
+    {open && <div className="callout">
+      <p role="status">A project erasure asked for on {new Date(open.requestedAt).toLocaleString('en-GB', { timeZone: 'UTC', hour12: false })} UTC is still running: {erasureTotal(open.deleted)} of {erasureTotal(open.planned)} rows are gone. {open.stopped ? '' : 'It finishes by itself.'}</p>
+      {open.stopped && <p>{open.stopped.message}</p>}
+      <button className="text-button" onClick={() => { setStartedHere(false); setReceipt(open); }}>Finish it now</button>
+    </div>}
     <p>Preview what you’ll delete before you confirm.</p>
     <button className="text-button" disabled={busy} onClick={() => void run(async () => { setPreview(await request(`/api/projects/${project}/erasure`)); setTyped(''); setReviewNotice(''); })}>Preview erasure</button>
     {reviewNotice && <p role="alert">{reviewNotice}</p>}

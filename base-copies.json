@@ -2307,7 +2307,9 @@
       ],
       "adapted": {
         "src/modules/agent-door/counting.ts": "562a3a18daa3b47a032aa0397a824fcacea5bb0a",
-        "src/modules/agent-door/events.ts": "562a3a18daa3b47a032aa0397a824fcacea5bb0a"
+        "src/modules/agent-door/events.ts": "562a3a18daa3b47a032aa0397a824fcacea5bb0a",
+        "src/modules/agent-door/pipeline.ts": "562a3a18daa3b47a032aa0397a824fcacea5bb0a",
+        "src/modules/agent-door/transport.ts": "562a3a18daa3b47a032aa0397a824fcacea5bb0a"
       },
       "acknowledged": {
         "src/modules/agent-door/counting.ts": {
@@ -2316,6 +2318,14 @@
         },
         "src/modules/agent-door/events.ts": {
           "sha256": "8428ab82b3914edf63523d7fdcec3916fea1a83d97a91a14ab6c94de3fca3550",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/pipeline.ts": {
+          "sha256": "7fe1a63cb0a73f47f99b72e3967691e36a53247cd8ee49ed79e545a7e0365695",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/transport.ts": {
+          "sha256": "9878ecacc4c5efe566a6f2c03a0cb076410fc05c5e3b27696bbfc2d58871057f",
           "mode": "100644"
         }
       }
@@ -2828,7 +2838,12 @@
         "src/modules/erasure/index.d.mts": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa",
         "src/modules/erasure/index.mjs": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa",
         "src/modules/erasure/order.mjs": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa",
-        "src/modules/erasure/verification.mjs": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa"
+        "src/modules/erasure/verification.mjs": "8b925fa5ffaa577df9f2e4ebab6ede8af5155baa",
+        "src/modules/erasure/fence.mjs": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+        "src/modules/erasure/plan.mjs": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+        "src/modules/erasure/queue.mjs": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+        "src/modules/erasure/scope.mjs": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd",
+        "src/modules/erasure/sql.mjs": "dd98c09810e64c4a9d60e89c4cefb06ea60b1ebd"
       },
       "acknowledged": {
         "src/modules/erasure/cascade.mjs": {
@@ -2836,19 +2851,39 @@
           "mode": "100644"
         },
         "src/modules/erasure/index.d.mts": {
-          "sha256": "4783045dffdac01c08f96a99e00b68722e70553da3e76d659299726f39ce6276",
+          "sha256": "30fe6ff9d19d23247eb1ac6ee3a6a6fe3b849bb4ebc5f87e5ee2fd292d4d8c1f",
           "mode": "100644"
         },
         "src/modules/erasure/index.mjs": {
-          "sha256": "66d7a9d4b7302b3f26fb8c2de5d1a04373583ef4020d9ef545eb57c943c184fd",
+          "sha256": "6498f92a7671e61552cb8878a5dc1077aff5d2b35213370e56e468401e437e46",
           "mode": "100644"
         },
         "src/modules/erasure/order.mjs": {
-          "sha256": "cd18dd3478b8c82d799a2c8eb620f34cc013b31336051fb523e953bb88a1179b",
+          "sha256": "f7654ef2cb0a1b843040d5a0b77f6d67979e989d9d08c5be8e8c9240b586b5b7",
           "mode": "100644"
         },
         "src/modules/erasure/verification.mjs": {
-          "sha256": "9dd3ca7a96fd040df3b0b7c9be68442e7102ab6fe14f0640a29a04614f9e171d",
+          "sha256": "a87954fc2e3b02b9438092b784fd7fe640a10606162d06399fd933667b4fcbaa",
+          "mode": "100644"
+        },
+        "src/modules/erasure/fence.mjs": {
+          "sha256": "1ec26e619a87a23fb8306c78899c12942a0d21a43c85b41705d96a1eeb5486ca",
+          "mode": "100644"
+        },
+        "src/modules/erasure/plan.mjs": {
+          "sha256": "7a0614f273c5a8b3a246edab3a5e079782c7241fcabac0e777aae8bae9c208dd",
+          "mode": "100644"
+        },
+        "src/modules/erasure/queue.mjs": {
+          "sha256": "2cf95923dd281f6542337dce1b31f4faf4a903134287041eb2e4faec1f908a4b",
+          "mode": "100644"
+        },
+        "src/modules/erasure/scope.mjs": {
+          "sha256": "9dc1f1702220fa1e151f9d13c63d8d833d4e0ba1bb34c4fa6788831389a27be1",
+          "mode": "100644"
+        },
+        "src/modules/erasure/sql.mjs": {
+          "sha256": "30a7638c5b1475c5811f8fbe7bd90acd65e160cadb0fa0ef35012d060a67f7a5",
           "mode": "100644"
         }
       }
@@ -4630,11 +4665,11 @@
           "mode": "100644"
         },
         "src/modules/portability/index.d.mts": {
-          "sha256": "55b1566dd11225a01b7fd0d08a4b73bd4f5c4ca9210d5b634903f9ccce2eb7f2",
+          "sha256": "81f45e4798f09b1415bc6ad1f1391d6678469aebf18e15c81a6ba4fa354fc4c3",
           "mode": "100644"
         },
         "src/modules/portability/index.mjs": {
-          "sha256": "e87521426ab3c75d1c04ee39e8d4cc26ae12620cee58f9923a10c837a5980201",
+          "sha256": "59e1358834e2cc6790f6566c7ae965ea0bf866c54c19de41c8854ea23a80b429",
           "mode": "100644"
         },
         "src/modules/portability/migration-history.mjs": {
@@ -4650,7 +4685,7 @@
           "mode": "100644"
         },
         "src/modules/portability/journal.mjs": {
-          "sha256": "bcf6fdbaf32ddc14e43aec3e6f67ae54194ae9c2a66428c643ef400d04664a53",
+          "sha256": "b32cc65ebe3d521cf33d972b4c34c130882794953af19e8179457ef4fbb2b8f0",
           "mode": "100644"
         }
       }

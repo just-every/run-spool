@@ -302,8 +302,10 @@ production environment, network or filesystem. Queued, unsupported, expired,
 not reproduced, reproduced and failed remain distinct. An agent-originated run
 retains its sponsor and consent and invokes the shared door again when claimed;
 Pause, revocation or native narrowing can stop it before execution. A different
-agent or consent cannot take over its queued run or erasure continuation; a
-current person retains native completion authority.
+agent or consent cannot take over its queued run. An erasure continues for the
+person and agent that started it, under a renewed consent too; what still holds
+it is in [PROJECT-ERASURE.md](PROJECT-ERASURE.md). A current person retains
+native completion authority.
 
 ### Propose a draft data PR
 
