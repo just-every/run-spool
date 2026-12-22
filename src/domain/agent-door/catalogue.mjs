@@ -72,6 +72,8 @@ const definitions=[
  ['projects.list','GET','projects',object({}),true,['standard'],['TEAM-001']],
  ['projects.connect','POST','connect',object({workspace:{...str,description:'Company name. Must match organization.name in spool.access.read once one exists.'},ownerName:str,projectId:{...str,description:'The id returned by spool.projects.create, or a new short id for the first project.'},name:{...str,description:'Exact current name when the project already exists.'},release:str,build:str,ingestKeySha256:keyDigest,website:{type:'string',maxLength:1024,description:'Exact origin of the browser app, such as https://shop.example. Browser events from other origins are refused.'}},['workspace','projectId','name','ingestKeySha256']),false,['access','security','live'],['TEAM-001','ERR-004','ALERT-001']],
  ['projects.create','POST','projects',object({name:str}),false,['standard'],['TEAM-001']],
+ ['projects.origins','GET','project-origins',fields({}),true,['standard'],['ERR-004']],
+ ['projects.allow_origin','POST','project-origins',fields({website:{type:'string',minLength:1,maxLength:1024,description:'Address of the browser app, such as https://shop.example. Any path is dropped.'}}),false,['security'],['ERR-004']],
  ['projects.verify_intake','POST','intake-proof',fields({release:str,build:str,ingestKeySha256:keyDigest}),false,['standard'],['ERR-004']],
  ['issues.list','GET','issues',fields({state:{enum:['open','all']},limit:{type:'integer',minimum:1,maximum:100}},['project']),true,['standard'],['ERR-007']],
  ['issues.read','GET','issue',fields({issue:str}),true,['standard'],['ERR-007']],

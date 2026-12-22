@@ -147,6 +147,29 @@ export async function previewConnectedIntake() {
  } finally {await app.close();}
 }
 
+// One more browser address, decided by the company's rule for security changes.
+async function allowAnotherWebsite(app,{projectId:project,release,build},key,{call,done,refusal}) {
+ const tool='spool.projects.allow_origin',website='https://staging.kiosk.example',rule=answer=>({...autonomousPolicy(),rules:[{id:'company',class:'*',do:'autonomous'},{id:'settings',class:'security',...answer}]});
+ const send=async()=>(await app.request('/api/ingest/'+project,'POST',{version:1,eventId:randomUUID(),release,build,environment:'test',type:'TypeError',message:'Kiosk sample',frames:[{file:website+'/kiosk.js',line:9,column:1,function:'pay'}]},{Origin:website,Cookie:'',Authorization:'Bearer '+key})).status;
+ const listed=async()=>done(await app.call('spool.projects.origins',{project})).items.map(row=>row.origin);
+ await app.adopt(rule({do:'blocked'}));
+ assert.equal(refusal(await call(tool,{project,website})).code,'policy_blocked');assert.equal(await send(),403);
+ await app.adopt(rule({do:'approval',approver:['sponsor'],wait:'P1D'}));
+ const pending=await call(tool,{project,website});
+ assert.ok(pending._meta?.['com.runeditrun/approval']?.id || refusal(pending)?.approval?.id);
+ assert.equal(await send(),403,'A website waits for the company approval');
+ await app.adopt({...rule({do:'review'}),reviewers:['sponsor']});
+ assert.equal(refusal(await call(tool,{project,website:'not a website'})).code,'invalid_arguments');
+ const added=await call(tool,{project,website:website+'/pay?table=4'});assert.equal(done(added).origin,website);
+ assert.equal(await send(),201);assert.deepEqual(await listed(),['https://kiosk.example',website]);
+ const review=added._meta['com.runeditrun/review'];
+ assert.equal((await app.json('/agents/api/reviews/'+review.id+'/undo','POST',{})).review.state,'undone');
+ assert.equal(await send(),403,'The reviewer can take the website off again');assert.deepEqual(await listed(),['https://kiosk.example']);
+ await app.adopt();
+ done(await call(tool,{project,website}));assert.equal(await send(),201);
+ assert.equal(done(await call(tool,{project,website})).changed,false);
+}
+
 // The agent's whole setup, with no person step: an empty project, its app key,
 // its build key, and the first error traced to the original source.
 async function agentCreatedProject() {
@@ -167,6 +190,14 @@ async function agentCreatedProject() {
   await customerCapture(app,key,connection);
   assert.equal(refusal(await call('spool.projects.connect',{...connection,ingestKeySha256:digest('second')})).code,'project_conflict');
   assert.equal((await app.json(`/api/projects/${project}/alerting/rules`)).length,1);
+
+  // The company adds its next app the same way.
+  const kiosk=application(),next=done(await call('spool.projects.create',{name:'Cedar Kiosk'}));
+  const second={...kiosk.args,projectId:next.id,name:'Cedar Kiosk',website:'https://kiosk.example'};
+  done(await call('spool.projects.connect',second));
+  await customerCapture(app,kiosk.key,second);
+  assert.deepEqual(done(await app.call('spool.projects.list')).items.map(row=>row.name).sort(),['Cedar Checkout','Cedar Kiosk']);
+  await allowAnotherWebsite(app,second,kiosk.key,{call,done,refusal});
 
   const deploy=randomBytes(32).toString('hex'),params={project,kind:'deploy',keySha256:digest(deploy),name:'Build'};
   const held={...autonomousPolicy(),rules:[{id:'company',class:'*',do:'autonomous'},{id:'keys',class:'security',do:'approval',approver:['sponsor'],wait:'P1D'}]};

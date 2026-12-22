@@ -19,14 +19,17 @@ import { retentionPreview, retentionWindows } from '../retention-policy';
 import { findDestination, destinationChoices } from '../alerts/destinations.server';
 import { type AlertEnvironment } from '../alerts/types';
 import { internalRecipient } from './people';
+import { websiteOrigin } from '../origins';
 import { missingVariantStack } from '../proposals/input';
 import { needsOwnerAlert, projectAnswers } from '../first-project.server';
 
 type Args=Record<string,any>;
 const toolHelp:Record<string,string>={
  'spool.projects.list':'List projects this sponsor can open. Use id as project in other tools. A project with erasing_since is being erased and refuses other calls.',
- 'spool.projects.create':'Create an empty project. It has no key yet: finish with spool.projects.connect, passing the returned id as projectId and the same name.',
- 'spool.projects.connect':'Connect an app to a first project, or to one from spool.projects.create that has no key yet. Generate the ingest key yourself and send only its SHA-256. Registers the release and build, allows the website and can route new-issue alerts to the owner. Then give the app this installation origin as endpoint, plus project, key, release and build.',
+ 'spool.projects.create':'Add another project, for one more app. It starts empty and has no key: finish with spool.projects.connect, passing the returned id as projectId and the same name.',
+ 'spool.projects.connect':'Connect an app to the first project or, for each later app, to the project spool.projects.create returned. Generate the ingest key yourself and send only its SHA-256. Registers the release and build, allows the website and can route new-issue alerts to the owner. Then give the app this installation origin as endpoint, plus project, key, release and build.',
+ 'spool.projects.origins':'List the other websites whose browser code may send errors to a project. Look here when a browser app gets origin_not_allowed, or spool.outcomes.read names an origin you expected to work.',
+ 'spool.projects.allow_origin':'Let browser code on one more website send errors to a project, such as a staging address or a second domain. It allows sending only, never reading. Server code needs no entry. Repeating it changes nothing.',
  'spool.projects.verify_intake':'Check that an ingest key and a registered release and build would be accepted. Creates no issue or alert. It does not test the app, its origin or its source maps.',
  'spool.credentials.list':'List live keys of a project by hash, kind, name and last use. Key values are never stored or returned.',
  'spool.credentials.create':'Add an ingest or deploy key to a project. Generate the key yourself and send only its SHA-256. The build uses a deploy key to upload source maps with spool-sourcemaps or the bundler plugin. An agent key needs a person.',
@@ -124,6 +127,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
   const authorize=async(a:Args,c:ToolContext)=>{
    if(route==='connect')return {subject:'project-ingest:'+a.projectId,widens:true};
    if(route==='credential-create')return {subject:`project-${a.kind}:${a.project}`,widens:true};
+   if(route==='project-origins')return {subject:'project-origin:'+a.project,widens:true};
    if(route==='access-member'){
     const target=await member(env,String(a.id));
     const nativeOwner=await env.DB.prepare('SELECT id,email,role FROM oa_operators WHERE id=? OR lower(email)=lower(?)').bind(a.id,a.id).first<any>();
@@ -173,6 +177,11 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     if(route==='credential-create'){
      if(!c.consent||localCredentialId(c.clientId))throw new ToolRefusal('not_found');
      return [{class:'access',facts:{measure:1,direction:'widens'}},{class:'security',facts:{measure:1,setting:`project ${a.kind} credential`}}];
+    }
+    if(route==='project-origins'&&!readOnly){
+     if(!c.consent||localCredentialId(c.clientId))throw new ToolRefusal('not_found');
+     try{websiteOrigin(a.website);}catch(error){throw new ToolRefusal('invalid_arguments',(error as Error).message,{field:'website',reason:(error as Error).message});}
+     return [{class:'security',facts:{measure:1,setting:'allowed website'}}];
     }
     if(route==='proposals'&&!readOnly){
      const field=missingVariantStack(a.variants);
@@ -260,7 +269,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     if(!readOnly&&route==='credential')c.emit('credentials.changed',`spool://credentials/${encodeURIComponent(String(a.id))}`);
     if(!readOnly&&resource)c.emit(`${area}.changed`,resource,{tool:name});
     if(['grouping-apply','grouping-undo'].includes(route))for(const move of result.moves??[])for(const issue of new Set([move.from,move.to]))c.emit('issues.changed',`spool://projects/${encodeURIComponent(String(a.project))}/issues/${encodeURIComponent(String(issue))}`);
-    return {result:Array.isArray(result)?{items:result}:result,...route==='grouping-apply'?{undo:{project:a.project,id:a.id}}:{},...resource?{resources:[{uri:resource,name:`${area} ${id}`}]}:{}};
+    return {result:Array.isArray(result)?{items:result}:result,...route==='grouping-apply'?{undo:{project:a.project,id:a.id}}:route==='project-origins'&&!readOnly&&result.changed?{undo:{project:a.project,website:result.origin}}:{},...resource?{resources:[{uri:resource,name:`${area} ${id}`}]}:{}};
    },
   };
   // People quote short ids. The issue and packet reads resolve their own and report the alias.
@@ -274,6 +283,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
   }
   if(route==='privacy')erasureEffectProducer(env,tool);
   if(route==='grouping-apply')tool.undo=async(saved:any,c)=>{const result=await nativeCall(env,'grouping-undo','POST',saved,c,name);for(const move of result.moves??[])for(const issue of new Set([move.from,move.to]))c.emit('issues.changed',`spool://projects/${encodeURIComponent(saved.project)}/issues/${encodeURIComponent(String(issue))}`);};
+  if(route==='project-origins'&&!readOnly)tool.undo=async(saved:any,c)=>{await nativeCall(env,route,'DELETE',saved,c,name);};
   if(!readOnly)tool.summary=async(given,c)=>{
    const a=await named(given);
    const targetId=a.id??a.issue??a.project;
@@ -312,6 +322,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     summary.target={id:project,name:label};
     summary.items=[`Connect application to ${workspace}`,...ownerName?[`Owner display name: ${ownerName}`]:[],`Register ${release} build ${build}`,`Install one ingest-only key for ${project}`,...origin?[`Allow website ${origin}`]:[],...needsOwnerAlert(env,project)?['Route new-issue alerts to the installation owner']:[]];
    }
+   else if(route==='project-origins')summary.items=[`Accept browser errors from ${websiteOrigin(a.website)}`,'Sending only; no one can read the project from there'];
    else if(route==='projects')summary.items=[`Create private project “${scrub(String(a.name))}”`];
    else if(route==='fixes')summary.items=[`Prepare a data-PR request for ${a.repository}`,`Reproducer ${a.reproducer}; confirmed run ${a.run}`,'No provider write until native repository consent and company policy allow it'];
    else if(route==='reproducers')summary.items=[`Record a bounded recipe for retained event ${a.event}`,'Run only inside the isolated native workerd sandbox'];

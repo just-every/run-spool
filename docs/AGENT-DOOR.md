@@ -42,6 +42,12 @@ Supply `workspace`, `projectId`, `name` and `ingestKeySha256`. Generate a random
 
 A project made with `spool.projects.create` starts with no key. Finish it with one `spool.projects.connect` call: pass the returned `id` as `projectId` and the same `name`. This works for later projects and for imported or restored ones, whose keys are never carried over, and `created` is then `false`. Once a project has any key on record, live or revoked, connect accepts only an exact retry. A different workspace, an unknown second project ID or a conflicting credential is refused, and `next` in the refusal names the way forward.
 
+Under a company policy that decides by effect, creating and connecting a project is work in the company's own tool. Connecting a project that already holds issues but never had a key also moves live errors from the previous tracker, so the company's rule for that change decides.
+
+### Allow another website
+
+`spool.projects.connect` allows the `website` it is given. For a further browser address, such as a staging site, call `spool.projects.allow_origin` with `project` and `website`. It uses the `spool:projects` scope and the company's policy for security changes, and a reviewer can undo it. The website can then send errors and can read nothing. `spool.projects.origins` lists the allowed websites. A person removes one under Settings.
+
 ### Add an ingest or deploy key
 
 Call `spool.credentials.create` with `project`, `kind` (`ingest` or `deploy`), `keySha256` and an optional `name`. Generate a random 32-byte key in private configuration and send only the SHA-256 of its lowercase hex text. Spool never sees or returns the key. The tool uses the `spool:projects` scope and the company's policy for access and security changes. The sponsor must be able to manage that project's keys. Repeating the call with the same key changes nothing. A revoked key cannot be added again. Agent keys still need a person in Settings.

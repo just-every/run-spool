@@ -15,6 +15,7 @@ type Args=Record<string,any>;
 const setupHelp:Record<string,string>={
  first_project_already_exists:'Read spool.projects.list. Pass an existing id that has no key as projectId, or call spool.projects.create and connect the id it returns.',
  project_conflict:'This project already has a key, or its name, release, build or website differs. Check the name in spool.projects.list and keys in spool.credentials.list. Use spool.credentials.create to add a key.',
+ browser_origin_budget:'This project already allows 20 websites. A person can remove one in Settings.',
  workspace_conflict:'Read organization.name with spool.access.read and pass it as workspace.',
  key_conflict:'This key is already on record for another use or has been retired. Generate a new random key.',
 };
@@ -24,6 +25,7 @@ export function nativePath(route:string,a:Args) {
  switch(route){
  case 'connect':return '/api/organization/projects';
  case 'projects': return '/api/projects';
+ case 'project-origins':return `${p}/browser-origins`;
  case 'intake-proof':return `${p}/intake-proof`;
  case 'issues':case 'outcomes':case 'releases':case 'deployments':return `${p}/${route}`;
  case 'issue':return `${p}/issues/${e(a.issue)}`;
@@ -108,6 +110,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  }
  if(route==='alert-preview')body.ruleId=a.id;
  if(route==='fix-advance'){const row=await env.DB.prepare('SELECT revision FROM fix_workflows WHERE project=? AND id=?').bind(a.project,a.id).first<{revision:number}>();if(!row)throw new ToolRefusal('not_found');body.revision=row.revision;}
+ if(route==='project-origins'&&method!=='GET'){body.origin=a.website;delete body.website;}
  if(route==='projects'&&method==='POST')body.id=crypto.randomUUID();
  if(route==='deployments'&&method==='POST'){for(const key of Object.keys(body))delete body[key];Object.assign(body,{name:a.release,build:a.build,manifest:a.manifest});}
  if(['repairs','fixes'].includes(route)&&method!=='GET'&&a.issue)body.issue=a.issue;
