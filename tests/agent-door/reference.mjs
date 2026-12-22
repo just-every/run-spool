@@ -61,7 +61,7 @@ export async function reportedReference(){
   assert.equal(similar.issue.id,second.issue);
   assert.ok(Number.isSafeInteger(match.received));
   assert.deepEqual(match,{eventId:first.eventId,occurrence:match.occurrence,received:match.received,release:'1.0.0',build:'web-1.0.0',
-   issue:{id:first.issue,state:'open',resolution_mode:'current',resolution_release:null,regression:null}});
+   issue:{id:first.issue,url:`https://spool.example/projects/${project}/issues/${first.issue}`,state:'open',resolution_mode:'current',resolution_release:null,regression:null}});
   assert.equal((await resend(options,first.envelope)).outcome,'duplicate');
   assert.deepEqual(await read(),match);
   const issue=match.issue.id;

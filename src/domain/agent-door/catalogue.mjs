@@ -28,7 +28,7 @@ const issueState={enum:['open','acknowledged','resolved','suppressed']};
 const regression={anyOf:[object({release:label,build:label}),{type:'null'}]};
 export const occurrenceResult=object({
  eventId,occurrence:{anyOf:[uuid,{const:'legacy'}]},received:num,release:label,build:label,
- issue:object({id:issueId,state:issueState,
+ issue:object({id:issueId,url:text,state:issueState,
   resolution_mode:{enum:['plain','current','next','named',null]},resolution_release:label,
   regression}),
 });
@@ -60,7 +60,7 @@ export const affectedResult={type:'object',oneOf:[
   sort:impactSort,limit:impactLimit,next:{anyOf:[cursor,{type:'null'}]},
   totals:object({issues:num,...impactCounts}),
   issues:{type:'array',maxItems:25,items:object({
-   id:issueId,state:issueState,priority:{enum:['low','medium','high']},activeRegression:regression,
+   id:issueId,url:text,state:issueState,priority:{enum:['low','medium','high']},activeRegression:regression,
    ...impactCounts,firstReceived:num,lastReceived:num,
   })},
   coverage:object({releaseRegistered:{type:['boolean','null']},projectEventsWithoutRelease:num,projectRemovalCutoff:{anyOf:[num,{type:'null'}]},

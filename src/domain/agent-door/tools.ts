@@ -10,6 +10,7 @@ import { priorityVersionSql } from '../issue-priority/model';
 import { catalogue, occurrenceResult, affectedResult } from './catalogue.mjs';
 import { nativeCall,authorizeNative } from './native';
 import { spoolTarget } from './targets';
+import { withIssueLinks } from './issue-links';
 import { markErasing } from './erasure-fence';
 import { erasureApprovalItems, erasureEffectProducer } from './erasure-effects';
 import { repairLink,boundedText,overRepairLimit } from '../repairs/input';
@@ -42,7 +43,7 @@ const toolHelp:Record<string,string>={
  'spool.issues.list':'List up to 100 issues. Use spool.issues.search for the full queue.',
  'spool.affected.read':'Rank retained issues by known affected users (default) or occurrences. Supply project and [from,to) receipt milliseconds, plus release for one release. Without release the totals count each person once across all releases. Never add up per-release or per-issue people. Repeat with next as cursor. With release, add issue for exact drill-down. Unattributed events have unknown users. Project and issue alone count all retained history.',
  'spool.issues.search':'Find issues with an event matching q, status and release. The answer repeats the filters it applied; unknown arguments are ignored. Each row gives state, resolution_release (where the fix was recorded) and regressions (how often it came back). Counts span whole issues even with filters. For release-window impact use spool.affected.read. Read priorities and current assigned_member IDs where available. Pass next as cursor with the same filters and sort until next is null.',
- 'spool.issues.read':'Read an issue by id or short id. Use the returned id and revision for assignment and state, priority_version for priority. For a regression use attention.payload.release, even after delayed events.',
+ 'spool.issues.read':'Read an issue by id or short id. When you name an issue to a person, give them its url. Use the returned id and revision for assignment and state, priority_version for priority. For a regression use attention.payload.release, even after delayed events.',
  'spool.issues.update':'Set state with the id and revision from spool.issues.read. Use a fresh idempotency_key per change and retry with identical arguments. For a fix that went out in a known release, resolve with resolution {mode:named, release}. Suppressing or unsuppressing changes live alerts and may wait for approval.',
  'spool.issues.assignees':'List current project assignees by id and display name. Assignment grants no access.',
  'spool.issues.assign':'Assign a member from spool.issues.assignees or clear with null. Use id and revision from spool.issues.read.',
@@ -258,6 +259,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      const args={...a};if(route==='access-member'){const target=await member(env,String(a.id));if(!target)throw new ToolRefusal('not_found');args.id=target.id;}
      result=await nativeCall(env,route,method,args,c,name);
      if(route==='projects'&&readOnly)result=await markErasing(env.DB,result);
+     if(readOnly)result=withIssueLinks(env.AUTH_ORIGIN,route,a.project,result);
     }
     const id=String((route==='fixes'||route==='fix-advance')?result.id??a.id??'':route==='issue-comment'?a.issue:result?.reproducer??result?.id??a.issue??a.id??a.name??'');
     const area=route==='proposals'?'grouping-proposals':['reproducer-run','reproducer-claim'].includes(route)?'reproducers':route==='repair-check'||route==='repair-fact'?'repairs':route==='fix-advance'?'fixes':['issue','issue-comment','issue-assignment','issue-priority'].includes(route)?'issues':route;

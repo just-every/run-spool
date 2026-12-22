@@ -256,7 +256,9 @@ cannot sponsor a write.
    resolved again. `spool.issues.export` with `format: "json"` returns both for
    every match at once.
 2. Read `spool.issues.read` with the project and issue. Use its full `id` for
-   writes. Use `spool.occurrences.list` for retained builds and
+   writes, and give a person its `url`, which opens the issue on this
+   installation. Rows that only refer to an issue call it `issue_url`.
+   Use `spool.occurrences.list` for retained builds and
    `spool.occurrences.read` for a reported SDK UUID. A project release can have
    several builds. Keep the occurrence's exact build with its receipt.
 3. Use `spool.issues.assignees` with `project`. Choose an exact `members[].id`

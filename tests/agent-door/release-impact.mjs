@@ -82,7 +82,7 @@ export async function releaseImpact(){
   assert.equal(page.coverage.retentionMayOverlap,false);
   assert.equal(page.issues.length,1);
   const [top]=page.issues;
-  assert.deepEqual(top,{id:issue,state:'open',priority:'high',activeRegression:{release,build:'web-1.1.0'},
+  assert.deepEqual(top,{id:issue,url:`https://spool.example/projects/${project}/issues/${issue}`,state:'open',priority:'high',activeRegression:{release,build:'web-1.1.0'},
    events:4,affectedUsers:2,unattributed:1,historicalEvents:0,firstReceived:from,lastReceived:await receipt(fourth.eventId)});
   const second=await read({...query,cursor:page.next}),third=await read({...query,cursor:second.next});
   assert.deepEqual(second.totals,page.totals);
