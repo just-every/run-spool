@@ -11,6 +11,13 @@ import { classifyRequest } from '../audit/classify';
 import { issueProjection } from '../agent-projection';
 
 type Args=Record<string,any>;
+// Setup refusals name the way forward. None of them is a stale revision.
+const setupHelp:Record<string,string>={
+ first_project_already_exists:'Read spool.projects.list. Pass an existing id that has no key as projectId, or call spool.projects.create and connect the id it returns.',
+ project_conflict:'This project already has a key, or its name, release, build or website differs. Check the name in spool.projects.list and keys in spool.credentials.list. Use spool.credentials.create to add a key.',
+ workspace_conflict:'Read organization.name with spool.access.read and pass it as workspace.',
+ key_conflict:'This key is already on record for another use or has been retired. Generate a new random key.',
+};
 const e=(value:unknown)=>encodeURIComponent(String(value));
 export function nativePath(route:string,a:Args) {
  const p=`/api/projects/${e(a.project)}`;
@@ -49,7 +56,7 @@ export function nativePath(route:string,a:Args) {
  case 'followup':return `${p}/follow-up/alternate`;
  case 'access':return '/api/organization';
  case 'access-member':return `/api/organization/members/${e(a.id)}`;
- case 'credentials':return `${p}/keys`;
+ case 'credentials':case 'credential-create':return `${p}/keys`;
  case 'credential':return `${p}/keys/${e(a.id)}`;
  case 'retention-preview':return `${p}/retention-policy/preview`;
  case 'retention':return `${p}/retention-policy`;
@@ -127,6 +134,8 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  if(route==='occurrence'&&[401,403,404].includes(response.status))throw new ToolRefusal('not_found');
  if(!response.ok && (route==='fixes'||route==='fix-advance') && ['fix_workflow_budget','fix_outcome_uncertain'].includes(value?.code))
   throw new ToolRefusal(value.code,value.error,{reason:value.error});
+ if(!response.ok&&typeof value?.error==='string'&&Object.hasOwn(setupHelp,value.error))
+  throw new ToolRefusal(value.error,undefined,{status:response.status,reason:value.error,next:setupHelp[value.error]});
  if(!response.ok)throw new ToolRefusal([401,403,404].includes(response.status)?'not_found':response.status===409?'revision_conflict':'native_refused','Native action refused',{status:response.status,reason:typeof value?.error==='string'?value.error:undefined});
  if(route==='issue-assignment')return {issue:value.issue,member:value.member,revision:value.revision};
  if(route==='issues')value=value.map(issueProjection);

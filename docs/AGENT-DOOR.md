@@ -38,7 +38,22 @@ native changes can make an otherwise approved action stale.
 
 After the designated owner has been claimed and Business has bound its sponsor and adopted the company policy, call `spool.projects.connect` through `/mcp` with the `spool:projects` scope and an idempotency key. The installation owner sponsors the access and security changes that issue the first project credential. When setup adds the default new-issue email route to the installation owner, the company's policy for live changes also applies. A company that allows the operation autonomously needs no owner session or per-project confirmation. A company's review, pause and revocation settings also apply.
 
-Supply `workspace`, `projectId`, `name` and `ingestKeySha256`. Generate a random 32-byte ingest key in the application's private configuration and hash its lowercase hex text. Optional fields are `website` (an exact HTTP or HTTPS origin such as `https://checkout.example`), `release` and `build` (defaults `1.0.0` and `local`), and `ownerName` (the initial display name of the existing owner). Spool creates the organization if needed and connects the project, registered build and exact-project ingest grant in one transaction. The result contains `id`, `name` and `created`. The connection applies to the first project only. A different workspace, another project, or a conflicting credential is refused.
+Supply `workspace`, `projectId`, `name` and `ingestKeySha256`. Generate a random 32-byte ingest key in the application's private configuration and hash its lowercase hex text. Optional fields are `website` (an exact HTTP or HTTPS origin such as `https://checkout.example`), `release` and `build` (defaults `1.0.0` and `local`), and `ownerName` (the initial display name of the existing owner). Spool creates the organization if needed and connects the project, registered build and exact-project ingest grant in one transaction. The result contains `id`, `name` and `created`.
+
+A project made with `spool.projects.create` starts with no key. Finish it with one `spool.projects.connect` call: pass the returned `id` as `projectId` and the same `name`. This works for later projects and for imported or restored ones, whose keys are never carried over, and `created` is then `false`. Once a project has any key on record, live or revoked, connect accepts only an exact retry. A different workspace, an unknown second project ID or a conflicting credential is refused, and `next` in the refusal names the way forward.
+
+### Add an ingest or deploy key
+
+Call `spool.credentials.create` with `project`, `kind` (`ingest` or `deploy`), `keySha256` and an optional `name`. Generate a random 32-byte key in private configuration and send only the SHA-256 of its lowercase hex text. Spool never sees or returns the key. The tool uses the `spool:projects` scope and the company's policy for access and security changes. The sponsor must be able to manage that project's keys. Repeating the call with the same key changes nothing. A revoked key cannot be added again. Agent keys still need a person in Settings.
+
+### From a new project to a checked fix
+
+1. Create or connect the project as above. In the app, use the installation's origin as `endpoint` with the project ID, ingest key, release and build. See [Connect your app](capture.md).
+2. Add a deploy key. Put it in the build's environment and [upload the source maps](capture.md#3-upload-the-source-maps) before serving the build. The upload also registers the release.
+3. After an error arrives, read `spool.packets.read`. `events[].currentLookup[].original` holds the original file, line, column and function. If nothing arrives, `spool.outcomes.read` counts refusals by reason.
+4. Assign the issue with `spool.issues.assign` and record the pull request with `spool.repairs.record`.
+5. Build and upload the fixed release. Once it is live, use `spool.repairs.record_fact` with `deployed` and its release, and resolve the issue. Use the affected flow in that release, then record `exercised` with what you did.
+6. Read `spool.repairs.read`. `observation.verdict` is measured by Spool. A healthy release sends no errors, so capture stays unproven until one event arrives. If `no_capture_from_release` remains, send one deliberate error with `captureException` from the fixed release. It opens its own issue and can alert people. `no_recurrence_after_exercise` means the flow was recorded as used, capture works and the failure has not returned. `recurred` means it came back.
 
 For ordinary setup, use health, the signed owner claim and `spool.projects.list`. Owners use their normal sign-in and land in the workbench. For a local checkout, see [rer setup answers](install.md#set-up-a-company-from-answers).
 

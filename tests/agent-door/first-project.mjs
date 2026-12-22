@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import {createHash,randomBytes,randomUUID,webcrypto} from 'node:crypto';
 import {agentRuntime} from './runtime.mjs';
+import {shopFixture} from '../execution/fixture.mjs';
 import {admissionRuntime,freePort} from '../admission-runtime.mjs';
 import {providerProject,resumeProject} from './first-project-idp.mjs';
 import {authBindings,testOwner,testSetupToken} from '../auth.mjs';
@@ -146,7 +147,54 @@ export async function previewConnectedIntake() {
  } finally {await app.close();}
 }
 
+// The agent's whole setup, with no person step: an empty project, its app key,
+// its build key, and the first error traced to the original source.
+async function agentCreatedProject() {
+ const app=await agentRuntime(),{key,args}=application(),fixture=await shopFixture();
+ const call=(name,params,overrides)=>app.call(name,{...params,idempotency_key:randomUUID()},overrides);
+ const done=result=>{assert.equal(result.isError,false,JSON.stringify(result._meta?.['com.runeditrun/error']));return result.structuredContent;};
+ const refusal=result=>result._meta?.['com.runeditrun/error'];
+ const digest=value=>createHash('sha256').update(value).digest('hex');
+ try {
+  await app.adopt();
+  const created=done(await call('spool.projects.create',{name:args.name})),project=created.id;
+  assert.equal(created.connected,false);
+  assert.deepEqual(await app.json(`/api/projects/${project}/keys`),[],'No key is stored that nobody holds');
+  const unknown=refusal(await call('spool.projects.connect',args));
+  assert.equal(unknown.code,'first_project_already_exists');assert.match(unknown.next,/spool\.projects\.create/);
+  const connection={...args,projectId:project};
+  assert.equal(done(await call('spool.projects.connect',connection)).created,false);
+  await customerCapture(app,key,connection);
+  assert.equal(refusal(await call('spool.projects.connect',{...connection,ingestKeySha256:digest('second')})).code,'project_conflict');
+  assert.equal((await app.json(`/api/projects/${project}/alerting/rules`)).length,1);
+
+  const deploy=randomBytes(32).toString('hex'),params={project,kind:'deploy',keySha256:digest(deploy),name:'Build'};
+  const held={...autonomousPolicy(),rules:[{id:'company',class:'*',do:'autonomous'},{id:'keys',class:'security',do:'approval',approver:['sponsor'],wait:'P1D'}]};
+  await app.adopt(held);
+  const pending=await call('spool.credentials.create',params);
+  assert.ok(pending._meta?.['com.runeditrun/approval']?.id || refusal(pending)?.approval?.id);
+  assert.equal((await app.json(`/api/projects/${project}/keys`)).length,1,'Company approval still decides whether a key is added');
+  await app.adopt();
+  const narrow=await app.mcp('tools/call',{name:'spool.credentials.create',arguments:{...params,idempotency_key:randomUUID()}},{scope:'spool:credentials'},undefined,403);
+  assert.equal(narrow.error.data.code,'insufficient_scope');
+  assert.equal(refusal(await call('spool.credentials.create',{...params,kind:'agent'})).code,'invalid_arguments');
+  const added=done(await call('spool.credentials.create',params));
+  assert.equal(added.created,true);assert.ok(!JSON.stringify(added).includes(deploy));
+  assert.equal(done(await call('spool.credentials.create',params)).created,false);
+  assert.equal(refusal(await call('spool.credentials.create',{...params,kind:'ingest'})).code,'key_conflict');
+  const upload=()=>app.request(`/api/projects/${project}/artifacts`,'POST',{release:args.release,build:args.build,debugId:'cart-map',map:fixture.broken},{Cookie:'',Authorization:'Bearer '+deploy});
+  assert.equal((await upload()).status,201);
+  const captured=await app.json('/api/ingest/'+project,'POST',{version:1,eventId:randomUUID(),release:args.release,build:args.build,environment:'production',type:fixture.type,message:fixture.message,frames:fixture.frames,breadcrumbs:[]},{Origin:args.website,Cookie:'',Authorization:'Bearer '+key});
+  const packet=done(await call('spool.packets.read',{project,issue:captured.issue}));
+  assert.equal(packet.events[0].currentLookup[0].original.file,'src/cart.js');
+  done(await call('spool.credentials.update',{id:params.keySha256}));
+  assert.equal((await upload()).status,401);
+  assert.equal(refusal(await call('spool.credentials.create',params)).code,'key_conflict','A revoked key stays revoked');
+ } finally {await app.close();}
+}
+
 export async function firstProject() {
+ await agentCreatedProject();
  await previewConnectedIntake();
  const {key,args}=application();
  const bindings={WORKSPACE_NAME:args.workspace,FIRST_PROJECT_ID:args.projectId,FIRST_PROJECT_NAME:args.name,
