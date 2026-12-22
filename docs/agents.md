@@ -12,6 +12,39 @@ When an agent sets up Spool through the business harness, set-up prints the firs
 
 An agent key works for one project only. Revoke it from **Settings** whenever you like.
 
+## Connect over MCP
+
+Spool's tools are at `/mcp` on the installation's own address: for `https://spool.example`, that is `https://spool.example/mcp`. It is an HTTP MCP server. There is nothing to install.
+
+Send one of these as `Authorization: Bearer <token>`:
+
+- **A project agent key**, from the steps above. It reads one project and suggests grouping changes.
+- **A business access token**, for an agent the business has connected to this installation. It uses the scopes the business granted, so it can also triage issues, record repairs and set up projects. `/.well-known/oauth-protected-resource/mcp` on the same address names who issues the token and every scope.
+
+For example, with `SPOOL_AGENT_KEY` set in the environment that starts it, Claude Code connects with this `.mcp.json`:
+
+```json
+{"mcpServers":{"spool":{"type":"http","url":"https://spool.example/mcp","headers":{"Authorization":"Bearer ${SPOOL_AGENT_KEY}"}}}}
+```
+
+Then:
+
+1. Call `tools/list`. Each tool says what it does and when to use it.
+2. Choose the `project`. A business token can list them with `spool.projects.list`. An agent key works only for the project it was created in, so give your agent that project's ID too.
+3. Find the error with `spool.issues.search`, then read its evidence with `spool.packets.read`.
+
+Every change also needs a new `idempotency_key`. Repeat the same key and arguments only to retry that change.
+
+| Answer | What to do |
+| --- | --- |
+| 401 | The token is missing, expired or revoked. Get a new one. |
+| `policy_unset` | The owner has not answered the policy questions at `/agents` yet. Ask them to. |
+| `insufficient_scope` | The tool is listed but this token does not cover it. An agent key never covers more than reading and grouping suggestions. |
+| `not_found` | The project, issue or record does not exist, or this token cannot open it. |
+| `resultType: "input_required"` | A person has to approve this change. Give them the approval link in the answer. Nothing has changed yet. |
+
+[The agent door](AGENT-DOOR.md) describes each task in full. For a command line or a stdio server instead, see [the CLI and MCP guide](WITH-YOUR-AGENT.md).
+
 <details>
 <summary>Details</summary>
 
