@@ -26,15 +26,15 @@ export const occurrenceResult=object({
   resolution_mode:{enum:['plain','current','next','named',null]},resolution_release:label,
   regression}),
 });
-// Keep the original single-issue read. Any window option requires the
-// complete scope, even when an issue was also supplied.
+// Keep the original single-issue read. A window covers one release, optionally
+// one issue in it, or every release at once when neither is supplied.
 const impactSort={enum:['affectedUsers','occurrences']};
 const impactLimit={type:'integer',minimum:1,maximum:25};
 const issueStatus={enum:['all',...issueState.enum]};
 const affectedInput={
  ...fields({
-  issue:{...str,description:'Exact full issue id. Omit to rank all matching issues in the release window.'},
-  release:{...str,description:'Exact capture release across builds. Supply with from and to.'},
+  issue:{...str,description:'Exact full issue id, never a short id. Alone it counts all retained history. In a window it needs release.'},
+  release:{...str,description:'Exact capture release across builds. Supply with from and to. Omit to count people once across every release in the window.'},
   from:{...num,maximum:Number.MAX_SAFE_INTEGER,description:'Inclusive receipt time in Unix milliseconds.'},
   to:{...num,maximum:Number.MAX_SAFE_INTEGER,description:'Exclusive receipt time in Unix milliseconds.'},
   status:issueStatus,sort:impactSort,limit:impactLimit,cursor,
@@ -42,6 +42,7 @@ const affectedInput={
  oneOf:[
   {required:['issue'],maxProperties:2},
   {required:['release','from','to'],properties:{issue:issueId}},
+  {required:['from','to'],not:{anyOf:[{required:['release']},{required:['issue']}]}},
  ],
 };
 const affectedCounts={events:num,affectedUsers:{type:['integer','null'],minimum:1},unattributed:num};
@@ -56,7 +57,7 @@ export const affectedResult={type:'object',oneOf:[
    id:issueId,state:issueState,priority:{enum:['low','medium','high']},activeRegression:regression,
    ...impactCounts,firstReceived:num,lastReceived:num,
   })},
-  coverage:object({releaseRegistered:bool,projectEventsWithoutRelease:num,projectRemovalCutoff:{anyOf:[num,{type:'null'}]},
+  coverage:object({releaseRegistered:{type:['boolean','null']},projectEventsWithoutRelease:num,projectRemovalCutoff:{anyOf:[num,{type:'null'}]},
    retentionMayOverlap:bool,events:text,affectedUsers:text,current:text}),
  }),
 ]};

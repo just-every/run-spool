@@ -163,6 +163,13 @@ counts toward its own release in the receipt window.
   `activeRegression` gives the current reopening release and build, which
   may differ from the window and from `last_release`. Withheld labels are null.
 
+To report on a period with several releases, such as a working week, send
+`project`, `from` and `to` without `release`. `totals.affectedUsers` then counts
+each known person once across every release and issue, including events that
+carry no release. Adding the totals of separate releases counts returning
+people again. `scope.release` and `coverage.releaseRegistered` are null for this
+read. To drill into one issue, use a release window or the read below.
+
 The original `spool.affected.read` with only project and issue covers all
 retained history for that issue. Likewise, filtering `spool.issues.search`
 by release selects issues whose counts still cover their full history.
@@ -184,6 +191,10 @@ cannot sponsor a write.
    IDs before changing their sort order. Search shows priority and the current
    `assigned_member` ID. A null ID means no eligible native member is linked.
    A legacy label or an imported name alone cannot identify an assignee.
+   Each row's `resolution_release` names the recorded fix boundary and
+   `regressions` counts how often the issue came back, also after it was
+   resolved again. `spool.issues.export` with `format: "json"` returns both for
+   every match at once.
 2. Read `spool.issues.read` with the project and issue. Use its full `id` for
    writes. Use `spool.occurrences.list` for retained builds and
    `spool.occurrences.read` for a reported SDK UUID. A project release can have

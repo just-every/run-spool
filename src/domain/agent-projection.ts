@@ -56,6 +56,7 @@ export function issueProjection(row: any) {
   first_seen: number(row.first_seen), last_seen: number(row.last_seen), resolved_seq: number(row.resolved_seq), latest_release_seq: number(row.latest_release_seq),
   attention: attentionProjection(row.attention),
   ...(row.last_release !== undefined ? { last_release: row.last_release === null ? null : text(row.last_release) } : {}),
+  ...(row.regressions !== undefined ? { regressions: number(row.regressions) } : {}),
   ...(row.client_dropped !== undefined ? { client_dropped: number(row.client_dropped) } : {}),
   ...(row.sentry_short_id !== undefined ? { sentry_short_id: text(row.sentry_short_id) } : {}),
   ...(row.sentry_count !== undefined ? { sentry_count: number(row.sentry_count) } : {}),

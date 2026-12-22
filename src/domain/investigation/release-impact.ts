@@ -12,9 +12,9 @@ type ImpactRow = {
 type Coverage = { registered:number; noRelease:number; removalCutoff:number|null };
 
 export async function releaseImpact(db:D1Database, project:string, query:Record<string,string>) {
- const {release,issue=null,status='all',sort='affectedUsers',cursor}=query;
+ const {release=null,issue=null,status='all',sort='affectedUsers',cursor}=query;
  const from=Number(query.from),to=Number(query.to),limit=Number(query.limit??25);
- if(!release || !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from<0 || from>=to ||
+ if(release==='' || !Number.isSafeInteger(from) || !Number.isSafeInteger(to) || from<0 || from>=to ||
     !Number.isInteger(limit) || limit<1 || limit>25) throw new Error('Invalid release impact window or page size');
  const scope={project,release,from,to,issue,status};
  const encode=async (position:unknown[])=>btoa(JSON.stringify({
@@ -43,7 +43,7 @@ export async function releaseImpact(db:D1Database, project:string, query:Record<
    SELECT e.issue id,e.received,e.historical,${eventUserKeySql()} userKey
    FROM events e JOIN issues i ON i.project=e.project AND i.id=e.issue
    LEFT JOIN event_identities x ON x.project=e.project AND x.event=e.id AND x.occurrence=e.occurrence
-   WHERE e.project=? AND e.release=? AND e.received>=? AND e.received<?
+   WHERE e.project=? AND e.received>=? AND e.received<? ${release===null?'':'AND e.release=?'}
     ${issue?'AND e.issue=?':''} ${status==='all'?'':'AND i.state=?'}
   ), grouped AS (
    SELECT id,${counts},MIN(received) firstReceived,MAX(received) lastReceived FROM matching GROUP BY id
@@ -55,7 +55,7 @@ export async function releaseImpact(db:D1Database, project:string, query:Record<
    t.historical totalHistorical,p.*,i.state,${prioritySql()} priority,${issueAttentionSql}
   FROM totals t LEFT JOIN page p ON 1 LEFT JOIN issues i ON i.project=? AND i.id=p.id
   ORDER BY p.${first} DESC,p.${second} DESC,p.lastReceived DESC,p.id DESC`)
-  .bind(project,release,from,to,...issue?[issue]:[],...status==='all'?[]:[status],...after,limit+1,project);
+  .bind(project,from,to,...release===null?[]:[release],...issue?[issue]:[],...status==='all'?[]:[status],...after,limit+1,project);
  // Retention records are project-wide. A cutoff alone cannot establish
  // whether a removed event matched this particular release or interval.
  const gaps=db.prepare(`SELECT
@@ -77,9 +77,9 @@ export async function releaseImpact(db:D1Database, project:string, query:Record<
    unattributed:total.totalUnattributed,historicalEvents:total.totalHistorical},
   issues,next:rows.length>limit?await encode([last[first],last[second],last.lastReceived,last.id]):null,
   coverage:{
-   releaseRegistered:!!gap.registered,projectEventsWithoutRelease:gap.noRelease,
+   releaseRegistered:release===null?null:!!gap.registered,projectEventsWithoutRelease:gap.noRelease,
    projectRemovalCutoff:gap.removalCutoff,retentionMayOverlap:gap.removalCutoff!==null && gap.removalCutoff>from,
-   events:'Retained receipts in [from,to) across builds, including historical imports. Missing releases are excluded. Pre-receipt loss is unknown.',
+   events:`Retained receipts in [from,to) across ${release===null?'every release and build, including events without a release and historical imports.':'builds, including historical imports. Missing releases are excluded.'} Pre-receipt loss is unknown.`,
    affectedUsers:'Distinct retained project keys (native client or policy-permitted Sentry identity). Null when unavailable. Unattributed events may affect additional users. Totals deduplicate across issues.',
    current:'State, priority and active regression describe the current issue across releases. Pages reflect current retention and grouping.',
   },

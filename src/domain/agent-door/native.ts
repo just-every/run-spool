@@ -39,7 +39,7 @@ export function nativePath(route:string,a:Args) {
  case 'fix-advance':return `${p}/fixes/${e(a.id)}/advance`;
  case 'occurrence':return `${p}/occurrences?eventId=${e(a.eventId)}`;
  case 'issue-search':case 'issue-export':case 'occurrences':case 'feedback-reports':case 'release-health':return `${p}/${route}`;
- case 'affected-users':return a.release===undefined?`${p}/issues/${e(a.issue)}/affected-users`:`${p}/issue-search`;
+ case 'affected-users':return a.from===undefined?`${p}/issues/${e(a.issue)}/affected-users`:`${p}/issue-search`;
  case 'notifications':return `${p}/alerts`;
  case 'destinations':return `${p}/alerting/destinations`;
  case 'alerts':return `${p}/alerting/rules`;
@@ -88,7 +88,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  if(method==='GET'){
   const query=['state','limit','q','sort','cursor','order','from','to','environment','format'];
   if(route==='fixes')query.push('id');
-  const impact=route==='affected-users'&&a.release!==undefined;
+  const impact=route==='affected-users'&&a.from!==undefined;
   if(route==='issue-search'||impact)query.push('status','release');
   if(['occurrences','feedback-reports'].includes(route)||impact)query.push('issue');
   for(const key of query)if(a[key]!==undefined)url.searchParams.set(key,String(a[key]));

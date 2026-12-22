@@ -94,6 +94,14 @@ export async function releaseImpact(){
   assert.equal((await read({...window,issue:unknown.issue})).totals.affectedUsers,null);
   const old=await read({...window,release:older,issue});
   assert.deepEqual([old.totals.events,old.totals.affectedUsers,old.issues[0].activeRegression],[1,1,top.activeRegression]);
+  // Several releases at once: a person seen in both releases, or in several issues, counts once.
+  const across=await read({project,from:from-1e6,to:to+1e6}),perRelease=[await read({...window,release,from:from-1e6,to:to+1e6}),await read({...window,release:older,from:from-1e6,to:to+1e6})];
+  assert.deepEqual([across.scope.release,across.coverage.releaseRegistered],[null,null]);
+  assert.equal(across.totals.events,perRelease[0].totals.events+perRelease[1].totals.events);
+  assert.deepEqual([across.totals.affectedUsers,...perRelease.map(r=>r.totals.affectedUsers)],[5,4,2],'Bob met both releases');
+  const every={project,from:from-1e6,to:to+1e6,limit:1},step=await read({...every,cursor:(await read(every)).next});
+  assert.deepEqual([step.totals,step.issues[0].id],[across.totals,across.issues[1].id]);
+  await refused({...every,to:every.from},'invalid_arguments');
   const current=done(await app.call('spool.issues.read',target));
   assert.deepEqual([current.id,current.last_release,current.count,current.attention.payload.release.name],[top.id,older,8,release]);
   const search=done(await app.call('spool.issues.search',{project,release}));
@@ -112,6 +120,7 @@ export async function releaseImpact(){
   await refused({...window,project:other},'not_found',grant.key);
   await refused({...window,issue:foreign.issue},'not_found');
   assert.deepEqual((await read({...window,project:other})).issues.map(row=>row.id),[foreign.issue]);
+  await refused({project:other,from,to},'not_found',grant.key);
   assert.equal((await call(query,await app.token({scope:'spool:issues'}),403)).error.data.code,'insufficient_scope');
   console.log('Release window through MCP',page.totals,'users in occurrence order',ranked.issues.map(i=>i.affectedUsers));
 

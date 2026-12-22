@@ -72,6 +72,9 @@ async function search(c:any,exporting=false){
   SELECT i.*,${prioritySort?'':`${priority},`} ${assignment}, ${pendingReview('i')} review_pending,
   ${shortIdColumnsSql('i')}, ${clientDroppedSql},
   (SELECT release FROM events WHERE project=i.project AND issue=i.id ORDER BY received DESC,id DESC LIMIT 1) last_release,
+  (SELECT mode FROM issue_resolutions WHERE project=i.project AND issue=i.id) resolution_mode,
+  CASE WHEN i.resolved_seq IS NOT NULL THEN (SELECT r.name FROM issue_resolutions z JOIN releases r ON r.project=z.project AND r.seq=z.boundary_seq WHERE z.project=i.project AND z.issue=i.id) END resolution_release,
+  (SELECT COUNT(*) FROM alerts WHERE project=i.project AND issue=i.id AND kind='regression') regressions,
   ${issueReleasesSql('i')} releases FROM page i ORDER BY ${order}`)
   .bind(...args,...cursor&&!exporting?[cursor.rank,cursor.last_seen,cursor.id]:[],size+1);
  const decodeRow=(row:any)=>{const {rank,...issue}=decodeShortIds(decodeIssueAttention(row));return c.get('agent')?issueProjection(issue):ownerIssue(issue)};
@@ -79,7 +82,7 @@ async function search(c:any,exporting=false){
   const format=c.req.query('format')??'json';if(!['json','csv'].includes(format))throw new Error('Export format must be json or csv');
   // An export leaves the owner session: the resolving commit's SHA and release, its author and message only when shared.
   const share=(await commitSharing(db,project)).share,resolutions=new Map<string,any>((await db.prepare(`SELECT i.id,${commitResolutionSql('i')} resolution FROM issues i WHERE i.project=? AND i.id IN (SELECT value FROM json_each(?))`).bind(project,JSON.stringify(rows.map((r:any)=>r.id))).all()).results.map((r:any)=>[r.id,r.resolution?JSON.parse(r.resolution):null]));
-  for(const r of rows as any[]){const resolution=resolutions.get(r.id);r.resolution_commit=resolution?.commit??null;r.resolution_citation=resolution?.citation??null;r.resolution_release=resolution?.release??null;if(share){r.resolution_author=resolution?.author?[resolution.author.name,resolution.author.email&&`<${resolution.author.email}>`].filter(Boolean).join(' '):null;r.resolution_message=resolution?.message??null}}
+  for(const r of rows as any[]){const resolution=resolutions.get(r.id);r.resolution_commit=resolution?.commit??null;r.resolution_citation=resolution?.citation??null;r.resolution_release=resolution?.release??r.resolution_release??null;if(share){r.resolution_author=resolution?.author?[resolution.author.name,resolution.author.email&&`<${resolution.author.email}>`].filter(Boolean).join(' '):null;r.resolution_message=resolution?.message??null}}
   const keys=['short_id','id','title','state','priority','count','first_seen','last_seen','last_release','resolution_commit','resolution_citation','resolution_release',...share?['resolution_author','resolution_message']:[]];const cell=(v:any)=>'"'+inert(String(v??'')).replaceAll('"','""')+'"';return new Response(format==='csv'?[keys.join(','),...rows.map((r:any)=>keys.map(k=>cell(r[k])).join(','))].join('\r\n'):JSON.stringify({version:1,project,query:{q,status:state,release,sort,...c.req.query('assignee')==='me'?{assignee:'me'}:{}},total:exportTotal,rows,bounds:{limit:10000,complete:true},coverage:'Retained issue aggregates; counts include all retained occurrences of matched issues.'}),{headers:{'Content-Type':format==='csv'?'text/csv; charset=utf-8':'application/json','Content-Disposition':`attachment; filename="spool-issues.${format}"`,'Cache-Control':'no-store'}})}
  const eventPredicate=query.sql+(release!=='all'?' AND e.release=?':''),eventArgs=[...query.args,...release!=='all'?[release]:[]];
  const events='FROM events e JOIN issues i ON i.id=e.issue AND i.project=e.project';

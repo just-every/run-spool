@@ -57,7 +57,15 @@ export async function issueRecurrence(){
   assert.equal(outcomes.rows.find(row=>row.reason==='duplicate').count,2);
   await send('event-6','0.9.0');
   const latest=await read();
+  // The queue and the export tell the same fix release and return as the issue itself, also once it is resolved again.
+  const listed=async()=>{for(const method of ['search','export']){
+   const row=done(await call(method,{project})).rows.find(r=>r.id===issue),now=await read();
+   assert.deepEqual([row.state,row.resolution_mode,row.resolution_release,row.regressions],[now.state,now.resolution_mode,now.resolution_release,now.recurrence.regressions],method);}};
+  await listed();
   assert.deepEqual([latest.count,latest.last_release,latest.attention.id,latest.recurrence.regressions],[6,'0.9.0',reopened.attention.id,1]);
+  done(await call('update',{...target,state:'resolved',resolution:{mode:'named',release:'1.1.0'},revision:latest.revision,idempotency_key:randomUUID()}));
+  await listed();
+  assert.deepEqual([(await read()).resolution_release,(await read()).attention],['1.1.0',null]);
   for(const id of [project,neighbor])assert.equal(code(await call('read',{project:id,issue:foreign.issue})),'not_found');
   await app.adopt(undefined,{revoked:{agents:[],consents:[app.context.consent]}});
   assert.equal((await app.mcp('tools/call',{name:'spool.issues.update',arguments:resolve},claims,'2025-11-25',401)).httpStatus,401);
