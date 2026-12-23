@@ -55,6 +55,9 @@ such as those in `spool.events.list`, refusals and approvals, are already ISO.
   `last_seen_iso`.
 * Numbers inside captured evidence, such as an event's contexts and tags, stay
   as the app sent them.
+* The direct HTTP reads `/occurrences` and `/feedback-reports` keep their
+  version-1 rows, with `received` as a number only. Use
+  `spool.occurrences.list` and `spool.feedback.read` for rows with ISO times.
 * Repeating a change with its idempotency key returns the saved answer
   unchanged. One saved by an earlier Spool version has no `_iso` fields.
 
