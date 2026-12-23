@@ -322,6 +322,9 @@ export async function teamTriage(owner,member,project,width) {
   await expect(memberPage.getByRole('heading',{name:'This project is unavailable',exact:true})).toBeVisible();
   await expect(memberPage.getByRole('main')).toContainText('access');await expect(memberPage.getByRole('main')).not.toContainText(packet.issue.title);
   await screen(memberPage,'team-permission');
+  // Every sign-in returns to /setup unless another page was asked for. A member lands on the work, not on a refusal.
+  const landed=await memberPage.goto(origin+'/setup');assert.equal(landed.status(),200,await landed.text());
+  await expect(memberPage).toHaveURL(url=>url.pathname.startsWith('/projects/'));
   assert.deepEqual(errors,[],'the team path has no browser errors');
   console.log('[UX-001] '+width+' native team independently registered, captured, mapped, searched, member assigned without duplicate writes, commented, followed alert by touch and recorded repair approval; keyboard, Axe and reflow passed');
  }finally{await browser.close();await application?.stop();}

@@ -15,7 +15,7 @@ export async function resolveMembership<T extends Pick<Session, 'operator'>>(req
  // Reporting is a neutral session door. Its handlers intersect every item,
  // query and export with memberProjects and independently fence all writes.
  if (path==='/api/reports'||path==='/api/reporting'||path.startsWith('/api/reporting/')) return member.role==='billing' ? missing() : result;
- if (['/','/app','/sign-in','/signin','/projects','/api/projects','/api/organization/me'].includes(path)) {
+ if (['/','/app','/setup','/sign-in','/signin','/projects','/api/projects','/api/organization/me'].includes(path)) {
   if (read(request) || path==='/api/projects' && member.role==='admin') return result;
   return missing();
  }
