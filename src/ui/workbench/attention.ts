@@ -39,6 +39,8 @@ export function useAttention(project: string, issues: Issue[]) {
 }
 /** Repeats the SDK counted but did not send. They belong beside every count of received events, or a noisy error looks small. */
 export const notSent = (issue: Pick<Issue, 'client_dropped'>) => issue.client_dropped ? `${issue.client_dropped.toLocaleString('en-US')} more not sent` : '';
+/** The tracker an imported project came from. */
+export const trackerName = (project: string) => project.startsWith('bugsnag-') ? 'Bugsnag' : 'Sentry';
 /** An imported Sentry issue counts Sentry's total beside the events Spool copied, or received since for the issue that continues it; a native issue its own events. */
 export const occurrences = (issue: Pick<Issue, 'count' | 'sentry_count' | 'imported_issue' | 'client_dropped'>) =>
   issue.sentry_count === undefined ? [issue.count.toLocaleString('en-US'), notSent(issue)].filter(Boolean).join(' · ') : `${issue.sentry_count.toLocaleString('en-US')} in Sentry · ${issue.count.toLocaleString('en-US')} ${issue.imported_issue ? 'received here' : 'copied'}`;

@@ -6,7 +6,7 @@ import type { SentryEvidence } from '../sentry/evidence-types.ts';
 import { sentryGroupingInfo } from '../sentry/grouping.ts';
 import { sourceMapFile } from '../source-map-path.ts';
 
-// How a live error is recognised as one Sentry already held. A key is a hash:
+// How a live error is recognised as one the earlier tracker already held. A key is a hash:
 //  i: the native issue the same event groups into here (the exact live basis)
 //  p: the same place in the source: exception types, the in-app functions and
 //     the text of the failing line, without line numbers, so it survives a release
@@ -65,11 +65,12 @@ function shownContext(detail: any, types: (string | undefined)[]): string[] {
   const line = (at: number) => { const text = top?.context?.find?.((row: any) => row?.[0] === top.lineNo + at)?.[1]; return typeof text === 'string' ? text : ''; };
   return contextKey(types, frames.map((frame: any) => frame.filename ?? frame.absPath ?? ''), [line(-1), line(0), line(1)]);
 }
+export const nativeKey = (project: string, sentry: SentryEvidence) => 'i:' + sha256(project + ':' + sha256(sentryGroupingInfo(sentry).basis));
 /** Every key one exported event gives its issue. */
 export function exportedKeys(project: string, detail: any): string[] {
   const shape = (processed: boolean) => convertSentry(wire(detail, processed), undefined, undefined, undefined, true).sentry!;
   const sent = shape(false), shown = shape(true);
-  return ['i:' + sha256(project + ':' + sha256(sentryGroupingInfo(sent).basis)), ...placeKey(exceptionTypes(shown), sentryPlace(shown)), ...shownContext(detail, exceptionTypes(shown)),
+  return [nativeKey(project, sent), ...placeKey(exceptionTypes(shown), sentryPlace(shown)), ...shownContext(detail, exceptionTypes(shown)),
     ...(Array.isArray(detail.fingerprints) ? detail.fingerprints : []).filter((value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)).map((value: string) => 'f:' + value)];
 }
 /** The keys of a live event; `mapped` is where its source map puts it, when one was held. */

@@ -50,14 +50,14 @@ export function removeSentryTarget(destination:string,kind:string,id:string,remo
 }
 /** Priority and the archive's end live beside the issue row; deleting the issue removes both. */
 function writeIssueDecision(native:any,source:any):D1Sql[] {
-  if(native.algorithm!=='sentry-import-v1'||source?.vendor)return [];
+  if(native.algorithm!=='sentry-import-v1'||![undefined,'bugsnag'].includes(source?.vendor))return [];
   const {priority,archived}=(source??{}) as IssueDecision,id=importedSuppression(native.id);
   const value=(mode:string)=>archived?.mode===mode?archived.value:null,deadline=value('until');
   return [
     sql('UPDATE issue_priorities SET manual=? WHERE project=? AND issue=?',priority??null,native.project,native.id),
     sql('DELETE FROM issue_suppressions WHERE id=?',id),
     ...archived?[sql(`INSERT INTO issue_suppressions(id,project,issue,mode,reason,deadline,occurrence_target,user_target,window_ms,forecast,started,state,ended,historical,observed_count)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,'active',NULL,0,0)`,id,native.project,native.id,archived.mode,archiveReason(archived),deadline,value('count'),value('users'),
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,'active',NULL,0,0)`,id,native.project,native.id,archived.mode,archiveReason(archived,source.vendor),deadline,value('count'),value('users'),
       archived.mode==='escalating'?3600000:null,value('escalating'),Math.min(native.last_seen,...deadline===null?[]:[deadline-1]))]:[],
   ];
 }

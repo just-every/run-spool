@@ -4,8 +4,9 @@ import { auditSubject, projectAuditLabel, serviceActor } from '../audit/identity
 import type { Envelope } from '../privacy';
 import { sourceMapFile } from '../source-map-path';
 import { liveKeys, vendored } from './known-keys';
+import { keepsKnownErrors } from './native-identity';
 
-// An error Sentry already held gets one live issue here, which continues the
+// An error Sentry or Bugsnag already held gets one live issue here, which continues the
 // imported one. Imported history stays on the imported issue, marked as such;
 // the live issue starts from the decision people had made about it and counts
 // only what this installation received.
@@ -43,7 +44,7 @@ async function mappedPlace(db: D1Database, project: string, event: Envelope, dia
  * decides before the same place in the source. When several imported issues match equally, the one people
  * would least like to miss decides. The index holds every issue's keys, so no source record is read. */
 export async function knownError(db: D1Database, project: string, event: Envelope, issue: string, diagnosis: string): Promise<KnownError | null> {
-  if (!event.sentry || !project.startsWith('sentry-') || await s(db, 'SELECT 1 FROM issues WHERE id=?', issue).first()) return null;
+  if (!event.sentry || !keepsKnownErrors(project) || await s(db, 'SELECT 1 FROM issues WHERE id=?', issue).first()) return null;
   const [exact, place = exact] = liveKeys(event, issue, await mappedPlace(db, project, event, JSON.parse(diagnosis)));
   const held = "json_extract(m.source,'$.known')";
   return s(db, `WITH matched AS (
@@ -71,6 +72,9 @@ export function continueKnownError(db: D1Database, project: string, issue: strin
      SELECT i.project,?,COALESCE(z.mode,json_extract(m.source,'$.resolution.mode'),'current'),0,?,?,COALESCE(z.observed_seq,i.latest_release_seq,0)
      FROM issues i LEFT JOIN issue_resolutions z ON z.project=i.project AND z.issue=i.id LEFT JOIN sentry_import_targets m ON m.kind='issue' AND m.id=i.id
      WHERE i.id=? AND i.project=? AND i.state='resolved' AND ${fresh} ON CONFLICT(project,issue) DO NOTHING`, issue, time, known.resolved, from, project, ...own),
+    // The recurrence point a restore would otherwise derive: this issue holds no event yet.
+    s(db, `INSERT INTO issue_recurrence_boundaries(project,issue,boundary_seq,seen_at_resolution)
+     SELECT project,issue,boundary_seq,0 FROM issue_resolutions WHERE project=? AND issue=? AND mode IN ('current','next','named') AND ${fresh} ON CONFLICT DO NOTHING`, project, issue, ...own),
     s(db, `INSERT INTO issue_suppressions(id,project,issue,mode,reason,deadline,occurrence_target,user_target,window_ms,forecast,started,state,ended,historical,observed_count)
      SELECT ?,project,?,mode,reason,deadline,occurrence_target,user_target,window_ms,forecast,started,state,ended,historical,observed_count
      FROM issue_suppressions WHERE project=? AND issue=? AND state='active' AND historical=0 AND ${fresh}`, crypto.randomUUID(), issue, project, from, ...own),
@@ -85,7 +89,7 @@ const erasing = (project: string) => `EXISTS(SELECT 1 FROM rer_erasure_operation
 /** After an import is applied or undone: an issue Sentry also received while both were
  * connected joins the live issue that already holds it, and a removed one leaves it. */
 export async function linkLiveIssues(db: D1Database) {
-  const stale = `kind IN ('import_known','import_continued') AND EXISTS(SELECT 1 FROM projects p WHERE p.id=audit.project AND p.id GLOB 'sentry-*' AND NOT ${erasing('p.id')})
+  const stale = `kind IN ('import_known','import_continued') AND EXISTS(SELECT 1 FROM projects p WHERE p.id=audit.project AND (p.id GLOB 'sentry-*' OR p.id GLOB 'bugsnag-*') AND NOT ${erasing('p.id')})
    AND NOT EXISTS(SELECT 1 FROM issues i WHERE i.id=json_extract(audit.detail,CASE audit.kind WHEN 'import_known' THEN '$.known' ELSE '$.issue' END))`;
   await db.prepare(`DELETE FROM audit WHERE ${stale}`).run();
   const { results } = await db.prepare(`SELECT x.project,x.id imported,i.id issue FROM issues x CROSS JOIN sentry_import_targets m ON m.kind='issue' AND m.id=x.id

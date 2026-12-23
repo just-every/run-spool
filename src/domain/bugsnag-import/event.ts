@@ -18,14 +18,15 @@ const frame=(f:any)=>{
   ...f.macho_uuid?{module:f.macho_uuid}:{}};
 };
 /** Bugsnag's newest-first exceptions and frames are reordered for native evidence. */
-export function bugsnagEvent(data:any,org:string,project:string) {
+export function bugsnagEvent(data:any,org:string,project:string,extra:(frame:any)=>object=()=>({})) {
+ const frames=(stack:any)=>[...(stack??[])].reverse().map((f:any)=>({...frame(f),...extra(f)}));
  if(!Array.isArray(data.exceptions)||!data.exceptions.length)throw new Error('Full Bugsnag event exceptions required');
  const app=data.app??{},received=Date.parse(data.received_at);
  if(!Number.isSafeInteger(received)||received<0)throw new Error('Bugsnag event timestamp required');
  const event=convertSentry({event_id:eventId(org,project,data.id),platform:app.type==='ios'?'cocoa':app.type==='android'?'java':'javascript',
  release:releaseIdentity(app.version,app.releaseStage,app.versionCode??app.bundleVersion),dist:String(app.versionCode??app.bundleVersion??'unspecified'),environment:app.releaseStage,
- exception:{values:[...data.exceptions].reverse().map((e:any)=>({type:e.error_class??e.errorClass,value:e.message,stacktrace:{frames:[...(e.stacktrace??[])].reverse().map(frame)}}))},
- threads:(data.threads??[]).map((t:any)=>({id:t.id,name:t.name,crashed:t.errorReportingThread,stacktrace:{frames:[...(t.stacktrace??[])].reverse().map(frame)}})),
+ exception:{values:[...data.exceptions].reverse().map((e:any)=>({type:e.error_class??e.errorClass,value:e.message,stacktrace:{frames:frames(e.stacktrace)}}))},
+ threads:(data.threads??[]).map((t:any)=>({id:t.id,name:t.name,crashed:t.errorReportingThread,stacktrace:{frames:frames(t.stacktrace)}})),
  breadcrumbs:[...(data.breadcrumbs??[])].reverse().map((b:any)=>({message:b.name,category:b.type})),level:data.severity});
  return {event,received,raw:false};
 }

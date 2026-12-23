@@ -51,9 +51,10 @@ export const storedDecision = ({ priority, archived, resolution }: any) => (prio
 
 export const importedSuppression = (issue: string) => 'sentry-archive-' + issue;
 /** Why the archive ends, in the words its owner sees. */
-export function archiveReason({ mode, value }: Archived): string {
-  return scrub({ until: `Archived in Sentry until ${new Date(value).toISOString()}`, count: `Archived in Sentry until it happens ${value} more times`,
-    users: `Archived in Sentry until it affects ${value} more people`, escalating: `Archived in Sentry until it escalates (above ${value} an hour)` }[mode]);
+export function archiveReason({ mode, value }: Archived, vendor?: string): string {
+  const where = vendor === 'bugsnag' ? 'Snoozed in Bugsnag' : 'Archived in Sentry';
+  return scrub({ until: `${where} until ${new Date(value).toISOString()}`, count: `${where} until it happens ${value} more times`,
+    users: `${where} until it affects ${value} more people`, escalating: `${where} until it escalates (above ${value} an hour)` }[mode]);
 }
 /** The priority an import set, so an owner's later choice is told apart from it. */
 export const importedPrioritySql = (issue: string) => `(SELECT json_extract(m.source,'$.priority') FROM sentry_import_targets m WHERE m.kind='issue' AND m.id=${issue})`;

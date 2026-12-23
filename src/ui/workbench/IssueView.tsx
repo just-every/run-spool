@@ -24,7 +24,7 @@ import { CheckInLink } from './CheckInLink';
 import { OperatorPanel } from './OperatorPanel';
 import { RepairPanel } from './RepairPanel';
 import { ExecutionPanel } from './ExecutionPanel';
-import { attentionLabel, issueStatusLabel, notSent, type Alert } from './attention';
+import { attentionLabel, issueStatusLabel, notSent, trackerName, type Alert } from './attention';
 import { plural } from './readable';
 import { hrefFor } from './location';
 import { innermostFirst } from '../../domain/sentry/frame-order';
@@ -90,8 +90,8 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
       <div className="issue-summary"><div className="issue-body"><div className="issue-status"><ShortId issue={group}/><span className={`state-chip ${group.state}`}>{issueStatusLabel(group.state, alert)}</span>{readOnly&&<Priority {...{project,request,run,busy,refresh,readOnly}} issue={group}/>}{alert?.kind!=='new_issue' && alert && <span className={`attention-badge ${alert.kind}`}>{attentionLabel(alert)}</span>}</div><p className="metadata">{event ? `Occurrence shown · ${releaseLabel(event.event.release)} · ${event.event.environment}` : 'Occurrence evidence deleted by retention'}</p></div><p className="issue-count">{group.sentry_count === undefined ? <><strong>{group.count}</strong> <span>{plural(group.count, 'event')}</span>{group.client_dropped > 0 && <span className="not-sent">{notSent(group)}</span>}</> : <><strong>{group.sentry_count.toLocaleString('en-US')}</strong> <span>in Sentry · {group.count.toLocaleString('en-US')} {group.imported_issue ? 'received here' : 'copied'}</span></>}</p>
       </div>
       {(group.sentry_user_count!==undefined||group.sentry_assignee) && <p className="metadata">{[group.sentry_user_count!==undefined?`Affected users in Sentry: ${group.sentry_user_count}`:null,group.sentry_assignee?`Assigned in Sentry: ${group.sentry_assignee}`:null].filter(Boolean).join(' · ')}</p>}
-      {group.imported_issue && <p className="metadata">This error was already known in Sentry. <Link to={hrefFor(project, 'issues', group.imported_issue) as any}>Open its Sentry history</Link></p>}
-      {group.continued_in && <p className="metadata">Imported from Sentry. <Link to={hrefFor(project, 'issues', group.continued_in) as any}>Open the issue that receives new events</Link></p>}
+      {group.imported_issue && <p className="metadata">This error was already known in {trackerName(project)}. <Link to={hrefFor(project, 'issues', group.imported_issue) as any}>Open its {trackerName(project)} history</Link></p>}
+      {group.continued_in && <p className="metadata">Imported from {trackerName(project)}. <Link to={hrefFor(project, 'issues', group.continued_in) as any}>Open the issue that receives new events</Link></p>}
       {readOnly&&<AssignmentPicker {...{project,request,run,busy,refresh,readOnly}} issue={group} onSaved={()=>{}}/>}
       {!readOnly && <div className="issue-main-actions">
         <div className="issue-triage-controls"><label className="form-field">Status<select aria-label="Status" value={group.state} disabled={busy} onChange={e => {

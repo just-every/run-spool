@@ -22,7 +22,7 @@ const effects=(targetKind:string,targetId:string,native:any,source:any):MappingR
 const inheritedTeamRole=new Map<unknown,string>([['member','contributor'],['admin','admin'],['manager','admin'],['owner','admin']]);
 const omitted=(data:any,allowed:string[])=>Object.keys(data).filter(key=>!allowed.includes(key)).map(field=>({field,reason:`Not represented in ${branding.name}; exact source remains in the private import journal.`}));
 /** Pure mapping: no credentials, lifecycle execution, alerts or SDK admission. */
-export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld, directory?:RosterDestination):ImportMapping {
+export function organizationMapping(bundle:SourceBundle,operationKey:string,vendor:'sentry'|'bugsnag'='sentry',decodeEvent:typeof apiEvent=apiEvent,held:Held=nothingHeld, directory?:RosterDestination,keysOf:typeof exportedKeys=exportedKeys):ImportMapping {
   const roster=sourceRoster(bundle,directory);
   const projectId=(org:string,slug:string)=>nativeProject(org,slug,vendor);
   const issueId=(org:string,slug:string,id:string)=>nativeIssue(org,slug,id,vendor);
@@ -94,10 +94,10 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   for(const record of bundle.records.filter(r=>r.kind==='events')){
     const p=record.payload as any,decoded=decodedEvents.get(record.sourceId);if(!decoded)continue;
     const group = JSON.stringify([p.project, p.data.groupID]);
-    if (vendor === 'sentry') {
+    {
       const native=projectId(organization,p.project),live=liveEvents.get(JSON.stringify([native,decoded.event.eventId]));
       const known=knownKeys.get(group)??new Set<string>();knownKeys.set(group,known);
-      for(const value of [...live?['i:'+live]:[],...exportedKeys(native,p.data)])known.add(value);
+      for(const value of [...live?['i:'+live]:[],...keysOf(native,p.data)])known.add(value);
       // Both trackers received this occurrence. The live one stays; it is never counted twice.
       if(live){receivedLive.add(record.sourceId);continue}
     }
@@ -122,7 +122,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   // The door compares source hashes before remapping. Include the grouped
   // event count and the resolved references so an unchanged API row is
   // reconsidered when another record supplies its event or named release.
-  if (vendor === 'sentry') {
+  {
     // An issue keeps the events earlier imports gave it that this capture no
     // longer lists: its count and watermark cover them, as native archives require.
     const stored=new Map(held.stored.map(row=>[row.id,{preferences:JSON.parse(row.preferences??'{}'),known:JSON.parse(row.known??'[]')}]));
@@ -146,7 +146,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         payload.releaseSeq = Math.max(observed.get(key) ?? 0, sequences?.get(named?.version ?? named) ?? 0, kept.seq);
         payload.eventCount = (counts.get(key) ?? 0) + kept.count;
         const earlier=stored.get(issueId(organization,payload.project,payload.data.id));
-        const known=[...new Set([...knownKeys.get(key)??[],...earlier?.known??[]])].slice(0,knownKeyLimit);
+        const known=[...new Set([...payload.issueKeys??[],...knownKeys.get(key)??[],...earlier?.known??[]])].slice(0,knownKeyLimit);
         if(known.length)payload.known=known;
         const preferences={...earlier?.preferences};
         if(payload.viewerMemberId&&typeof payload.data.isSubscribed==='boolean'){
@@ -284,11 +284,12 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const sourceId=sourceText(data.id,'issue id'),id=issueId(org,p.project,sourceId),fingerprint=sha256(JSON.stringify([vendor+'-import',org,p.project,sourceId]));
         const states:Record<string,string>={unresolved:'open',resolved:'resolved',ignored:'suppressed'};const state=states[data.status];if(!state)throw new Error('Unsupported source issue state');
         const sequences=orderByProject.get(p.project)!.sequences;
-        const ceiling=vendor==='sentry'?p.releaseSeq:Math.max(0,...sequences.values());
+        // An error whose events were not exported names no release: the newest imported one stands in.
+        const ceiling=vendor==='sentry'||p.releaseSeq?p.releaseSeq:Math.max(0,...sequences.values());
         const title=issueTitle(scrub(data.title));
         const label=vendor==='sentry'?sentryIssueLabel(data):{};
         const viewer=p.preferences?{preferences:p.preferences}:{};
-        const decision=vendor==='sentry'?issueDecision(data):{};
+        const decision=issueDecision(data);
         const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:p.eventCount??counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...label,...viewer,...decision,...p.known?{known:p.known}:{}});
         result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen',...vendor==='sentry'?['lastRelease','release','firstRelease']:[],...Object.keys(label),...decision.priority?['priority']:[],...decision.archived||decision.resolution?['statusDetails','substatus']:[],...p.viewerMemberId&&typeof data.isSubscribed==='boolean'?['isSubscribed']:[]]);
         if(label.assignedTo)result.unmapped.push({field:'assignedTo',reason:'The source assignee label is shown. The source ID and email confer no native assignment or routing.'});

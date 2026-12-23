@@ -30,7 +30,7 @@ export async function validateImportedRows(data:any){
       typeof directoryTeam.team!=='string'||!directoryTeam.team||directoryTeam.team.length>100))throw new Error('Archive imported project team');
     if(preferences!==undefined&&(row.kind!=='issue'||source.vendor!==undefined||!preferences||typeof preferences!=='object'||Array.isArray(preferences)
       ||Object.entries(preferences).some(([id,pref])=>!/^[a-f0-9]{64}$/.test(id)||(pref!=='subscribed'&&pref!=='unsubscribed'))))throw new Error('Archive issue preferences');
-    if([known,priority,archived,resolution].some(value=>value!==undefined)&&(row.kind!=='issue'||source.vendor!==undefined||!storedDecision(source)
+    if([known,priority,archived,resolution].some(value=>value!==undefined)&&(row.kind!=='issue'||![undefined,'bugsnag'].includes(source.vendor)||!storedDecision(source)
       ||known!==undefined&&(!Array.isArray(known)||!known.length||known.length>knownKeyLimit||known.some(key=>typeof key!=='string'||!knownKeyPattern.test(key)))))throw new Error('Archive issue decision');
     if(canonical(source)!==row.source)throw new Error('Archive import source encoding');
     const key=JSON.stringify([row.kind,row.id]);if(metadata.has(key))throw new Error('Archive duplicate import target');metadata.set(key,source);

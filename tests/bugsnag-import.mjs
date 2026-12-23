@@ -98,7 +98,8 @@ export async function bugsnagMigrationFlow(){
   // Guarded undo refuses a live edited imported issue, then restores safe history only.
   const issue=importedIssues[0].issue;await json(`/api/projects/${web.id}/issues/${issue.id}`,'PATCH',{state:'open',revision:issue.revision});
   await assert.rejects(cli('undo','--organization',bundle.organization.id,'--plan',plan.planId),error=>error.status===409);
-  assert.equal((await json(`/api/projects/${web.id}/issues`)).find(r=>r.id===issue.id).state,'open');
+  // The list shows its live successor, so the imported issue is read by its own address.
+  assert.equal((await json(`/api/projects/${web.id}/issues/${issue.id}/packet`)).issue.state,'open');
   // Erasing one project withdraws the complete shared raw bundle, and fences its replay.
   const preview=await json(`/api/projects/${android.id}/erasure`);let erased=await json(`/api/projects/${android.id}/erasure`,'POST',{confirm:android.id,planHash:preview.planHash});
   for(let step=0;erased.phase!=='complete'&&step<30;step++)erased=await json(`/api/erasures/${erased.id}/resume`,'POST');assert.equal(erased.phase,'complete');
@@ -116,6 +117,7 @@ export async function bugsnagMigrationFlow(){
   console.log('PROBE MIG-004 APPLE: iOS export with Mach-O UUID frames -> nativeStacks unsupported and a native_frames loss; no original frame fabricated');
   await req('/auth/signout','POST',{});await assert.rejects(cli('status','--organization',bundle.organization.id,'--plan',plan.planId),error=>error.status===401);
   await bugsnagDocumentedShapes();
+  await bugsnagKnownErrors();
   console.log('PROBE MIG-004 1: owner CLI web and Android export -> sampled graph and release session aggregates reconcile; interrupted apply resumes, history stays inert, archive restores and erasure fences replay.');
   console.log('PROBE MIG-004 2: deploy upload and public capture -> web map and Android original native stack, at 1440 and 390.');
   console.log('PROBE MIG-004 3: owner CLI missing and zero historical denominators -> explicit unavailable gap, crashFreeRate null and no fabricated sessions.');
@@ -175,5 +177,43 @@ export async function bugsnagDocumentedShapes(){
   await assert.rejects(cli('dry-run','--file',invalidFile,'--catchup'),error=>error.status===422,'stability object must match its declared project');
   assert.deepEqual((await archiveProjection(await req('/api/archive'))).data,archive.data,'refused source cannot change the native graph');
  }finally{await worker.stop();await rm(scratch,{recursive:true,force:true});delete process.env.SPOOL_BUGSNAG_SHAPES_SESSION}
+}
+/** Decisions made in Bugsnag hold for the same error when it next happens live. */
+export async function bugsnagKnownErrors(){
+ const worker=await startTestWorker(await freePort()),{origin}=worker,scratch=await mkdtemp(join(tmpdir(),'spool-bugsnag-known-'));
+ try{
+  const cookie=process.env.SPOOL_BUGSNAG_KNOWN_SESSION=await signIn(origin),bundle=bugsnagFixture(),project='web';
+  const req=(path,method='GET',value,headers={})=>fetch(origin+path,{method,headers:{Origin:origin,Cookie:cookie,Connection:'close',...value?{'Content-Type':'application/json'}:{},...headers},...value?{body:typeof value==='string'?value:JSON.stringify(value)}:{}});
+  const json=async(path,method,value,headers)=>{const response=await req(path,method,value,headers);assert.ok(response.ok,`${path}: ${await response.clone().text()}`);return response.json()};
+  const rows=kind=>bundle.collections.find(c=>c.kind===kind&&c.project===project).pages[0].response;
+  const [error]=rows('errors'),[event]=rows('events'),[release]=rows('releases'),time='2026-06-01T12:00:00Z';
+  const source={cart:'const total = sum(lines)',ads:'player.play(clip)',sync:'store.merge(remote)',push:'token.register()',login:'session.open(user)'};
+  const add=(id,status,extra={})=>{
+   rows('errors').push({...error,id,error_class:id+'Error',status,...extra});
+   rows('events').push({...event,id:id+'-event',error_id:id,exceptions:[{errorClass:id+'Error',message:'Failed',stacktrace:[{file:`src/${id}.ts`,method:'run',line_number:7,column_number:'2',in_project:true,code:{6:'before()',7:'  '+source[id],8:'after()'}}]}]});
+  };
+  add('cart','open');add('ads','ignored');add('sync','fixed');add('login','open');
+  add('push','snoozed',{reopen_rules:{reopen_if:'n_additional_occurrences',occurrence_threshold:152,additional_occurrences:40}});
+  rows('releases').push({...release,id:'web-next',app_version:'1.1.0',release_time:'2026-06-01T18:00:00Z'});
+  const file=join(scratch,'known.json'),cli=(action,...args)=>bugsnagImportCli([action,'--endpoint',origin,'--session-env','SPOOL_BUGSNAG_KNOWN_SESSION',...args]);
+  const bring=async(refused,...flags)=>{await writeFile(file,JSON.stringify(bundle));const plan=await cli('dry-run','--file',file,...flags);assert.deepEqual(plan.rejected.map(row=>row.reason),refused);
+   const applied=await cli('apply','--organization',bundle.organization.id,'--plan',plan.planId,'--fingerprint',plan.fingerprint);assert.equal(applied.job.state,'completed');return plan};
+  await bring([]);
+  const web=(await json('/api/projects')).find(p=>p.name==='Cedar web shop'),{dsn}=await json(`/api/projects/${web.id}/keys`,'POST',{kind:'ingest'}),url=new URL(dsn);let sent=0;
+  const crash=async(id,version='1.0.0')=>{
+   const body={event_id:(++sent).toString(16).padStart(32,'0'),platform:'node',release:version+'@production+unspecified',dist:'unspecified',environment:'production',
+    exception:{values:[{type:id+'Error',value:'Failed',stacktrace:{frames:[{filename:`src/${id}.ts`,function:'run',lineno:9,colno:3,in_app:true,context_line:'  '+source[id]}]}}]}};
+   const answer=await req(`/api${url.pathname}/envelope/?sentry_key=${url.username}&sentry_version=7`,'POST',[{event_id:body.event_id},{type:'event'},body].map(row=>JSON.stringify(row)).join('\n'),{Cookie:'','Content-Type':'application/x-sentry-envelope'});
+   assert.equal(answer.status,200,await answer.clone().text());
+   return (await json(`/api/projects/${web.id}/issues`)).find(issue=>issue.algorithm!=='sentry-import-v1'&&issue.title.startsWith(id+'Error'));
+  };
+  const states={};for(const id of Object.keys(source))states[id]=(await crash(id)).state;
+  assert.deepEqual(states,{cart:'open',ads:'suppressed',sync:'resolved',push:'suppressed',login:'open'},'each error keeps what people decided in Bugsnag');
+  assert.deepEqual((await json(`/api/projects/${web.id}/alerts`)).filter(alert=>alert.kind==='new_issue'),[],'a known error is not announced as new');
+  await crash('push');await worker.scheduled(Date.now()+60000);
+  assert.equal((await json(`/api/projects/${web.id}/issues`)).find(i=>i.algorithm!=='sentry-import-v1'&&i.title.startsWith('pushError')).state,'open','the snooze ends after the occurrences Bugsnag still allowed');
+  assert.equal((await crash('sync','1.1.0')).state,'open','a fixed error seen in a later release comes back');
+  console.log('PROBE MIG-004 known: ignored, fixed, snoozed and open Bugsnag errors keep their state live; a snooze ends, and a later release reopens.');
+ }finally{await worker.stop();await rm(scratch,{recursive:true,force:true});delete process.env.SPOOL_BUGSNAG_KNOWN_SESSION}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await bugsnagMigrationFlow();
