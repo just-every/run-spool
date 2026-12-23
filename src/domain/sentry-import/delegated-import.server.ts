@@ -66,7 +66,6 @@ async function reviewedApply(admitted:DoorRequest,input:Record<string,unknown>,
   .bind(row.id).first<{approval_id:string;approved_at:string}>();
  const legacy=prior?.approval_id===actorApproval;
  const approvalRecordId=legacy ? actorApproval : 'business-effects:'+sha256(canonicalJson([actorApproval,effects.binding]));
- if (prior && prior.approval_id!==approvalRecordId) throw new DoorError('approval_mismatch');
  const classes=effects.classes;
  if (legacy) {
   // .57 reserved this actor/plan under widening access. Preserve its
@@ -76,12 +75,14 @@ async function reviewedApply(admitted:DoorRequest,input:Record<string,unknown>,
   if (!access) classes.push({class:'access',facts:{measure:1,direction:'widens'}});
  }
  const policy=await authorize(classes,undefined,await heldImport(db,admitted.options.ownerPrincipalId,snapshot,effects.binding));
+ // An import under way whose effects changed goes on only under the owner's yes to them as they are now.
+ if (prior && prior.approval_id!==approvalRecordId && !(policy.approved && prior.approval_id.startsWith('business-effects:'))) throw new DoorError('approval_mismatch');
  const {installationId,namespace}=admitted.access;
  const immutable={sql:`EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND installation_id=? AND namespace=?
   AND complete=1 AND fingerprint=? AND snapshot_hash=?)`,params:[row.id,installationId,namespace,row.fingerprint,row.snapshot_hash]};
  const authority=together(policy,doorFence(installationId,namespace,doorDestination,admitted.epoch),immutable,effects.guard);
  return {...admitted,authority,access:{...admitted.access,fingerprint:input.reviewedFingerprint,
-  approvalRecordId,approvedAt:prior?.approved_at??new Date().toISOString()}};
+  approvalRecordId:prior?.approval_id??approvalRecordId,approvedAt:prior?.approved_at??new Date().toISOString()}};
 }
 
 export async function delegatedImport(request: Request, env: ManagedBindings, kid: string): Promise<Response> {

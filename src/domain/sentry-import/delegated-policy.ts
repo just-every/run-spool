@@ -23,7 +23,7 @@ import { attributeAuditScope } from '../audit/context';
 import { historySurface, importScope, projectImport, requiredImportClasses, signedImportEnrollment, type EffectPrincipal, type ImportOperation } from './delegated-effects';
 import { openDoorAtBusinessApproval } from './door.server';
 
-export type Authorize = (classes: ClassAndFacts[], operation?:ImportOperation|'source-read'|'legacy-preflight', held?:HeldImport) => Promise<D1Sql>;
+export type Authorize = (classes: ClassAndFacts[], operation?:ImportOperation|'source-read'|'legacy-preflight', held?:HeldImport) => Promise<D1Sql & {approved?:boolean}>;
 const deploymentUnavailable=():never=>{throw new DoorError('deployment_authority_unavailable',409);};
 
 async function qualifiedImport(rt:Runtime, state:PolicyState, principal:Principal, key:string, action:DoorAction) {
@@ -184,7 +184,7 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
    if (!await startExecution(rt,row,principal,classes,state,evidence,undefined,authority)) throw new DoorError('grant_revoked_or_expired');
    if (reading) sourceExecution={row,evidence};
    else execution=evidence;
-   return {sql:allowed?`(${authority.sql}) AND ${held!.guard.sql}`:authority.sql,params:[...authority.values,...allowed?held!.guard.params!:[]]};
+   return {approved:!!allowed,sql:allowed?`(${authority.sql}) AND ${held!.guard.sql}`:authority.sql,params:[...authority.values,...allowed?held!.guard.params!:[]]};
   } finally {
    await releaseDecision(rt,row.id);
   }
