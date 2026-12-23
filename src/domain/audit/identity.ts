@@ -19,6 +19,12 @@ export async function auditLabel(db: D1Database, binding: Binding, label = rando
  return auditLabelFromLookup(lookup);
 }
 
+/** The labels of several authorities, in their order, with one database call. */
+export async function auditLabels(db: D1Database, bindings: Binding[]): Promise<string[]> {
+ const results = await db.batch((await Promise.all(bindings.map(binding => auditLabelStatements(db,binding)))).flat());
+ return bindings.map((_,k) => auditLabelFromLookup(results[2*k+1]));
+}
+
 export async function auditLabelStatements(db: D1Database, binding: Binding, label = randomAuditLabel()): Promise<[D1PreparedStatement,D1PreparedStatement]> {
  const [lookup,owner,project] = await Promise.all([
   authorityHash(binding.kind,binding.authority), binding.owner ? authorityHash('owner',binding.owner) : null,
@@ -44,7 +50,8 @@ export async function auditActor(db: D1Database, binding: Binding & { kind: Excl
 }
 export function unidentifiedActor(kind: 'anonymous' | 'unknown' = 'anonymous'): AuditActor { return {kind,label:randomAuditLabel()}; }
 export const serviceNames = ['scheduled retention','alerts','mail','webhook','slack','erasure','reproducer','fix-provider','portability-cli','business-import','legacy-import','deployment-deadline'] as const;
-export const serviceActor = (db: D1Database, service: typeof serviceNames[number]) => auditActor(db,{kind:'service',authority:service});
+export const serviceBinding = (service: typeof serviceNames[number]) => ({kind:'service' as const,authority:service});
+export const serviceActor = (db: D1Database, service: typeof serviceNames[number]) => auditActor(db,serviceBinding(service));
 /** An alias an earlier admitted request bound; reading it creates nothing. */
 export async function boundAuditLabel(db: D1Database, binding: Binding): Promise<string | undefined> {
  const {predicate,params}=liveBinding(binding);

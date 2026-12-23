@@ -11,7 +11,8 @@ import { createWebhookProtocol } from '../../modules/integrations/core/webhook';
 import type { WireRequest } from '../../modules/integrations/core/types';
 import { authorizedDestination, destinationHash, findDestination, keyBytes } from './destinations.server';
 import { namespace, statement as s } from './types';
-import { auditSubject, serviceActor } from '../audit/identity';
+import { auditLabels, serviceBinding, subjectBinding } from '../audit/identity';
+import { isOncall } from './oncall';
 import { recordAudit } from '../audit/record';
 import type { AlertEnvironment, Intent } from './types';
 
@@ -31,12 +32,11 @@ export function webhookService(env:AlertEnvironment,project:string,now:()=>numbe
    // Bind this exact request to the attempt that prepared it. This stays local;
    // neither the signed interface nor Base's copied transport is changed.
    const attempt=await repository.get(envelope.id);
-   const destination=await findDestination(env,project,envelope.destinationId,'webhook');
    let wire:WireRequest;
-   if(destination.kind==='slack'||destination.kind==='oncall'){
-    if(destination.kind==='slack'&&!env.INTEGRATION_EGRESS)throw new Error('egress_unconfigured');
+   if(isOncall(envelope.destinationId)||(await findDestination(env,project,envelope.destinationId,'webhook')).kind==='slack'){
     const intent=await s(env.DB,"SELECT * FROM alert_intents WHERE project=? AND id=? AND destination=? AND channel='webhook'",project,envelope.id,envelope.destinationId).first<Intent>();
-    if(!intent||intent.body!==envelope.body||intent.event!==envelope.event||envelope.tenant!==namespace(project))throw new Error('delivery_authority');await authorizedDestination(env,intent);
+    if(!intent||intent.body!==envelope.body||intent.event!==envelope.event||envelope.tenant!==namespace(project))throw new Error('delivery_authority');const destination=await authorizedDestination(env,intent);
+    if(destination.kind!=='oncall'&&!env.INTEGRATION_EGRESS)throw new Error('egress_unconfigured');
     wire={url:destination.kind==='oncall'?destination.endpoint:slackEndpoint,headers:{'content-type':'application/json','webhook-id':envelope.id},body:envelope.body};
    }else wire=await protocol.prepare(envelope,time);
    if(attempt?.state==='sending'&&attempt.claim)claims.set(wire,attempt.claim);
@@ -45,17 +45,18 @@ export function webhookService(env:AlertEnvironment,project:string,now:()=>numbe
   transport:{async send(request){
    const claim=claims.get(request);if(!claim)throw new Error('delivery_authority');
    const intent=await s(env.DB,'SELECT * FROM alert_intents WHERE project=? AND id=?',project,request.headers['webhook-id']).first<Intent>();
-   if(!intent)throw new Error('delivery_authority');const destination=await authorizedDestination(env,intent);
+   if(!intent)throw new Error('delivery_authority');const destination=await findDestination(env,project,intent.destination,'webhook');
    if(destination.kind!=='oncall'&&!env.INTEGRATION_EGRESS)throw new Error('egress_unconfigured');
-   // Consumer authorization can yield after Base's last claim check. Fence again
-   // after those awaits, and check the clock after the final database round trip.
+   // Reading the destination can yield after Base's last claim check. Fence again, with the rule's
+   // authority, after that await, and check the clock after the final database round trip.
    const authority=await s(env.DB,`SELECT d.claim_until FROM integration_deliveries d
     JOIN alert_intents i ON i.id=d.id AND d.namespace='spool.'||i.project
     JOIN alert_rules r ON r.id=i.rule_id AND r.project=i.project AND r.revision=i.rule_revision AND r.enabled=1 AND r.channel=i.channel AND r.destination=i.destination
     WHERE d.namespace=? AND d.id=? AND d.state='sending' AND d.claim=? AND d.claim_until>?`,namespace(project),intent.id,claim,now()).first<{claim_until:number}>();
    if(!authority||authority.claim_until<=now())throw new Error('delivery_authority');
    // The attempt is an effect outside this database: `started` before it, one outcome after.
-   const fact={source:'service' as const,actor:await serviceActor(env.DB,destination.kind==='slack'?'slack':'webhook'),action:'notification.attempt' as const,subject:await auditSubject(env.DB,'delivery',intent.id)};
+   const [actor,subject]=await auditLabels(env.DB,[serviceBinding(destination.kind==='slack'?'slack':'webhook'),subjectBinding('delivery',intent.id)]);
+   const fact={source:'service' as const,actor:{kind:'service' as const,label:actor},action:'notification.attempt' as const,subject:{kind:'delivery' as const,label:subject}};
    await recordAudit(env.DB,{...fact,outcome:'started'});
    if(destination.kind==='oncall'){
     const result=await sendOncall(destination,request.body,now);classified.set(result.response,result.outcome);

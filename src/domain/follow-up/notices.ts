@@ -34,13 +34,12 @@ export async function queueNotices(env:Environment,time:number) {
  // A notice is keyed by the original attention item and destination, never by
  // another notice. Changing the alternate cannot recurse through its failures.
  // Both reads cover every open item, so they run when attention or its routing changed.
- await whenChanged(env.DB,'follow_up_notices',time,async()=>{
  const body=`json_object('schema','spool.follow_up.v1','attentionId',a.id,'source',a.source,'reason',a.reason,'due',a.due,
    'delivery',json(CASE WHEN h.state IN ('pending','queued','sending','retrying','uncertain','blocked','rejected') THEN json_object('channel',h.channel,'state',h.state,'code',h.code) END))`;
  const insert=(destination:string,channel:string)=>`INSERT INTO follow_up_notices(id,attention,project,destination,channel,next_at,body)
   SELECT lower(hex(randomblob(16))),a.id,a.project,${destination},${channel},?1,${body}`;
  const delivery="LEFT JOIN alert_history h ON a.source='alert' AND h.id=a.source_id AND h.project=a.project";
- await env.DB.batch([
+ await whenChanged(env.DB,'follow_up_notices',time,[
   s(env.DB,`${insert('c.destination','c.channel')}
   FROM follow_up_attention a JOIN follow_up_settings c ON c.project=a.project ${delivery}
   WHERE c.destination IS NOT NULL AND NOT EXISTS(SELECT 1 FROM spool_follow_up_alternates m WHERE m.project=a.project)
@@ -54,7 +53,6 @@ export async function queueNotices(env:Environment,time:number) {
   s(env.DB,`${insert(`'${ownerMailbox}'`,"'mail'")} ${ownerRoute} ON CONFLICT(attention,destination,channel) DO NOTHING`,time),
   s(env.DB,`${insert('r.destination',"'webhook'")} ${channelRoute} ON CONFLICT(attention,destination,channel) DO NOTHING`,time),
  ]);
- });
 }
 
 const ownerEmail=async(db:D1Database)=>(await db.prepare(`SELECT ${activeOwnerEmail} email`).first<{email:string|null}>())?.email??undefined;
@@ -136,14 +134,18 @@ async function prepare(env:Environment,row:any,time:number,attribution?:MailAttr
 export async function dispatchNotices(env:Environment,time:number,only?:string[],attribution?:MailAttribution,fits=()=>true) {
  // Mail through a provider that recognizes a repeat is tried again, like the alerts themselves.
  const repeats=repeatable(env),again=repeats?`channel='mail' AND attempts<${mailTries}`:'0';
- if(await s(env.DB,"SELECT 1 FROM follow_up_notices WHERE state='running' AND claim_until<=? LIMIT 1",time).first())await env.DB.batch([
+ const [interrupted,due]=await env.DB.batch<any>([
+  s(env.DB,"SELECT 1 FROM follow_up_notices WHERE state='running' AND claim_until<=? LIMIT 1",time),
+  s(env.DB,`SELECT n.*,(SELECT min(started) FROM follow_up_attempts t WHERE t.notice=n.id) first_try FROM follow_up_notices n
+   WHERE n.state='queued' AND n.next_at<=? AND ${currentRoute('n')} AND (? IS NULL OR n.id IN (SELECT value FROM json_each(?))) ORDER BY n.next_at,n.id LIMIT 30`,time,only?JSON.stringify(only):null,only?JSON.stringify(only):null),
+ ]);
+ // An interrupted notice waits for its next try, so it is never among those due now.
+ if(interrupted.results.length)await env.DB.batch([
   s(env.DB,"UPDATE follow_up_attempts SET state='uncertain',code='claim_expired',finished=? WHERE finished IS NULL AND id IN(SELECT claim FROM follow_up_notices WHERE state='running' AND claim_until<=?)",time,time),
   s(env.DB,`UPDATE follow_up_notices SET state=CASE WHEN ${again} THEN 'queued' ELSE 'uncertain' END,next_at=CASE WHEN ${again} THEN ?+json_extract('${JSON.stringify(mailPauses)}','$['||(attempts-1)||']') ELSE next_at END,
    code='claim_expired',claim=NULL,claim_until=NULL WHERE state='running' AND claim_until<=?`,time,time),
  ]);
- const rows=(await s(env.DB,`SELECT n.*,(SELECT min(started) FROM follow_up_attempts t WHERE t.notice=n.id) first_try FROM follow_up_notices n
-  WHERE n.state='queued' AND n.next_at<=? AND ${currentRoute('n')} AND (? IS NULL OR n.id IN (SELECT value FROM json_each(?))) ORDER BY n.next_at,n.id LIMIT 30`,time,only?JSON.stringify(only):null,only?JSON.stringify(only):null).all<any>()).results;
- for(const row of rows) {
+ for(const row of due.results) {
   if(!fits())break;
   const repeated=row.channel==='mail'&&repeats,lastTry=(row.first_try??time)+mailWindow;
   if(repeated&&time>lastTry){await s(env.DB,"UPDATE follow_up_notices SET state='uncertain' WHERE id=? AND state='queued'",row.id).run();continue;}

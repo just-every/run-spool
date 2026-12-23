@@ -1,19 +1,26 @@
-import { auditCommit, auditedBatch } from '../audit/context';
-import { auditSubject, projectAuditLabel, serviceActor } from '../audit/identity';
+import { auditCommit, auditContextStatements } from '../audit/context';
+import { auditLabels, serviceBinding, subjectBinding } from '../audit/identity';
 import { s, type Environment } from './types';
 import { whenChanged } from '../work-gates';
 type Candidate={project:string;source:'alert'|'deployment'|'fix';source_id:string;due:number;state:string;reason:string};
 
-async function remember(env:Environment,row:Candidate,time:number) {
- const scope={actor:await serviceActor(env.DB,'alerts'),action:'automation.follow_up' as const,
-  subject:await auditSubject(env.DB,'run',JSON.stringify([row.project,row.source,row.source_id]),row.project),projectLabel:await projectAuditLabel(env.DB,row.project)};
- // The uniqueness constraint arbitrates overlapping ticks. The winning insert
- // commits exactly one permanent fact in this same transaction.
- await auditedBatch(env.DB,[
-  s(env.DB,`INSERT INTO follow_up_attention(id,project,source,source_id,due,state,reason,created,updated)
-   VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(project,source,source_id) DO NOTHING`,crypto.randomUUID(),row.project,row.source,row.source_id,row.due,row.state,row.reason,time,time),
-  auditCommit(env.DB,'changes()=1'),
- ],scope);
+// Each item names two authorities of its own; D1 takes a batch of this many without trouble.
+const remembered=50;
+/** Writes every new item with its own permanent audit fact, for two database calls a batch. */
+async function remember(env:Environment,rows:Candidate[],time:number) {
+ for(let from=0;from<rows.length;from+=remembered){
+  const page=rows.slice(from,from+remembered);
+  const [actor,...labels]=await auditLabels(env.DB,[serviceBinding('alerts'),...page.flatMap(row=>[
+   subjectBinding('run',JSON.stringify([row.project,row.source,row.source_id]),row.project),subjectBinding('project',row.project,row.project)])]);
+  await env.DB.batch(page.flatMap((row,k)=>{
+   const [open,close]=auditContextStatements(env.DB,{actor:{kind:'service',label:actor},action:'automation.follow_up',subject:{kind:'run',label:labels[2*k]},projectLabel:labels[2*k+1]});
+   // The uniqueness constraint arbitrates overlapping ticks. The winning insert
+   // commits exactly one permanent fact in this same transaction.
+   return [open,s(env.DB,`INSERT INTO follow_up_attention(id,project,source,source_id,due,state,reason,created,updated)
+    VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(project,source,source_id) DO NOTHING`,crypto.randomUUID(),row.project,row.source,row.source_id,row.due,row.state,row.reason,time,time),
+    auditCommit(env.DB,'changes()=1'),close];
+  }));
+ }
 }
 
 /** One installation-wide scan, independent of the alert dispatch cursor. */
@@ -70,13 +77,8 @@ export async function scanFollowUp(env:Environment,time:number) {
  ]);
  // Do not bound this scan to the first N failures: durable failures would starve
  // every later source forever. Existing project/workflow admission bounds work.
- const seen=new Set<string>();
- for(const row of [...main.results,...additional.results,...teams.results]){
-  const key=JSON.stringify([row.project,row.source,row.source_id]);
-  if(seen.has(key))continue;
-  seen.add(key);
-  await remember(env,row,time);
- }
+ const found=new Map([...main.results,...additional.results,...teams.results].reverse().map(row=>[JSON.stringify([row.project,row.source,row.source_id]),row]));
+ await remember(env,[...found.values()].reverse(),time);
  // Reuses the same durable attention identity after an authorized attempt.
  // In particular a queued resend which loses its answer becomes uncertain;
  // it must not sit behind a misleading "queued" label forever.
@@ -97,8 +99,7 @@ export async function scanFollowUp(env:Environment,time:number) {
 /** Closes open items whose source finished. These sweeps read every open item, so they run when an item, issue,
  * delivery, suppression or step changed (and at least hourly); the minute probe runs them alone when only that is due. */
 export async function closeFollowUp(env:Environment,time:number) {
- await whenChanged(env.DB,'follow_up_close',time,async()=>{
- await env.DB.batch([
+ await whenChanged(env.DB,'follow_up_close',time,[
   // An overdue send that ended without arriving is no longer merely late.
   s(env.DB,`UPDATE follow_up_attention SET (state,reason)=(SELECT CASE h.state WHEN 'rejected' THEN 'failed' ELSE h.state END,COALESCE(h.code,'delivery_failed') FROM alert_history h WHERE h.id=source_id),updated=?,revision=revision+1
   WHERE source='alert' AND historical=0 AND state='overdue' AND reason='send_overdue'
@@ -117,5 +118,4 @@ export async function closeFollowUp(env:Environment,time:number) {
   (source='deployment' AND (SELECT state FROM deployment_steps WHERE project=follow_up_attention.project AND deployment=source_id ORDER BY sequence DESC LIMIT 1) IN ('succeeded','failed','rolled_back'))
  )`,time),
  ]);
- });
 }
