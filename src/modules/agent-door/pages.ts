@@ -1,7 +1,8 @@
 import { pendingRetirement } from './retired-refs.ts'
-import { refusedApproval, retirementNotice } from './page-words.ts'
+import { refusedApproval, repeatedApproval, retirementNotice } from './page-words.ts'
 import type { AuditRow } from './audit.ts'
 import { approvalDoor, type approvalView } from './approvals.ts'
+import { savedTool } from './resource-tool.ts'
 import { businessRole, matchingRefs } from './people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from './policy-store.ts'
 import { CATALOGUE, classDefinition, type ClassId } from './policy/catalogue.ts'
@@ -180,11 +181,13 @@ async function approvalPage(rt: Runtime, request: Request, person: Person, id: s
   })
   // Execution refuses a request asked under another policy, so say so before the person approves it.
   const outdated = approval.state === 'pending' && (await policyState(rt)).revision !== approval.revision
+  // Standing work, such as an alarm mail, asks again on its next run; no agent has to.
+  const again = !!savedTool(rt, approval.tool, { uri: '' })?.continuationItem
   let content = `<h1>${escape(name)}</h1><p class="lead">${escape(attribution(approval))}</p><section aria-label="Request"><p class="state" data-approval-state="${escape(approval.state)}"${approval.code ? ` data-approval-code="${escape(approval.code)}"` : ''}><strong>${escape(approvalStatus(approval.state, approval.code, waiting, eligible.length > 0))}</strong>${approval.state === 'pending' ? ` · expires ${time(approval.expires_at)}` : ''}</p>`
   if (marks.length) content += `<p class="meta">Approved by ${marks.map(mark => `${escape(mark.name ?? 'a person')}, ${time(mark.at)}`).join('; ')}</p>`
-  if (approval.state === 'refused' && approval.code && refusedApproval[approval.code]) content += `<p>The approval had no effect: ${refusedApproval[approval.code]}</p>`
+  if (approval.state === 'refused' && approval.code && refusedApproval[approval.code]) content += `<p>The approval had no effect: ${again && approval.code === 'approval_evidence_changed' ? repeatedApproval : refusedApproval[approval.code]}</p>`
   content += actionSummary(approval.summary)
-  if (outdated) content += '<p>The rules for agents changed after this was asked, so it can no longer be done. Ask the agent to send it again.</p>'
+  if (outdated) content += `<p>The rules for agents changed after this was asked, so it can no longer be done. ${again ? 'A new request follows by itself within minutes.' : 'Ask the agent to send it again.'}</p>`
   if (approval.state === 'pending' && waiting) content += `<div class="actions">${outdated ? '' : action(`/agents/api/approvals/${encodeURIComponent(id)}/approve`, 'Approve', 'data-approval-action="approve"', evidence)}${action(`/agents/api/approvals/${encodeURIComponent(id)}/reject`, 'Decline', 'class="secondary" data-approval-action="reject"', evidence)}</div>`
   content += `<details><summary>Details</summary><dl class="fields"><div><dt>Policy</dt><dd>${rules.length ? escape(rules.join('; ')) : 'No rule was recorded.'}</dd></div><div><dt>Who decides</dt><dd>${escape(await approverNames(rt, approval.approvers))}</dd></div><div><dt>Policy version</dt><dd>${escape(approval.revision ?? 'Not set')}</dd></div><div class="id"><dt>Action</dt><dd>${escape(approval.tool)}</dd></div></dl></details></section>`
   return shell(rt, name, content + zone)

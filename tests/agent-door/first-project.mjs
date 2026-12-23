@@ -168,7 +168,7 @@ async function sentryDsnFromList(app,project,key,done) {
  assert.deepEqual(rows.map(row=>row.count),[2],'The next release folder is the same error');
  assert.match(rows[0].short_id,/^CEDAR-KIOSK-/,'A project created by an agent is named in its short IDs');
  return {issue:rows[0].id,again:()=>send({event_id:randomUUID().replaceAll('-',''),release:'kiosk-sentry-2',exception:later}),
-  another:()=>send({event_id:randomUUID().replaceAll('-',''),release:'kiosk-sentry-2',exception:{values:[{...later.values[0],type:'PrinterError',value:'Kiosk printer is out of paper (PrinterError)\n\n  raise PrinterError'}]}})};
+  another:(type='PrinterError',what='Kiosk printer is out of paper')=>send({event_id:randomUUID().replaceAll('-',''),release:'kiosk-sentry-2',exception:{values:[{...later.values[0],type,value:`${what} (${type})\n\n  raise ${type}`}]}})};
 }
 
 // The owner decides whether a noisy error is silenced. It keeps arriving while the request waits.
@@ -204,7 +204,26 @@ async function silenceWhileItRepeats(app,project,{issue,again,another},{call,don
  const told=async()=>JSON.parse(done(await app.call('spool.notifications.read',{project})).items.find(row=>row.payload.includes('out of paper')).delivery_states);
  for(let tries=0;tries<50&&!(await told()).accepted;tries++)await new Promise(resolve=>setTimeout(resolve,100));
  assert.deepEqual(await told(),{accepted:1},'The agent reads what became of a notice, not only that there is one');
+ await waitingMailAsksAgain(app,{project,call,done,another});
  await app.adopt();
+}
+
+// No person approved this rule, so each of its mails waits for one. A mail is not lost when the policy changes meanwhile.
+async function waitingMailAsksAgain(app,{project,call,done,another}) {
+ const external=(id,wait)=>app.adopt({...autonomousPolicy(),rules:[{id:'company',class:'*',do:'autonomous'},{id,class:'external',do:'approval',approver:['sponsor'],wait}]});
+ const waiting=async()=>(await app.json('/agents/api/approvals')).approvals.filter(row=>row.state==='pending'&&row.tool==='spool.workers.alert_mail');
+ const mails=async()=>(await app.mail()).filter(message=>message.subject.endsWith('Kiosk lid is open (LidError)')).length;
+ await app.adopt();
+ const [rule]=await app.json(`/api/projects/${project}/alerting/rules`),wanted={project,id:rule.id,name:rule.name,enabled:true,channel:rule.channel,destination:rule.destination,kinds:['new_issue','regression','spike'],windowMs:300000,threshold:30,revision:rule.revision};
+ done(await call('spool.alerts.update',{...wanted,previewToken:done(await call('spool.alerts.preview',wanted)).token}));
+ await external('outside','P1D');
+ assert.equal((await another('LidError','Kiosk lid is open')).status,200);
+ let asked=[];for(let tries=0;tries<50&&!asked.length;tries++){asked=await waiting();if(!asked.length)await new Promise(resolve=>setTimeout(resolve,100));}
+ assert.equal(asked.length,1);assert.equal(await mails(),0);
+ await external('mail','P2D');await app.schedule(Date.now());
+ const [next,...more]=await waiting();assert.equal(more.length,0);assert.notEqual(next.id,asked[0].id,'The outdated request gives way to a new one');
+ assert.equal((await app.json(`/agents/api/approvals/${next.id}/approve`,'POST',{revision:next.revision,summary_sha256:next.summary_sha256})).approval.state,'executed');
+ await app.schedule(Date.now());assert.equal(await mails(),1,'The waiting mail is sent once');
 }
 
 // One more browser address, decided by the company's rule for security changes.

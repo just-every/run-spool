@@ -14,7 +14,7 @@ import { canonical } from './policy/document.ts'
 import { durationSeconds } from './policy/document.ts'
 import { validateSchema } from './json-schema.ts'
 import { ToolRefusal } from './errors.ts'
-import { openApproval, approvalReplay } from './approvals.ts'
+import { askAgain, openApproval, approvalReplay } from './approvals.ts'
 import { openReview } from './reviews.ts'
 import { appendEvents } from './events.ts'
 import { acquireDecision, releaseDecision, startExecution, startPending } from './counting.ts'
@@ -141,7 +141,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
         if (saved.digest !== requestDigest) return refuse('idempotency_conflict')
         if (recoverable && validInput) recovered = await recoverCommittedResult(rt, tool, args, ctx, saved)
         if (!saved.outcome && !recovered) return refuse('call_in_progress')
-        previous = saved
+        if (!(tool.continuationItem && saved.outcome && await askAgain(rt, principal.agent.id, claimKey!, { outcome: saved.outcome, decision_id: saved.decision_id }, state.revision))) previous = saved
       }
     }
     if (!validInput) {

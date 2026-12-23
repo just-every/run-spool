@@ -26,6 +26,8 @@ export const refusedApproval: Record<string, string> = {
   revision_conflict: 'the record changed after the agent asked. Ask the agent to prepare a new request.',
   native_refused: 'something it needs is still missing. The agent can read what; ask it.',
 }
+/** The same for standing work, which asks again on its next run. */
+export const repeatedApproval = 'the company policy or the facts are no longer what they were when it was asked. A new request follows by itself within minutes.'
 const measures: Record<string, [string, string]> = {
   items: ['item', 'items'], recipients: ['recipient', 'recipients'], calls: ['call', 'calls'], people: ['person', 'people'], records: ['record', 'records'],
 }

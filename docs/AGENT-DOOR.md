@@ -550,7 +550,9 @@ everyone the current policy names has approved it. A rule approved before
 Spool 0.7.84 asks for each message until it is changed and approved once more; retention work is still decided each time. Where
 the policy let the agent save the rule without a person, nobody has approved its
 messages: with **Ask first** for **Sending outside the company**, each one waits
-for its own approval and is never sent once that expires. Ask the owner to allow
+for its own approval and is never sent once that expires. If the policy or the
+request itself changes while a message waits, Spool closes the old request and
+asks again on its next run. Ask the owner to allow
 it before relying on such a rule, or to save the rule themselves. They are
 absent from MCP discovery and cannot be called by a client. Current native
 permissions, Pause, revocation, Business stop and configuration revision still

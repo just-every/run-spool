@@ -68,6 +68,20 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
   if (row.state === 'expired' || rt.now() >= Date.parse(saved.expires_at)) return { ...result, outcome: 'refused', code: 'approval_expired' }
   return result
 }
+/** Standing work has no agent who could ask again. A request that can no longer be carried out, because its facts
+ * or the policy changed before anything ran, therefore gives way to a new one. True when the caller may ask anew. */
+export async function askAgain(rt: Runtime, agent: string, key: string, claim: { outcome: string; decision_id: string }, revision: string | number | null): Promise<boolean> {
+  const db = rt.options.db, held = await approvalReplay(rt, JSON.parse(claim.outcome))
+  if (!held.approval) return false
+  if (held.outcome === 'pending') {
+    if (held.decision?.revision === revision) return false
+    const stored = await retire(db, { ...held, outcome: 'refused', code: 'approval_evidence_changed' })
+    const closed = await db.prepare(`UPDATE agent_door_approvals SET state='refused',result=${stored.sql} WHERE id=? AND state='pending'`).bind(stored.value, held.approval.id).run()
+    if (!closed.meta.changes) return false
+  } else if (held.outcome !== 'refused' || held.code !== 'approval_evidence_changed') return false
+  await db.prepare('DELETE FROM agent_door_calls WHERE agent=? AND key=? AND decision_id=?').bind(agent, key, claim.decision_id).run()
+  return true
+}
 export function approvalView(rt: Runtime, row: ApprovalRecord) {
   const saved: SavedApproval = JSON.parse(row.saved)
   if ((saved as SavedApproval & { tombstone?: object }).tombstone) return { id: row.id, decision_id: '', revision: null, state: row.state, code: 'subject_erased',

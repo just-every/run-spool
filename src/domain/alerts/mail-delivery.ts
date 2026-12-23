@@ -44,7 +44,12 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
    standing = true;
    // The agent door recognizes its own worker database by identity, so it gets the unmetered binding.
    const {dispatchStanding} = await import('../agent-door/standing');
-   if (await dispatchStanding(env as Bindings & AlertEnvironment, 'alert-mail', job.id, clock)) continue;
+   if (await dispatchStanding(env as Bindings & AlertEnvironment, 'alert-mail', job.id, clock)) {
+    // One that waits for a person goes behind the others, so it holds up neither them nor their requests.
+    const now = clock();
+    await s(db, `UPDATE alert_mail_jobs SET next_at=? WHERE id=? AND state='queued' AND next_at<=?`, now, job.id, now).run();
+    continue;
+   }
   }
   try {
    const destination = lookups.get(mailKey(job))!;
