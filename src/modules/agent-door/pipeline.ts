@@ -1,6 +1,6 @@
 import { recoverCommittedResult, type RecoveryClaim } from './committed-result.ts'
 import { decisionDocument } from './legacy-policy.ts'
-import { dispatchApproval } from './dispatch-approval.ts'
+import { approvalCovers, dispatchApproval } from './dispatch-approval.ts'
 import { usesEffects, prepareEffects, effectIdentity } from './effect-admission.ts'
 import { captureFence, erasedReplay, erasedResult, expireReplayCalls } from './erasure.ts'
 import { offers } from './capabilities.mjs'
@@ -292,7 +292,9 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       if (!dispatch || !fence) return refuse('approval_evidence_changed')
       fence = {sql:'('+fence.sql+') AND ('+dispatch.sql+')',values:[...fence.values,...dispatch.values]}
     }
-    if (decision.result === 'approval' && !dispatch) {
+    const covered = tool.approvedByOperation && !effect && decision.result === 'approval' && operation?.approvalId
+      ? await approvalCovers(rt, operation.approvalId, operationId!, decision.approvers!) : false
+    if (decision.result === 'approval' && !dispatch && !covered) {
       if (!fence && !await startPending(rt, row, principal, evidence, claim)) return refuse('subject_erased')
       owned = !fence && key !== null
       result = await openApproval(rt, { decision_id: row.id, revision: state.revision, tool: name, args, digest: requestDigest, key, claimKey,

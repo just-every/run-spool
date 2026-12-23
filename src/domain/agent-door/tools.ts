@@ -375,7 +375,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='alert'){
     const to=(await destinationChoices(env as Bindings&AlertEnvironment,String(a.project))).find((row:any)=>row.id===a.destination)as any;
     if(to?.channel==='mail'){const {recipient}=await findDestination(env as Bindings&AlertEnvironment,String(a.project),to.id,'mail');if(recipient)summary.recipients=[recipient];}
-    summary.items=[`${a.enabled?'Switch on':'Switch off'} “${scrub(String(a.name))}” for ${await projectName(env,String(a.project))}`,`Goes to ${to?scrub(String(to.label)):a.destination}`,`Tells about ${(a.kinds as string[]).map(kind=>alertKinds[kind]??kind).join(', ')}`,...await ruleLimits(env.DB,String(a.project),String(a.id))];
+    summary.items=[`${a.enabled?'Switch on':'Switch off'} “${scrub(String(a.name))}” for ${await projectName(env,String(a.project))}`,`Goes to ${to?scrub(String(to.label)):a.destination}`,`Tells about ${(a.kinds as string[]).map(kind=>alertKinds[kind]??kind).join(', ')}`,...await ruleLimits(env.DB,String(a.project),String(a.id)),...a.enabled?['From then on it sends these messages without asking again, until someone changes the rule']:[]];
    }
    else if(route==='followup')summary.items=[a.destination===null?'Remove the alternate follow-up destination':`Use native destination ${a.destination} for follow-up notices`];
    else summary.items=[name.split('.').slice(1).join(' ')];

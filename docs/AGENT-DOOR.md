@@ -514,7 +514,10 @@ uses the native count-only preview and plan hash. Retention is not project
 erasure. Native configured schedules and provider receipts must be inspected
 separately from the agent's configuration action. Standing alert, follow-up and retention configuration retains its original
 native person, agent, consent, operation and configuration revision atomically.
-Later worker effects enter the same door through invoke-only tools. They are
+Later worker effects enter the same door through invoke-only tools. When a
+person approved the change that switched an alert rule or follow-up on, that
+approval also covers the messages it sends, as long as everyone the current
+policy names has approved it; retention work is still decided each time. They are
 absent from MCP discovery and cannot be called by a client. Current native
 permissions, Pause, revocation, Business stop and configuration revision still
 fence the final effect. This does not declare the optional queued-lifecycle

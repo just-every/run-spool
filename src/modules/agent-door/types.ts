@@ -86,6 +86,10 @@ export interface ToolDefinition {
   target?(args: Record<string, unknown>, ctx: ToolContext): NativeTarget | null | Promise<NativeTarget | null>
   /** Resolve persisted native queue identity, bound to its originating admission. */
   continuationItem?(args: Record<string, unknown>, ctx: ToolContext): { id: string; operationId: string } | null | Promise<{ id: string; operationId: string } | null>
+  /** The approval of the originating operation also covers this continuation, so one
+   * decision starts a standing rule instead of one page per message. A block, Pause,
+   * a revocation or a changed native revision still stops it. */
+  approvedByOperation?: true
   undo?(saved: unknown, ctx: UndoContext): Promise<void>
   authority?: 'none' | ((args: Record<string, unknown>, ctx: ToolContext) => Promise<{ subject: string; widens: boolean } | null>)
   effect?: { kind: 'record'; justification: string }

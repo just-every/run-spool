@@ -90,6 +90,7 @@ export function standingTools(env:Environment):ToolDefinition[] {
   name:`spool.workers.${kind.replaceAll('-','_')}`,title:'Continue native standing work',description:'Execute one retained native attempt under its original sponsor, consent and current company policy.',exposure:'invoke',
   scope:kind.startsWith('alert-')?'spool:alerts':kind==='followup'?'spool:followups':'spool:retention',readOnly:false,
   inputSchema:{type:'object',additionalProperties:false,required:['id','item'],properties:{id:{type:'string'},item:{type:'string'}}},outputSchema:{type:'object'},
+  ...(kind==='retention'?{}:{approvedByOperation:true as const}),
   classes:kind==='retention'?['live','destructive']:['live','external'],clauses:['BASE-AGENT-007','BASE-AGENT-011','BASE-AGENT-012'],
   async continuationItem(args){const row=await job(env,kind,String(args.id));if(!row)return null;
    if(args.item!==(row.item??`${args.id}:${row.attempts+1}`))return null;
