@@ -96,6 +96,12 @@ export async function retentionClasses(app,screens){
  assert.deepEqual(await state(project),revised,'A later native policy revision fences a stale company approval');
  console.log('PROBE SURFACE-003 stale: approved MCP calls after changed quantity, same-count range and native revision -> refused, no policy mutation');
 
+ p=await preview(project,shorter);const outlived=await pending(args(project,p));
+ const page=async()=>(await app.request('/agents/approvals/'+outlived.approval.id)).text();
+ assert.match(await page(),/data-approval-action="approve"/);
+ await app.adopt(heldPolicy());
+ const outdated=await page();
+ assert.match(outdated,/Ask the agent to send it again/);assert.doesNotMatch(outdated,/data-approval-action="approve"/,'Nobody is offered an approval that can no longer run');
  p=await preview(project,shorter);const input=args(project,p),current=await pending(input);
  assert.deepEqual(classes(current.answer),destructive(3));
  await screens?.capture('retention-shortening-approval','/agents/approvals/'+current.approval.id,'3 items',page=>page.locator('summary').filter({hasText:'Details'}).click());
