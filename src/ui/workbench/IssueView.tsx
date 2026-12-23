@@ -52,9 +52,9 @@ function hiddenSourceRows(event: any) {
 }
 const resolutionNotes: Record<string, string> = {
   plain: 'Reopens the next time this error happens, in any release. Keep this one if you are unsure.',
-  current: 'Ignores repeats from the newest release this error has happened in and older ones. Reopens in a later release.',
-  next: 'Ignores repeats from every release you have now. Reopens in the release after them. For a repair that is not out yet.',
-  named: 'Reopens when this error happens in the release you choose or a later one.',
+  current: 'Ignores repeats from the newest release this error has happened in and older ones. Reopens in a later release. A repeat that names no release does not reopen it.',
+  next: 'Ignores repeats from every release you have now. Reopens in the release after them. For a repair that is not out yet. A repeat that names no release does not reopen it.',
+  named: 'Reopens when this error happens in the release you choose or a later one. A repeat that names no release does not reopen it.',
 };
 // Browsers report script URLs. A path on disk or a Node.js module ran on a server, usually as it was written, so without
 // a debug ID it is not evidence of a missing source map.
