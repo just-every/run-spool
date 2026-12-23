@@ -48,6 +48,8 @@ async function ruleThreshold(db:D1Database,a:Args){
  const say=(number:number,window:number)=>`${metric==='users'?'more than':'at least'} ${number} ${unit} in ${window/60000} minutes`,now=say(a.threshold,a.windowMs),before=saved&&saved.kinds.includes('spike')?say(saved.threshold,saved.window_ms):null;
  return [`Many means ${now}${before&&before!==now?`. Until now: ${before}`:''}`];
 }
+/** One approval starts a rule. Its page has to say so, or each message asks for its own. */
+const standing=(what:string)=>`From then on it sends these messages without asking again, until someone changes the ${what} or your company policy blocks it`;
 const alertKinds:Record<string,string>={new_issue:'a new error',regression:'a resolved error that comes back',spike:'many errors in a short time'};
 /** The issue a state change was decided on. Every event raises the revision, so a request that waits
  * for a person names priority_version instead: only a person's or an agent's change moves that. */
@@ -330,7 +332,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
   if(!readOnly)tool.summary=async(given,c)=>{
    const a=await named(given);
    const targetId=a.id??a.issue??a.project;
-   const summary:{target:{id?:string;name:string};items:string[];recipients?:string[];role?:string}={target:{...(targetId==null?{}:{id:String(targetId)}),name:String(a.name??a.project??a.id)},items:[name]};
+   const summary:{target:{id?:string;name:string};items:string[];recipients?:string[];role?:string;standing?:true}={target:{...(targetId==null?{}:{id:String(targetId)}),name:String(a.name??a.project??a.id)},items:[name]};
    if(route==='fix-advance'){
     const row=await env.DB.prepare('SELECT grant_spec FROM fix_workflows WHERE project=? AND id=?').bind(a.project,a.id).first<any>();if(!row)throw new ToolRefusal('not_found');
     const grant=JSON.parse(row.grant_spec);summary.target={id:String(a.id),name:grant.repository};summary.items=[grant.branch,'Base '+grant.base,grant.file.path,grant.file.sha256,grant.pullRequest.body,'GitHub draft data PR only; no merge or deploy'];
@@ -383,9 +385,14 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='alert'){
     const to=(await destinationChoices(env as Bindings&AlertEnvironment,String(a.project))).find((row:any)=>row.id===a.destination)as any;
     if(to?.channel==='mail'){const {recipient}=await findDestination(env as Bindings&AlertEnvironment,String(a.project),to.id,'mail');if(recipient)summary.recipients=[recipient];}
-    summary.items=[`${a.enabled?'Switch on':'Switch off'} “${scrub(String(a.name))}” for ${await projectName(env,String(a.project))}`,`Goes to ${to?scrub(String(to.label)):a.destination}`,`Tells about ${(a.kinds as string[]).map(kind=>alertKinds[kind]??kind).join(', ')}`,...await ruleThreshold(env.DB,a),...await ruleLimits(env.DB,String(a.project),String(a.id)),...a.enabled?['From then on it sends these messages without asking again, until someone changes the rule']:[]];
+    summary.items=[`${a.enabled?'Switch on':'Switch off'} “${scrub(String(a.name))}” for ${await projectName(env,String(a.project))}`,`Goes to ${to?scrub(String(to.label)):a.destination}`,`Tells about ${(a.kinds as string[]).map(kind=>alertKinds[kind]??kind).join(', ')}`,...await ruleThreshold(env.DB,a),...await ruleLimits(env.DB,String(a.project),String(a.id)),...a.enabled?[standing('rule')]:[]];
+    if(a.enabled)summary.standing=true;
    }
-   else if(route==='followup')summary.items=[a.destination===null?'Remove the alternate follow-up destination':`Use native destination ${a.destination} for follow-up notices`];
+   else if(route==='followup'){
+    const to=a.destination===null?null:(await destinationChoices(env as Bindings&AlertEnvironment,String(a.project))).find((row:any)=>row.id===a.destination)as any;
+    summary.items=a.destination===null?['Tell nobody else when work waits too long']:[`Tell ${to?scrub(String(to.label)):a.destination} when work waits too long`,standing('destination')];
+    if(a.destination!==null)summary.standing=true;
+   }
    else summary.items=[name.split('.').slice(1).join(' ')];
    return summary;
   };

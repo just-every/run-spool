@@ -59,6 +59,8 @@ export interface InvocationIdentity {
 export interface ApprovalSummary {
   target?: { id?: string; name?: string; email?: string }; recipients?: string[]
   amount?: { value: number; currency: string }; payee?: string; role?: string; items?: string[]
+  /** The page says that this approval also covers what the change sends later. */
+  standing?: true
 }
 export type ApprovalDisplaySummary = (ApprovalSummary | { arguments: Record<string, unknown> } | { uri: string }) & { nativeTarget?: NativeTarget; company_policy?: CompanyPolicyDecision }
 export interface UndoContext {
@@ -86,7 +88,7 @@ export interface ToolDefinition {
   target?(args: Record<string, unknown>, ctx: ToolContext): NativeTarget | null | Promise<NativeTarget | null>
   /** Resolve persisted native queue identity, bound to its originating admission. */
   continuationItem?(args: Record<string, unknown>, ctx: ToolContext): { id: string; operationId: string } | null | Promise<{ id: string; operationId: string } | null>
-  /** The approval of the originating operation also covers this continuation, so one
+  /** An approval whose summary is `standing` also covers this continuation, so one
    * decision starts a standing rule instead of one page per message. A block, Pause,
    * a revocation or a changed native revision still stops it. */
   approvedByOperation?: true

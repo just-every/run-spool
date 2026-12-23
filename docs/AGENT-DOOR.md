@@ -543,8 +543,9 @@ separately from the agent's configuration action. Standing alert, follow-up and 
 native person, agent, consent, operation and configuration revision atomically.
 Later worker effects enter the same door through invoke-only tools. When a
 person approved the change that switched an alert rule or follow-up on, that
-approval also covers the messages it sends, as long as everyone the current
-policy names has approved it; retention work is still decided each time. Where
+approval also covers the messages it sends, as long as its page said so and
+everyone the current policy names has approved it. A rule approved before
+Spool 0.7.84 asks for each message until it is changed and approved once more; retention work is still decided each time. Where
 the policy let the agent save the rule without a person, nobody has approved its
 messages: with **Ask first** for **Sending outside the company**, each one waits
 for its own approval and is never sent once that expires. Ask the owner to allow

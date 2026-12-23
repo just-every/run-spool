@@ -26,7 +26,7 @@ export const refusedApproval: Record<string, string> = {
   revision_conflict: 'the record changed after the agent asked. Ask the agent to prepare a new request.',
   native_refused: 'something it needs is still missing. The agent can read what; ask it.',
 }
-const measures:Record<string, [string, string]> = {
+const measures: Record<string, [string, string]> = {
   items: ['item', 'items'], recipients: ['recipient', 'recipients'], calls: ['call', 'calls'], people: ['person', 'people'], records: ['record', 'records'],
 }
 const counterparties: Record<string, string> = { internal: 'inside the company', known: 'a known counterparty', new: 'a new counterparty', public: 'the public' }
