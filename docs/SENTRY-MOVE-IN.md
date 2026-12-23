@@ -51,6 +51,8 @@ An error Sentry already held opens one issue here in the state people left it. I
 
 Spool does not keep which user had an error. The people who call customers may rely on that. To keep an internal user number, the owner sets **User identity policy → User ID** to keep, in each project, before the apps move. Earlier errors stay without it, and only the owner sees the values: other members see how many people an error reached. See [user identity](SENTRY-IDENTITY.md).
 
+An alert that counts failures counts too few, here as in Sentry: Sentry's JavaScript library drops an error equal to the one just before it, so ten equal failures in a row arrive as one. Where the count matters, turn that off with `integrations: defaults => defaults.filter(({ name }) => name !== 'Dedupe')` in `Sentry.init`.
+
 ## What only the owner can do
 
 - Give read access to Sentry.
@@ -58,7 +60,7 @@ Spool does not keep which user had an error. The people who call customers may r
 - Make the ingest keys, and release the apps with the new DSN.
 - Tell people to sign in once. The Business import already added the eligible ones, without sending an invitation, but an issue can only be assigned to someone who has signed in. Who held it in Sentry stays visible on the issue.
 - Choose whom Uptime tells about scheduled jobs and checks.
-- Approve the alert rules under **Settings → Data → Business imports**. A rule that was on in Sentry and whose team or member can already receive mail here is on as soon as it is created; the others wait, switched off, until the owner chooses where they go. A team here is everyone who can work in the project, the owner included. To mail fewer people, choose a project member as the destination.
+- Approve the alert rules with **Create these rules**, under **Settings → Data → Business imports**. A rule that was on in Sentry and whose team or member can already receive mail here is on as soon as it is created and can send at once; the others wait, switched off, until the owner chooses where they go. A team here is everyone who can work in the project, the owner included. To mail fewer people, choose a project member as the destination.
 - Test a destination and review its passing test under **Alerts → Rules** before an agent asks to switch on a rule that uses it. Spool's own rule that emails the owner about new errors, and about fixed errors that come back, is on from the start.
 
 ## When Sentry can be switched off
@@ -130,6 +132,7 @@ incumbent source and checks the installation archive on Apply, Undo and resume.
 Changing the source, editing native records, withdrawing the grant or losing
 the independent copy holds recovery.
 
-Eligible people enter the native directory. Representable alert definitions
-are created disabled, with their delivery actions preserved in the proposal.
+Eligible people enter the native directory. This way, unlike **Create these
+rules**, every representable alert definition is created disabled, with its
+delivery actions preserved in the proposal. The owner switches each one on.
 Unsupported conditions and held memberships remain available for review.

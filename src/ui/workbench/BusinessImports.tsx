@@ -91,6 +91,7 @@ export function BusinessImports({ request, run, busy }: { request: Request; run:
                 {rule.omissions.length > 0 && <ul>{rule.omissions.map(({ reason, path }, index) =>
                   <li key={index}>{reason} <code>{path}</code></li>)}</ul>}
               </li>)}</ul>
+              {job.sentry.rules.pending > 0 && <p>A complete rule is on as soon as you create it. The others stay off until you finish them in Alerts → Rules.</p>}
               {job.sentry.rules.pending > 0 && <button className="text-button" disabled={disabled} onClick={() => void perform(async () => {
                 await request(`${path}/${encodeURIComponent(job.planId)}/alert-rules`, 'POST', { fingerprint: job.fingerprint });
                 await load();
