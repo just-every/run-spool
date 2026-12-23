@@ -321,6 +321,15 @@ try {
   await page.goto(origin+'/projects/cedar/issues/'+real.issue);await page.locator('.missing-map').waitFor();
   await expect(page.getByRole('button',{name:'Record reproducer',exact:true})).toBeVisible();
   assert.equal(await page.locator('.issue .callout').filter({hasText:/Spool.*sample/i}).count(),0,'ordinary app errors retain their own source guidance');
+  // A server that runs its files as written has no map to upload, and a burst the SDK held back still shows its size.
+  await api('/api/projects/'+fresh.id+'/releases','POST',{name:'1.0.0',build:'local'});
+  const served=await fetch(origin+'/api/ingest/'+fresh.id,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+fresh.ingestKey},body:JSON.stringify({version:1,eventId:crypto.randomUUID(),release:'1.0.0',build:'local',environment:'production',type:'TypeError',message:'Cannot read the price',dropped:28,frames:[{file:'file:///srv/shop/server/quote.mjs',line:12,column:8,function:'quote'},{file:'node:internal/process/task_queues',line:105,column:5,function:'processTicksAndRejections'}]})}).then(response=>response.json());assert.equal(served.outcome,'accepted');
+  await page.goto(origin+'/projects/'+fresh.id+'/issues/'+served.issue);await expect(page.locator('.server-files')).toBeVisible();
+  assert.deepEqual(await page.locator('.frame-source').allTextContents(),['Server file','Node.js']);
+  assert.equal(await page.getByRole('button',{name:'Upload map',exact:true}).count(),0,'server files as written ask for no map');
+  assert.match(await page.locator('.issue-count').innerText(),/^1\s+event\s+28 more not sent$/);
+  for(const screen of [1440,390])await capture('server-error',screen,screen===1440);await page.setViewportSize({width,height:900});
+  checked('A server error names its own files without asking for a map and shows the repeats the SDK did not send');
   checked('Built-in test capture has sample-labelled evidence without map or reproducer steps, separate grouping and counts, and preserves ordinary app-error guidance');
  }
  await operatorUi({page,api,origin,project:'cedar',issue:admitted.issue,capture:scenario=>capture(scenario,width)});assert.equal(pageErrors.length,0,'No owner-page errors after operator flows');checked('Operator assignment, policy toggle and reviewed correction plus undo use the rendered controls');
