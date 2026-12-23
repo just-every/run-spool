@@ -49,7 +49,7 @@ export async function handle(request: Request, env: Bindings & AlertEnvironment,
   if (grant && !agentReadPath(request, grant)) return Response.json({ error: 'Agent keys are read-only and limited to their project.' }, { status: 403 });
  }
  if (path === '/auth/owner-claim' || path === '/auth/bootstrap' || path === '/auth/setup-complete') {
-  const nativeClaim = () => path === '/auth/owner-claim' ? ownerClaimResponse(request,env) : authenticationResponse(request,env);
+  const nativeClaim = () => path === '/auth/owner-claim' ? ownerClaimResponse(request,env) : authenticationResponse(request,env,work=>execution.waitUntil(work));
   return afterOwnerPath(env,await finishProjectAtClaim(request,env,nativeClaim));
  }
  if (path === '/api/editor/config') return editorConfigResponse(request, env);
@@ -63,7 +63,7 @@ export async function handle(request: Request, env: Bindings & AlertEnvironment,
  if (path.startsWith('/api/owner/erasure')) {
   const ownerErasure=await (await import('./domain/erasure/owner-routes')).ownerErasureResponse(request,env);if(ownerErasure)return ownerErasure;
  }
- const auth = await authenticationResponse(request, env);
+ const auth = await authenticationResponse(request, env, work=>execution.waitUntil(work));
  // The cross-site handoff sets only a browser proof. Owner admission
  // happens on the following same-origin /auth/owner-signin POST.
  if (auth) return path !== '/auth/business-open' && auth.headers.has('set-cookie') ? afterOwnerPath(env, auth) : auth;

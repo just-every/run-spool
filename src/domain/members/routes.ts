@@ -1,7 +1,7 @@
 import { newOrganization } from './create-organization';
 import { connectProject, projectAnswers } from '../first-project.server';
 import { importedMembers } from './imports';
-import { mailSuppressed } from '../../auth/mail.server.mjs';
+import { mailSuppressed, teamMail } from '../../auth/mail.server.mjs';
 import { localDevelopmentEnabled } from '../../auth/local.server.mjs';
 import { localInvitationLink } from './local-invitations';
 import { mintedByCurrentPerson } from '../credential-fence';
@@ -47,6 +47,7 @@ memberRoutes.get('/me',async c=>{
  return c.json({
   profile: { name: session.operator.displayName, email: session.operator.email },
   mailSuppressed: mailSuppressed(c.env),
+  teamMail: teamMail(c.env),
   localTransferConfirmation: localDevelopmentEnabled(c.env) && session.kind === 'dev',
   role: session.operator.role === 'owner' ? 'owner' : session.membership!.role,
   memberId,

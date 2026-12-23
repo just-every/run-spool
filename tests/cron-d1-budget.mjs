@@ -94,7 +94,8 @@ async function installation(days,bursts=false){
   assert.equal((await db.prepare('SELECT COUNT(*) n FROM events WHERE received<?').bind(now-90*day).first()).n,0,'retention removed the due day');
   assert.equal((await db.prepare("SELECT COUNT(*) n FROM follow_up_attention WHERE state<>'completed'").first()).n,100,'the backlog is open');
   await tick(now+minute);
-  const steady=[];for(let m=2;m<=11;m++)steady.push(await tick(now+m*minute));
+  // The run at midnight UTC also clears ended sign-in rows and is measured by itself below.
+  const steady=[];for(let m=2;m<=11;m++){const time=now+m*minute,rows=await tick(time);if(time%day)steady.push(rows);}
   const listed=await poll(),unchanged=await poll(listed.etag);
   assert.equal(listed.status,200);assert.ok(listed.etag,'the issue list names its version');assert.equal(JSON.parse(listed.body).length,20);
   assert.equal(unchanged.status,304,'an unchanged list answers its poll without a body');
@@ -105,7 +106,8 @@ async function installation(days,bursts=false){
   const registered=await request(`/api/projects/${project}/releases`,{method:'POST',body:{name:'fresh@1',build:'b1'}});assert.equal(registered.status,201);await registered.body?.cancel();
   const intake=async eventId=>{await meter();const response=await fetch(origin+'/api/ingest/'+project,{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json',Connection:'close'},body:JSON.stringify({version:1,eventId,release:'fresh@1',build:'b1',environment:'production',type:'Error',message:'fresh failure',frames:[{file:'app.js',line:1,column:1,function:'f'}],breadcrumbs:[]})});assert.equal(response.status,201,await response.text());return meter()};
   const events=[await intake('fresh-1'),await intake('fresh-2')];
-  return {first,steady,listed:listed.rows,unchanged:unchanged.rows,events,bursts:bursts&&await spikeBursts(request,run,db)};
+  const burst=bursts&&await spikeBursts(request,run,db),midnight=await tick((Math.floor(now/day)+1)*day);
+  return {first,steady,midnight,listed:listed.rows,unchanged:unchanged.rows,events,bursts:burst};
  }finally{await mf.dispose();await rm(directory,{recursive:true,force:true})}
 }
 
@@ -139,6 +141,7 @@ const mean=costs=>costs.reduce((a,b)=>a+b,0)/costs.length;
 const base=await installation(30,true),grown=await installation(89);
 for(const [label,run] of [['30 days',base],['89 days',grown]]){
  assert.ok(run.first<=firstTickCeiling,`at ${label} the first run read ${run.first} rows`);
+ assert.ok(run.midnight<=firstTickCeiling,`at ${label} the run at midnight read ${run.midnight} rows`);
  assert.ok(Math.max(...run.steady)<=steadyTickCeiling,`at ${label} a minute run read ${Math.max(...run.steady)} rows`);
  assert.ok(run.unchanged<=unchangedPollCeiling,`at ${label} an unchanged issue-list poll read ${run.unchanged} rows`);
  assert.ok(Math.max(...run.events)<=intakeCeiling,`at ${label} an event's intake read ${Math.max(...run.events)} rows`);
@@ -146,7 +149,7 @@ for(const [label,run] of [['30 days',base],['89 days',grown]]){
 assert.ok(mean(grown.steady)<=mean(base.steady)*1.25+20,`minute runs grew with history: ${mean(base.steady)} then ${mean(grown.steady)} rows`);
 assert.ok(grown.unchanged<=base.unchanged+10,`unchanged polls grew with history: ${base.unchanged} then ${grown.unchanged} rows`);
 // A day of minute runs and an issue list polled every minute stay a small share of the account's allowance.
-const daily=grown.first+mean(grown.steady)*1440+grown.unchanged*1440;
+const daily=grown.first+grown.midnight+mean(grown.steady)*1440+grown.unchanged*1440;
 assert.ok(daily<=freeDailyReads*dailyShareCeiling,`a day reads about ${Math.round(daily)} rows`);
 // A one-minute volume-spike rule mailing the owner: a burst across 5 and then 20 issues costs the alert check the same
 // D1 calls, and every spike mail is sent exactly once.

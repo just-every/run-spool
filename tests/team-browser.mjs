@@ -115,6 +115,16 @@ async function identitySettings(page,owner) {
  const members=page.getByRole('region',{name:'Members',exact:true});
  async function profile(label,value,path) {
   await members.getByRole('button',{name:'Change '+label.toLowerCase(),exact:true}).click();
+  const seen=(await legacyMailRows(owner.origin)).map(row=>row.id);
+  // A new email counts once the link sent to it is opened in the session that asked.
+  const settled=async response=>{
+   if(path!=='/auth/email'){assert.equal(response.status(),200);return;}
+   assert.equal(response.status(),202);await expect(members.getByRole('status').filter({hasText:'Open the link just sent to '+value})).toBeVisible();
+   assert.notEqual((await owner.json(organization+'/me')).profile.email,value,'nothing changes before the link is opened');
+   const row=(await legacyMailRows(owner.origin)).find(row=>!seen.includes(row.id)&&JSON.stringify(row.message).includes(value)),message=typeof row.message==='string'?JSON.parse(row.message):row.message;
+   const confirmed=await owner.req('/auth/confirm','POST',{token:message.text.match(/\/auth\/confirm\?token=([A-Za-z0-9_-]+)/)[1]});
+   assert.equal(confirmed.status,303);await confirmed.body?.cancel();await page.reload();
+  };
   const input=members.getByLabel(label,{exact:true});await input.fill(value);
   const saved=page.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==='POST');
   await input.press('Enter');const response=await saved;
@@ -127,8 +137,8 @@ async function identitySettings(page,owner) {
    const token=message.text.match(/\/auth\/confirm\?token=([A-Za-z0-9_-]+)/)?.[1];assert.ok(token);
    const confirmed=await owner.req('/auth/confirm','POST',{token});assert.equal(confirmed.status,303);await confirmed.body?.cancel();
    const retry=page.waitForResponse(r=>new URL(r.url()).pathname===path&&r.request().method()==='POST');
-   await input.press('Enter');assert.equal((await retry).status(),200);
-  } else assert.equal(response.status(),200);
+   await input.press('Enter');await settled(await retry);
+  } else await settled(response);
   await expect(members.getByRole('button',{name:'Change '+label.toLowerCase(),exact:true})).toBeVisible();
  }
  await profile('Your name','Synthetic identity owner','/auth/display-name');

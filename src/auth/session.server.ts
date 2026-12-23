@@ -22,8 +22,9 @@ export function authConfig(env: Bindings) {
   SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: env.MAIL_PROVIDER === 'none' ? undefined : env.MAIL_FROM, local: env.AUTH_LOCAL === 'true', dependencies: true,
   branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };
 }
-export function operatorAuth(env: Bindings, teamInvites = false, mailSender: MailSender | undefined = operatorMail(env)) {
- const auth = createOperatorAuth({ db: env.DB, config: authConfig(env),
+type WaitUntil = (work: Promise<unknown>) => void;
+export function operatorAuth(env: Bindings, teamInvites = false, mailSender: MailSender | undefined = operatorMail(env), waitUntil?: WaitUntil) {
+ const auth = createOperatorAuth({ db: env.DB, config: authConfig(env), waitUntil,
   rolePolicy: async ({ actor, action, role }) => {
    if (actor.role==='owner' && ['operators:list','sessions:list','sessions:revoke'].includes(action)) return true;
    if (!teamInvites || action!=='operators:invite' || role!=='member') return false;
@@ -32,7 +33,7 @@ export function operatorAuth(env: Bindings, teamInvites = false, mailSender: Mai
   mailSender, clientIp: budgetedClientIp(env),
   hooks: { beforeMagicLink: ownerOnlySignIn(env), afterConfirm: async ({ operator }) => {
    if (operator.role === 'owner') await checkpointOwnerMailbox(env.DB);
-  } },
+  }, mailReaches: ({ email }) => recipientsAllowed(env, [email]) },
   deferredEmailSignIn: mailSuppressed(env) || env.MAIL_RECIPIENTS === 'owner' ? undefined : rosterEmailSignIn(env.DB),
  });
  // MAIL_RECIPIENTS=owner mails sign-in links to OWNER_EMAIL alone, so the owner keeps that address: moving it would end
@@ -57,7 +58,7 @@ const ownerMailProof = createOwnerMailProofHandler<Bindings>(env => ({
  db: env.DB, mailSender: operatorMail(env), mailProofDeployment: env,
  config: { ...authConfig(env), ownerMailRestoreGenerationSql: proofGenerationSql },
 }));
-export async function authResponse(request: Request, env: Bindings) {
+export async function authResponse(request: Request, env: Bindings, waitUntil?: WaitUntil) {
  const path = new URL(request.url).pathname;
  // Spool offers the existing owner link and its own budgeted email flow.
  // Keep the other Base sign-in methods outside the public dispatcher.
@@ -82,7 +83,7 @@ export async function authResponse(request: Request, env: Bindings) {
    throw error;
   }
  }
- const auth = operatorAuth(env, path === '/auth/confirm');
+ const auth = operatorAuth(env, path === '/auth/confirm', undefined, waitUntil);
  // The optional oidc-provider@1 link: well-known document, link keys and callback,
  // app-local approvals, and an IdP owner claim used only inside link redemption
  // (the public /auth/owner-claim route stays the signed managed claim).

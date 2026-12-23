@@ -46,10 +46,13 @@ try {
  await app.schedule(Date.now()+2000);assert.equal((await app.json('/api/projects/web/alerting/deliveries'))[0].state,'accepted');assert.equal(inbox.relayRequests.length,attempts+1);
  inbox.mailStatuses.push(401);await app.json('/api/ingest/web','POST',event('relay-retired-key',{frames:[{file:'https://app.example.com/retired.js',line:1,column:0,function:'retired'}]}),relayKey);await app.schedule(Date.now());
  assert.ok((await app.json('/api/projects/web/alerting/deliveries')).some(r=>r.state==='rejected'&&r.code==='provider_rejected'));
- inbox.mailStatuses.push(401);const unavailable=await app.request('/auth/magic-link','POST',{email:testOwner},{'CF-Connecting-IP':'192.0.2.40'});assert.equal(unavailable.status,503);assert.equal((await unavailable.json()).error,'mail_unavailable');assert.equal((await app.request('/health')).status,200);
+ // A sign-in answers before its mail goes, so a provider that refuses the mail changes neither the answer nor the app.
+ const refusedMail=async count=>{for(let tries=0;inbox.relayRequests.length<count&&tries<100;tries++)await new Promise(resolve=>setTimeout(resolve,50));assert.equal(inbox.relayRequests.length,count,'the sign-in mail reached the relay once');};
+ const signins=inbox.relayRequests.length;
+ inbox.mailStatuses.push(401);const unavailable=await app.request('/auth/magic-link','POST',{email:testOwner},{'CF-Connecting-IP':'192.0.2.40'});assert.equal(unavailable.status,202);assert.doesNotMatch(await unavailable.text(),/mail_unavailable|provider/);await refusedMail(signins+1);assert.equal((await app.request('/health')).status,200);
  inbox.mailStatuses.push(401);
  const failedForm=await app.request('/auth/magic-link','POST',new URLSearchParams({email:testOwner,returnTo:'/setup'}).toString(),{'content-type':'application/x-www-form-urlencoded',accept:'text/html','CF-Connecting-IP':'192.0.2.41'});
- assert.equal(failedForm.status,503);const failedHtml=await failedForm.text();assert.match(failedHtml,/<p role="alert">[^<]+<\/p>/);assert.doesNotMatch(failedHtml,/mail_unavailable/);
+ assert.equal(failedForm.status,200);assert.doesNotMatch(await failedForm.text(),/mail_unavailable/);await refusedMail(signins+2);
  const redirects=inbox.redirectRequests.length;inbox.mailStatuses.push(302);await app.json('/api/ingest/web','POST',event('relay-redirect',{frames:[{file:'https://app.example.com/redirect.js',line:1,column:0,function:'redirect'}]}),relayKey);await app.schedule(Date.now());
  assert.ok((await app.json('/api/projects/web/alerting/deliveries')).some(r=>r.state==='rejected'&&r.code==='provider_redirected'));
  const afterRedirect=inbox.relayRequests.length;await app.schedule(Date.now()+10000);assert.equal(inbox.relayRequests.length,afterRedirect,'a refused redirect is never retried');assert.equal(inbox.redirectRequests.length,redirects,'the redirect target is never fetched');

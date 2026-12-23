@@ -8,13 +8,13 @@ import { authResponse, ownerSession } from './session.server';
 import { signInPage } from './sign-in.server';
 import { linkedOidcPresentation } from './oidc-presentation.server';
 import type { Bindings } from './bindings';
-export async function authenticationResponse(request: Request, env: Bindings): Promise<Response | null> {
+export async function authenticationResponse(request: Request, env: Bindings, waitUntil?: (work: Promise<unknown>) => void): Promise<Response | null> {
  const path = new URL(request.url).pathname;
  if (path === '/__dev/personas' || path === '/auth/dev/enter') return devNotFound();
  if (path.startsWith('/__dev/')) return devNotFound();
  // The identity link's well-known document, keys and callback belong to Base's dependency routes.
  if (path.startsWith('/auth/') || path.startsWith('/.well-known/rer-')) {
-  const response = await linkedOidcPresentation(request, nativeRequest => authResponse(nativeRequest, env));
+  const response = await linkedOidcPresentation(request, nativeRequest => authResponse(nativeRequest, env, waitUntil));
   if (response && path === '/auth/magic-link' && request.method === 'POST' && request.headers.get('accept')?.includes('text/html')) {
    return await signInPage(request, env, response.status);
   }

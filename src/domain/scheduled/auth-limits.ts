@@ -1,4 +1,5 @@
 import { configure } from '../../modules/operator-auth/config.mjs';
+import { expireSignInRows } from '../../modules/operator-auth/index.mjs';
 import { authConfig } from '../../auth/session.server';
 import type { Bindings } from '../../auth/bindings';
 
@@ -12,4 +13,7 @@ export async function expireAuthLimits(env: Bindings, time: number) {
  for (const statement of [expire,expireLinks]) {
   for (let i = 0; i < batches; i++) if ((await statement.run()).meta.changes < batch) break;
  }
+ // Sessions, links and provider round trips that ended over 30 days ago. Finding the
+ // tables reads the whole schema list, so this runs once a day and not each quarter hour.
+ if (time % 86400000 < 60000) await expireSignInRows(env.DB, () => time);
 }

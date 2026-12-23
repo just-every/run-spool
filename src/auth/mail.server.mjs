@@ -33,6 +33,11 @@ export function operatorMail(env) {
   }
 }
 
+// Whether mail from this installation reaches the people on the team. Where it does not, the owner sets a teammate's sign-in address.
+export function teamMail(env) {
+  return !mailSuppressed(env) && env.MAIL_RECIPIENTS !== 'owner' && Boolean(operatorMail(env) && env.MAIL_FROM)
+}
+
 // Native operations use the same provider validation as the runtime. Off is a
 // deliberate selection and cannot conceal inputs that would still send mail.
 export function validateMailConfiguration(env) {

@@ -11,8 +11,9 @@ function IdentityField({ label, value, email = false, request, run, busy, refres
     if (draft.trim() === value) { setEditing(false); return; }
     await run(async () => {
       try {
-        await request(email ? '/auth/email' : '/auth/display-name', 'POST', email ? { email: draft } : { displayName: draft });
-        setEditing(false); setProof(false); setNotice('Saved'); refresh();
+        const saved = await request(email ? '/auth/email' : '/auth/display-name', 'POST', email ? { email: draft } : { displayName: draft });
+        const asked = saved?.status === 'confirm_sent';
+        setEditing(false); setProof(false); setNotice(asked ? `Open the link just sent to ${draft.trim()} in this browser. Until then you sign in with your current email.` : 'Saved'); if (asked) setDraft(value); else refresh();
       } catch (failure) {
         if (email && (failure as Error).message === 'step_up_required') { setProof(true); return; }
         throw new Error(identityMessage(failure));
