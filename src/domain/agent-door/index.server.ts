@@ -42,7 +42,10 @@ export async function localAgent(request:Request,env:Bindings) {
 export function spoolAgentOptions(env:Bindings,name=branding.name,now?:()=>number):AgentDoorOptions {
  // Tools keep the spool namespace; policy rules scope to the catalogue listing ID in seed.json.
  const trust=agentTrust(env);
- return {seed:'spool',policySeed:seed.id,requireLocalPolicy:true,presentPage:spoolAgentPage,nativeApprovalRead:['spool.privacy.erase'],name,...now?{now}:{},specialist:'triage engineer',db:env.DB,origin:env.AUTH_ORIGIN,trust,people:spoolPeople(env),
+ return {seed:'spool',policySeed:seed.id,requireLocalPolicy:true,presentPage:(rt,request,person)=>spoolAgentPage(rt,request,person,async(rt,person,manages)=>{
+  const [{sendingRules},{sendingSection}]=await Promise.all([import('./standing-view'),import('./standing-page')]);
+  return sendingSection(rt,person,await sendingRules(env as Bindings & AlertEnvironment,rt),manages);
+ }),nativeApprovalRead:['spool.privacy.erase'],name,...now?{now}:{},specialist:'triage engineer',db:env.DB,origin:env.AUTH_ORIGIN,trust,people:spoolPeople(env),
   effectAuthority:trust ? settingsEffectAuthority(env.DB,trust) : undefined,
   receiverQualification:{
    deployment:{source_sha:env.RER_DEPLOY_SOURCE ?? '',fingerprint:env.RER_DEPLOY_FINGERPRINT ?? '',version_id:env.RER_VERSION?.id ?? ''},

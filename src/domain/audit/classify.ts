@@ -93,6 +93,8 @@ const rules: Rule[] = [
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/alerting\/rules$/,methods:['POST'],action:'alert.rule.create',kind:'project'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/alerting\/rules\/(?<subject>[^/]+)$/,methods:['PUT'],action:'alert.rule.change',kind:'rule'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/alerting\/deliveries\/(?<subject>[^/]+)\/resolve$/,action:'alert.delivery.resolve',kind:'delivery'},
+ {pattern:/^\/api\/projects\/(?<project>[^/]+)\/alerting\/sending\/(?:each|by-rule)$/,methods:['POST'],action:'alert.rule.change',kind:'project'},
+ {pattern:/^\/api\/projects\/(?<project>[^/]+)\/alerting\/sending\/(?:alert|followup)\/(?<subject>[^/]+)$/,methods:['POST'],action:'alert.rule.change',kind:'rule'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/repairs$/,methods:['POST'],action:'repair.create',kind:'project'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/repairs\/(?<subject>[^/]+)\/checks$/,action:'repair.check',kind:'repair'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/repairs\/(?<subject>[^/]+)\/facts$/,action:'repair.fact',kind:'repair'},

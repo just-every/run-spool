@@ -1,0 +1,112 @@
+import type { Person, Runtime } from '../../modules/agent-door/types.ts';
+import { matchingRefs } from '../../modules/agent-door/people.ts';
+import { statement as s } from '../alerts/types';
+import { auditCommit } from '../audit/context';
+import { ownerBatch, type OwnerSession } from '../owner-authority';
+import { spoolAgentOptions } from './index.server';
+import { closingCodes, wakeMessages } from './standing-send';
+import { asksForEach, recipientsOf, savedConfiguration, savedSummary, standingNow, standingTool, type ConfigurationKind, type Standing, type StandingEnvironment, type StandingSummary, type StandingYes } from './standing-yes';
+
+/** One rule an agent saved, as its owner and its agent need to see it. */
+export type Sending = {
+ kind: ConfigurationKind; project: string; projectName: string; id: string; name: string; revision: number;
+ state: Standing['state']; code: string | null; approvers: string[]; sponsor: string; preparedBy: string;
+ yes: { by: string[]; at: number } | null;
+ /** Queued messages; messages closed unsent in the last week; people a later change added. */
+ waiting: number; unsent: number; newcomers: string[];
+ summary: StandingSummary | null; summary_sha256: string | null;
+};
+export const runtimeFor = (env: StandingEnvironment, now: () => number = Date.now): Runtime => {
+ const options = spoolAgentOptions(env);
+ return { options, tools: options.tools, now };
+};
+const week = 7 * 86400000;
+
+async function counts(db: D1Database, kind: ConfigurationKind, project: string, id: string, now: number) {
+ const codes = JSON.stringify(closingCodes);
+ return (await (kind === 'alert'
+  ? s(db, `SELECT coalesce(sum(j.state='queued' OR d.state='queued'),0) waiting,
+     coalesce(sum(i.created>=? AND (j.state='blocked' AND j.code IN (SELECT value FROM json_each(?)) OR d.state='rejected' AND i.code IN (SELECT value FROM json_each(?)))),0) unsent
+     FROM alert_intents i JOIN alert_rules r ON r.id=i.rule_id AND r.revision=i.rule_revision LEFT JOIN alert_mail_jobs j ON j.id=i.id LEFT JOIN integration_deliveries d ON d.id=i.id AND d.namespace='spool.'||i.project
+     WHERE i.project=? AND i.rule_id=?`, now - week, codes, codes, project, id)
+  : s(db, `SELECT coalesce(sum(state='queued'),0) waiting,coalesce(sum(state='blocked' AND next_at>=? AND code IN (SELECT value FROM json_each(?))),0) unsent FROM follow_up_notices
+     WHERE project=? AND destination NOT LIKE 'member:%'`, now - week, codes, project)).first<{ waiting: number; unsent: number }>())!;
+}
+
+async function sendingOf(env: StandingEnvironment, rt: Runtime, kind: ConfigurationKind, project: string, projectName: string, id: string): Promise<Sending | null> {
+ const saved = await savedConfiguration(env.DB, kind, project, id);
+ if (!saved?.on || !saved.principal) return null;
+ const { principal } = saved, route = await recipientsOf(env, project, saved).catch(() => null), people = route?.people ?? [];
+ const known = principal.yes ? people.filter(person => principal.yes!.audience.includes(person.key)) : [];
+ const standing = await standingNow(rt, principal, kind === 'alert' ? 'spool:alerts' : 'spool:followups', project, saved.channel, (known.length ? known : people).map(person => person.key));
+ // A place that no longer exists cannot be agreed to.
+ const text = route && await savedSummary(env, project, id, saved), sponsor = await rt.options.people.person(principal.person.id);
+ return { kind, project, projectName, id, name: saved.name, revision: saved.revision, approvers: standing.approvers, sponsor: principal.person.id,
+  preparedBy: `${principal.agent.name}${sponsor ? ` for ${sponsor.name}` : ''}`,
+  state: route ? standing.state : 'held', code: route || standing.state === 'held' ? standing.code : 'destination_unavailable',
+  yes: standing.yes && { by: standing.yes.people.map(person => person.name), at: standing.yes.saved.at },
+  ...await counts(env.DB, kind, project, id, rt.now()),
+  newcomers: standing.yes ? people.filter(person => !known.includes(person)).map(person => person.label) : [],
+  summary: text ? text.summary : null, summary_sha256: text ? text.summary_sha256 : null };
+}
+// More rules than this are read in the project's own alert list.
+const listed = 40;
+/** The rules agents saved that are on now, in one project or in all. */
+export async function sendingRules(env: StandingEnvironment, rt: Runtime, project: string | null = null): Promise<Sending[]> {
+ const rows = (await s(env.DB, `SELECT 'alert' kind,r.project,p.name,r.id FROM alert_rules r JOIN projects p ON p.id=r.project JOIN spool_agent_custody c ON c.kind='alert' AND c.id=r.id AND c.project=r.project
+   AND json_extract(c.principal,'$.revision')=r.revision WHERE r.enabled=1 AND (? IS NULL OR r.project=?)
+  UNION ALL SELECT 'followup',f.project,p.name,f.project FROM follow_up_settings f JOIN projects p ON p.id=f.project JOIN spool_agent_custody c ON c.kind='followup' AND c.id=f.project AND c.project=f.project
+   AND json_extract(c.principal,'$.revision')=f.revision WHERE f.destination IS NOT NULL AND (? IS NULL OR f.project=?) AND NOT EXISTS(SELECT 1 FROM spool_follow_up_alternates a WHERE a.project=f.project)
+  ORDER BY 2,1,4 LIMIT ${listed}`, project, project, project, project).all<{ kind: ConfigurationKind; project: string; name: string; id: string }>()).results;
+ const found: Sending[] = [];
+ for (const row of rows) { const item = await sendingOf(env, rt, row.kind, row.project, row.name, row.id); if (item) found.push(item); }
+ return found;
+}
+/** Whether a person may answer for this rule under the policy that asks. */
+export const mayAnswer = async (rt: Runtime, person: Person, rule: Pick<Sending, 'approvers' | 'sponsor'>) => (await matchingRefs(rt, person, rule.sponsor, rule.approvers)).length > 0;
+/** Something a person should know: it wants to send and may not, or it leaves someone out. */
+export const needsYes = (rule: Sending) => rule.state === 'held' || rule.newcomers.length > 0 || rule.state === 'each' && (rule.code !== 'asks_for_each' || rule.waiting > 0);
+
+const why: Record<string, string> = {
+ no_yes: 'Every message waits for its own approval, because nobody has said yes to the rule sending by itself',
+ asks_for_each: 'Every message waits for its own approval, as chosen for this project',
+ recipient_changed: 'Every message waits for its own approval, because it now goes to someone else than was approved',
+ approver_unavailable: 'Every message waits for its own approval, because someone who has to approve it has not said yes, or can no longer do so',
+ agents_paused: 'Agents are paused. Messages wait up to a day', policy_unavailable: 'The Business policy has expired. Messages wait up to a day',
+ policy_unset: 'The agent policy has no answer for sending outside. Messages wait up to a day', policy_blocked: 'The agent policy never lets agents send outside',
+ consent_revoked: 'The agent’s access was withdrawn', agent_revoked: 'The agent’s access was withdrawn', insufficient_scope: 'The agent may no longer work with alerts',
+ sponsor_unavailable: 'The person the agent works for is no longer active', destination_unavailable: 'Its destination no longer exists', effect_surface_unsupported: 'The agent policy does not cover messages of saved rules',
+};
+export const sendingReason = (code: string) => why[code] ?? 'It may not send now';
+/** What the agent that saved a rule reads about it. */
+export const agentSending = (rule: Sending | undefined, on: boolean) => !on ? { state: 'off' } : !rule ? { state: 'by_itself' } : {
+ state: rule.state === 'itself' ? 'by_itself' : rule.state === 'each' ? 'asks_for_each_message' : 'may_not_send',
+ ...rule.code ? { code: rule.code, reason: sendingReason(rule.code) } : {}, waiting: rule.waiting, unsent_last_7_days: rule.unsent,
+ ...rule.newcomers.length ? { not_told_yet: rule.newcomers.length } : {},
+ ...needsYes(rule) ? { next: rule.state === 'each' || rule.state === 'itself' ? 'Ask the owner to open Agents and let this rule send by itself. One yes is enough.' : 'Tell the owner. Alerts of this rule reach nobody until it is settled.' } : {},
+};
+
+export type YesResult = { status: 200 | 403 | 404 | 409; code?: string };
+/** One person's yes to a rule that is already saved. */
+export async function sayYes(env: StandingEnvironment, session: OwnerSession, kind: ConfigurationKind, project: string, id: string, body: { revision?: unknown; summary_sha256?: unknown }): Promise<YesResult> {
+ const db = env.DB, rt = runtimeFor(env), rule = await sendingOf(env, rt, kind, project, project, id);
+ if (!rule) return { status: 404, code: 'not_found' };
+ if (body.revision !== rule.revision) return { status: 409, code: 'revision_conflict' };
+ if (body.summary_sha256 !== rule.summary_sha256) return { status: 409, code: 'approval_summary_mismatch' };
+ const person = await rt.options.people.person(session.operator.id);
+ if (!person?.active || !rule.approvers.length || await asksForEach(db, project)) return { status: 409, code: 'approval_evidence_changed' };
+ if (!await mayAnswer(rt, person, rule)) return { status: 403, code: 'forbidden' };
+ const saved = (await savedConfiguration(db, kind, project, id))!, audience = (await recipientsOf(env, project, saved)).people.map(item => item.key);
+ const prior = saved.principal!.yes, same = !!prior && prior.audience.length === audience.length && audience.every(key => prior.audience.includes(key));
+ const yes: StandingYes = { by: same ? [...new Set([...prior.by, person.id])] : [person.id], at: rt.now(), audience };
+ const [written] = await ownerBatch(db, session, [
+  s(db, `UPDATE spool_agent_custody SET principal=json_set(principal,'$.yes',json(?)) WHERE kind=? AND id=? AND project=? AND json_extract(principal,'$.revision')=? AND json_extract(principal,'$.yes.at') IS ?`,
+   JSON.stringify(yes), kind, id, project, rule.revision, prior?.at ?? null), auditCommit(db, 'changes()=1')]);
+ if (!written.meta.changes) return { status: 409, code: 'revision_conflict' };
+ // Once everyone the policy names has said yes, the requests for single messages are answered with it.
+ if ((await sendingOf(env, rt, kind, project, project, id))?.state === 'itself') await db.batch([
+  s(db, `UPDATE agent_door_approvals SET state='expired' WHERE state='pending' AND json_extract(saved,'$.tool') IN (?,?) AND json_extract(saved,'$.args.id') IN (${kind === 'alert' ? 'SELECT id FROM alert_intents WHERE project=? AND rule_id=?' : 'SELECT id FROM follow_up_notices WHERE project=? AND project=?'})`,
+   ...kind === 'alert' ? [standingTool('alert-mail'), standingTool('alert-webhook')] : [standingTool('followup'), standingTool('followup')], project, id),
+  ...wakeMessages(db, rt.now(), project)]);
+ return { status: 200 };
+}

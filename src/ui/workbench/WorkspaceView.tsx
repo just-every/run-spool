@@ -18,6 +18,7 @@ import { SentryIntake, CodeBlock } from './SdkSetup';
 import { MissingContent } from './NotFound';
 import { ErasureReceipt } from './ErasureReceipt';
 import { UndeliveredAlerts } from './UndeliveredAlerts';
+import { SendingNotice } from './SendingNotice';
 import { useDraft } from './shared';
 import type { useWorkspace } from './useWorkspace';
 
@@ -77,6 +78,7 @@ export function WorkspaceView({ workspace, data, renderAlerts }: { workspace: Re
         {(readFailure || data.failed) && <div role="alert" className="callout status-notice"><p><strong>{data.stale || readFailure ? 'Retained information is stale.' : 'Evidence unavailable.'}</strong> {data.failed || readFailure}</p><button className="text-button" disabled={busy} onClick={refresh}>Try again</button></div>}
         {notice && <p role="alert" className="callout status-notice">{notice}</p>}
         {!readOnly && !billing && route.view !== 'capture' && freshKey && freshKey.project === project && freshKey.path === route.pathname && <NewKeyDialog onDismiss={()=>setFreshKey(null)}>{freshKey.kind==='agent'?<AgentHandoff project={project} agentKey={freshKey.value} onDismiss={()=>setFreshKey(null)}/>:<><div data-secret="project-key"><CodeBlock label="Project key" code={freshKey.value}/></div>{freshKey.dsn&&<SentryIntake dsn={freshKey.dsn}/>}</>}</NewKeyDialog>}
+        {project && project !== leaving && manageProject && !readOnly && !billing && (route.view === 'issues' || route.view === 'alerts') && !issueView && <SendingNotice project={project} revision={revision} />}
         {erased && <ErasureReceipt receipt={erased.receipt} onContinue={() => { setErased(null); route.go(erased.next, 'issues'); }} />}
         {route.view === 'issues' && !issueView && <UndeliveredAlerts projects={projects} />}
         {content}

@@ -560,7 +560,27 @@ provider.
 The registry also includes native alert, follow-up, member, credential-retirement,
 retention and project-erasure operations. Their saved native preview, consent,
 visibility, revision and outbox restrictions still apply. Enabling a notification
-rule is not evidence that a notice was delivered. Erasure is irreversible and
+rule is not evidence that a notice was delivered.
+
+A person's yes to a saved alert rule or overdue-work destination is also the yes
+to its messages. Turning one on is therefore *live* and *external*. The approval
+names when it sends, the people or addresses, the way and the most it sends. The
+yes is kept with that configuration revision and that audience. Each message still
+enters the door and is refused by Pause, a withdrawn agent, an inactive sponsor or
+approver, a removed destination, a rule that is off, and a policy whose answer for
+`external` is *blocked*. An answer of *approval* is met by the yes when everyone
+the policy names has given it. A wider rule asks again and the approved revision
+keeps sending until then; a narrower one keeps the yes. A person who becomes part
+of a member or team destination later is left out until a person says yes again.
+
+Without such a yes, for rules saved before it existed or when a project manager
+chooses **Ask me for each message** on `/agents`, each message waits for its own
+approval. That request is made once per policy revision. When it is declined or
+expires, the message closes with that reason, and a message older than 25 hours
+closes as `alert_too_old`. `/agents` lists every rule an agent saved, what it
+sends and why it may not, and takes one yes for each. `spool.alerts.read` and
+`spool.followups.read` return the same as `sending`.
+ Erasure is irreversible and
 uses the native count-only preview and plan hash. Retention is not project
 erasure. Native configured schedules and provider receipts must be inspected
 separately from the agent's configuration action. Standing alert, follow-up and retention configuration retains its original

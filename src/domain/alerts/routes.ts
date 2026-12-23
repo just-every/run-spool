@@ -25,6 +25,7 @@ import { testDestination, reviewTest, requireReviewedTest } from './destination-
 type Env=Bindings&AlertEnvironment;
 import { controlsRoutes } from './controls-routes';
 import { teamControls } from './team-controls';
+import { sendingRoutes } from './sending-routes';
 const routes=new Hono<{Bindings:Env;Variables:{alertSession:NativeAuthority}}>();
 // This router authenticates its own direct transport as well as its parent API mount.
 routes.use('*',async(c,next)=>{const env=runtimeBindings(c.env);const session=await ownerSession(c.req.raw,env,resolveMembership);if(!session)return c.json({error:'Owner session required'},401);c.set('alertSession',session);if(!['GET','HEAD'].includes(c.req.method)&&!ownerWrite(c.req.raw,env))return c.json({error:'Same-origin required'},403);if(!await s(env.DB,'SELECT 1 FROM projects WHERE id=?',c.req.param('project')!).first())return c.json({error:'Project not found'},404);await next()});
@@ -37,6 +38,7 @@ async function input(c:any) {
 }
 controlsRoutes(routes,input);
 teamControls(routes,input);
+sendingRoutes(routes,input);
 // Contact configuration and per-recipient delivery facts share the same
 // authority as recipient selection; ordinary evidence reads confer no contacts.
 routes.use('*',async(c,next)=>{

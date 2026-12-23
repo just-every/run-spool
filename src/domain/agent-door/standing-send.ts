@@ -13,6 +13,8 @@ export type Message = { id: string; project: string; config_id: string; attempts
 
 /** A message waits under these reasons and is looked at again; any other reason ends it. */
 export const waitingCodes = ['approval_pending', 'agents_paused', 'policy_unavailable', 'policy_unset', 'decision_busy', 'call_in_progress', 'rate_limited', 'execution_failed'];
+/** The reasons that end a message of an agent's rule before it is sent. */
+export const closingCodes = ['alert_too_old', 'approval_expired', 'approval_rejected', 'policy_blocked', 'consent_revoked', 'agent_revoked', 'sponsor_unavailable', 'insufficient_scope', 'destination_unavailable', 'effect_surface_unsupported', 'unauthenticated'];
 const waits = JSON.stringify(waitingCodes);
 // The next minute's run looks at a waiting message again. A failed step waits a little longer.
 const again = 50000, afterFailure = 5 * 60000;

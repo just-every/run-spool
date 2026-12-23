@@ -27,6 +27,10 @@ What to expect:
 
 To replace the key, choose **Edit** and enter the new one, then test again. Rules stay on. Changing the address, service or environment turns the rules off until the new connection is tested. Before removing a destination, close its open alerts: Spool can no longer close them afterwards.
 
+## Rules an agent saved
+
+A rule that an agent saved sends by itself once a person has approved it. Until then, or when it may not send, **Agents** and the first screen say so, and its messages close after 25 hours with the reason instead of leaving late. See [the agent door](AGENT-DOOR.md).
+
 ## Connect SendGrid delivery events
 
 Create a separate Event Webhook using [SendGrid's multiple-webhooks API](https://www.twilio.com/docs/sendgrid/api-reference/webhooks/create-an-event-webhook), targeting `https://<your-origin>/api/alert-events/sendgrid/<project-id>`. Select processed, delivered, deferred, bounce, dropped and spam_report. Enable signature verification for that webhook ID through [the signed-webhook endpoint](https://www.twilio.com/docs/sendgrid/api-reference/webhooks/toggle-signature-verification-for-an-event-webhook). Keep other account webhooks unchanged. Install its returned public key as `SENDGRID_EVENT_PUBLIC_KEY`, an optional server binding (with `rer deploy --set-secret SENDGRID_EVENT_PUBLIC_KEY --environment <environment>` and the value in a private env file/environment). Use a separate webhook for each project path. Multiple projects may use the same public key if their provider configuration shares it.

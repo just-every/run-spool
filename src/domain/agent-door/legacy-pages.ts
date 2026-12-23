@@ -72,7 +72,7 @@ function activity(rt: Runtime, rows: AuditRow[], url: URL, agents: Array<{ id: s
   const filters = `<form method="get" action="/agents"><label for="audit-agent">Agent</label><select id="audit-agent" name="agent"><option value="">All agents</option>${agents.map(item => `<option value="${escape(item.id)}"${item.id === agent ? ' selected' : ''}>${escape(item.name)}</option>`).join('')}</select><label for="audit-class">Class</label><select id="audit-class" name="class"><option value="">All classes</option>${classes.map(item => `<option value="${escape(item)}"${item === cls ? ' selected' : ''}>${escape(className(item))}</option>`).join('')}</select><div class="actions"><button type="submit">Filter activity</button><a href="/agents/api/audit/export?${escape(query.toString())}">Export JSON</a><a href="/agents">Clear filters</a></div></form>`
   return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${filters}${rows.length ? `<ul class="stack">${rows.map(row => {
     const name = escape(actionName(rt, row.tool, row.resource))
-    return `<li data-audit-id="${escape(row.id)}" data-audit-agent="${escape(row.agent.id)}"><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(row.tombstone ? 'Erased record' : row.agent.name)}${row.tombstone ? '' : ' for ' + escape(row.sponsor.name)} · ${escape(activityOutcome(row.decision, row.outcome, row.code))} · ${time(row.at)}</p></li>`
+    return `<li data-audit-id="${escape(row.id)}" data-audit-agent="${escape(row.agent.id)}"><p class="row-title">${row.approval ? `<a href="${row.approval.id.startsWith('yes:') ? '/agents#sending' : `/agents/approvals/${segment(row.approval.id)}`}">${name}</a>` : name}</p><p class="meta">${escape(row.tombstone ? 'Erased record' : row.agent.name)}${row.tombstone ? '' : ' for ' + escape(row.sponsor.name)} · ${escape(activityOutcome(row.decision, row.outcome, row.code))} · ${time(row.at)}</p></li>`
   }).join('')}</ul>` : empty('No agent activity yet.')}</section>`
 }
 
@@ -82,7 +82,7 @@ function countTable(counts: Count[], since: number): string {
   return `<section aria-labelledby="week-title"><h2 id="week-title">This week</h2><p class="meta">Since ${time(since)}</p><table aria-labelledby="week-title"><thead><tr><th scope="col">Kind of action</th><th scope="col">Handled</th><th scope="col">Calls</th></tr></thead><tbody>${rows.map(row => `<tr><th scope="row">${escape(className(row.class))}</th><td>${escape(decisionName(row.decision))}</td><td data-agents-count data-class="${escape(row.class)}" data-decision="${escape(row.decision)}">${row.count}</td></tr>`).join('')}</tbody></table></section>`
 }
 
-async function dashboard(rt: Runtime, request: Request, person: Person): Promise<Response> {
+async function dashboard(rt: Runtime, request: Request, person: Person, sending?: SendingReader): Promise<Response> {
   const role = businessRole(rt.options.people, person), canAudit = role === 'owner' || role === 'editor'
   const today = Math.floor(rt.now() / 86400000), weekStart = (today - (new Date(rt.now()).getUTCDay() + 6) % 7) * 86400000
   const url = new URL(request.url), filter = auditFilter(url), reviewQuery = new URLSearchParams(url.searchParams)
@@ -101,18 +101,22 @@ async function dashboard(rt: Runtime, request: Request, person: Person): Promise
   const policy = canAudit ? setup(rt, state, role === 'owner') : ''
   let content = `<div class="heading"><div><h1>Agents</h1><p data-agents-state>${paused ? 'Agents are paused.' : 'Agents are on.'}</p>${state.paused ? '<p>Paused in Business.</p>' : ''}</div>${role === 'owner' ? `<div class="actions">${action('/agents/api/pause', state.localPaused ? 'Resume agents' : 'Pause agents', 'data-agents-pause', `<input type="hidden" name="paused" value="${!state.localPaused}">`)}</div>` : ''}</div>`
   if (!complete) content += policy
-  content += approvalFeed(rt, approvals.approvals) + reviewFeed(rt, reviews.reviews) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
+  const rules = sending ? await sending(rt, person, canAudit) : { urgent: false, html: '' }
+  content += (rules.urgent ? rules.html : '') + approvalFeed(rt, approvals.approvals) + reviewFeed(rt, reviews.reviews) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
   if (reviews.cursor) {
     const next = new URLSearchParams(url.searchParams); next.set('reviews_after', reviews.cursor)
     content += `<p><a href="/agents?${escape(next.toString())}">Earlier reviews</a></p>`
   }
+  if (!rules.urgent) content += rules.html
   if (recent) content += activity(rt, recent.results.map(record => JSON.parse(record.row) as AuditRow), url, agents?.results ?? [], [...new Set([...declaredClasses(rt), ...(state.document?.rules.flatMap(rule => rule.class === '*' ? [] : [rule.class]) ?? [])])])
   if (counts) content += countTable(counts.results, weekStart)
   if (complete) content += policy
   return shell(rt, 'Agents', content + zone, 200, true)
 }
 
-export async function spoolAgentPage(rt: Runtime, request: Request, person: Person | null): Promise<Response> {
-  if (new URL(request.url).pathname === '/agents' && person?.active && request.method === 'GET') return dashboard(rt, request, person)
+/** The rules agents saved, for one person. */
+export type SendingReader = (rt: Runtime, person: Person, manages: boolean) => Promise<{ urgent: boolean; html: string }>
+export async function spoolAgentPage(rt: Runtime, request: Request, person: Person | null, sending?: SendingReader): Promise<Response> {
+  if (new URL(request.url).pathname === '/agents' && person?.active && request.method === 'GET') return dashboard(rt, request, person, sending)
   return agentPage(rt, request, person)
 }
