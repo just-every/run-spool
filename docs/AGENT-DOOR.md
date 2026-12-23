@@ -54,7 +54,7 @@ Call `spool.credentials.create` with `project`, `kind` (`ingest` or `deploy`), `
 
 ### From a new project to a checked fix
 
-1. Create or connect the project as above. In the app, use the installation's origin as `endpoint` with the project ID, ingest key, release and build. See [Connect your app](capture.md).
+1. Create or connect the project as above. In the app, use the installation's origin as `endpoint` with the project ID, ingest key, release and build. See [Connect your app](capture.md). An app with a Sentry SDK (Ruby, PHP, Java and others) takes a DSN instead: `spool.projects.list` gives it as `sentry_dsn`, and your ingest key goes in place of `INGEST_KEY`.
 2. Add a deploy key. Put it in the build's environment and [upload the source maps](capture.md#3-upload-the-source-maps) before serving the build. The upload also registers the release.
 3. After an error arrives, read `spool.packets.read`. `events[0].currentLookup[].original` holds the original file, line, column and function. The answer is short: the newest event in full and a line for each of the nine before it. Pass `detail: "full"` for the evidence of all ten; a project agent key gets that by default. If nothing arrives, `spool.outcomes.read` counts refusals by reason.
 4. Assign the issue with `spool.issues.assign` and record the pull request with `spool.repairs.record`.

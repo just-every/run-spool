@@ -28,7 +28,7 @@ import { needsOwnerAlert, projectAnswers } from '../first-project.server';
 
 type Args=Record<string,any>;
 const toolHelp:Record<string,string>={
- 'spool.projects.list':'List projects this sponsor can open. Use id as project in other tools. A project with erasing_since is being erased and refuses other calls.',
+ 'spool.projects.list':'List projects this sponsor can open. Use id as project in other tools. A Sentry SDK sends to sentry_dsn, with your ingest key in place of INGEST_KEY. A project with erasing_since is being erased and refuses other calls.',
  'spool.projects.create':'Add another project, for one more app. It starts empty and has no key: finish with spool.projects.connect, passing the returned id as projectId and the same name.',
  'spool.projects.connect':'Connect an app to the first project or, for each later app, to the project spool.projects.create returned. Generate the ingest key yourself and send only its SHA-256. Registers the release and build, allows the website and can route new-issue alerts to the owner. Then give the app this installation origin as endpoint, plus project, key, release and build.',
  'spool.projects.origins':'List the other websites whose browser code may send errors to a project. Look here when a browser app gets origin_not_allowed, or spool.outcomes.read names an origin you expected to work.',

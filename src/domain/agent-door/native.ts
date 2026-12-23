@@ -70,6 +70,11 @@ export function nativePath(route:string,a:Args) {
  default:throw new ToolRefusal('tool_not_found');
  }
 }
+/** The address a Sentry SDK sends to. Spool never holds the key itself, so its place is named. */
+async function withDsn(env:Bindings,projects:any[]){
+ const {results}=await env.DB.prepare('SELECT project,id FROM sentry_project_aliases').all<{project:string;id:number}>(),ids=new Map(results.map(row=>[row.project,row.id]));
+ return projects.map(row=>ids.has(row.id)?{...row,sentry_dsn:env.AUTH_ORIGIN.replace('://','://INGEST_KEY@')+'/'+ids.get(row.id)}:row);
+}
 /** Read current native route authority without executing its handler. This
  * also guards retained idempotent results after a sponsor's role narrows. */
 export async function authorizeNative(env: Bindings, route:string,method:string,args:Args,ctx:ToolContext):Promise<void> {
@@ -157,6 +162,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  }
  if(route==='affected-users'){const {rows,...counts}=value;value=counts;}
  if(route==='projects'&&method==='POST'){const {ingestKey,dsn,...safe}=value;value=safe;}
+ if(route==='projects'&&method==='GET')value=await withDsn(env,value);
  if(route==='credentials')value=value.filter((row:any)=>row.revoked===null&&!row.stopped);
  if(route==='deployments'&&method==='GET'){
   const releases=await nativeCall(env,'releases','GET',a,ctx,tool);

@@ -17,7 +17,7 @@ Choose your framework:
 
 ## Before you start
 
-Create or select a project in Spool and copy its **Sentry DSN** from **Capture**. Set `SPOOL_DSN` in your application's environment to that complete value; keep the key, host and numeric project path together. Use the ingest DSN, never an owner session, agent key or deploy key. If Sentry is already installed, keep your capture calls and change its DSN to this value.
+Create or select a project in Spool and copy its **Sentry DSN** from **Capture**. An agent reads it as `sentry_dsn` in `spool.projects.list` and puts its ingest key in place of `INGEST_KEY`. Set `SPOOL_DSN` in your application's environment to that complete value; keep the key, host and numeric project path together. Use the ingest DSN, never an owner session, agent key or deploy key. If Sentry is already installed, keep your capture calls and change its DSN to this value.
 
 Add your browser application's exact origin in **Capture** before sending browser events. Keep private server settings and deploy keys out of browser bundles. Browser DSNs are public ingest credentials and still depend on that origin policy. Set an optional release in `SPOOL_RELEASE` and environment in `SPOOL_ENVIRONMENT`; JavaScript source-map uploads must use the same release and build as capture.
 

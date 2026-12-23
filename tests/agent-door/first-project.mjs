@@ -147,6 +147,20 @@ export async function previewConnectedIntake() {
  } finally {await app.close();}
 }
 
+// An app with a Sentry SDK needs the project's DSN; the agent's project list is where it reads it.
+async function sentryDsnFromList(app,project,key,done) {
+ const dsn=new URL(done(await app.call('spool.projects.list')).items.find(row=>row.id===project).sentry_dsn);
+ assert.equal(dsn.username,'INGEST_KEY','Spool does not hold the key');
+ const event={event_id:randomUUID().replaceAll('-',''),platform:'ruby',release:'kiosk-sentry-1',exception:{values:[{type:'KeyError',value:'key not found',
+  stacktrace:{frames:[{filename:'lib/kiosk.rb',abs_path:'/srv/kiosk/releases/1/lib/kiosk.rb',lineno:4,function:'pay',in_app:true}]}}]}};
+ const send=changed=>app.request(`/api${dsn.pathname}/store/?sentry_version=7&sentry_key=${key}`,'POST',{...event,...changed},{Cookie:''});
+ assert.equal((await send({})).status,200);
+ const later=structuredClone(event.exception);later.values[0].stacktrace.frames[0].abs_path='/srv/kiosk/releases/2/lib/kiosk.rb';
+ assert.equal((await send({event_id:randomUUID().replaceAll('-',''),release:'kiosk-sentry-2',exception:later})).status,200);
+ const rows=(await app.json(`/api/projects/${project}/issues`)).filter(row=>row.title.startsWith('KeyError'));
+ assert.deepEqual(rows.map(row=>row.count),[2],'The next release folder is the same error');
+}
+
 // One more browser address, decided by the company's rule for security changes.
 async function allowAnotherWebsite(app,{projectId:project,release,build},key,{call,done,refusal}) {
  const tool='spool.projects.allow_origin',website='https://staging.kiosk.example',rule=answer=>({...autonomousPolicy(),rules:[{id:'company',class:'*',do:'autonomous'},{id:'settings',class:'security',...answer}]});
@@ -197,6 +211,7 @@ async function agentCreatedProject() {
   done(await call('spool.projects.connect',second));
   await customerCapture(app,kiosk.key,second);
   assert.deepEqual(done(await app.call('spool.projects.list')).items.map(row=>row.name).sort(),['Cedar Checkout','Cedar Kiosk']);
+  await sentryDsnFromList(app,next.id,kiosk.key,done);
   await allowAnotherWebsite(app,second,kiosk.key,{call,done,refusal});
 
   const deploy=randomBytes(32).toString('hex'),params={project,kind:'deploy',keySha256:digest(deploy),name:'Build'};
