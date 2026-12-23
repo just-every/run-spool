@@ -144,13 +144,14 @@ erasing the project removes them.
   told someone about a crawler or a browser extension that Spool leaves out.
 - `same`: both kept one problem and told someone equally often. Both can be wrong.
 - `null`: the two cannot be ranked, for example when Spool joins problems the old
-  service kept apart. Read the `note` and ask the owner.
+  service kept apart, or quiet hours held an alert and you gave no `alertTimes`. Read the `note` and ask the owner.
 
 An alert counts when a rule that has a working place to send to picks it up,
 once however many people and places it goes to. Count the old service's `alerts` the
 same way. Give `alertTimes` when you know them: a rule about how often an error
 happens sends when its window ends, which can be later than the old service did.
-An alert that the project's quiet hours hold counts as not sent.
+An alert that the project's quiet hours hold counts when they end. With `alertTimes`,
+a problem the old service told someone about in the night then reads as `old`.
 
 Spool does not watch checks or scheduled jobs, so a case with `kind: "check"`
 reads as nobody told. When its `id` or `title` is the monitor slug of a job

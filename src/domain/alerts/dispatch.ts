@@ -1,5 +1,5 @@
 import { destinations, findDestination } from './destinations.server';
-import { holdAlerts, expireSnoozes } from './snoozes';
+import { holdAlerts, expireSnoozes, releaseQuietHours } from './snoozes';
 import type { webhookService } from './webhook.server';
 import { dispatchBoundMail, dispatchMail, recoverMail } from './mail';
 import { blockIntent, blockReason, expandMailIntents } from './mail-expansion';
@@ -137,7 +137,7 @@ async function expandProjectAlerts(env:AlertEnvironment,project:string,intents:P
 }
 
 // D1 calls held back for the run's mail delivery and history; one project's expansion; one webhook attempt.
-const deliveryCalls=6,projectCalls=3,webhookCalls=20;
+const deliveryCalls=6,projectCalls=3,webhookCalls=20,releaseCalls=4;
 export type Fits=(unit:string,calls:number)=>boolean;
 export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:ScheduledDue,work:ScheduledAlertWork) {
  const started=Date.now(),now=()=>Math.max(Date.now(),scheduledTime+Date.now()-started);
@@ -161,6 +161,8 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
  // A newly activated metric has no state and is evaluated in this minute.
  const metricsChanged=(due.metrics||due.importedRules)&&await (await import('./metrics')).evaluateMetrics(metered,scheduledTime);
  const newAlerts=spikesChanged||metricsChanged;
+ // What this releases is sent by the next minute's run.
+ const released=due.releaseQuiet&&await releaseQuietHours(metered,scheduledTime,()=>fits('release',releaseCalls));
  if(due.hold||newAlerts&&due.holdsConfigured)await holdAlerts(metered,scheduledTime);
  const dispatch=due.expand||due.webhooks||newAlerts;
  const projects=dispatch?(await s(metered.DB,`SELECT project FROM (SELECT DISTINCT project FROM alert_intents INDEXED BY alert_intents_unexpanded WHERE expanded=0 AND state IN ('pending','blocked') UNION SELECT DISTINCT project FROM alert_mail_jobs INDEXED BY alert_mail_jobs_active WHERE state IN ('queued','sending') UNION SELECT DISTINCT substr(namespace,7) project FROM integration_deliveries WHERE state IN ('queued','sending')) ORDER BY CASE WHEN project>? THEN 0 ELSE 1 END,project LIMIT 20`,due.last_project).all<{project:string}>()).results:[];
@@ -191,7 +193,7 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
   if(!mailOnly||due.webhooks)await advanceProject(metered.DB,project).run();
  }
  if(due.mail||expandedMail)remote+=await work.deliverMail(now(),Math.max(deliveryCalls-1,left()-1));
- const changed=!!(due.history||due.recoverMail||due.providerEvents||due.hold||due.mail||deliveryChanged||newAlerts);
+ const changed=!!(due.history||due.recoverMail||due.providerEvents||due.hold||due.mail||deliveryChanged||released||newAlerts);
  if(changed)await synchronizeHistory(metered,now(),true);
  return changed;
 }

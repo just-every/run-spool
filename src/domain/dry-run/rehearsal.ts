@@ -1,6 +1,7 @@
 import { Context } from 'hono';
 import { admitEvent, type IngestScope } from '../admission';
-import { holdAlerts } from '../alerts/snoozes';
+import { holdAlerts, releaseQuietHours } from '../alerts/snoozes';
+import { quietRelease } from '../alerts/types';
 import { evaluateSpikes } from '../alerts/spikes';
 import { randomAuditLabel } from '../audit/identity';
 import { runAuditScope } from '../audit/context';
@@ -29,7 +30,8 @@ export type Outcome = {
  item: number; at: number; times: number; event: string | null; outcome: string; reason: string | null; issue: string | null;
  environment: string | null; level: string | null; place: string | null; column: number | null; framed: number;
 };
-export type RehearsedAlert = { issue: string; kind: string; at: number; event: string | null; start: number | null; held: number; rules: string[] };
+/** `at` is when the alert was raised. `held` is when quiet hours ended, for one they held until then. */
+export type RehearsedAlert = { issue: string; kind: string; at: number; event: string | null; start: number | null; held: number | null; rules: string[] };
 /** `reopened` is each archive that ended by itself, and `unrouted` each alert no rule passed on. */
 export type Rehearsed = { outcomes: Outcome[]; alerts: RehearsedAlert[]; unrouted: { kind: string; at: number; event: string | null }[]; decisions: Decided[]; reopened: { issue: string; at: number }[] };
 
@@ -53,6 +55,8 @@ export function openRehearsal(storage: DurableObjectStorage, run: Rehearsal, see
   sql.exec('UPDATE alert_cursors SET next_start=(SELECT CAST(?/r.window_ms AS INTEGER)*r.window_ms FROM alert_rules r WHERE r.id=rule_id)', run.from);
   sql.exec('CREATE TABLE dry_run_outcomes(item INTEGER,at INTEGER,times INTEGER,event TEXT,outcome TEXT,reason TEXT,issue TEXT,environment TEXT,level TEXT,place TEXT,column INTEGER,framed INTEGER)');
   sql.exec('CREATE TABLE dry_run_decisions(item INTEGER,at INTEGER,action TEXT,applied INTEGER)');
+  sql.exec('CREATE TABLE dry_run_clock(released INTEGER)');
+  sql.exec('INSERT INTO dry_run_clock VALUES(0)');
   create(['index', 'view', 'trigger']);
  });
 }
@@ -73,6 +77,18 @@ async function settleAlerts(storage: DurableObjectStorage, env: { DB: D1Database
  storage.sql.exec("UPDATE alert_intents SET expanded=1,state='queued' WHERE state='pending'");
 }
 
+/** Send on what quiet hours held, at each quarter hour the live schedule would look, up to `time`. */
+async function endQuietHours(storage: DurableObjectStorage, env: { DB: D1Database; AUTH_ORIGIN: string }, time: number) {
+ for (;;) {
+  const { last } = storage.sql.exec<{ last: number | null }>(`SELECT MAX(released,(SELECT MIN(created) FROM alert_suppressed WHERE released_at IS NULL)) last FROM dry_run_clock`).one();
+  if (last === null) return;
+  const next = (Math.floor(last / 900000) + 1) * 900000;
+  if (next > time) return;
+  if (await releaseQuietHours(env, next)) await settleAlerts(storage, env, next);
+  storage.sql.exec('UPDATE dry_run_clock SET released=?', next);
+ }
+}
+
 /** Judge every alert window that has closed by `time`. The minute schedule does
  * this live; a window in which nothing arrived has no issue to judge. */
 async function closeWindows(storage: DurableObjectStorage, env: { DB: D1Database; AUTH_ORIGIN: string }, time: number) {
@@ -82,6 +98,7 @@ async function closeWindows(storage: DurableObjectStorage, env: { DB: D1Database
    FROM alert_rules r WHERE r.id=alert_cursors.rule_id)`, time);
   const { due } = storage.sql.exec<{ due: number | null }>(`SELECT MIN(c.next_start+r.window_ms) due
    FROM alert_cursors c JOIN alert_rules r ON r.id=c.rule_id AND r.revision=c.revision AND r.enabled=1`).one();
+  await endQuietHours(storage, env, Math.min(due ?? time, time));
   if (due === null || due > time) return;
   if ((await evaluateSpikes(env, due, '', 50)).changed) await settleAlerts(storage, env, due);
  }
@@ -140,6 +157,8 @@ export async function finishRehearsal(storage: DurableObjectStorage, run: Rehear
  const env = { DB: scratchDatabase(storage), AUTH_ORIGIN: run.origin };
  await endArchives(storage, env, run.to);
  await closeWindows(storage, env, run.to);
+ // An alert held as the period ends is still sent the next morning.
+ await endQuietHours(storage, env, run.to + quietRelease);
  return {
   decisions: storage.sql.exec<Decided>('SELECT * FROM dry_run_decisions ORDER BY rowid').toArray(),
   unrouted: storage.sql.exec<{ kind: string; at: number; event: string | null }>(`SELECT kind,created at,json_extract(payload,'$.trigger.event') event FROM alerts a
@@ -148,8 +167,8 @@ export async function finishRehearsal(storage: DurableObjectStorage, run: Rehear
   outcomes: storage.sql.exec<Outcome>('SELECT * FROM dry_run_outcomes ORDER BY rowid').toArray(),
   // An alert counts once a rule that is on has picked it up, however many places it goes to.
   alerts: storage.sql.exec<Omit<RehearsedAlert, 'rules'> & { rules: string }>(`SELECT a.issue,a.kind,a.created at,json_extract(a.payload,'$.trigger.event') event,json_extract(a.payload,'$.window.decision.start') start,
-    NOT EXISTS(SELECT 1 FROM alert_intents i WHERE i.alert_id=a.id AND i.state<>'snoozed') held,
-    (SELECT json_group_array(rule_id) FROM (SELECT i.rule_id FROM alert_intents i WHERE i.alert_id=a.id AND i.state<>'snoozed' ORDER BY i.rule_id)) rules
+    (SELECT MAX(x.released_at) FROM alert_intents i JOIN alert_suppressed x ON x.delivery_id=i.id WHERE i.alert_id=a.id) held,
+    (SELECT json_group_array(rule_id) FROM (SELECT i.rule_id FROM alert_intents i WHERE i.alert_id=a.id ORDER BY i.rule_id)) rules
    FROM alerts a WHERE EXISTS(SELECT 1 FROM alert_intents i WHERE i.alert_id=a.id) ORDER BY a.created`).toArray().map(alert => ({ ...alert, rules: JSON.parse(alert.rules) as string[] })),
  };
 }

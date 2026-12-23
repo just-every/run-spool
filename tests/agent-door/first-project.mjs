@@ -227,6 +227,7 @@ async function agentCreatedProject() {
 /** A dry run reaches nobody. The live rule that mails the owner decides the
  * replay, and only the saved comparison and the door's own records change. */
 async function dryRunReachesNobody(app) {
+ await app.json('/api/projects/checkout/alerting/digest-settings','PUT',{timezone:'Australia/Brisbane',destination:null,daily:false,weekly:false,personal_daily:false,personal_weekly:false,hour:9,quiet_start:22,quiet_end:7});
  const names=(await app.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'").all()).results.map(row=>row.name)
   .filter(name=>!name.startsWith('agent_door_')&&!['dry_runs','audit_actor_links'].includes(name));
  const live=async()=>{const rows=await app.DB.batch(names.map(name=>app.DB.prepare(`SELECT * FROM "${name}"`)));return Object.fromEntries(names.map((name,index)=>[name,rows[index].results]));};
@@ -236,12 +237,14 @@ async function dryRunReachesNobody(app) {
   {id:'OLD-1',title:'RangeError: Invalid tide date',alerts:1,events:[event('2026-03-31T09:30:00+10:00',7)]},
   {id:'OLD-2',title:'RangeError: Invalid tide date again',alerts:0,events:[event('2026-03-31T09:40:00+10:00',7),event('2026-03-31T10:30:00+10:00',7)]},
   {id:'OLD-3',title:'Home page is down',kind:'check',at:'2026-03-04T00:00:00Z',count:9,alerts:9},
+  {id:'OLD-4',title:'RangeError: Payment failed at night',alertTimes:['2026-03-05T02:10:00+10:00'],events:[event('2026-03-05T02:10:00+10:00',90)]},
  ]},{scope:'spool:projects'});
  assert.equal(answer.isError,false,JSON.stringify(answer._meta?.['com.runeditrun/error']));
  const {basis,cases,examples,url}=answer.structuredContent;
- assert.deepEqual([basis,cases,examples.map(row=>[row.title,row.better])],['replay',3,
-  [['Home page is down','old'],['RangeError: Invalid tide date','same'],['RangeError: Invalid tide date again','same']]]);
- assert.match(examples[1].new,/^One issue, shared with 1 other problem here\. Told someone once at 2026-03-30 23:30 UTC\.$/,'The live rule decided');
+ assert.deepEqual([basis,cases,examples.map(row=>[row.title,row.better])],['replay',4,
+  [['Home page is down','old'],['RangeError: Payment failed at night','old'],['RangeError: Invalid tide date','same'],['RangeError: Invalid tide date again','same']]]);
+ assert.match(examples[1].new,/Told someone once at 2026-03-04 21:00 UTC\.$/,'An alert quiet hours held reaches someone when they end');
+ assert.match(examples[2].new,/^One issue, shared with 1 other problem here\. Told someone once at 2026-03-30 23:30 UTC\.$/,'The live rule decided');
  // What the team decided is replayed too, and a website the project does not list is refused as it is live.
  const page={platform:'javascript',page:'https://partner.example/tides'},known={...event('2026-03-02T09:00:00Z',9),type:'TideError'};
  const second=await app.call('spool.projects.dry_run',{project:'checkout',from:'2026-03-01T00:00:00Z',to:'2026-03-31T00:00:00Z',source:'Old tracker',idempotency_key:randomUUID(),cases:[
@@ -258,7 +261,7 @@ async function dryRunReachesNobody(app) {
  assert.deepEqual(await live(),before,'No live row changed');
  await app.schedule(Date.now());
  assert.equal(app.relay.length,sent,'Nobody was told');
- assert.equal((await app.json('/api'+new URL(url).pathname)).all.length,3,'Every case stays readable');
+ assert.equal((await app.json('/api'+new URL(url).pathname)).all.length,4,'Every case stays readable');
 }
 
 export async function firstProject() {

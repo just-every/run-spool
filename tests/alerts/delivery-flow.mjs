@@ -87,6 +87,11 @@ export async function deliveryFlow(inbox){
   await app.json('/api/ingest/other','POST',event('quiet-hours'),{Authorization:'Bearer '+otherKey.key});assert.equal((await app.json(otherBase+'/controls')).held.filter(h=>!h.released_at).length,1);assert.equal((await app.request(otherBase+'/held/release','POST',{})).status,400);
   await app.request('/api/ingest/other','POST',{version:1,eventId:'quiet-loss'},{Authorization:'Bearer '+otherKey.key});await app.schedule(nextMorning);
   const otherDigest=(await app.json(otherBase+'/controls')).digests.find(d=>d.kind==='daily');assert.ok(otherDigest.body.includes('Held alert backlog: 1'));assert.ok((await app.json('/api/projects/other/follow-up')).rows.some(a=>a.reason.startsWith('capture_loss_')));
+  // Once the quiet hour is over the held alert is mailed by itself, once.
+  const quietEnd=(Math.floor(Date.now()/3600000)+1)*3600000,quietMail=async()=>(await app.json(otherBase+'/deliveries')).filter(d=>d.channel==='mail').map(d=>d.state);
+  await app.schedule(quietEnd-60000);assert.deepEqual(await quietMail(),['snoozed']);
+  for(const minute of [0,1,2])await app.schedule(quietEnd+minute*60000);
+  assert.deepEqual(await quietMail(),['accepted']);assert.equal((await app.db.prepare("SELECT COUNT(*) n FROM alert_mail_attempts a JOIN alert_intents i ON i.id=a.delivery_id WHERE i.project='other'").first()).n,1);assert.equal((await app.json(otherBase+'/controls')).held.filter(h=>!h.released_at).length,0);
   // Current event/settings/snooze stores round-trip as inert investigation data.
   const archived=await (await app.request('/api/archive')).text();
   const preview=await app.json('/api/projects/web/erasure');let erased=await app.json('/api/projects/web/erasure','POST',{confirm:'web',planHash:preview.planHash});

@@ -5,7 +5,7 @@ import type { AlertEnvironment } from './domain/alerts/types';
 
 const alertStages = [
  'recoverMail', 'snoozes', 'providerEvents', 'importedRules', 'spikes', 'transactions',
- 'metrics', 'hold', 'expand', 'webhooks', 'mail', 'history',
+ 'metrics', 'releaseQuiet', 'hold', 'expand', 'webhooks', 'mail', 'history',
 ] as const;
 
 export async function scheduled(event: ScheduledController, bindings: Bindings & AlertEnvironment, execution: ExecutionContext) {

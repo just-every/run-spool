@@ -35,6 +35,9 @@ function refusal(reason: string | null) {
 }
 const reasons: Record<string, string> = { new_issue: 'new error', regression: 'came back after it was resolved', reactivation: 'came back after it was reopened' };
 
+// Quiet hours send an alert on when they end.
+const heard = (alert: RehearsedAlert) => alert.held ?? alert.at;
+
 type Judged = { item: OldCase; given: number; seen: Outcome[]; issues: string[]; sent: RehearsedAlert[]; missed: number; row: Omit<Compared, 'number'> };
 
 /** Each old alert beside the nearest alert of Spool's that could be about the same moment. */
@@ -69,7 +72,7 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
  // An issue alert names the event that caused it. A frequency alert covers the events in its window.
  const raised = result.alerts.filter(alert => alert.event ? seen.some(event => event.event === alert.event)
   : seen.some(event => event.issue === alert.issue && event.at >= alert.start! && event.at < alert.at));
- const sent = raised.filter(alert => !alert.held), held = raised.filter(alert => alert.held);
+ const sent = raised.toSorted((a, b) => heard(a) - heard(b)), held = sent.filter(alert => alert.held);
  const told = item.alerts, counted = item.kind === 'error' ? n(item.count, 'event') : `Recorded ${times(item.count)}`;
  const row: Judged['row'] = {
   ref: item.ref, title: item.title, kind: item.kind, at: iso(item.at), link: item.link, better: null, new: '',
@@ -89,11 +92,10 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
    new: filters ? `Left out by this project’s filter “${filters.map(id => filterLabels[id]).join('”, “')}”. No issue and no alert.` : `Not kept: ${refusal(outcomes[0].reason) ?? 'Spool could not read its events'}.` } });
  }
  const shared = [...new Set(issues.flatMap(issue => [...members.get(issue)!]))].filter(other => other !== index);
- const earlier = result.alerts.find(alert => !alert.held && issues.includes(alert.issue));
+ const earlier = result.alerts.find(alert => issues.includes(alert.issue));
  const kept = issues.length > 1 ? `Split into ${n(issues.length, 'issue')}` : shared.length ? `One issue, shared with ${n(shared.length, 'other problem')} here` : 'One issue';
- row.new = `${kept}. ${sent.length ? `Told someone ${times(sent.length)}${sent.length > 1 ? ', first' : ''} at ${moment(sent[0].at)}.`
-  : held.length ? `Quiet hours held its alert at ${moment(held[0].at)} until someone releases it.` : 'No alert.'}`;
- if (sent.length) row.alerts = sent.map(alert => ({ at: iso(alert.at), to: alert.rules.map(rule => history.destinations[rule] ?? 'a place this project sends to'),
+ row.new = `${kept}. ${sent.length ? `Told someone ${times(sent.length)}${sent.length > 1 ? ', first' : ''} at ${moment(heard(sent[0]))}.` : 'No alert.'}`;
+ if (sent.length) row.alerts = sent.map(alert => ({ at: iso(heard(alert)), to: alert.rules.map(rule => history.destinations[rule] ?? 'a place this project sends to'),
   why: reasons[alert.kind] ?? `reached the limit of an alert rule in the ${minutes(alert.at - alert.start!)} before` }));
 
  const lost = outcomes.filter(event => event.outcome !== 'accepted' && event.outcome !== 'filtered');
@@ -101,7 +103,7 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
  const moved = issues.length > 1 && new Set(seen.map(event => event.place)).size === 1;
  const matched = item.toldAt && pair(item.toldAt, sent, history.reach);
  const missed = matched ? matched.filter(({ alert }) => !alert).length : Math.max(0, (told ?? 0) - sent.length);
- const late = Math.max(0, ...matched?.flatMap(({ at, alert }) => alert ? [alert.at - at] : []) ?? []), waits = sent.some(alert => alert.start !== null);
+ const late = Math.max(0, ...matched?.flatMap(({ at, alert }) => alert ? [heard(alert) - at] : []) ?? []), waits = sent.some(alert => alert.start !== null);
  const first = seen.reduce((a, b) => b.at < a.at ? b : a), later = seen.find(event => event.environment !== first.environment || event.level !== first.level);
  // A rule about how often needs every event and its time. A few of them prove only that it could have gone off.
  const partial = item.count - repeated > given, possible = waits ? [] : history.frequency.filter(({ metric, threshold }) => metric === 'count' ? item.count >= threshold : metric !== 'users' || item.count > threshold);
@@ -132,9 +134,9 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
  if (pressed) notes.push('The alert about its return counts on someone pressing Resolve in Spool. If a script or agent resolves it without saying how, a return in the same release tells nobody.');
  if (unmade.length) notes.push(`Your team had ${unmade.some(({ action }) => action.startsWith('archive')) ? 'silenced' : 'dealt with'} it before the first event given here. Spool starts without that, unless an import brings it.`);
  if (missed) for (const { kind, at } of result.unrouted.filter(alert => seen.some(event => event.event === alert.event)).slice(0, 2)) notes.push(`Spool marked it “${reasons[kind] ?? kind}” at ${moment(at)}, but no alert rule here passes that on.`);
- if (sent.length && held.length) notes.push(`Quiet hours held ${n(held.length, 'more alert')}.`);
- if (!sent.length && !held.length && !shared.length && issues.length === 1 && later) notes.push(`Spool decides once whether an issue is new, at its first event (${first.environment}, ${first.level}). The later ones (${later.environment}, ${later.level}) told nobody.`);
- if (!sent.length && earlier && shared.length) notes.push(`Spool had already told someone about that issue at ${moment(earlier.at)}.`);
+ if (held.length) notes.push(held.length === 1 ? `Quiet hours held the alert raised at ${moment(held[0].at)} until ${moment(held[0].held!)}.` : `Quiet hours held ${n(held.length, 'alert')} until they ended.`);
+ if (!sent.length && !shared.length && issues.length === 1 && later) notes.push(`Spool decides once whether an issue is new, at its first event (${first.environment}, ${first.level}). The later ones (${later.environment}, ${later.level}) told nobody.`);
+ if (!sent.length && earlier && shared.length) notes.push(`Spool told someone about that issue at ${moment(heard(earlier))}.`);
  if (lost.length) notes.push(`${total(lost).toLocaleString('en')} of ${n(given, 'event')} not kept${refusal(lost[0].reason) ? `: ${refusal(lost[0].reason)}` : ''}.`);
  if (repeated) notes.push(`${n(repeated, 'event')} came with an id that was here already. Spool keeps an id once.`);
  if (straddled) notes.push(`Spool counts in fixed windows of ${minutes(straddled.windowMs)}. These events fell across two of them, so neither reached ${limit(straddled)}.`);
@@ -149,7 +151,7 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
  else if (missed) row.better = partial || earlier && shared.length ? null : 'old';
  else if (late > 60000) row.better = 'old';
  // More alerts may be news or noise, and so may a split. Only the owner can say.
- else if (issues.length > 1 || told && sent.length > told || waits && !matched || sent.length > told && unmade.length) row.better = null;
+ else if (issues.length > 1 || told && sent.length > told || (waits || told && held.length) && !matched || sent.length > told && unmade.length) row.better = null;
  else row.better = sent.length > told ? 'new' : 'same';
  return Object.assign(done, { missed });
 }

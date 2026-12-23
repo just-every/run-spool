@@ -1,4 +1,4 @@
-import { holdable } from '../alerts/types';
+import { holdable, quietRelease } from '../alerts/types';
 import { waitingForSession, waitingForUser } from '../alerts/import-state';
 import { suppressionEligible } from '../suppression/eligible';
 import { staleExportSql } from '../archive-sweep';
@@ -71,6 +71,8 @@ const stages = {
  metrics: `EXISTS(SELECT 1 FROM alert_rules r JOIN alert_rule_configs cfg ON cfg.rule_id=r.id LEFT JOIN alert_metric_states m ON m.rule_id=r.id
   WHERE r.enabled=1 AND EXISTS(SELECT 1 FROM json_each(r.kinds) WHERE value='metric')
   AND (m.rule_id IS NULL OR m.revision<>r.revision OR m.window_end<=?3-CASE WHEN r.window_ms<=600000 THEN 60000 ELSE 300000 END))`,
+ // Every timezone starts its hours on a quarter hour. The five minutes after it leave room for many projects.
+ releaseQuiet: `?3%900000<300000 AND EXISTS(SELECT 1 FROM alert_suppressed WHERE released_at IS NULL AND reason='quiet_hours' AND created>?1-${quietRelease})`,
  holdsConfigured: `EXISTS(${heldProjects})`,
  hold: `EXISTS(SELECT 1 FROM alert_intents i WHERE i.project IN (${heldProjects}) AND (i.state<>'snoozed' AND ${holdable}
   OR i.state IN ('pending','blocked','queued') AND i.code IS NOT 'retention_removed'
