@@ -17,6 +17,7 @@ import { AgentHandoff } from './AgentHandoff';
 import { SentryIntake, CodeBlock } from './SdkSetup';
 import { MissingContent } from './NotFound';
 import { ErasureReceipt } from './ErasureReceipt';
+import { UndeliveredAlerts } from './UndeliveredAlerts';
 import { useDraft } from './shared';
 import type { useWorkspace } from './useWorkspace';
 
@@ -77,6 +78,7 @@ export function WorkspaceView({ workspace, data, renderAlerts }: { workspace: Re
         {notice && <p role="alert" className="callout status-notice">{notice}</p>}
         {!readOnly && !billing && route.view !== 'capture' && freshKey && freshKey.project === project && freshKey.path === route.pathname && <NewKeyDialog onDismiss={()=>setFreshKey(null)}>{freshKey.kind==='agent'?<AgentHandoff project={project} agentKey={freshKey.value} onDismiss={()=>setFreshKey(null)}/>:<><div data-secret="project-key"><CodeBlock label="Project key" code={freshKey.value}/></div>{freshKey.dsn&&<SentryIntake dsn={freshKey.dsn}/>}</>}</NewKeyDialog>}
         {erased && <ErasureReceipt receipt={erased.receipt} onContinue={() => { setErased(null); route.go(erased.next, 'issues'); }} />}
+        {route.view === 'issues' && !issueView && <UndeliveredAlerts projects={projects} />}
         {content}
       </>}
     </main>

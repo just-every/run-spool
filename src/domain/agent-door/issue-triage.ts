@@ -1,6 +1,7 @@
 import type { Bindings } from '../../auth/bindings';
 import { ToolRefusal, type ToolContext } from '../../modules/agent-door/index.ts';
 import { agentReadPath } from '../agent-access';
+import { withUndelivered } from '../alerts/undelivered';
 import { installerGrantId, installerPredicate } from './installer/authority';
 import { liveInstallerCredential } from './installer/listing';
 
@@ -47,5 +48,5 @@ export async function triageListing(env: Bindings, route: 'projects'|'credential
  if (route === 'credentials') return [credential];
  const row = await env.DB.prepare('SELECT id,name FROM projects WHERE id=?').bind(credential.projectId).first();
  if (!row) throw new ToolRefusal('not_found');
- return [row];
+ return withUndelivered(env.DB, [row]);
 }

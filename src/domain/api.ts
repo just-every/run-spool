@@ -11,6 +11,7 @@ import type { NativeAuthority } from './agent-door/native-authority';
 import { installerProjectKeys } from './agent-door/installer/listing';
 import { resolveMembership } from './members/resolver';
 import { memberProjects } from './members/resolver';
+import { undeliveredAlerts, withUndelivered } from './alerts/undelivered';
 import { memberRoutes } from './members/routes';
 import { reportRoutes } from './reports/routes';
 import { reportingRoutes } from './dashboards/routes';
@@ -173,7 +174,7 @@ api.route('/api/projects/:project/reproducers',reproducerRoutes);
 api.route('/api/projects/:project/fixes',fixRoutes);
 api.route('/api/projects/:project/commits',commitRoutes);
 api.route('/api/projects/:project/sentry-uploads',sentryUploadRoutes);
-api.get('/api/projects',async c=>c.json(await memberProjects(c.env.DB,c.get('session'))));
+api.get('/api/projects',async c=>c.json(await withUndelivered(c.env.DB,await memberProjects(c.env.DB,c.get('session')))));
 api.post('/api/projects', async c => {
  const agent = c.get('session').kind === 'agent', key = token(), devMinted = c.get('dev');
  const { id, name, prefix, statements } = await newProject(c.env.DB, await body(c), agent ? null : await hash(key), c.get('minter'), devMinted);
@@ -242,7 +243,11 @@ api.get('/api/projects/:project/outcomes',async c=>{
   const {captureKeys,recentCapture,rows}=await captureOutcomes(c.env.DB,c.req.param('project'),now());
   return c.json({captureKeys,recentCapture,window:'last 24 hours',coverage:'Server admission and SDK-reported client discards; unreported pre-transport loss remains unknown',rows:rows.map(outcomeProjection)});
 });
-api.get('/api/projects/:project/alerts',async c=>c.json((await stmt(c.env.DB,`SELECT a.*,(SELECT COUNT(*) FROM alert_history h WHERE h.project=a.project AND h.alert_id=a.id) delivery_count,(SELECT json_group_object(state,n) FROM (SELECT CASE WHEN h.code='mail_development' THEN 'local_only' ELSE h.state END state,COUNT(*) n FROM alert_history h WHERE h.project=a.project AND h.alert_id=a.id GROUP BY 1)) delivery_states,CASE WHEN EXISTS(SELECT 1 FROM alert_history h WHERE h.project=a.project AND h.alert_id=a.id) THEN 'configured' ELSE 'not_configured' END routing_state,${sharingSql('a.project')} commit_sharing FROM alerts a WHERE a.project=? ORDER BY a.created DESC,a.id LIMIT 100`,c.req.param('project')).all<any>()).results.map(row=>c.get('project')?alertProjection(row):ownerAlert(row))));
+api.get('/api/projects/:project/alerts',async c=>{
+ const project=c.req.param('project'),undelivered=(await undeliveredAlerts(c.env.DB,[project],now(),500)).get(project)?.alerts??[];
+ const facts=(alert:string)=>{const rows=undelivered.filter(row=>row.alert===alert).map(({channel,state,code,attempts,since,why,next})=>({channel,state,code,attempts,since,why,next}));return rows.length?{undelivered:rows}:{}};
+ return c.json((await stmt(c.env.DB,`SELECT a.*,(SELECT COUNT(*) FROM alert_history h WHERE h.project=a.project AND h.alert_id=a.id) delivery_count,(SELECT json_group_object(state,n) FROM (SELECT CASE WHEN h.code='mail_development' THEN 'local_only' ELSE h.state END state,COUNT(*) n FROM alert_history h WHERE h.project=a.project AND h.alert_id=a.id GROUP BY 1)) delivery_states,CASE WHEN EXISTS(SELECT 1 FROM alert_history h WHERE h.project=a.project AND h.alert_id=a.id) THEN 'configured' ELSE 'not_configured' END routing_state,${sharingSql('a.project')} commit_sharing FROM alerts a WHERE a.project=? ORDER BY a.created DESC,a.id LIMIT 100`,project).all<any>()).results.map(row=>({...c.get('project')?alertProjection(row):ownerAlert(row),...facts(row.id)})));
+});
 api.patch('/api/projects/:project/issues/:issue',async c=>{
   const b=await body(c),resolution=resolutionInput(b);if(!['open','acknowledged','resolved','suppressed'].includes(b.state)||!Number.isSafeInteger(b.revision))throw new Error('Invalid triage');
   const issue=await stmt(c.env.DB,'SELECT * FROM issues WHERE project=? AND id=?',c.req.param('project'),c.req.param('issue')).first<any>();if(!issue)return c.json({error:'Issue not found'},404);

@@ -1,8 +1,10 @@
 import { runtimeBindings } from '../../auth/bindings';
 import { ownerProjectRouter,ownerWrites,jsonBody } from '../owner-router';
 import { auditCommit } from '../audit/context';
+import { text } from '../agent-projection';
 import { findDestination } from '../alerts/destinations.server';
 import { isOncall } from '../alerts/oncall';
+import { undeliveredReason } from '../alerts/undelivered';
 import { requireReviewedTest } from '../alerts/destination-tests.server';
 import { IntegrationsRepository } from '../../modules/integrations/core/repository';
 import { D1SqlDatabase } from '../../modules/integrations/core/database';
@@ -20,9 +22,10 @@ routes.get('/',async c=>{
  const rows=(await s(db,'SELECT * FROM follow_up_attention WHERE project=? ORDER BY CASE WHEN state IN (\'completed\',\'canceled\') THEN 1 ELSE 0 END,due,id LIMIT 100',project).all<Attention>()).results;
  const enriched=[];
  for(const row of rows){
-  let attempts:any[]=[];
+  let attempts:any[]=[],alert:Record<string,unknown>|undefined;
   if(row.source==='alert'){
-   const history=await s(db,'SELECT channel FROM alert_history WHERE id=? AND project=?',row.source_id,project).first<any>();
+   const history=await s(db,"SELECT h.channel,h.state,h.code,h.created since,a.id,a.kind,a.issue,json_extract(a.payload,'$.title') title FROM alert_history h JOIN alerts a ON a.id=h.alert_id WHERE h.id=? AND h.project=?",row.source_id,project).first<any>();
+   if(history)alert={...history,title:text(history.title)||'Alert',...['pending','queued','sending','retrying','uncertain','blocked','rejected'].includes(history.state)?undeliveredReason(history):{}};
    attempts=history?.channel==='webhook'?await new IntegrationsRepository(new D1SqlDatabase(db),'spool.'+project).log(row.source_id):(await s(db,'SELECT number,started,finished,state,code FROM alert_mail_attempts WHERE delivery_id=? ORDER BY number',row.source_id).all()).results;
   }else if(row.source==='fix')attempts=(await s(db,'SELECT id,step,method,state,started,finished,due,evidence FROM follow_up_fix_steps WHERE project=? AND workflow=? ORDER BY started,id',project,row.source_id).all()).results;
   else attempts=(await s(db,'SELECT number,started,finished,state,code FROM follow_up_deployment_attempts WHERE project=? AND deployment=? ORDER BY number',project,row.source_id).all()).results;
@@ -35,7 +38,7 @@ routes.get('/',async c=>{
   const canReconcile=session.kind!=='agent'&&session.kind!=='reviewer'&&(session.operator.role==='owner'||session.membership?.role==='admin');
   const fix=canReconcile&&row.source==='fix'?await s(db,`SELECT issue,json_extract(grant_spec,'$.repository') repository,
    json_extract(grant_spec,'$.branch') branch,json_extract(grant_spec,'$.file.path') file FROM fix_workflows WHERE project=? AND id=?`,project,row.source_id).first():null;
-  enriched.push({...row,attempts,notices,...fix?{fix}:{}, capture_loss:captureLoss,held_alerts:held?.n??null});
+  enriched.push({...row,...alert?{alert}:{},attempts,notices,...fix?{fix}:{}, capture_loss:captureLoss,held_alerts:held?.n??null});
  }
  return c.json({alternate:{destination:alternateMember?'member:'+alternateMember.member:config?.destination??null,member:alternateMember?.member??null,channel:alternateMember?'mail':config?.channel??null,state:configured?'configured':alternateMember||config?.destination?'broken':'none',configured,label},rows:enriched});
 });

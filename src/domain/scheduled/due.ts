@@ -3,6 +3,7 @@ import { waitingForSession, waitingForUser } from '../alerts/import-state';
 import { pagesDue, peopleDue } from '../alerts/oncall-watch';
 import { suppressionEligible } from '../suppression/eligible';
 import { staleExportSql } from '../archive-sweep';
+import { currentRoute, unnamedFailure } from '../follow-up/route';
 
 // One statement records the tick and identifies which stages have work.
 // ?1 the scheduled time, ?2 the wall clock (never before the schedule), ?3 the scheduled minute,
@@ -96,9 +97,8 @@ const stages = {
  scheduledMail: `EXISTS(SELECT 1 FROM alert_scheduled_mail WHERE historical=0 AND (state='queued' OR state='running' AND updated+60000<=?1)) OR
   EXISTS(SELECT 1 FROM spool_team_mail WHERE historical=0 AND (state='queued' OR state='running' AND updated+60000<=?1))`,
  sendNotices: `EXISTS(SELECT 1 FROM follow_up_notices WHERE state='running' AND claim_until<=?1) OR
-  EXISTS(SELECT 1 FROM follow_up_notices n WHERE n.state='queued' AND n.next_at<=?1 AND n.attempts<4
-  AND (EXISTS(SELECT 1 FROM follow_up_settings c WHERE c.project=n.project AND c.destination=n.destination AND c.channel=n.channel AND NOT EXISTS(SELECT 1 FROM spool_follow_up_alternates m WHERE m.project=c.project))
-   OR EXISTS(SELECT 1 FROM spool_follow_up_alternates m WHERE m.project=n.project AND n.destination='member:'||m.member AND n.channel='mail'))
+  EXISTS(SELECT 1 FROM follow_up_notices n WHERE n.state='queued' AND n.next_at<=?1
+  AND ${currentRoute('n')}
   AND EXISTS(SELECT 1 FROM follow_up_attention a WHERE a.id=n.attention AND a.historical=0 AND a.state NOT IN ('completed','canceled')))`,
  erasure: `EXISTS(SELECT 1 FROM rer_erasure_operations WHERE phase<>'complete')`,
  retention: `EXISTS(SELECT 1 FROM projects p LEFT JOIN retention_policies policy ON policy.project=p.id LEFT JOIN retention_runs r ON r.project=p.id
@@ -111,7 +111,8 @@ const stages = {
   OR EXISTS(SELECT 1 FROM follow_up_attention WHERE historical=0 AND state NOT IN ('completed','canceled','uncertain')))`,
  notices: `${gate('follow_up_notices')} AND (
   EXISTS(SELECT 1 FROM follow_up_settings WHERE destination IS NOT NULL)
-  OR EXISTS(SELECT 1 FROM spool_follow_up_alternates))`,
+  OR EXISTS(SELECT 1 FROM spool_follow_up_alternates)
+  OR ${unnamedFailure})`,
  digests: `?6 AND (EXISTS(SELECT 1 FROM alert_digest_settings WHERE daily=1 OR weekly=1 OR personal_daily=1 OR personal_weekly=1)
   OR EXISTS(SELECT 1 FROM spool_team_digest_settings WHERE daily=1 OR weekly=1))`,
 };

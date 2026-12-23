@@ -5,6 +5,8 @@
 // invocations report back, so a burst of any size leaves the remainder queued
 // for the next run.
 export const alertCalls = 18;
+/** What a minute run may use when it starts another follow-up notice, and the most one notice takes. */
+export const runCalls = 48, noticeCalls = 12;
 
 export type CallMeter = {db: D1Database; used(): number};
 

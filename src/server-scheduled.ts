@@ -1,4 +1,5 @@
 import { scheduledDue, scheduledFollowUp } from './domain/scheduled/due';
+import { alertCalls, meterCalls, noticeCalls, runCalls } from './domain/scheduled/calls';
 import { runtimeBindings, type Bindings } from './auth/bindings';
 import { demoAlertWork } from './server-alert-work';
 import type { AlertEnvironment } from './domain/alerts/types';
@@ -11,37 +12,40 @@ const alertStages = [
 export async function scheduled(event: ScheduledController, bindings: Bindings & AlertEnvironment, execution: ExecutionContext) {
  const env = runtimeBindings(bindings) as Bindings & AlertEnvironment;
  const time = event.scheduledTime;
- const due = await scheduledDue(env.DB, time);
- let alertsChanged = false;
+ const meter = meterCalls(env.DB), metered = {...env, DB: meter.db};
+ const due = await scheduledDue(metered.DB, time);
+ let alertsChanged = false, alertsUsed = 0;
  // Accepted erasure jobs continue here after the client disconnects, even when
  // an earlier scheduled step fails.
  try {
   try {
-   if (due.deployments) await (await import('./domain/deployments/timeouts')).deploymentTimeouts(env,time);
+   if (due.deployments) await (await import('./domain/deployments/timeouts')).deploymentTimeouts(metered,time);
    if (alertStages.some(stage => due[stage])) {
     alertsChanged = true; // A failed dispatcher may already have committed work.
+    alertsUsed = alertCalls;
     const alertWork = env.RER_DEMO==='1' ? demoAlertWork(env) : execution.exports.SpoolAlertWork;
-    alertsChanged = await (await import('./domain/alerts/dispatch')).runAlerts(env,time,due,alertWork);
+    alertsChanged = await (await import('./domain/alerts/dispatch')).runAlerts(env,time,due,alertWork,calls => { alertsUsed = calls; });
    }
    if (due.replay) await (await import('./modules/agent-door/erasure')).expireReplayCalls({options:{db:env.DB},now:()=>time});
   } finally {
    // A broken dispatcher must not prevent independent operator follow-up.
-   if (due.retention) await (await import('./domain/retention-schedule')).scheduledRetention(env.DB,time,env);
-   if (due.suppression) await (await import('./domain/suppression/schedule')).scheduleSuppression(env,time);
+   if (due.retention) await (await import('./domain/retention-schedule')).scheduledRetention(metered.DB,time,metered);
+   if (due.suppression) await (await import('./domain/suppression/schedule')).scheduleSuppression(metered,time);
    const followUp = due.deployments || alertsChanged || due.retention || due.suppression
-    ? await scheduledFollowUp(env.DB,time) : due;
+    ? await scheduledFollowUp(metered.DB,time) : due;
    if (followUp.followUp || followUp.close) {
     const {scanFollowUp, closeFollowUp} = await import('./domain/follow-up/scan');
-    if (followUp.followUp) await scanFollowUp(env,time);
-    else await closeFollowUp(env,time);
+    if (followUp.followUp) await scanFollowUp(metered,time);
+    else await closeFollowUp(metered,time);
    }
-   if (due.digests) await (await import('./domain/alerts/digests')).queueDigests(env,time);
-   if (due.scheduledMail || due.digests || due.snoozes || due.oncall) await (await import('./domain/alerts/scheduled-mail')).scheduledMail(env,time);
+   if (due.digests) await (await import('./domain/alerts/digests')).queueDigests(metered,time);
+   if (due.scheduledMail || due.digests || due.snoozes || due.oncall) await (await import('./domain/alerts/scheduled-mail')).scheduledMail(metered,time);
    const queueFollowUp = followUp.notices || followUp.followUp;
    if (due.sendNotices || queueFollowUp) {
     const {queueNotices, dispatchNotices} = await import('./domain/follow-up/notices');
-    if (queueFollowUp) await queueNotices(env,time);
-    await dispatchNotices(env,time);
+    if (queueFollowUp) await queueNotices(metered,time);
+    // Notices take what the run has left; the rest go out with the next minute's run.
+    await dispatchNotices(metered,time,undefined,undefined,() => alertsUsed+meter.used()+noticeCalls <= runCalls);
    }
   }
  } finally {

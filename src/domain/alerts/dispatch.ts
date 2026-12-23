@@ -150,7 +150,8 @@ async function expandProjectAlerts(env:AlertEnvironment,project:string,intents:P
 // D1 calls held back for the run's mail delivery and history; one project's expansion; one webhook attempt.
 const deliveryCalls=6,projectCalls=3,webhookCalls=20,releaseCalls=4;
 export type Fits=(unit:string,calls:number)=>boolean;
-export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:ScheduledDue,work:ScheduledAlertWork) {
+/** `spent` hears how many D1 calls this took, private invocations included. */
+export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:ScheduledDue,work:ScheduledAlertWork,spent?:(calls:number)=>void) {
  const started=Date.now(),now=()=>Math.max(Date.now(),scheduledTime+Date.now()-started);
  // Every stage below counts its D1 calls here; private invocations report theirs back.
  const meter=meterCalls(env.DB),metered={...env,DB:meter.db};
@@ -214,6 +215,7 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
  if(due.mail||expandedMail)remote+=await work.deliverMail(now(),Math.max(deliveryCalls-1,left()-1));
  const changed=!!(due.history||due.recoverMail||due.providerEvents||due.hold||due.mail||deliveryChanged||released||newAlerts);
  if(changed)await synchronizeHistory(metered,now(),true);
+ spent?.(meter.used()+remote);
  return changed;
 }
 // The spike stage's floor: its rule list, one aggregate count and one commit, with room for one measured window.

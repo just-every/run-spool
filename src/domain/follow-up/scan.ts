@@ -99,6 +99,10 @@ export async function scanFollowUp(env:Environment,time:number) {
 export async function closeFollowUp(env:Environment,time:number) {
  await whenChanged(env.DB,'follow_up_close',time,async()=>{
  await env.DB.batch([
+  // An overdue send that ended without arriving is no longer merely late.
+  s(env.DB,`UPDATE follow_up_attention SET (state,reason)=(SELECT CASE h.state WHEN 'rejected' THEN 'failed' ELSE h.state END,COALESCE(h.code,'delivery_failed') FROM alert_history h WHERE h.id=source_id),updated=?,revision=revision+1
+  WHERE source='alert' AND historical=0 AND state='overdue' AND reason='send_overdue'
+  AND EXISTS(SELECT 1 FROM alert_history h WHERE h.id=source_id AND h.project=follow_up_attention.project AND h.state IN ('uncertain','blocked','rejected'))`,time),
   s(env.DB,`UPDATE follow_up_attention SET state='completed',updated=?,revision=revision+1 WHERE source='alert' AND state<>'completed'
   AND (source_id LIKE 'held:%' OR source_id LIKE 'snooze:%') AND (
   (source_id LIKE 'held:%' AND EXISTS(SELECT 1 FROM alert_suppressed x WHERE x.delivery_id=substr(source_id,6) AND substr(source_id,1,5)='held:' AND x.released_at IS NOT NULL)) OR
