@@ -180,14 +180,16 @@ async function silenceWhileItRepeats(app,project,{issue,again,another},{call,don
  const misnamed=refusal(await call('spool.alerts.read',{project_id:project}));
  assert.deepEqual([misnamed.code,misnamed.missing,misnamed.unknown],['invalid_arguments',['project'],['idempotency_key','project_id']]);
  // An untested destination cannot take the change, so nobody is asked to approve it.
- const [rule]=await app.json(`/api/projects/${project}/alerting/rules`),wanted={project,id:rule.id,name:rule.name,enabled:true,channel:rule.channel,destination:rule.destination,kinds:['new_issue','regression'],windowMs:rule.window_ms,threshold:rule.threshold,revision:rule.revision};
+ const [rule]=await app.json(`/api/projects/${project}/alerting/rules`),wanted={project,id:rule.id,name:rule.name,enabled:true,channel:rule.channel,destination:rule.destination,kinds:['new_issue','regression','spike'],windowMs:300000,threshold:25,revision:rule.revision};
  const preview=done(await call('spool.alerts.preview',wanted)),untested=refusal(await call('spool.alerts.update',{...wanted,previewToken:preview.token}));
  assert.equal(untested.code,'native_refused');assert.match(untested.reason,/Test this destination/);assert.match(untested.next,/spool\.alerts\.test/);
  // Once the address is tested, one approval starts the rule: its mails do not each wait for another one.
  const tested=done(await call('spool.alerts.test',{project,id:rule.destination}));
  await app.json(`/api/projects/${project}/alerting/destinations/${rule.destination}/review`,'POST',{testId:tested.id});
  const ready=done(await call('spool.alerts.preview',wanted));
- assert.equal((await approve(await call('spool.alerts.update',{...wanted,previewToken:ready.token}))).state,'executed');
+ const change25=await call('spool.alerts.update',{...wanted,previewToken:ready.token}),asked=await app.json('/agents/api/approvals/'+refusal(change25).approval.id);
+ assert.match(JSON.stringify(asked),/Many means at least 25 errors in 5 minutes/,'The owner sees the number they decide on');
+ assert.equal((await approve(change25)).state,'executed');
  const alerted=async()=>(await app.mail()).filter(message=>message.subject.endsWith('Kiosk printer is out of paper (PrinterError)')).length;
  assert.equal((await another()).status,200);
  for(let tries=0;tries<50&&!await alerted();tries++)await new Promise(resolve=>setTimeout(resolve,100));
