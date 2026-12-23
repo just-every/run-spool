@@ -5,6 +5,7 @@ import {assignedMemberSql} from './operators/assignment';
 import {readRetentionPolicy} from './retention-policy';
 import {affectedUsers} from './identities/read';
 import { agentSentryEvidence } from './sentry/agent-evidence';
+import { withReadableTimes } from './agent-door/readable-times';
 import { createRepositoryLinker } from './repository-links';
 import { admissionBasis, type GroupingRoute } from './bundle-grouping';
 import { observedDeployment } from './operators/deployments';
@@ -20,6 +21,8 @@ import { commitLinkSql, commitSharing, sharedCommit } from './commits/sharing';
 // Enough for ordinary ten-event diagnoses, yet a predictable single agent/tool
 // read. Count the entire UTF-8 JSON, including gaps and metadata, not JS units.
 export const PACKET_BYTE_CAP = 256 * 1024;
+// The longest HTTPS origin: scheme, a 253-character host name and a port.
+const ORIGIN_ROOM = 267;
 const EVENT_LIMIT = 10;
 const query = (db: D1Database, sql: string, ...args: any[]) => db.prepare(sql).bind(...args);
 type Gap = { code: string; reason: string; [key: string]: unknown };
@@ -190,8 +193,10 @@ export async function issuePacket(db: D1Database, project: string, id: string, r
   packet.bounds.includedEvents = included;
   packet.bounds.omittedEvents = omitted;
   packet.gaps = [...baseGaps, ...eventGaps(packet.events), ...(omitted ? [{ code: 'events_omitted', reason: `Only ${included} of ${totals.available} retained events are included; oldest events are omitted to honor the event limit and serialized UTF-8 byte cap.`, included, available: totals.available, omitted }] : [])];
-  const serialized = JSON.stringify(packet);
-  if (new TextEncoder().encode(serialized).byteLength <= PACKET_BYTE_CAP) return serialized;
+  // The agent door adds the issue's address and an ISO form beside each time.
+  // Measure what the agent receives, with room for the longest origin.
+  const received = {...withReadableTimes(packet), url: ' '.repeat(ORIGIN_ROOM) + packet.links.issue};
+  if (new TextEncoder().encode(JSON.stringify(received)).byteLength <= PACKET_BYTE_CAP) return JSON.stringify(packet);
   // Non-event metadata has bounded row counts and allowlisted bounded leaves.
   // Fail closed if future metadata expansion violates that invariant.
   if (!packet.events.length) throw new Error('Packet metadata exceeds byte cap');
