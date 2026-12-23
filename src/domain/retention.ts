@@ -58,18 +58,18 @@ export async function applyRetention(db: D1Database, project: string, cutoff: nu
  const selectedMatch="(events.id,events.occurrence) IN (SELECT json_extract(value,'$.id'),json_extract(value,'$.occurrence') FROM json_each(?))";
  const maps = (await statement(db, 'SELECT project,release,build,debug,occurrence FROM artifacts WHERE project=? AND created<?', project, limit?0:windows.artifacts).all()).results as Candidate[];
  // Only issues that lose an event change: each keeps its count less the removed events and
- // takes its headline from its earliest kept event, found by its (project,issue,received,id) index.
+ // takes its headline from its newest kept event, found by its (project,issue,received,id) index.
  const last = rows.at(-1), affected = [...new Set(rows.map(row => row.issue as string))];
- const firsts = last ? (await statement(db, `SELECT a.value issue,(SELECT json_array(e.id,e.occurrence,e.payload) FROM events e WHERE e.project=? AND e.issue=a.value AND (e.received,e.id)>(?,?) ORDER BY e.received,e.id LIMIT 1) first FROM json_each(?) a`, project, last.received, last.id, JSON.stringify(affected)).all()).results as { issue: string; first: string | null }[] : [];
+ const newest = last ? (await statement(db, `SELECT (SELECT json_array(e.id,e.occurrence,e.payload) FROM events e WHERE e.project=? AND e.issue=a.value AND (e.received,e.id)>(?,?) ORDER BY e.received DESC,e.id DESC LIMIT 1) event FROM json_each(?) a`, project, last.received, last.id, JSON.stringify(affected)).all()).results as { event: string | null }[] : [];
  // Resolve membership in the write transaction: a correction can move a
  // retained headline after this read. Never reattach its text to its old issue.
  const headlines: D1PreparedStatement[] = [];
- const kept = firsts.flatMap(row => { if (!row.first) return []; const [id, occurrence, payload] = JSON.parse(row.first), event = JSON.parse(payload); return [{ id, occurrence, title: scrub(event.type + ': ' + event.message) }]; });
+ const kept = newest.flatMap(row => { if (!row.event) return []; const [id, occurrence, payload] = JSON.parse(row.event), event = JSON.parse(payload); return [{ id, occurrence, title: scrub(event.type + ': ' + event.message) }]; });
  for (let offset = 0; offset < kept.length; offset += 50) {
   headlines.push(statement(db, `WITH headlines AS (
    SELECT e.issue,json_extract(candidate.value,'$.title') title FROM json_each(?) candidate CROSS JOIN events e
    WHERE e.project=? AND e.id=json_extract(candidate.value,'$.id') AND e.occurrence=json_extract(candidate.value,'$.occurrence')
-    AND e.id=(SELECT id FROM events WHERE project=e.project AND issue=e.issue ORDER BY received,id LIMIT 1)
+    AND e.id=(SELECT id FROM events WHERE project=e.project AND issue=e.issue ORDER BY received DESC,id DESC LIMIT 1)
   ) UPDATE issues SET title=(SELECT title FROM headlines WHERE issue=issues.id) WHERE project=? AND id IN (SELECT issue FROM headlines)${limit?` AND NOT ${importedAlgorithmSql('issues')}`:''}`, JSON.stringify(kept.slice(offset, offset + 50)), project, project));
  }
  const copies = await db.prepare(transferInventory).first<{ inventory: string }>();

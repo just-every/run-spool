@@ -126,7 +126,8 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
     const {statements:alertStatements,routing}=admissionAlerts(db,{alertId,project,issue,eventId:event.eventId,occurrence,release:event.release,build:event.build,sequence:0,time,origin:c.env.ALERT_PUBLIC_ORIGIN??c.env.AUTH_ORIGIN});
     const jobs=[spendKeyEvent(db,project,scope.keyHash),...privacy.jobs,...prepared.jobs,groupingPolicyFence(db,project,groupingRevision),
       ...(originGuard?[stmt(db,'INSERT INTO browser_origin_guards VALUES(?,?,?)',originGuard,project,scope.foreign)]:[]),
-      stmt(db,"INSERT INTO issues(id,project,fingerprint,algorithm,title,state,revision,count,first_seen,last_seen,resolved_seq,latest_release_seq) VALUES(?,?,?,?,?,?,0,0,?,?,?,?) ON CONFLICT(id) DO NOTHING",issue,project,fingerprint,algorithm,clean(event.type+': '+event.message),known?.state??'open',time,time,known?.resolved??null,known?.state==='resolved'?Math.max(known.resolved??0,known.latest??0):0),
+      // The newest message names the issue, also in the alert this event may raise. The identity stays.
+      stmt(db,"INSERT INTO issues(id,project,fingerprint,algorithm,title,state,revision,count,first_seen,last_seen,resolved_seq,latest_release_seq) VALUES(?,?,?,?,?,?,0,0,?,?,?,?) ON CONFLICT(id) DO UPDATE SET title=excluded.title WHERE title<>excluded.title",issue,project,fingerprint,algorithm,clean(event.type+': '+event.message),known?.state??'open',time,time,known?.resolved??null,known?.state==='resolved'?Math.max(known.resolved??0,known.latest??0):0),
       ...assignShortId(db,project,issue,time),
       ...(route?[
        stmt(db,'INSERT INTO grouping_routes VALUES(?,?,?,?) ON CONFLICT(project,fingerprint) DO NOTHING',project,route.fingerprint,route.issue,route.basis),

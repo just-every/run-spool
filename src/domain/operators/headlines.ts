@@ -8,7 +8,7 @@ export async function correctionHeadlines(db: D1Database, project: string, issue
   const event = await s(db, `SELECT e.payload FROM events e WHERE e.project=? AND
    COALESCE((SELECT json_extract(m.value,?) FROM json_each(?) m
     WHERE json_extract(m.value,'$.event')=e.id AND json_extract(m.value,'$.occurrence')=e.occurrence),e.issue)=?
-   ORDER BY e.received,e.id LIMIT 1`, project, undo ? '$.from' : '$.to', JSON.stringify(moves), issue).first<any>();
+   ORDER BY e.received DESC,e.id DESC LIMIT 1`, project, undo ? '$.from' : '$.to', JSON.stringify(moves), issue).first<any>();
   const payload = event ? JSON.parse(event.payload) : null;
   return [issue, payload ? scrub(payload.type + ': ' + payload.message) : '[no retained occurrences]'] as const;
  }));

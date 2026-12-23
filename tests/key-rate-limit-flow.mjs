@@ -116,7 +116,9 @@ export async function keyRateLimitFlow({req,json,worker,origin}) {
   await sdk.advance(3601000);await sdk.capture('synthetic-spool-sdk-recovered');
   assert.equal(count(await rows(),'accepted'),count(final,'accepted')+1,'unmodified SDK resumes after its clock passes the backoff deadline');
  }finally{await sdk.close();await sdk2.close()}
- const independent=await json(root+'/issues');assert.ok(independent.some(row=>row.title.includes('synthetic-spool-sdk-other')));assert.ok(!independent.some(row=>row.title.includes('synthetic-spool-sdk-backed-off')));
+ const independent=await json(root+'/issues'),kept=(await db.prepare('SELECT issue,payload FROM events WHERE project=?').bind(project.id).all()).results,issueOf=message=>kept.find(row=>row.payload.includes(message))?.issue;
+ assert.ok(issueOf('synthetic-spool-sdk-other'));assert.equal(issueOf('synthetic-spool-sdk-recovered'),issueOf('synthetic-spool-sdk-other'),'both SDKs throw at one place');assert.equal(issueOf('synthetic-spool-sdk-backed-off'),undefined);
+ assert.ok(independent.find(row=>row.id===issueOf('synthetic-spool-sdk-other')).title.includes('synthetic-spool-sdk-recovered'),'the newest message names the issue');assert.ok(!independent.some(row=>row.title.includes('synthetic-spool-sdk-backed-off')));
  const reconciled=await rows();assert.equal(count(reconciled,'accepted'),9);assert.equal(count(reconciled,'key_rate_limited'),13);assert.equal(count(reconciled,'invalid'),1);assert.equal(count(reconciled,'conflict'),1);assert.equal(independent.reduce((sum,row)=>sum+row.count,0),9);
  const reportWindow={from:Date.now()-3600000,to:Date.now()+1000};
  const report=await json('/api/reports?'+new URLSearchParams({projects:project.id,from:String(reportWindow.from),to:String(reportWindow.to),timeZone:'UTC'}));assert.equal(report.metadata.dropped.serverRefused,14,'reports include all thirteen key refusals plus the malformed capture');

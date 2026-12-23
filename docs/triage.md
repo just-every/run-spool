@@ -10,6 +10,10 @@ When one error repeats quickly, the SDK sends some of it and counts the rest:
 `8 · 28 more not sent` means at least 36 failures. The last few repeats are counted
 only once the error happens there again.
 
+An issue is named by the message of its newest event, here, in alerts and for agents.
+The message is no part of what makes an issue: a function that starts failing for
+another reason keeps its issue and shows the new reason. Each event keeps its own message.
+
 New issues and genuine regressions have visible badges. With **Priority first**
 selected, unseen alerts sort first within the loaded groups, with regressions
 before new issues within each viewing status. Opening an issue and successfully

@@ -25,6 +25,7 @@ import {agentRuntime} from './agent-door/runtime.mjs';
 import {issueQueue} from './agent-door/issue-queue.mjs';
 import {installerTriage} from './agent-door/installer-triage.mjs';
 import {issueRecurrence} from './agent-door/recurrence.mjs';
+import {agingIssue} from './agent-door/aging-issue.mjs';
 import {releaseImpact} from './agent-door/release-impact.mjs';
 import {reportedReference} from './agent-door/reference.mjs';
 import {scrubbingProposal} from './agent-door/scrubbing-proposal.mjs';
@@ -41,6 +42,7 @@ import {heldPolicy,autonomousPolicy,policyEnvelope} from '../src/modules/agent-d
 await installerTriage();
 await issueQueue();
 await issueRecurrence();
+await agingIssue();
 await releaseImpact();
 await reportedReference();
 await problemReport();
