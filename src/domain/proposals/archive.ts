@@ -108,7 +108,7 @@ function validateProposalExplanation(encoded:any,data:any,project:string,input:a
  list(review.ownership,20002);for(const value of review.ownership){fields(value,['issue','label']);issue(value.issue);if(value.label!==null)text(value.label,80);}
  fields(review.alerts,['rules','open','behavior']);text(review.alerts.behavior);list(review.alerts.rules,20);
  for(const rule of review.alerts.rules){
-  fields(rule,['id','revision','enabled','kinds','window_ms','threshold','window','issues']);text(rule.id,201);insist(integer(rule.revision) && rule.revision>=1 && [0,1].includes(rule.enabled) && integer(rule.window_ms) && rule.window_ms>=60000 && rule.window_ms<=86400000 && integer(rule.threshold) && rule.threshold>=2 && rule.threshold<=10000,'explanation alert rule');
+  fields(rule,['id','revision','enabled','kinds','window_ms','threshold','window','issues']);text(rule.id,201);insist(integer(rule.revision) && rule.revision>=1 && [0,1].includes(rule.enabled) && integer(rule.window_ms) && rule.window_ms>=60000 && rule.window_ms<=86400000 && integer(rule.threshold) && rule.threshold>=1 && rule.threshold<=10000,'explanation alert rule');
   const kinds=JSON.parse(rule.kinds);list(kinds,3);insist(kinds.length>0 && kinds.every((kind:any)=>['new_issue','regression','spike'].includes(kind)),'explanation alert kinds');
   window(rule.window);insist(rule.window.end-rule.window.start===rule.window_ms,'explanation alert window');list(rule.issues,20002);rule.issues.forEach((value:any)=>counter(value));
  }

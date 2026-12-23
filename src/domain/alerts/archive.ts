@@ -32,7 +32,7 @@ export function validateAlertArchive(data:any) {
  for(const r of data.alert_rules){
   shape(r,['id','project','revision','name','enabled','channel','destination','kinds','window_ms','threshold','created','updated']);
   label(r.id);label(r.destination);safe(r.name,100);assert(projects.has(r.project)&&!rules.has(r.id)&&r.enabled===0&&['mail','webhook'].includes(r.channel));
-  integer(r.revision,1);integer(r.created);integer(r.updated);integer(r.window_ms,60000);assert(r.window_ms<=86400000&&r.window_ms%60000===0);integer(r.threshold,2);assert(r.threshold<=10000);
+  integer(r.revision,1);integer(r.created);integer(r.updated);integer(r.window_ms,60000);assert(r.window_ms<=86400000&&r.window_ms%60000===0);integer(r.threshold,1);assert(r.threshold<=10000);
   const events=JSON.parse(r.kinds);assert(Array.isArray(events)&&events.length>0&&events.length<=kinds.length&&new Set(events).size===events.length&&events.every(k=>kinds.includes(k)));rules.set(r.id,r);
  }
  for(const p of projects)assert(data.alert_rules.filter((r:any)=>r.project===p).length<=20);
@@ -59,7 +59,7 @@ export function validateAlertArchive(data:any) {
   if(a.kind==='spike'){
    assert(p.release===null);shape(p.window,['start','end','durationMs','count','threshold',...p.window.decision?['decision']:[]]);if(p.window.decision)validateDecision(p.window.decision);shape(p.rule,['id','revision']);
    const r=rules.get(p.rule.id);assert(r?.project===a.project);integer(p.rule.revision,1);assert(p.rule.revision<=r.revision);
-   integer(p.window.durationMs,60000);assert(p.window.durationMs<=86400000&&p.window.durationMs%60000===0);integer(p.window.threshold,2);integer(p.window.count,p.window.decision?0:p.window.threshold);assert(p.window.count<=10000);
+   integer(p.window.durationMs,60000);assert(p.window.durationMs<=86400000&&p.window.durationMs%60000===0);integer(p.window.threshold,1);integer(p.window.count,p.window.decision?0:p.window.threshold);assert(p.window.count<=10000);
    const start=Date.parse(p.window.start),end=Date.parse(p.window.end);integer(start);assert(start%p.window.durationMs===0&&end-start===p.window.durationMs&&end===a.created&&new Date(start).toISOString()===p.window.start&&new Date(end).toISOString()===p.window.end);
   } else {shape(p.release,['name','build','sequence']);assert(p.release.name===''?p.release.sequence===0&&storedBuild(p.release.build)===p.release.build:data.releases.some((r:any)=>r.project===a.project&&r.name===p.release.name&&(r.build===p.release.build||(data.release_builds??[]).some((b:any)=>b.project===a.project&&b.release===r.name&&b.build===p.release.build))&&r.seq===p.release.sequence));}
  }

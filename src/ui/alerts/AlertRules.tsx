@@ -133,7 +133,7 @@ export function AlertRules({ project, rules, destinations, refresh }: Props) {
      {Object.entries(metrics).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
     </select></label>
     <Field label="Complete window (minutes)" type="number" required min={1} max={1440} value={windowMinutes} disabled={!!busy} onChange={e => change({ windowMinutes: Number(e.target.value) })}/>
-    <Field label={thresholdLabel} type="number" required min={2} max={metric === 'session_percent' ? 100 : 10000} value={threshold} disabled={!!busy} onChange={e => change({ threshold: Number(e.target.value) })}/>
+    <Field label={thresholdLabel} type="number" required min={metric === 'count' ? 1 : 2} max={metric === 'session_percent' ? 100 : 10000} value={threshold} disabled={!!busy} onChange={e => change({ threshold: Number(e.target.value) })}/>
 
    </>}
    <details className="form-more"><summary>Filters{filterLabels.length ? ` (${filterLabels.length})` : ''}</summary><div className="form-grid">
