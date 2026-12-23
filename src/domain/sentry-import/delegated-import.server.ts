@@ -5,7 +5,7 @@ import { authorized, schemaCurrent, doorFence, erasures, loadSnapshot, planRow }
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import type { ManagedBindings } from '../../editor/bindings';
 import { agentNamespace, doorDestination, doorKey, importLimits, importSource } from './door.server';
-import { runDelegatedImport } from './delegated-policy';
+import { runDelegatedImport, type Authorize } from './delegated-policy';
 import { removeSentryTarget, sentryTargets } from './targets';
 import { maintainImportShortIds, removeImportIssueShortIds } from './import-short-ids';
 import { delegatedRecovery } from './delegated-recovery';
@@ -50,7 +50,7 @@ export function delegatedToken(request: Request): string | null {
 }
 
 async function reviewedApply(admitted:DoorRequest,input:Record<string,unknown>,
- authorize:(classes:ClassAndFacts[])=>Promise<D1Sql>,approval:string):Promise<DoorRequest> {
+ authorize:Authorize,approval:string):Promise<DoorRequest> {
  if (typeof input.planId!=='string' || typeof input.reviewedFingerprint!=='string' || !/^[a-f0-9]{64}$/.test(input.reviewedFingerprint)) {
   throw new DoorError('review_fingerprint_required',400);
  }
@@ -73,7 +73,7 @@ async function reviewedApply(admitted:DoorRequest,input:Record<string,unknown>,
   if (access && access.facts.direction!=='widens') throw new DoorError('legacy_access_decision_changed',409);
   if (!access) classes.push({class:'access',facts:{measure:1,direction:'widens'}});
  }
- const policy=await authorize(classes);
+ const policy=await authorize(classes,undefined,{plan:row.id,fingerprint:row.fingerprint,binding:effects.binding});
  const {installationId,namespace}=admitted.access;
  const immutable={sql:`EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND installation_id=? AND namespace=?
   AND complete=1 AND fingerprint=? AND snapshot_hash=?)`,params:[row.id,installationId,namespace,row.fingerprint,row.snapshot_hash]};
