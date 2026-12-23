@@ -43,6 +43,13 @@ try {
    assert.deepEqual(JSON.parse(shortRule.kinds),['new_issue','regression'],'the short flow tells of returning errors too');
    const shortDest=(await app.json('/api/projects/web/alerting/destinations')).rows.find(row=>row.id===shortRule.destination);
    assert.ok(shortDest.test.reviewed_at,'Turn on records review of the actual passing test');
+   await app.db.prepare(`UPDATE alert_rules SET kinds='["new_issue"]' WHERE id=?`).bind(shortRule.id).run();
+   await page.getByRole('button',{name:'Refresh alerts',exact:true}).click();
+   const offer=page.getByRole('region',{name:`Returning errors: ${shortRule.name}`,exact:true});
+   await offer.getByRole('button',{name:'Add returning errors',exact:true}).click();
+   await page.getByRole('status').filter({hasText:'now also tells you when a fixed error comes back'}).waitFor();await offer.waitFor({state:'detached'});
+   const offered=(await app.json('/api/projects/web/alerting/rules')).find(row=>row.id===shortRule.id);
+   assert.deepEqual([offered.kinds,offered.config,offered.enabled],[shortRule.kinds,shortRule.config,1],'The offer adds returns and keeps the rest of the rule');
   }
   await page.screenshot({path:`docs/retained-verification/alert003/destinations-initial-${width}.png`,fullPage:true});
   await page.getByLabel('Destination name',{exact:true}).fill(`On call ${width}`);await page.getByLabel('Destination email',{exact:true}).fill(`oncall-${width}@example.com`);await page.getByRole('button',{name:'Add destination',exact:true}).click();

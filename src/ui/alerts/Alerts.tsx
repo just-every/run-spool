@@ -5,6 +5,7 @@ import {AlertControls} from './AlertControls';
 import {NeedsAttention} from './NeedsAttention';
 import { useEffect, useState } from 'react';
 import { AlertRules } from './AlertRules';
+import { MissedReturns } from './MissedReturns';
 import { AlertDestinations } from './AlertDestinations';
 import { AlertDeliveries } from './AlertDeliveries';
 import { alertApi, date, status } from './client';
@@ -30,6 +31,7 @@ export function Alerts({project,onIssue,mailSuppressed=false}:{project:string;on
  {error?<p className="callout" role="alert">{error}</p>:!ready?<p role="status">Loading saved alerts…</p>:<>
  {tab==='feed'&&<section className="evidence"><h2>Alert feed</h2><p>New issues, regressions, reactivations and configured window alerts from accepted evidence.</p>{!data.feed.length?<p>No alert facts have been recorded for this project.</p>:<ul className="alert-records">{data.feed.map((row:any)=>{const payload=row.payload?JSON.parse(row.payload):null;return <li key={row.id}><div><strong>{status(row.kind)}</strong><p>{payload?.title??'Issue evidence'}</p><p>{date(row.created)}{payload?.release?` · release ${payload.release.name}`:''}</p>{payload?.metric&&<p>{payload.metric.reason} · {payload.metric.from} → {payload.metric.to}</p>}{payload?.window&&!payload?.metric&&<p>{payload.window.count} accepted occurrences / {payload.window.durationMs/60000} minutes; threshold {payload.window.threshold}</p>}<p>{row.delivery_count?noticeStates(row.delivery_states):<>Nobody was told. <button className="text-button" onClick={()=>setTab('rules')}>Add an email alert</button></>}</p></div>{row.issue&&<button className="text-button" onClick={()=>onIssue(row.issue)}>Open issue</button>}</li>})}</ul>}{data.gaps.map((gap:any)=><p className="callout" key={gap.id}>Spike history unavailable after retention at {date(gap.created)}. A partial window was skipped.</p>)}</section>}
  {tab==='rules'&&<>
+ <MissedReturns key={project+'-returns'} project={project} rules={data.rules} refresh={refresh}/>
  <details className="alert-rule-management">
   <summary>Manage destinations and rules</summary>
   <AlertDestinations key={project+'-destinations'} project={project} rows={data.destinations.rows} configuration={data.destinations.configuration} refresh={refresh} onReviewed={destinationReviewed}/>

@@ -21,6 +21,7 @@ import { resolutionInput, type Resolution } from '../releases/resolution';
 import { retentionPreview, retentionWindows } from '../retention-policy';
 import { findDestination, destinationChoices } from '../alerts/destinations.server';
 import { requireReviewedTest } from '../alerts/destination-tests.server';
+import { agentAddsReturns } from '../alerts/rules';
 import { configSql, type AlertEnvironment } from '../alerts/types';
 import { internalRecipient } from './people';
 import { websiteOrigin } from '../origins';
@@ -117,10 +118,10 @@ const toolHelp:Record<string,string>={
  'spool.repairs.check':'Add the result of one check you ran on a repair, such as its test suite. It is kept as your claim, not as proof. Use the id and latest revision from spool.repairs.read.',
  'spool.deployments.read':'List which release and commit each environment has been recorded as running, and when. Use it to see whether a fix has gone out.',
  'spool.deployments.record':'Record that a registered release went live in an environment, with its commit and time. It deploys nothing. Register the release with spool.releases.record first.',
- 'spool.alerts.read':'List alert rules with their conditions, destination, revision and whether they are on. To see the alerts themselves use spool.notifications.read.',
+ 'spool.alerts.read':'List alert rules with their conditions, destination, revision and whether they are on. misses_returns is true for a rule that tells of new errors but not of a fixed error that comes back: tell the owner, and offer to add it with spool.alerts.update. To see the alerts themselves use spool.notifications.read.',
  'spool.alerts.destinations':'List where alerts can be sent: saved email, Slack and webhook destinations. Use an id from here as destination in spool.alerts.preview and spool.alerts.update.',
  'spool.alerts.preview':'See which past events a changed rule would have alerted on. Nothing is saved or sent. To turn the rule on, pass the returned token to spool.alerts.update as previewToken, with exactly the same rule.',
- 'spool.alerts.update':'Change a rule, or turn it on or off. Filters that a person set on the rule, such as a severity, stay as they are; only a person can change them, under Alerts, Rules. Send the whole rule with its revision from spool.alerts.read, and the token from spool.alerts.preview as previewToken when turning it on. A rule that is on sends real messages, so its destination needs a test (spool.alerts.test) that the owner has reviewed under Alerts, Rules; that also holds for the rule Spool made when the app was connected.',
+ 'spool.alerts.update':'Change a rule, or turn it on or off. Filters that a person set on the rule, such as a severity, stay as they are; only a person can change them, under Alerts, Rules. Send the whole rule with its revision from spool.alerts.read, and the token from spool.alerts.preview as previewToken when turning it on. To add returns to a rule with misses_returns, send it unchanged with regression added to kinds: that needs no preview or test. Messages of a rule you change are sent under your connection and stop with it. A rule that is on sends real messages, so its destination needs a test (spool.alerts.test) that the owner has reviewed under Alerts, Rules; that also holds for the rule Spool made when the app was connected.',
  'spool.alerts.test':'Send one real test message to a saved destination, by its id from spool.alerts.destinations. Use it before relying on that destination.',
  'spool.followups.read':'List work that has waited too long, and the backup destination told about it. Look here for overdue issues, failed alerts and stalled fixes.',
  'spool.followups.update':'Set the backup destination told when work waits too long, or clear it with null. Use an id from spool.alerts.destinations.',
@@ -262,7 +263,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      const prior=await env.DB.prepare('SELECT enabled FROM alert_rules WHERE project=? AND id=?').bind(a.project,a.id).first<any>();
      if(!prior)throw new ToolRefusal('not_found');
      // Nobody should be asked to approve a rule that its untested destination then refuses.
-     if(a.enabled&&!completed)try{await requireReviewedTest(env as Bindings&AlertEnvironment,String(a.project),String(a.destination),String(a.channel));}
+     if(a.enabled&&!completed&&!await agentAddsReturns(env as Bindings&AlertEnvironment,a))try{await requireReviewedTest(env as Bindings&AlertEnvironment,String(a.project),String(a.destination),String(a.channel));}
      catch(error){const reason=(error as Error).message;throw new ToolRefusal('native_refused',reason,{reason,next:'Send the test with spool.alerts.test. When it has arrived, the owner opens Alerts, Rules, Manage destinations and rules, and presses Review passing test. Then preview and send the rule again.'});}
      return prior.enabled||a.enabled?[{class:'live',facts:{measure:1,service:String(a.project)}}]:standard();
     }

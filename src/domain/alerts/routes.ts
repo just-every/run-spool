@@ -11,10 +11,10 @@ import { runtimeBindings } from '../../auth/bindings';
 import type { Bindings } from '../../auth/bindings';
 import { previewRule,previewGuard } from './preview';
 import { configSql } from './types';
-import { keepFilters, ruleInput } from './rules';
+import { keepFilters, missesReturns, onlyAddsReturns, ruleInput } from './rules';
 import { destinationChoices, findDestination } from './destinations.server';
 import { namespace, statement as s } from './types';
-import type { AlertEnvironment } from './types';
+import type { AlertEnvironment, Rule } from './types';
 import { IntegrationsRepository } from '../../modules/integrations/core/repository';
 import { D1SqlDatabase } from '../../modules/integrations/core/database';
 import type { SqlDatabase } from '../../modules/integrations/core/database';
@@ -60,7 +60,7 @@ routes.post('/destinations/:destination/test',async c=>c.json(await testDestinat
 routes.post('/destinations/:destination/review',async c=>c.json(await reviewTest(c.env,c.get('alertSession'),c.req.param('project')!,c.req.param('destination'),(await input(c)).testId)));
 routes.post('/rules/preview',async c=>c.json(await previewRule(c.env,c.get('alertSession'),c.req.param('project')!,await input(c))));
 routes.get('/decisions',async c=>c.json((await s(c.env.DB,`SELECT d.*,i.title issue_title,${primaryShortIdSql('i')} issue_short_id FROM alert_decisions d LEFT JOIN issues i ON i.id=d.issue AND i.project=d.project WHERE d.project=? ORDER BY d.end DESC,d.id LIMIT 100`,c.req.param('project')!).all()).results));
-routes.get('/rules',async c=>c.json((await s(c.env.DB,`SELECT r.*,${configSql} config,m.status metric_status,m.value metric_value,m.reason metric_reason,m.window_end metric_window_end FROM alert_rules r LEFT JOIN alert_metric_states m ON m.rule_id=r.id AND m.revision=r.revision WHERE r.project=? ORDER BY created,id`,c.req.param('project')!).all()).results));
+routes.get('/rules',async c=>c.json((await s(c.env.DB,`SELECT r.*,${configSql} config,m.status metric_status,m.value metric_value,m.reason metric_reason,m.window_end metric_window_end FROM alert_rules r LEFT JOIN alert_metric_states m ON m.rule_id=r.id AND m.revision=r.revision WHERE r.project=? ORDER BY created,id`,c.req.param('project')!).all<Rule>()).results.map(rule=>({...rule,misses_returns:missesReturns(rule)}))));
 routes.post('/rules',async c=>{
  const p=c.req.param('project')!,b=ruleInput(await input(c),c.env,p,false),id=crypto.randomUUID(),time=Date.now();
  await findDestination(c.env,p,b.destination,b.channel);
@@ -74,9 +74,24 @@ routes.post('/rules',async c=>{
   ...(testGuard?[testGuard]:[]),
  ]);return c.json({id,revision:1},201);
 });
+// The rule already sends to this place, so adding returns needs no new test or preview,
+// and what it has waiting, held by quiet hours or a snooze included, goes on under the new revision.
+async function addReturns(c:any,rule:Rule,kinds:string) {
+ const {project,id,revision}=rule,next=revision+1,time=Date.now(),change=crypto.randomUUID(),changed='EXISTS(SELECT 1 FROM audit WHERE id=?)';
+ await findDestination(c.env,project,rule.destination,rule.channel);
+ const results=await ownerBatch(c.env.DB,c.get('alertSession'),[
+  s(c.env.DB,'UPDATE alert_rules SET revision=revision+1,kinds=?,updated=? WHERE project=? AND id=? AND revision=? RETURNING revision',kinds,time,project,id,revision),
+  s(c.env.DB,`INSERT INTO audit SELECT ?,?,'alert_rule_revised',?,? WHERE changes()=1`,change,project,JSON.stringify({rule:id,revision:next}),time),
+  s(c.env.DB,`UPDATE alert_rule_configs SET revision=? WHERE rule_id=? AND ${changed}`,next,id,change),
+  s(c.env.DB,`UPDATE alert_cursors SET revision=? WHERE rule_id=? AND ${changed}`,next,id,change),
+  s(c.env.DB,`UPDATE alert_intents SET rule_revision=? WHERE project=? AND rule_id=? AND rule_revision=? AND code IS NOT 'retention_removed' AND ${changed}`,next,project,id,revision,change),
+ ]);
+ return results[0].results.length?c.json({id,revision:next}):c.json({error:'Revision conflict'},409);
+}
 routes.put('/rules/:rule',async c=>{
- const p=c.req.param('project')!,id=c.req.param('rule'),b=ruleInput(await keepFilters(c.env,p,id,await input(c)),c.env,p,true),time=Date.now(),change=crypto.randomUUID();
- const previousRevision=await s(c.env.DB,'SELECT revision FROM alert_rules WHERE project=? AND id=?',p,id).first<any>();if(previousRevision?.revision!==b.revision)return c.json({error:'Revision conflict'},409);
+ const p=c.req.param('project')!,id=c.req.param('rule'),raw=await input(c),b=ruleInput(await keepFilters(c.env,p,id,raw),c.env,p,true),time=Date.now(),change=crypto.randomUUID();
+ const current=await s(c.env.DB,`SELECT r.*,${configSql} config FROM alert_rules r WHERE r.project=? AND r.id=?`,p,id).first<Rule>();if(current?.revision!==b.revision)return c.json({error:'Revision conflict'},409);
+ if(onlyAddsReturns(current!,b,raw.config!==undefined))return addReturns(c,current!,b.kinds);
  const preview=await previewGuard(c.env,p,id!,b);
  let testGuard:D1PreparedStatement|null=null;
  if(b.enabled){await findDestination(c.env,p,b.destination,b.channel);testGuard=await requireReviewedTest(c.env,p,b.destination,b.channel)}

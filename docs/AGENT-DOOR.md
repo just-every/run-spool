@@ -177,6 +177,8 @@ An alert counts when a rule that has a working place to send to picks it up,
 once however many people and places it goes to. Count the old service's `alerts` the
 same way. Give `alertTimes` when you know them: a rule about how often an error
 happens sends when its window ends, which can be later than the old service did.
+When a return reached nobody because no rule passes it on, look for `misses_returns`
+in `spool.alerts.read`.
 An alert that the project's quiet hours hold counts when they end. With `alertTimes`,
 a problem the old service told someone about in the night then reads as `old`.
 

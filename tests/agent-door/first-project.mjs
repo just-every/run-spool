@@ -307,6 +307,33 @@ async function returnIsHeard(app,key,args) {
  assert.equal((await app.json(`/api/projects/${args.projectId}/alerts`))[0].kind,'regression');
 }
 
+/** An older rule keeps its scope until someone adds returns. An agent does it in one step, as far as
+ * company policy lets it change rules, and an alert that quiet hours hold is still sent afterwards. */
+async function agentAddsReturns(app,key,args) {
+ const project=args.projectId,relayed=()=>app.relay.length,hour=new Date().getUTCHours();
+ const quiet=(quiet_start,quiet_end)=>app.json(`/api/projects/${project}/alerting/digest-settings`,'PUT',{timezone:'UTC',destination:null,daily:false,weekly:false,personal_daily:false,personal_weekly:false,hour:9,quiet_start,quiet_end});
+ const listed=async()=>{const answer=await app.call('spool.alerts.read',{project});assert.equal(answer.isError,false);return answer.structuredContent.items[0];};
+ const add=async rule=>app.call('spool.alerts.update',{project,id:rule.id,name:rule.name,enabled:true,channel:rule.channel,destination:rule.destination,kinds:['new_issue','regression'],windowMs:rule.window_ms,threshold:rule.threshold,revision:rule.revision,idempotency_key:randomUUID()});
+ await quiet(null,null);
+ const before=relayed(),issue=await captureAgain(app,key,args);
+ await resolveIssue(app,project,issue);await captureAgain(app,key,args);
+ assert.equal(relayed(),before,'The older rule still tells of new errors only');
+ const rule=await listed();assert.equal(rule.misses_returns,true);
+ await quiet(hour,(hour+3)%24);
+ const fresh={version:1,eventId:randomUUID(),release:args.release,build:args.build,environment:'test',type:'RangeError',message:'Receipt sample',frames:[{file:args.website+'/receipt.js',line:8,column:1,function:'receipt'}]};
+ assert.equal((await app.request('/api/ingest/'+project,'POST',fresh,{Origin:args.website,Cookie:'',Authorization:'Bearer '+key})).status,201);
+ await app.schedule(Date.now());assert.equal(relayed(),before,'Quiet hours hold the new error');
+ await app.adopt({...autonomousPolicy(),rules:[{id:'company',class:'*',do:'blocked'}]});
+ assert.equal((await add(rule))._meta?.['com.runeditrun/error']?.code,'policy_blocked');
+ await app.adopt();
+ const added=await add(rule);assert.equal(added.isError,false,JSON.stringify(added._meta?.['com.runeditrun/error']));
+ const changed=await listed();assert.deepEqual([changed.misses_returns,changed.kinds,changed.revision],[false,'["new_issue","regression"]',rule.revision+1]);
+ await quiet(null,null);await app.schedule((Math.floor(Date.now()/900000)+1)*900000);await app.schedule(Date.now());
+ assert.equal(relayed(),before+1,'The held new error is sent under the changed rule');
+ await resolveIssue(app,project,issue);await captureAgain(app,key,args);await captureAgain(app,key,args);
+ assert.equal(relayed(),before+2,'The return is now told once');
+}
+
 /** A dry run reaches nobody. The live rule that mails the owner decides the
  * replay, and only the saved comparison and the door's own records change. */
 async function dryRunReachesNobody(app) {
@@ -419,6 +446,7 @@ export async function firstProject() {
   // A project set up by an earlier version keeps the rule it was given.
   await claimed.DB.prepare(`UPDATE alert_rules SET kinds='["new_issue"]' WHERE id=?`).bind(route.id).run();
   await dryRunReachesNobody(claimed);
+  await agentAddsReturns(claimed,key,args);
   const replay=await claimed.request('/auth/bootstrap','POST',{token:testSetupToken,displayName:'Different owner'});assert.equal(replay.status,409);
   assert.equal((await claimed.json('/api/projects/checkout/keys')).length,1);
   assert.deepEqual((await claimed.json('/api/projects/checkout/alerting/rules')).map(rule=>rule.id),[route.id]);
