@@ -5,7 +5,7 @@ import { alertApi } from './client';
 const testNotice = (test: {state:string;message:string}) => test.state !== 'passing'
  ? 'The test email failed. Check the address and try again.'
  : test.message.startsWith('Local development suppresses mail')
- ? 'No test email was sent. This copy runs on your computer.'
+ ? 'No test email was sent, and none will be: this copy runs on your computer.'
  : 'Your email service accepted the test. Check your inbox before turning on alerts.';
 
 /** The short path uses the same destination test, explicit review and preview gates.

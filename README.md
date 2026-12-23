@@ -55,6 +55,11 @@ export PATH="$HOME/.local/bin:$PATH"
 
 Repeat that PATH line in each new terminal if you want the shorter command. If you see 'command not found', run `~/.local/bin/rer cli path` and paste the line it prints.
 
+A copy on your computer collects and shows errors, with two limits:
+
+- **It sends no email.** An alert rule can be on, and its log fills, but nobody is mailed. Look at **Issues**, or [put Spool online](docs/HOSTED.md) to be told about new errors.
+- **It must be running to receive errors.** It stops after 12 hours without activity and when the computer restarts. To keep it up longer, start it with `--idle-timeout` and a number of seconds, for example `~/.local/bin/rer dev --host localhost --idle-timeout 2592000` for 30 days.
+
 To clone a specific release, set `SPOOL_TAG` to the tag shown on the GitHub release you chose, then run:
 
 ```sh
