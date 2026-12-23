@@ -197,7 +197,7 @@ async function silenceWhileItRepeats(app,project,{issue,again,another},{call,don
  const change25=await call('spool.alerts.update',{...wanted,previewToken:ready.token}),asked=await app.json('/agents/api/approvals/'+refusal(change25).approval.id);
  assert.match(JSON.stringify(asked),/one error happens at least 25 times within 5 minutes/,'The owner sees the number they decide on');
  assert.equal((await approve(change25)).state,'executed');
- const alerted=async()=>(await app.mail()).filter(message=>message.subject.endsWith('Kiosk printer is out of paper (PrinterError)')).length;
+ const alerted=async()=>(await app.mail()).filter(message=>message.subject.includes(': Kiosk printer is out of paper (PrinterError) (')).length;
  assert.equal((await another()).status,200);
  for(let tries=0;tries<50&&!await alerted();tries++)await new Promise(resolve=>setTimeout(resolve,100));
  assert.equal(await alerted(),1,'The rule the owner approved sends its mail');
@@ -212,7 +212,7 @@ async function silenceWhileItRepeats(app,project,{issue,again,another},{call,don
 async function waitingMailAsksAgain(app,{project,call,done,another}) {
  const external=(id,wait)=>app.adopt({...autonomousPolicy(),rules:[{id:'company',class:'*',do:'autonomous'},{id,class:'external',do:'approval',approver:['sponsor'],wait}]});
  const waiting=async()=>(await app.json('/agents/api/approvals')).approvals.filter(row=>row.state==='pending'&&row.tool==='spool.workers.alert_mail');
- const mails=async()=>(await app.mail()).filter(message=>message.subject.endsWith('Kiosk lid is open (LidError)')).length;
+ const mails=async()=>(await app.mail()).filter(message=>message.subject.includes(': Kiosk lid is open (LidError) (')).length;
  await app.adopt();
  const [rule]=await app.json(`/api/projects/${project}/alerting/rules`),wanted={project,id:rule.id,name:rule.name,enabled:true,channel:rule.channel,destination:rule.destination,kinds:['new_issue','regression','spike'],windowMs:300000,threshold:20,revision:rule.revision};
  done(await call('spool.alerts.update',{...wanted,previewToken:done(await call('spool.alerts.preview',wanted)).token}));
