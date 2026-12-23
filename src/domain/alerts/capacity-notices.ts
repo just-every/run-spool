@@ -29,10 +29,10 @@ type Refused = { name: string; period: string; rate_limited: number; key_rate_li
 
 function refusedText(row: Refused) {
  const total = row.rate_limited + row.key_rate_limited + row.budget;
- return [`${branding.name} refused errors in ${row.name}`,
+ return [`${branding.name} refused errors${row.key_rate_limited ? ' or traces' : ''} in ${row.name}`,
   `${number(total)} so far on ${row.period} (UTC). They are not kept.`,
   row.rate_limited && `${number(row.rate_limited)} came faster than the ${minuteBudget} a minute a project may send. Mend the error that comes most often, or let the SDK send only a part of them (sampleRate).`,
-  row.key_rate_limited && `${number(row.key_rate_limited)} errors or traces were over the limit set for their capture key.The limit is under Settings, Projects & keys.`,
+  row.key_rate_limited && `${number(row.key_rate_limited)} errors or traces were over the limit set for their capture key. The limit is under Settings, Projects & keys.`,
   row.budget && `${number(row.budget)} found the project full: it keeps ${number(kept)} errors. To take new ones again, ${remove}`,
   'Capture shows the count of the last 24 hours. This mail comes at most once a day for a project.'].filter(Boolean).join('\n');
 }
