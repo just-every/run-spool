@@ -127,14 +127,27 @@ alert rules. This happens in a temporary store that is emptied afterwards.
 It sends nothing, and changes no issue, event, count or alert in the project.
 
 The answer has `basis` (always `replay`), `period`, `ran_at`, `cases`,
-`headline`, up to five `measures`, up to 12 `examples` with the worst first, `not_compared`
-and `url`. In `better`, `old` means the old service did better, `new` means Spool
-did, and `null` means the two cannot be ranked. The page at `url` shows every
-case to anyone who can open the project. Spool keeps the ten newest dry runs of
-a project. Backups leave them out, and erasing the project removes them.
+`headline`, up to five `measures`, up to 12 `examples` with the worst first, up to 100
+`others` in short, `not_compared` and `url`. Each case has its `alerts`: when, why and
+where to. The page at `url` shows every case to anyone who can open the project.
+Spool keeps the ten newest dry runs of a project. Backups leave them out, and
+erasing the project removes them.
 
-An alert counts when a rule that has a working place to send to picks it up.
-One that the project's quiet hours hold counts as not sent.
+`better` compares what the two services did:
+
+- `old`: the old service told someone when Spool would not have, or told them
+  sooner, or Spool refused events, or Spool took a known error for a new one
+  because its line number moved.
+- `new`: Spool told someone where the old service told nobody.
+- `same`: both kept one problem and told someone equally often. Both can be wrong.
+- `null`: the two cannot be ranked, for example when Spool joins problems the old
+  service kept apart. Read the `note` and ask the owner.
+
+An alert counts when a rule that has a working place to send to picks it up,
+once however many people and places it goes to. Count the old service's `alerts` the
+same way. Give `alertTimes` when you know them: a rule about how often an error
+happens sends when its window ends, which can be later than the old service did.
+An alert that the project's quiet hours hold counts as not sent.
 
 One dry run takes up to 500 cases, 2,000 events and 1 MB. For more, use shorter
 periods. It cannot show an error that came back after someone fixed it, because

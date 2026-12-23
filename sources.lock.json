@@ -2907,7 +2907,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "5fe6f37fa4097c855fd174959918f68ca73e97abcd90675685fe3e4a4cdf6d4d",
+      "sha256": "01e8781f9b1b2f41f4ad225070c0dd6808a683b9743fbb391aef42c6f4699ade",
       "executable": false
     },
     "docs/agents.md": {
@@ -5879,7 +5879,7 @@
       "executable": false
     },
     "src/domain/agent-door/catalogue.mjs": {
-      "sha256": "b7a5e597a31d61736e7e0f3447a040e8346a89d00b8b8c7244f34daeb4f683f9",
+      "sha256": "e321ed17438d8c2d2cf147618586ca3c19d37cd4f8b2aa2ea621c31f19469b3c",
       "executable": false
     },
     "src/domain/agent-door/context.ts": {
@@ -6479,19 +6479,19 @@
       "executable": false
     },
     "src/domain/dry-run/history.ts": {
-      "sha256": "47e5e6588f5fbe78ea09f82b82d62471961bb79bb0ace58895f3efc0af1f5fe7",
+      "sha256": "3c0e790479227662c24dea05ebc2bd412223c626ffc386db8c3abab2fdf7044a",
       "executable": false
     },
     "src/domain/dry-run/rehearsal.ts": {
-      "sha256": "839e8e7c5bb938f96b3fe653b47185e4ef72951a46e9e00fcc97991660d11f68",
+      "sha256": "c5f2d57080c637c46d7f5834b65ddf439de8cd12a4f3294213b9c1e7b00b87ea",
       "executable": false
     },
     "src/domain/dry-run/report.ts": {
-      "sha256": "4a3f6bce43051f6bc9f44f749218298de5862c2ccb3d51c88f614cd3bee8f05c",
+      "sha256": "fbbb7df5cc7f978173008234df2e5146e5ce95cd57d1c0ba2e612c684b53890e",
       "executable": false
     },
     "src/domain/dry-run/routes.ts": {
-      "sha256": "d54ed37a5db90539b54a9dad7b5650305dd7a8d07a6de0bee5e55a7241719849",
+      "sha256": "e7a50c080e6f1ad2049b6ff5d388fb20eb9da42106b4515540a32cdc4ec45a59",
       "executable": false
     },
     "src/domain/dry-run/scratch.ts": {
@@ -11383,7 +11383,7 @@
       "executable": false
     },
     "src/ui/workbench/DryRunView.tsx": {
-      "sha256": "f052d8e2b21c202ec2bc5087b3410a934fa886539c59d8b1832502b5004a28d4",
+      "sha256": "ec3750e5e158e53ece956048cf2fa81a9876a86f23e36083abb8310a20169bb4",
       "executable": false
     },
     "src/ui/workbench/EmptyCapture.tsx": {

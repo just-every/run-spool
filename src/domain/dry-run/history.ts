@@ -10,16 +10,20 @@ import type { RehearsalEvent, Seed } from './rehearsal';
 
 export const caseKinds = ['error', 'check', 'performance', 'other'] as const;
 export type CaseKind = typeof caseKinds[number];
-/** One problem the old service recorded. `alerts` is how many times it told someone, when known. */
-export type OldCase = { ref?: string; title: string; kind: CaseKind; at: number; count: number; events: number; alerts?: number; link?: string };
+/** One problem the old service recorded. `alerts` is how many times it told someone, when known, and `toldAt` when that was. */
+export type OldCase = { ref?: string; title: string; kind: CaseKind; at: number; count: number; events: number; alerts?: number; toldAt?: number[]; link?: string };
 type Timed = { item: number; at: number; raw?: WireObject; event?: string };
 export type History = {
  source: string; from: number; to: number; cases: OldCase[]; events: Timed[]; outside: number; imported: number;
  connected: boolean; rules: number; unreachable: string[]; metricRules: number; receiving: boolean;
+ /** Where each rule sends, in its owner's words. */
+ destinations: Record<string, string>;
+ /** How far apart two alerts about one moment can be: Spool answers for a window when it ends. */
+ reach: number;
 };
 
 // One request holds this much, and one dry run finishes within its time.
-export const limits = { cases: 500, events: 2000, frames: 100 };
+export const limits = { cases: 500, events: 2000, frames: 100, alerts: 100 };
 const fail = (message: string): never => { throw new Error(message); };
 const s = (db: D1Database, sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
 
@@ -64,15 +68,16 @@ async function wireEvent(value: any, name: string, at: number, id: string): Prom
  return JSON.parse(JSON.stringify(wire));
 }
 
-type RuleAddress = { id: string; channel: string; destination: string };
-/** Whether live delivery could send this rule's alerts today. What throws here blocks the alert there. */
-async function reaches(env: AlertEnvironment, project: string, rule: RuleAddress): Promise<boolean> {
+type RuleAddress = { id: string; channel: string; destination: string; window_ms: number };
+/** Where live delivery could send this rule's alerts today, or null. What throws here blocks the alert there. */
+async function reaches(env: AlertEnvironment, project: string, rule: RuleAddress): Promise<string | null> {
  try {
   const destination = await findDestination(env, project, rule.destination, rule.channel);
   keyBytes(env.ALERT_DESTINATION_HASH_KEY);
-  if (rule.channel === 'mail') mailConfigured(env); else if (!env.INTEGRATION_EGRESS) return false;
-  return destination.kind !== 'target' || (await resolveTarget(env, project, destination)).length > 0;
- } catch { return false; }
+  if (rule.channel === 'mail') mailConfigured(env); else if (!env.INTEGRATION_EGRESS) return null;
+  if (destination.kind === 'target' && !(await resolveTarget(env, project, destination)).length) return null;
+  return `${scrub(destination.label)} (${destination.kind === 'slack' ? 'Slack' : rule.channel})`;
+ } catch { return null; }
 }
 
 /** What the old service recorded in the period: issues its import left here, and cases the caller gives. */
@@ -93,20 +98,22 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   s(db, `SELECT EXISTS(SELECT 1 FROM credentials WHERE project=?1 AND kind='ingest' AND revoked IS NULL) connected,
     (SELECT COUNT(*) FROM alert_rules r WHERE r.project=?1 AND r.enabled=1 AND EXISTS(SELECT 1 FROM json_each(r.kinds) WHERE value='metric')) metric_rules,
     EXISTS(SELECT 1 FROM events WHERE project=?1 AND historical=0 AND received>=?2 AND received<?3) receiving`, project, from, to),
-  s(db, 'SELECT id,channel,destination FROM alert_rules WHERE project=? AND enabled=1', project),
+  s(db, 'SELECT id,channel,destination,window_ms FROM alert_rules WHERE project=? AND enabled=1', project),
  ]);
  const imported = held.results as { id: string; title: string; first_seen: number; short_id: string | null; events: number; at: number | null }[];
  const cases: OldCase[] = [], events: Timed[] = [], names = new Set<string>(), matched = new Set<string>(), own = new Map<string, number>();
  let outside = 0;
  for (const [index, row] of given.entries()) {
   const name = `cases[${index}]`;
-  fields(row, ['id', 'title', 'kind', 'at', 'count', 'alerts', 'url', 'events']);
+  fields(row, ['id', 'title', 'kind', 'at', 'count', 'alerts', 'alertTimes', 'url', 'events']);
   const id = text(row.id, `${name}.id`, 200), kind = row.kind ?? 'error';
   if (names.has(id)) fail(`${name}.id repeats ${id}`);
   names.add(id);
   if (!caseKinds.includes(kind)) fail(`${name}.kind must be ${caseKinds.join(', ')}`);
   if (row.events !== undefined && !Array.isArray(row.events)) fail(`${name}.events needs a list`);
   if (kind !== 'error' && row.events?.length) fail(`${name}.events are for errors only`);
+  if (row.alertTimes !== undefined && (!Array.isArray(row.alertTimes) || row.alertTimes.length > limits.alerts || row.alerts !== undefined && row.alerts !== row.alertTimes.length)) fail(`${name}.alertTimes needs up to ${limits.alerts} times, as many as alerts says`);
+  const toldAt: number[] | undefined = row.alertTimes?.map((time: unknown, position: number) => instant(time, `${name}.alertTimes[${position}]`)).filter((time: number) => time >= from && time < to).sort((a: number, b: number) => a - b);
   const stated = row.at === undefined ? undefined : instant(row.at, `${name}.at`);
   const kept = imported.find(issue => issue.id === id || issue.short_id?.toUpperCase() === id.toUpperCase());
   const sent: Timed[] = [];
@@ -128,7 +135,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   const total = importedHere?.events ?? sent.length;
   events.push(...sent);
   cases.push({ ref: scrub(id) === id ? id : undefined, title: scrub(text(row.title ?? kept?.title, `${name}.title`, 1000)), kind, at, events: total,
-   count: row.count === undefined ? total : count(row.count, `${name}.count`), alerts: row.alerts === undefined ? undefined : count(row.alerts, `${name}.alerts`), link: link(row.url, `${name}.url`) });
+   count: row.count === undefined ? total : count(row.count, `${name}.count`), alerts: toldAt ? toldAt.length : row.alerts === undefined ? undefined : count(row.alerts, `${name}.alerts`), toldAt, link: link(row.url, `${name}.url`) });
  }
  for (const issue of imported) if (!matched.has(issue.id)) {
   own.set(issue.id, cases.length);
@@ -145,7 +152,8 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
  events.sort((a, b) => a.at - b.at);
  const state = status.results[0] as { connected: number; metric_rules: number; receiving: number };
  const rules = enabled.results as RuleAddress[], able = await Promise.all(rules.map(rule => reaches(env, project, rule)));
- return { source, from, to, cases, events, outside, imported: own.size, connected: !!state.connected, rules: rules.length, unreachable: rules.filter((_, index) => !able[index]).map(rule => rule.id), metricRules: state.metric_rules, receiving: !!state.receiving };
+ return { source, from, to, cases, events, outside, imported: own.size, connected: !!state.connected, rules: rules.length, unreachable: rules.filter((_, index) => !able[index]).map(rule => rule.id), metricRules: state.metric_rules, receiving: !!state.receiving,
+  destinations: Object.fromEntries(rules.flatMap((rule, index) => able[index] ? [[rule.id, able[index]!]] : [])), reach: Math.max(300000, ...rules.map(rule => rule.window_ms)) };
 }
 
 /** Events in the order they happened, in portions small enough for one call. */

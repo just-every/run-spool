@@ -4,7 +4,7 @@ import { identity } from '../privacy';
 import { jsonBody, ownerProjectRouter, ownerWrites } from '../owner-router';
 import { portions, readHistory, readSeed, type History } from './history';
 import type { Rehearsal } from './rehearsal';
-import { buildReport, type Report } from './report';
+import { buildReport, type Report, type Told } from './report';
 
 type Bindings = AlertEnvironment & { DB: D1Database; AUTH_ORIGIN: string; CONSOLE: DurableObjectNamespace<SpoolConsole> };
 
@@ -36,8 +36,11 @@ dryRunRoutes.post('/', async c => {
   db.prepare('DELETE FROM dry_runs WHERE project=?1 AND id NOT IN (SELECT id FROM dry_runs WHERE project=?1 ORDER BY created DESC,id DESC LIMIT 10)').bind(project),
  ]);
  const { all, source, ...answer } = report, url = pageOf(env, project, id);
- const examples = all.slice(0, 12).map(({ at, title, old, new: spool, better, note, number }) => ({ at, title: line(title, 160), old: line(old, 240), new: line(spool, 240), better, ...note ? { note: line(note, 240) } : {}, url: `${url}#case-${number}` }));
- return c.json({ id, ...answer, examples, url }, 201);
+ const told = (alerts: Told[] = []) => alerts.length ? { alerts: alerts.slice(0, 5).map(({ at, why, to }) => ({ at, why, to: to.slice(0, 5) })) } : {};
+ const examples = all.slice(0, 12).map(({ ref, at, title, old, new: spool, better, alerts, note, number }) => ({ ...ref ? { case: ref } : {}, at, title: line(title, 160), old: line(old, 240), new: line(spool, 240), better, ...told(alerts), ...note ? { note: line(note, 480) } : {}, url: `${url}#case-${number}` }));
+ // The rest in short, so an agent can answer for a case that is not among the worst.
+ const others = all.slice(12, 112).map(({ ref, title, new: spool, better, alerts, number }) => ({ number, ...ref ? { case: ref } : { title: line(title, 80) }, new: line(spool, 160), better, ...told(alerts) }));
+ return c.json({ id, ...answer, examples, ...others.length ? { others } : {}, ...all.length > 112 ? { unlisted: all.length - 112 } : {}, url }, 201);
 });
 dryRunRoutes.get('/:id', async c => {
  const row = await c.env.DB.prepare('SELECT report FROM dry_runs WHERE project=? AND id=?').bind(c.req.param('project')!, identity(c.req.param('id'), 'id')).first<{ report: string }>();

@@ -31,7 +31,7 @@ export function DryRunView({ project, id }: { project: string; id: string }) {
       {all.map(row => <tr key={row.number} id={`case-${row.number}`}>
         <th scope="row"><strong>{row.title}</strong><span>{date(Date.parse(row.at))}</span>{row.ref && <span>{row.link ? <a className="inline-link" href={row.link} target="_blank" rel="noreferrer">{row.ref}</a> : row.ref}</span>}</th>
         <td data-label={source}>{row.old}</td>
-        <td data-label="Spool">{row.new}{row.note && <span>{row.note}</span>}</td>
+        <td data-label="Spool">{row.new}{row.alerts?.map(alert => <span key={alert.at + alert.why}>{date(Date.parse(alert.at))}, {alert.why}: {alert.to.join(', ')}</span>)}{row.note && <span>{row.note}</span>}</td>
         <td data-label="Did better">{better(row.better)}</td>
       </tr>)}
     </tbody></table></div></section>}
