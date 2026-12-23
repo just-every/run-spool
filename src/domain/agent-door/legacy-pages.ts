@@ -1,5 +1,6 @@
 import type { Sent } from './standing-page'
 import { policySeed, type AuditRow } from '../../modules/agent-door/audit.ts'
+import { OWN_KEYS_PAGE } from '../../modules/agent-door/own-keys.ts'
 import { openFromBusiness } from '../../modules/agent-door/page-frame.ts'
 import { asksForOpen } from '../../modules/agent-door/person-proof.ts'
 import { auditFilter } from './legacy-audit'
@@ -15,6 +16,7 @@ import type { Person, PolicyState, Runtime } from '../../modules/agent-door/type
 import { action, actionSummary, attribution, empty, escape, pretty, segment, shell, time, uriOf, zone } from './legacy-view'
 import { actionName, activityOutcome, answers, className, decisionName, factsSentence, policyAnswer } from '../../modules/agent-door/page-words.ts'
 
+const ownAgent = `<section aria-labelledby="own-agent-title"><h2 id="own-agent-title">Your own agent</h2><p>Let an agent you run, such as Claude Code or Codex, use this app. See what it did last and stop it.</p><a href="${OWN_KEYS_PAGE}" data-own-keys-link>Let your own agent in</a></section>`
 type Approval = ReturnType<typeof approvalView>
 type Review = ReturnType<typeof reviewView>
 interface Count { class: string; decision: string; count: number }
@@ -115,6 +117,7 @@ async function dashboard(rt: Runtime, request: Request, person: Person, sending?
     content += `<p><a href="/agents?${escape(next.toString())}">Earlier reviews</a></p>`
   }
   if (!rules.urgent) content += rules.html
+  if (role === 'owner') content += ownAgent
   if (recent) content += activity(rt, recent.results.map(record => JSON.parse(record.row) as AuditRow), url, agents?.results ?? [], [...new Set([...declaredClasses(rt), ...(state.document?.rules.flatMap(rule => rule.class === '*' ? [] : [rule.class]) ?? [])])])
   if (counts) content += countTable(counts.results, weekStart)
   if (complete) content += policy

@@ -173,6 +173,11 @@ const definitions=[
 const writeScope=verb=>({'proposals.create':'spool:propose','credentials.create':'spool:projects'})[verb]??`spool:${verb.split('.')[0]}`;
 export const catalogue=definitions.map(([verb,method,route,inputSchema,readOnly,classes,clauses])=>({...verb==='fixes.advance'?{proof:'native',proofKind:'repository_grant'}:{},name:`spool.${verb}`,scope:readOnly?'spool:evidence':writeScope(verb),method,route,inputSchema,readOnly,classes,clauses}));
 export const localScopes=['spool:evidence','spool:propose'];
+// A key the owner makes for an agent of their own. Connecting projects, people's
+// access, keys, stored-data limits and erasure stay out: without a Business to
+// answer for the agent, only the owner decides those, in the app.
+export const ownKeyScopes={look:['spool:evidence'],work:['spool:propose','spool:issues','spool:grouping','spool:reproducers',
+ 'spool:repairs','spool:fixes','spool:releases','spool:deployments','spool:alerts','spool:followups']};
 export const notTools=[
  {clauses:['ERR-001','SDK-001'],reason:'connector'},
  {clauses:['MIG-001','ERR-009'],reason:'import-door'},

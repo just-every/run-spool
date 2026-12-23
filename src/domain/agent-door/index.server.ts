@@ -12,7 +12,7 @@ import { standingTools } from './standing';
 import { wakeAnswered, wakeMessages } from './standing-send';
 import type { AlertEnvironment } from '../alerts/types';
 import { spoolResources } from './resources';
-import { localScopes, notTools } from './catalogue.mjs';
+import { localScopes, notTools, ownKeyScopes } from './catalogue.mjs';
 import { bearerAgentGrant } from '../agent-access';
 import { admitTriageInstaller, issueTriageGrant, triageInstallerOptions } from './installer/receiver.server';
 import { installerGrantId, installerScopes, liveInstallerProject } from './installer/authority';
@@ -53,6 +53,7 @@ export function spoolAgentOptions(env:Bindings,name=branding.name,now?:()=>numbe
    return !!await repositoryProof(env,String(args.project),String(args.id),principal,reference).read();
   }},
   tools:[...spoolTools(env).map(tool=>readableTimes(triageEffects(env,tool))),...standingTools(env as Bindings & AlertEnvironment)],resources:spoolResources(env),notTools:notTools as AgentDoorOptions['notTools'],
+  ownKeys:ownKeyScopes,
   localCredentials:request=>localAgent(request,env),
   async currentScopes(principal:Principal){
    if(installerGrantId(principal.clientId)) {
