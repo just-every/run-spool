@@ -184,7 +184,10 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
    operationRow.review={...await openReview(rt,operationRow.tool,principal,operationRow.id,execution,undefined,'embedded'),by:null};
   }
   operationRow.outcome=response.ok?'done':'refused';
-  if (!response.ok) await removeUsage(rt,operationRow.id);
+  if (!response.ok) {
+   operationRow.code=((await response.clone().json()) as {error:string}).error;
+   await removeUsage(rt,operationRow.id);
+  }
   return response;
  } catch (error) {
   operationRow.outcome='failed';

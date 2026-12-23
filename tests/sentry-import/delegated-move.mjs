@@ -261,6 +261,10 @@ async function directBugsnag(app,original) {
   await writeFile(file,JSON.stringify(bundle),{mode:0o600});
   const plan=await cli('dry-run','--file',file),args=['--organization',bundle.organization.id,'--plan',plan.planId];
   assert.equal(plan.counts.rejected,0);
+  // The owner's list of agent work says why a step was refused.
+  await assert.rejects(cli('reconcile',...args),error=>error.code==='import_not_completed');
+  const refused=await app.DB.prepare("SELECT row FROM agent_door_audit WHERE json_extract(row,'$.tool')='spool.import.reconcile' AND json_extract(row,'$.outcome')='refused' ORDER BY sequence DESC LIMIT 1").first('row');
+  assert.equal(JSON.parse(refused).code,'import_not_completed');
   // A policy that asks a person first names the way on, and an unused preview can still be given up.
   const allowed=autonomousPolicy(),asking={...allowed,rules:[{id:'standard',class:'standard',do:'autonomous'},{id:'rest',class:'*',do:'approval',approver:['sponsor'],wait:'P2D'}]};
   await app.adopt(asking);
