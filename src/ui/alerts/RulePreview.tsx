@@ -6,14 +6,14 @@ export type Sample={start?:number;end?:number;issue?:string;issue_short_id?:stri
 export type Preview={token:string|null;refusal:string|null;owner:string;destination:string;window:{from:number;to:number;durationMs:number};transitions:Sample[];matchedEvents:number;decisions:Sample[];coverage?:string};
 const rate=(value:number|null|undefined)=>value==null?'unavailable':value.toFixed(4);
 const plainReason=(reason:string)=>{const discarded=/^client_discarded:([^:]+):([^:]+)$/.exec(reason);return discarded?`${status(discarded[1])} · ${status(discarded[2])}`:receiptLabel(reason)};
-export function DecisionRow({sample,project,ruleName}:{sample:Sample;project:string;ruleName?:string}){
+export function DecisionRow({sample,project,ruleName,preview}:{sample:Sample;project:string;ruleName?:string;preview?:boolean}){
  const route=useDestination(),metric=sample.metric;
  const measurement=metric==='baseline'?`${sample.reason?.startsWith('Sample-scaled issue rate')?'':`Current rate ${rate(sample.value)} · baseline ${rate(sample.baseline)} × ${sample.threshold} · `}${sample.denominator} project events · sample rate ${sample.sampleRate}`:'';
  const extra=sample.start!==undefined||!!(sample.history?.length||sample.excluded?.length||sample.loss?.length);
 
  return <li><div>
  <strong>{sample.issue_short_id} {sample.issue_title??'Removed issue'}</strong>
- <p className="muted">{ruleName&&`${ruleName} · `}{sample.fired?'Fired':'Withheld'} · {sample.reason&&status(sample.reason)}{measurement&&` · ${measurement}`}{sample.end!==undefined&&` · ${date(sample.end)}`}</p>
+ <p className="muted">{ruleName&&`${ruleName} · `}{preview?sample.fired?'Would have alerted':'Would have stayed quiet':sample.fired?'Fired':'Withheld'} · {sample.reason&&status(sample.reason)}{measurement&&` · ${measurement}`}{sample.end!==undefined&&` · ${date(sample.end)}`}</p>
  {extra&&<details><summary>Decision details</summary>
  {sample.start!==undefined&&sample.end!==undefined&&<p>{date(sample.start)} – {date(sample.end)}</p>}
  {sample.history?.map((row,index)=><p key={'h'+index}>{date(row.start!)} · comparable rate {rate(row.rate)}</p>)}
@@ -28,8 +28,9 @@ export function RulePreview({preview,project,destinations}:{preview:Preview;proj
  <p>{installationOwner} · {destinationLabel(destinations.find(destination=>destination.id===preview.destination))}</p>
  <p>{date(preview.window.from)} – {date(preview.window.to)} · {preview.window.durationMs/60000} minute windows · {preview.matchedEvents} matching accepted events</p>
  {preview.refusal?<p role="alert" className="callout">{status(preview.refusal)}</p>:<p role="status">Preview ready</p>}
+ <p>These errors are in the past. Turning the rule on sends nothing for them.</p>
  <h4>Matching transitions ({preview.transitions.length})</h4>
- {preview.transitions.length?<ul className="alert-records">{preview.transitions.map((sample,index)=><DecisionRow key={index} {...{sample,project}}/>)}</ul>:<p>No transitions in this sample.</p>}
- {!!preview.decisions.length&&<details><summary>Window decisions ({preview.decisions.length})</summary><ul className="alert-records">{preview.decisions.map((sample,index)=><DecisionRow key={index} {...{sample,project}}/>)}</ul></details>}
+ {preview.transitions.length?<ul className="alert-records">{preview.transitions.map((sample,index)=><DecisionRow key={index} {...{sample,project}} preview/>)}</ul>:<p>No transitions in this sample.</p>}
+ {!!preview.decisions.length&&<details><summary>Window decisions ({preview.decisions.length})</summary><ul className="alert-records">{preview.decisions.map((sample,index)=><DecisionRow key={index} {...{sample,project}} preview/>)}</ul></details>}
  </section>;
 }
