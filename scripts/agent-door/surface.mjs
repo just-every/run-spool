@@ -20,6 +20,7 @@ add('issue','issues.read',{project,issue});
 add('packet','packets.read',{project,issue});
 add('outcomes','outcomes.read',{project});
 for(const [id,tool]of [['search','issues.search'],['export','issues.export'],['occurrences','occurrences.list'],['feedback','feedback.read'],['health','health.read'],['notifications','notifications.read']])add(id,tool,{project});
+add('occurrence-export','occurrences.export',{project,since:'2026-01-01T00:00:00Z'});
 add('occurrence','occurrences.read',{project,eventId:fixture('eventId')});
 add('affected','affected.read',{project,issue});
 journey.find(step=>step.id==='packet').client='local';

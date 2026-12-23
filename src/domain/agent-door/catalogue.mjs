@@ -91,6 +91,7 @@ const definitions=[
  ['issues.search','GET','issue-search',fields({q:eventSearch,status:issueStatus,release:str,sort:{enum:['priority','latest','occurrences']},cursor},['project']),true,['standard'],['ERR-007']],
  ['issues.export','GET','issue-export',fields({q:eventSearch,sort:str,format:{enum:['json','csv']}},['project']),true,['standard'],['ERR-007']],
  ['occurrences.list','GET','occurrences',fields({issue:issueName,q:eventSearch,release:{...str,description:'Exact capture release.'},from:receiptTime('Inclusive'),to:receiptTime('Exclusive'),cursor,order:{enum:['oldest','newest']}},['project']),true,['standard'],['ERR-007']],
+ ['occurrences.export','GET','occurrence-export',fields({since:moment,cursor},['project','since']),true,['standard'],['ERR-007']],
  ['occurrences.read','GET','occurrence',fields({eventId}),true,['standard'],['ERR-007']],
  ['feedback.read','GET','feedback-reports',fields({issue:str,cursor,order:{enum:['oldest','newest']}},['project']),true,['standard'],['ERR-007']],
  ['health.read','GET','release-health',fields({from:num,to:num,environment:str},['project']),true,['standard'],['REL-001']],

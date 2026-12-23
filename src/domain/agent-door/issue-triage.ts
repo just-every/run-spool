@@ -9,7 +9,7 @@ import { liveInstallerCredential } from './installer/listing';
 export const queueRoute = (route:string,method:string) => [
  'issues','issue','issue-search','issue-export','packet','occurrences','occurrence',
  'assignment-members','issue-assignment','issue-priority','issue-comment','issue-discussion',
-].includes(route) || (method==='GET' && ['outcomes','releases','release-health','affected-users','feedback-reports'].includes(route));
+].includes(route) || (method==='GET' && ['occurrence-export','outcomes','releases','release-health','affected-users','feedback-reports'].includes(route));
 
 const triageTools = new Set([
  'spool.projects.list', 'spool.issues.list', 'spool.issues.read', 'spool.packets.read', 'spool.outcomes.read',

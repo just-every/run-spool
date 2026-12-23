@@ -1,7 +1,7 @@
 import { AuthError } from '../../modules/operator-auth/index.mjs';
 import { currentAuditScope } from '../audit/context';
 import { auditActor } from '../audit/identity';
-import { scrubText } from '../scrub';
+import { scrub, scrubText } from '../scrub';
 import { s, guard } from '../operators/common';
 import type { NativeAuthority } from '../agent-door/native-authority';
 
@@ -23,7 +23,8 @@ export function commentBody(input:unknown) {
  if(!body.trim()||body.length>4000)throw new AuthError('comment_requires_1_to_4000_characters',400);
  return body;
 }
-export const canWrite = (session:NativeAuthority) => session.operator.role==='owner'||session.membership?.role==='admin'||session.membership?.role==='member'&&session.membership?.projectRole!=='read-only';
+export const commentAuthor = (row:{display_name:string|null;actor_kind:string}) => row.display_name?scrub(row.display_name)+(row.actor_kind==='agent'?"'s agent":''):'Former member';
+export const canWrite =(session:NativeAuthority) => session.operator.role==='owner'||session.membership?.role==='admin'||session.membership?.role==='member'&&session.membership?.projectRole!=='read-only';
 export const canModerate = (session:NativeAuthority) => session.operator.role==='owner'||session.membership?.role==='admin';
 export const issueFence = (db:D1Database,project:string,issue:string) => [
  guard(db,'EXISTS(SELECT 1 FROM issues WHERE project=? AND id=?)',project,issue),

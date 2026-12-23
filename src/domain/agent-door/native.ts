@@ -51,7 +51,7 @@ export function nativePath(route:string,a:Args) {
  case 'repair-fact':return `${p}/repairs/${e(a.id)}/facts`;
  case 'fix-advance':return `${p}/fixes/${e(a.id)}/advance`;
  case 'occurrence':return `${p}/occurrences?eventId=${e(a.eventId)}`;
- case 'issue-search':case 'issue-export':case 'occurrences':case 'feedback-reports':case 'release-health':return `${p}/${route}`;
+ case 'issue-search':case 'issue-export':case 'occurrence-export':case 'occurrences':case 'feedback-reports':case 'release-health':return `${p}/${route}`;
  case 'affected-users':return a.from===undefined?`${p}/issues/${e(a.issue)}/affected-users`:`${p}/issue-search`;
  case 'notifications':return `${p}/alerts`;
  case 'destinations':return `${p}/alerting/destinations`;
@@ -103,7 +103,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  const path=route==='issue'&&method==='GET'?nativePath('packet',a)+'?view=issue':route==='deployments'&&method==='POST'?nativePath('releases',a):route==='followup'&&method==='GET'?`/api/projects/${e(a.project)}/follow-up`:nativePath(route,a);
  const url=new URL(path,env.AUTH_ORIGIN);
  if(method==='GET'){
-  const query=['state','limit','q','sort','cursor','order','from','to','environment','format'];
+  const query=['state','limit','q','sort','cursor','order','from','to','since','environment','format'];
   if(route==='fixes')query.push('id');
   const impact=route==='affected-users'&&a.from!==undefined;
   if(route==='issue-search'||impact)query.push('status','release');

@@ -60,7 +60,54 @@ The outermost reported exception supplies the stack. Frames are reversed from Se
 
 6. Trigger a real exception from the deployed/minified app on its own origin. Open the Spool issue, inspect its original path/line/column and compare it to source. Node applications must await `Sentry.flush()` before exiting. An SDK flush confirms transport handling, not acceptance; verify the owner issue packet and outcomes. Under the opt-in **Registered sequence only** rule, a refused release shows a reason and Register link in Spool, and registering does not retroactively admit the refused event: reproduce an actual exception after registration.
 
-Keep the SDK's former DSN available for reversal. Reverting configuration is separate from undoing imported history and does not move events captured after the switch back to Sentry.
+Keep the SDK's former DSN available for reversal. Reverting configuration is separate from undoing imported history and does not move events captured after the switch back to Sentry. [Going back](#going-back) does.
+
+## Going back
+
+You can return to Sentry and take the errors Spool received with you.
+
+**Both side by side.** While you are deciding, let the app report to both, and there is nothing to take back. Sentry's browser SDK does it with one option. In Node.js, import `makeMultiplexedTransport` from `@sentry/core`, in the version your SDK uses, and pass it `Sentry.makeNodeTransport`:
+
+```js
+Sentry.init({ dsn: sentryDsn, release: 'web@1.2.0', dist: 'build-42',
+  transport: Sentry.makeMultiplexedTransport(Sentry.makeFetchTransport, () => [sentryDsn, spoolDsn]) });
+```
+
+With another SDK, switch one app at a time.
+
+**The steps.**
+
+1. Put the former DSN back and release the app. From that version on, new errors go to Sentry.
+2. In Sentry, pause the project's alert rules, because old errors arrive there as new ones. Upload the source maps of the releases you used meanwhile: stacks are sent as the app reported them.
+3. Ask your agent to call `spool.occurrences.export` with the project and `since`, the moment you switched. Save each answer as a file, and pass `next` as `cursor` until it is null. Send each file with `SENTRY_DSN` set to the former DSN:
+
+   ```js
+   // send.mjs, run as: node send.mjs page-1.json
+   import { readFile } from 'node:fs/promises';
+   const dsn = new URL(process.env.SENTRY_DSN), { events } = JSON.parse(await readFile(process.argv[2], 'utf8'));
+   await Promise.all(events.map(async ({ event }) => {
+     const envelope = [{ event_id: event.event_id }, { type: 'event' }, event].map(part => JSON.stringify(part)).join('\n');
+     const answer = await fetch(`${dsn.origin}/api${dsn.pathname}/envelope/?sentry_key=${dsn.username}&sentry_version=7`, { method: 'POST', body: envelope });
+     console.log(event.event_id, answer.ok ? 'taken' : `refused: HTTP ${answer.status}`);
+     if (!answer.ok) process.exitCode = 1;
+   }));
+   ```
+
+   Send refused events again later. A 429 means Sentry's rate limit or quota: each event counts toward your plan.
+4. Compare `total` with what Sentry shows. Then set each issue's state and owner and copy its notes in Sentry, because its intake takes none of them. `issues` lists them. Search Sentry for the tag, such as `spool.issue:CHECKOUT-1A`, to find the issue. Sentry groups by its own rules, so one issue here can be several there.
+5. Switch the alert rules on again.
+
+**Until when.** Spool deletes errors by age, after 90 days unless you chose fewer in **Settings → Retention windows**. `kept` in the answer gives the window and the oldest error still here. Sentry keeps an event's date only within its own retention for your plan. It dates an older event on the day you send it.
+
+**Installed copies go on reporting here.** A version that holds the Spool DSN keeps sending to Spool after you go back. Keep this installation running for as long as you support that version, and repeat step 3 with `since` set to the last `received` you have. Leave out each `id` you already sent.
+
+**What Spool cannot give back.**
+
+- It never kept request bodies, cookies and environment, attachments, replays, traces, logs, or the time the app gave an error. The event's time is when Spool received it. `trimmed` names what else was left out of one error.
+- What your privacy rules masked stays masked.
+- Errors that a filter, a limit or a full quota turned away were only counted.
+- An agent is not told who the user was. What your user identity policy kept is in the owner's [private archive](USER-IDENTITY.md).
+- History you imported from Sentry is not in the answer. Sentry has it.
 
 ## Replace a Sentry Loader Script tag
 

@@ -73,7 +73,7 @@ const rules: Rule[] = [
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/end-user-erasure\/preview$/,action:'identity.erasure_preview',kind:'project'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/identity-policy\/preview$/,action:'identity.preview',kind:'policy'},
  {pattern:/^\/api\/projects\/(?<project>[^/]+)\/identity-policy$/,methods:['PUT'],action:'identity.policy',kind:'policy'},
- {pattern:/^\/api\/projects\/(?<project>[^/]+)\/issue-export$/,action:'evidence.export',kind:'project'},
+ {pattern:/^\/api\/projects\/(?<project>[^/]+)\/(?:issue|occurrence)-export$/,action:'evidence.export',kind:'project'},
  // A HEAD starts no export (api.ts), so it is a quiet read, not a download.
  {pattern:/^\/api\/archive$/,methods:['HEAD'],action:'private.action',kind:'installation'},
  {pattern:/^\/api\/archive$/,action:'archive.export',kind:'installation'},

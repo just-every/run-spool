@@ -407,6 +407,9 @@ cannot sponsor a write.
    Use `spool.occurrences.list` for retained builds and
    `spool.occurrences.read` for a reported SDK UUID. A project release can have
    several builds. Keep the occurrence's exact build with its receipt.
+   `spool.occurrences.export` returns the errors themselves since a date, for a
+   company that [goes back to Sentry](SENTRY-SWITCHING.md#going-back). A
+   project's own agent key cannot use it.
 3. Use `spool.issues.assignees` with `project`. Choose an exact `members[].id`
    from the returned names and IDs. Send it as `member` to
    `spool.issues.assign` with `project`, `issue`, the current `revision` and

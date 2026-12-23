@@ -13,6 +13,7 @@ export function withIssueLinks(origin: string, route: string, project: unknown, 
  case 'issues': return result.map(issue);
  case 'issue-search': return {...result, rows: result.rows.map(issue)};
  case 'issue-export': return result.rows ? {...result, rows: result.rows.map(issue)} : result;
+ case 'occurrence-export': return {...result, issues: result.issues.map(issue)};
  case 'packet': case 'occurrence': return {...result, issue: issue(result.issue)};
  case 'affected-users': return result.issues ? {...result, issues: result.issues.map(issue)} : result;
  case 'occurrences': return {...result, rows: result.rows.map(naming('issue'))};

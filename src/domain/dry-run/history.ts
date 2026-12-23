@@ -3,6 +3,7 @@ import { mailConfigured } from '../alerts/mail-config';
 import { resolveTarget } from '../alerts/targets';
 import { configSql, type AlertEnvironment } from '../alerts/types';
 import { minuteBudget } from '../capture-reserve';
+import { instant } from '../instant';
 import { fields } from '../members/input';
 import { hash, scrub, type Envelope } from '../privacy';
 import { policyId } from '../scrubbing/model';
@@ -34,12 +35,6 @@ export const limits = { cases: 500, events: 2000, frames: 100, causes: 10, alert
 const fail = (message: string): never => { throw new Error(message); };
 const s = (db: D1Database, sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
 
-/** A moment: Unix milliseconds, or ISO 8601 with its zone. A local time without one could be a day out. */
-function instant(value: unknown, name: string): number {
- if (Number.isSafeInteger(value) && value as number >= 0) return value as number;
- const time = typeof value === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/.test(value) ? Date.parse(value) : NaN;
- return Number.isSafeInteger(time) && time >= 0 ? time : fail(`${name} needs a time with its zone, such as 2026-03-01T00:00:00Z or 2026-03-01T00:00:00+10:00`);
-}
 function text(value: unknown, name: string, limit: number): string {
  return typeof value === 'string' && value.trim() && value.length <= limit ? value : fail(`${name} needs 1 to ${limit} characters`);
 }

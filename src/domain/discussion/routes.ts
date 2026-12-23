@@ -9,7 +9,7 @@ import { authorize, write, guard, s, conflict } from '../operators/common';
 import { resolveIssue } from '../short-ids/lookup';
 import { scrub, hash } from '../privacy';
 import { scrubText } from '../scrub';
-import { activity, canModerate, canWrite, commentBody, fields, issueFence, mentionFence, mentions, revision, subscribe, subscription } from './model';
+import { activity, canModerate, canWrite, commentAuthor, commentBody, fields, issueFence, mentionFence, mentions, revision, subscribe, subscription } from './model';
 import type { DiscussionData } from './model';
 
 export const discussionRoutes=new Hono<any>();
@@ -34,7 +34,7 @@ discussionRoutes.get('/:project/issues/:issue/discussion',async c=>{
  WHERE c.project=? AND c.issue=? ORDER BY c.created,c.id LIMIT 200`,project,issue.id).all<any>()).results;
  const data:DiscussionData={issue:issue.id,revision:issue.revision,canWrite:canWrite(session),limit:200,
   comments:comments.map(row=>({id:row.id,body:scrubText(row.body,4000),version:row.version,created:row.created,updated:row.updated,
-   actor:row.actor_kind,author:row.display_name?scrub(row.display_name)+(row.actor_kind==='agent'?"'s agent":''):'Former member',canEdit:canWrite(session)&&(row.operator_id===session.operator.id||canModerate(session)),mentions:JSON.parse(row.mentions)})),
+   actor:row.actor_kind,author:commentAuthor(row),canEdit:canWrite(session)&&(row.operator_id===session.operator.id||canModerate(session)),mentions:JSON.parse(row.mentions)})),
   subscription:await subscription(db,project,issue.id,session.operator.id)};
  const recurrence=await s(db,`SELECT ${recurrenceCountsSql} FROM issue_activity WHERE project=? AND issue=?`,project,issue.id).first();
  const signature=await hash(JSON.stringify(['issue-activity-v1',project,issue.id]));
