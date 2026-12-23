@@ -10,7 +10,7 @@ import { AlertDeliveries } from './AlertDeliveries';
 import { alertApi, date, status } from './client';
 import { useDraft } from '../workbench/shared';
 
-const noticeWords:Record<string,string>={accepted:'accepted for delivery',posted:'posted',delivered:'delivered',queued:'not sent yet',pending:'not sent yet',blocked:'stopped before sending (the Delivery log says why)',uncertain:'may not have arrived (not sent again by itself)'};
+const noticeWords:Record<string,string>={accepted:'accepted for delivery',posted:'posted',delivered:'delivered',queued:'not sent yet',pending:'not sent yet',blocked:'stopped before sending (the Delivery log says why)',uncertain:'may not have arrived (not sent again by itself)',sending:'being sent',rejected:'refused by the mail or chat service, so nobody got it',retrying:'not sent yet (waits for another try)',snoozed:'held back by a snooze',cancelled:'given up because its rule or its data changed',local_only:'not sent, because this copy sends no email'};
 const noticeStates=(states:string)=>Object.entries(JSON.parse(states) as Record<string,number>).map(([state,count])=>`${count} ${plural(count,'notice')} ${noticeWords[state]??status(state).toLowerCase()}`).join(' · ');
 import './alerts.css';
 export function Alerts({project,onIssue,mailSuppressed=false}:{project:string;onIssue:(id:string)=>void;mailSuppressed?:boolean}) {
