@@ -1,0 +1,3 @@
+id,issue,project,timestamp,title,environment,release,level
+b855b21318432056b95756d713a1f0e2,BOOKINGS-API-Z,bookings-api,2026-11-12T09:00:00+00:00,LookupError: Address service gave no answer,production,bookings-api@2.14.0,error
+0983884f73050f10afd8338b5435eb33,INVOICES-WORKER-Z,invoices-worker,2026-11-19T06:00:00+00:00,Invoices sent,production,invoices-worker@1.9.2,info

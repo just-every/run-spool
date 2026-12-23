@@ -1,0 +1,21 @@
+{
+"period": {"from":"2026-11-01T00:00:00Z","to":"2026-12-01T00:00:00Z"},
+"events": [
+{"project":"bookings-api","happenedAt":"2026-11-12T09:00:00Z","receivedAt":"2026-11-12T09:00:00.000Z","type":"LookupError","message":"Address service gave no answer","level":"error","environment":"production","release":"bookings-api@2.14.0","stack":[{"file":"src/address/lookup.ts","function":"lookup","line":22,"inApp":true}],"id":"b855b21318432056b95756d713a1f0e2","oldIssue":"BOOKINGS-API-Z"},
+{"project":"invoices-worker","happenedAt":"2026-11-19T06:00:00Z","receivedAt":"2026-11-19T06:00:00.000Z","type":null,"message":"Invoices sent","level":"info","environment":"production","release":"invoices-worker@1.9.2","id":"0983884f73050f10afd8338b5435eb33","oldIssue":"INVOICES-WORKER-Z"}
+],
+"issuesBeforeThePeriod": [
+
+],
+"actions": [
+
+],
+"releases": [
+{"at":"2026-11-01T06:00:00Z","name":"studio-web@5.1.0"},
+{"at":"2026-11-10T09:00:00Z","name":"studio-web@5.2.0"},
+{"at":"2026-11-19T09:00:00Z","name":"studio-web@5.3.0"}
+],
+"oldNotices": [
+{"at":"2026-11-12T09:00:00.000Z","issue":"BOOKINGS-API-Z","event":"b855b21318432056b95756d713a1f0e2","why":"new","channel":"mail","to":["everyone"]}
+]
+}

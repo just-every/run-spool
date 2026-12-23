@@ -1,0 +1,81 @@
+id,issue,project,timestamp,title,environment,release,level
+488146d44db170124979130c9641addf,BOOKINGS-API-10,bookings-api,2026-10-31T23:30:00+00:00,FontMissing: Receipt font not found,production,bookings-api@2.14.0,error
+4df98ba10915118e16e7e80a83978159,BOOKINGS-API-11,bookings-api,2026-11-01T04:30:00+00:00,FeedError: Calendar feed has no owner,production,bookings-api@2.14.0,error
+638889d910411dd215f957617e825308,BOOKINGS-API-12,bookings-api,2026-11-02T09:12:00+00:00,CalendarTimeout: Calendar sync timed out for booking 48213,production,bookings-api@2.14.0,error
+8d57d6990da66ebba465b9f9d4d9bcfd,STUDIO-WEB-Z,studio-web,2026-11-02T10:05:00+00:00,UploadError: Photo is larger than allowed,production,studio-web@5.1.0,error
+0ab40b4d78d39f67875c5de8aaf6b4a2,BOOKINGS-API-13,bookings-api,2026-11-02T11:40:00+00:00,CalendarTimeout: Calendar sync timed out for booking 48377,production,bookings-api@2.14.0,error
+f865d6f43a3dac9f4249d0fb1e89e9e8,INVOICES-WORKER-Z,invoices-worker,2026-11-02T13:00:00+00:00,TaxRateMissing: No tax rate for studio country,production,invoices-worker@1.9.2,error
+200dbf232d3bb8a75f94d65f9a21e85d,STUDIO-WEB-10,studio-web,2026-11-02T16:20:00+00:00,RangeError: Invalid time value,production,studio-web@5.1.0,error
+752701d1f1ec5b458d56ca3fb864ee11,INVOICES-WORKER-10,invoices-worker,2026-11-03T06:20:00+00:00,Invoice 7731 could not be rendered,production,invoices-worker@1.9.2,error
+78b31fef6c9fe9791392d40394f9122f,BOOKINGS-API-14,bookings-api,2026-11-03T10:22:00+00:00,RefundRejected: Refund rejected by payment provider,production,bookings-api@2.14.0,error
+d33ab099b50c3c68c702f0077f69099f,STUDIO-WEB-11,studio-web,2026-11-03T14:10:00+00:00,TypeError: Cannot read properties of undefined (reading 'id'),production,studio-web@5.1.0,error
+ce227d40aa676a4f169473671e1f647c,BOOKINGS-API-Z,bookings-api,2026-11-03T18:02:00+00:00,DuplicateCharge: Card charged twice for one lesson,production,bookings-api@2.14.0,error
+28da793f4b2f9be8fcb86b59aed90a26,INVOICES-WORKER-11,invoices-worker,2026-11-04T09:05:00+00:00,RuntimeError: unexpected end of file,production,invoices-worker@1.9.2,error
+bad70b12269535a6634c4eb23ccbd8ba,STUDIO-WEB-12,studio-web,2026-11-04T09:30:00+00:00,NotAllowedError: Microphone permission denied by system,production,studio-web@5.1.0,error
+de17865bcaa20bb72e9b11f574194f89,BOOKINGS-API-15,bookings-api,2026-11-04T12:44:00+00:00,LookupError: Address service gave no answer,production,bookings-api@2.14.0,error
+4200def438a725bc67ee25174f3a63e8,INVOICES-WORKER-Z,invoices-worker,2026-11-04T13:00:00+00:00,TaxRateMissing: No tax rate for studio country,production,invoices-worker@1.9.2,error
+d354a858d869ecd62234cd00dfb72ede,BOOKINGS-API-16,bookings-api,2026-11-04T15:05:00+00:00,CalendarTimeout: Calendar sync timed out for booking 49020,production,bookings-api@2.14.0,error
+ff3465d6dbebddbc2fb48d6840cc2561,STUDIO-WEB-13,studio-web,2026-11-04T17:05:00+00:00,QuotaExceededError: Lesson notes could not be saved on this device,production,studio-web@5.1.0,error
+9969da3defdbe3c8faaa32e207341da8,STUDIO-WEB-14,studio-web,2026-11-05T08:40:00+00:00,NetworkError: Presence heartbeat failed,production,studio-web@5.1.0,error
+f407e423da413e5230219a3bd592713f,STUDIO-WEB-11,studio-web,2026-11-05T10:32:00+00:00,TypeError: Cannot read properties of undefined (reading 'id'),production,studio-web@5.1.0,error
+a097934b0a9548b08941d25458ab3b6c,INVOICES-WORKER-12,invoices-worker,2026-11-05T14:02:00+00:00,ImageError: Logo is not a picture,production,invoices-worker@1.9.2,error
+78a9a3fd1ea80a5329cf00075d843858,BOOKINGS-API-17,bookings-api,2026-11-05T15:10:10+00:00,SearchTimeout: Teacher search timed out,production,bookings-api@2.14.0,error
+d30dae865a49741b1e2ed7d2bf5f081b,INVOICES-WORKER-13,invoices-worker,2026-11-06T06:20:00+00:00,Invoice 7802 could not be rendered,production,invoices-worker@1.9.2,error
+fddea245bd45c22cc2c060c51f6fcd3a,BOOKINGS-API-18,bookings-api,2026-11-06T07:31:00+00:00,CardDeclined: Card declined on renewal,production,bookings-api@2.14.0,error
+3e0215e3ab5ecf9905147dfc053608fa,STUDIO-WEB-15,studio-web,2026-11-06T08:14:00+00:00,Error: Script error.,production,studio-web@5.1.0,error
+39fbe58fbf7d48789795fd217cda9522,STUDIO-WEB-10,studio-web,2026-11-06T12:15:00+00:00,RangeError: Invalid time value,production,studio-web@5.1.0,error
+14c7c32d0b8e54e09d9c24e2f9508284,STUDIO-WEB-16,studio-web,2026-11-07T10:00:00+00:00,WidgetError: Booking widget could not load times,production,studio-web@5.1.0,error
+e14cbc9f5cc61a44486d02fb6e6610b4,BOOKINGS-API-19,bookings-api,2026-11-07T12:00:00+00:00,ZoneMismatch: Lesson stored in a zone the studio does not use,production,bookings-api@2.14.0,warning
+66a540e0d00cb8e220b888e36dbbdca2,NIGHTLY-EXPORT-Z,nightly-export,2026-11-08T01:30:00+00:00,ExportFailed: Nightly export wrote no rows,production,nightly-export@0.4.1,error
+95b093b797343a786e14d562bdb4c14b,STUDIO-WEB-13,studio-web,2026-11-05T22:10:00+00:00,QuotaExceededError: Lesson notes could not be saved on this device,production,studio-web@5.1.0,error
+9719d52c534997f7b92176bb4d85a97f,BOOKINGS-API-1A,bookings-api,2026-11-08T16:00:00+00:00,SeatConflict: Two students hold the same lesson slot,production,bookings-api@2.14.0,error
+9d91638028ed06b5d1e40d5360512a77,INVOICES-WORKER-11,invoices-worker,2026-11-09T09:05:00+00:00,RuntimeError: unexpected end of file,production,invoices-worker@1.9.2,error
+28cf0f36f0b7fedf97dadb44268e3c94,BOOKINGS-API-19,bookings-api,2026-11-09T12:30:00+00:00,ZoneMismatch: Lesson stored in a zone the studio does not use,production,bookings-api@2.14.0,error
+e852bfcba7188ac3836c46ac6edf7f2f,INVOICES-WORKER-Z,invoices-worker,2026-11-09T13:00:00+00:00,TaxRateMissing: No tax rate for studio country,production,invoices-worker@1.9.2,error
+39a9e514633e8c93647b4975fdf7400e,STUDIO-WEB-17,studio-web,2026-11-09T15:55:00+00:00,AudioError: Audio device is busy,production,studio-web@5.1.0,error
+c15050507ab43a57354453daf233eb83,BOOKINGS-API-1B,bookings-api,2026-11-10T03:00:00+00:00,Old holds cleared,production,bookings-api@2.14.0,info
+9ba3698d44bdef209d23dde2f3321377,BOOKINGS-API-1C,bookings-api,2026-11-10T07:50:00+00:00,Login locked for mina@example.com,production,bookings-api@2.14.0,error
+326236b5245aca60cf4e9d52a84898c2,BOOKINGS-API-1D,bookings-api,2026-11-10T13:30:00+00:00,TemplateError: Reminder template has no language,staging,bookings-api@2.14.0,error
+48ebcc4890a8542188823eaabebcd41c,BOOKINGS-API-1D,bookings-api,2026-11-11T08:05:00+00:00,TemplateError: Reminder template has no language,production,bookings-api@2.14.0,error
+eec8d6dfa14518de218762e39ac34c1d,STUDIO-WEB-10,studio-web,2026-11-11T09:41:00+00:00,RangeError: Invalid time value,production,studio-web@5.2.0,error
+a8fe3173e58a1f4544601934258db1d3,STUDIO-WEB-18,studio-web,2026-11-11T10:10:00+00:00,PrintError: Timetable print preview is blank,production,studio-web@5.2.0,error
+b511a34a0284bebd92f1c0a05ae5e20b,BOOKINGS-API-1E,bookings-api,2026-11-11T16:20:00+00:00,PriceError: Price has three decimals,production,bookings-api@2.14.0,error
+1a11fad4390d01485d84918553c8027e,BOOKINGS-API-1D,bookings-api,2026-11-12T08:05:00+00:00,TemplateError: Reminder template has no language,production,bookings-api@2.14.0,error
+89580de6cceef152f24f7a6e5c855abc,BOOKINGS-API-14,bookings-api,2026-11-12T10:47:00+00:00,RefundRejected: Refund rejected by payment provider,production,bookings-api@2.14.0,error
+79edbdc748a964273494d9dd7e57b31a,INVOICES-WORKER-14,invoices-worker,2026-11-12T12:10:00+00:00,KeyError: studio_id,production,,error
+1da5a91862012a1b6c19896931f0ac25,STUDIO-WEB-19,studio-web,2026-11-12T13:00:00+00:00,TypeError: t is not a function,production,studio-web@5.2.0,error
+6cb32d2d17edec9cc2f90f5b0f94018d,BOOKINGS-API-1F,bookings-api,2026-11-12T18:05:00+00:00,Login locked for theo@example.com,production,bookings-api@2.14.0,error
+a065d1160885ede3a6daa8125da2262b,INVOICES-WORKER-15,invoices-worker,2026-11-13T06:20:00+00:00,Invoice 7919 could not be rendered,production,invoices-worker@1.9.2,error
+dca14043374effea7b43e58edf0a0285,STUDIO-WEB-18,studio-web,2026-11-13T10:10:00+00:00,PrintError: Timetable print preview is blank,production,studio-web@5.2.0,error
+4561be354e5e681dc6c4dbd45b8b08df,STUDIO-WEB-12,studio-web,2026-11-13T11:20:00+00:00,NotAllowedError: Microphone permission denied by system,production,studio-web@5.2.0,error
+0618ce3146bf2eee9b778b04d9c211d7,INVOICES-WORKER-16,invoices-worker,2026-11-14T02:15:00+00:00,PayoutBatchFailed: Payout batch stopped half way,production,invoices-worker@1.9.2,fatal
+b678e16c9fa06b412f8851e41bccac94,STUDIO-WEB-16,studio-web,2026-11-14T11:30:00+00:00,WidgetError: Booking widget could not load times,production,studio-web@5.2.0,error
+1350f65c0c34f34b5991976180649e66,INVOICES-WORKER-17,invoices-worker,2026-11-15T05:05:00+00:00,Missed check-in: invoices-every-morning,production,,error
+439a33ec0b75a654e3ce3d97561b42e7,BOOKINGS-API-1G,bookings-api,2026-11-16T09:15:00+00:00,CouponError: Coupon applied after it ended,production,bookings-api@2.14.0,error
+3c27deda5c30a04668a7206a0e4d8960,STUDIO-WEB-1A,studio-web,2026-11-16T10:05:00+00:00,LessonLinkError: Lesson link has expired,production,studio-web@5.2.0,error
+759e2bc1b4ecba318fc0edb70d775fcc,STUDIO-WEB-18,studio-web,2026-11-16T10:10:00+00:00,PrintError: Timetable print preview is blank,production,studio-web@5.2.0,error
+298f6e2f6cf57c63219d97d4ce9b8008,STUDIO-WEB-1B,studio-web,2026-11-17T12:22:00+00:00,AttachmentError: Attachment type is not allowed,production,studio-web@5.2.0,error
+be62fba4b0bb2deec0bba7b299e6b9bb,STUDIO-WEB-1C,studio-web,2026-11-17T15:25:00+00:00,TypeError: e is not a function,production,studio-web@5.2.0,error
+53d83c36a87c5ae9e79d0f14eb3677eb,BOOKINGS-API-Z,bookings-api,2026-11-17T18:12:00+00:00,DuplicateCharge: Card charged twice for one lesson,production,bookings-api@2.14.0,error
+debd9b63e29c80d0c86e1952c6b4d249,BOOKINGS-API-1H,bookings-api,2026-11-18T14:20:00+00:00,ConnectionRefused: Session store refused the connection,production,bookings-api@2.14.0,error
+43ff4b3c2709e0338209e2462c53b83f,BOOKINGS-API-1A,bookings-api,2026-11-18T14:20:30+00:00,SeatConflict: Two students hold the same lesson slot,production,bookings-api@2.14.0,error
+11e6ace9216b08bf1568f03d11fed9a0,BOOKINGS-API-1J,bookings-api,2026-11-18T14:20:40+00:00,PayoutMismatch: Payout total differs from lessons taught,production,bookings-api@2.14.0,error
+62f7ed0c93f0e45cf5b25acee383d2ba,STUDIO-WEB-1D,studio-web,2026-11-19T03:12:00+00:00,SyntaxError: Unexpected token in timetable feed,production,studio-web@5.2.0,error
+6edb9e6a76e0347a4173be17a9232ee0,STUDIO-WEB-1E,studio-web,2026-11-19T13:37:00+00:00,SheetError: Sheet name is too long,production,studio-web@5.3.0,error
+0a1972949c7a1fafba33bfb182e79afe,INVOICES-WORKER-18,invoices-worker,2026-11-20T11:11:00+00:00,ValueError: Amount has two signs,production,invoices-worker@1.9.2,error
+c0880e45d1414ee0183bcf50d8e721e2,STUDIO-WEB-14,studio-web,2026-11-20T13:10:00+00:00,NetworkError: Presence heartbeat failed,production,studio-web@5.3.0,error
+004ce87d839abfc0129283e913d8f7ec,STUDIO-WEB-15,studio-web,2026-11-20T17:45:00+00:00,Error: Script error.,production,studio-web@5.3.0,error
+6717e72af7fc470a7f6fb2a22391ecb7,STUDIO-WEB-16,studio-web,2026-11-21T09:20:00+00:00,WidgetError: Booking widget could not load times,production,studio-web@5.3.0,error
+2bcdfc898b2701b885ebc6011745b135,NIGHTLY-EXPORT-Z,nightly-export,2026-11-22T01:30:00+00:00,ExportFailed: Nightly export wrote no rows,production,nightly-export@0.4.1,error
+b7f95d575866f3ef30c9bea6462ae6cc,STUDIO-WEB-1F,studio-web,2026-11-22T12:40:00+00:00,TypeError: Cannot set property price of null,production,studio-web@5.3.0,error
+8d8ebb6f1907aed5cc2e6932ad000d69,BOOKINGS-API-1G,bookings-api,2026-11-23T09:50:00+00:00,CouponError: Coupon applied after it ended,production,bookings-api@2.14.0,error
+039eaa255c7542d73cb2b062d86c21ad,BOOKINGS-API-1K,bookings-api,2026-11-23T14:45:00+00:00,RoomError: Lesson has no room,production,bookings-api@2.14.0,error
+3c6f5357d96b565e4adaaadd09596a4f,STUDIO-WEB-1G,studio-web,2026-11-24T10:30:00+00:00,InviteError: Parent invitation could not be opened,production,studio-web@5.3.0,error
+e8d52f2b6b84f7fc9ca0bc17562ddefd,INVOICES-WORKER-Z,invoices-worker,2026-11-24T13:00:00+00:00,TaxRateMissing: No tax rate for studio country,production,invoices-worker@1.9.2,error
+839c6e615f2fff815f0bbf4a8db2fd1c,STUDIO-WEB-1H,studio-web,2026-11-25T16:05:00+00:00,ShareError: Share link has no student,production,studio-web@5.3.0,error
+3629845e584a5c038e91f3c49d9ee9d9,BOOKINGS-API-Z,bookings-api,2026-11-25T20:01:00+00:00,DuplicateCharge: Card charged twice for one lesson,production,bookings-api@2.14.0,error
+9bdeae0181969b0261a819dcd4aa72f8,BOOKINGS-API-1M,bookings-api,2026-11-26T09:03:30+00:00,WebhookBacklog: Payment notices are not being taken,production,bookings-api@2.14.0,error
+f59fba277bb96b7aaa45f4d8527cc0df,BOOKINGS-API-18,bookings-api,2026-11-27T07:31:00+00:00,CardDeclined: Card declined on renewal,production,bookings-api@2.14.0,error
+4840ad066c94014fceb7c151f5e66351,BOOKINGS-API-1N,bookings-api,2026-11-27T10:18:00+00:00,SmsRefused: Number cannot receive texts,production,bookings-api@2.14.0,error
+3d3291d1771ec74bf5de3e6574ca8f23,BOOKINGS-API-1N,bookings-api,2026-11-30T10:18:00+00:00,SmsRefused: Number cannot receive texts,production,bookings-api@2.14.0,error
+a404e72e36dca8836fdc5c8458a7f823,STUDIO-WEB-1J,studio-web,2026-11-30T23:30:00+00:00,YearError: Holiday planner has no next year,production,studio-web@5.3.0,error

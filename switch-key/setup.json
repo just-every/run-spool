@@ -1,0 +1,63 @@
+{
+  "company": "Pennywhistle Bookings",
+  "about": "An invented company of four that sells lesson booking to music teachers.",
+  "period": {"from": "2026-11-01T00:00:00Z", "to": "2026-12-01T00:00:00Z"},
+  "switchedOn": "2026-10-31T12:00:00Z",
+  "owner": {"id": "odalys", "name": "Odalys Brandt", "email": "odalys@example.com"},
+  "people": [
+    {"id": "tamsin", "name": "Tamsin Okoro", "email": "tamsin@example.com", "does": "bookings-api"},
+    {"id": "ilse", "name": "Ilse Marchetti", "email": "ilse@example.com", "does": "studio-web"},
+    {"id": "bram", "name": "Bram Achterberg", "email": "bram@example.com", "does": "support, invoices-worker"}
+  ],
+  "projects": [
+    {"id": "studio-web", "name": "Studio web", "platform": "javascript", "origins": ["https://studio.example.com"]},
+    {"id": "bookings-api", "name": "Bookings API", "platform": "node"},
+    {"id": "invoices-worker", "name": "Invoices worker", "platform": "python"}
+  ],
+  "notConnected": [
+    {"what": "nightly-export", "why": "The export job reports to the old service only."},
+    {"what": "booking widget on customers' sites", "why": "Only https://studio.example.com may send browser events."}
+  ],
+  "releases": [
+    {"at": "2026-11-01T06:00:00Z", "name": "studio-web@5.1.0"},
+    {"at": "2026-11-10T09:00:00Z", "name": "studio-web@5.2.0"},
+    {"at": "2026-11-19T09:00:00Z", "name": "studio-web@5.3.0"}
+  ],
+  "slack": {"project": "studio-web", "label": "Slack #studio-errors", "channelId": "C0STUDIOERR", "token": "synthetic-slack-token-not-real"},
+  "pager": {"project": "bookings-api", "label": "Pager", "url": "https://pager.example.com/hooks/pennywhistle"},
+  "rota": {
+    "keptBy": "the pager; Spool has no rota of its own and sends every page to the pager's one address",
+    "shifts": [
+      {"from": "2026-10-26T09:00:00Z", "person": "tamsin@example.com"},
+      {"from": "2026-11-02T09:00:00Z", "person": "bram@example.com"},
+      {"from": "2026-11-09T09:00:00Z", "person": "tamsin@example.com"},
+      {"from": "2026-11-16T09:00:00Z", "person": "ilse@example.com"},
+      {"from": "2026-11-23T09:00:00Z", "person": "bram@example.com"},
+      {"from": "2026-11-30T09:00:00Z", "person": "tamsin@example.com"}
+    ]
+  },
+  "quietHours": {"project": "invoices-worker", "timezone": "Europe/Amsterdam", "from": 22, "to": 7},
+  "rules": [
+    {"id": "team-mail", "projects": ["studio-web", "bookings-api", "invoices-worker"], "name": "New and returning errors", "to": "team", "kinds": ["new_issue", "regression", "reactivation"], "environment": "production", "levelAtLeast": "error"},
+    {"id": "slack-new", "projects": ["studio-web"], "name": "New errors to Slack", "to": "slack", "kinds": ["new_issue"], "environment": "production", "levelAtLeast": "error"},
+    {"id": "page-many", "projects": ["bookings-api"], "name": "Many failures", "to": "pager", "kinds": ["spike"], "metric": "count", "threshold": 50, "windowMinutes": 5, "environment": "production"},
+    {"id": "many-people", "projects": ["studio-web"], "name": "Many people hit", "to": "ilse", "kinds": ["spike"], "metric": "users", "threshold": 10, "windowMinutes": 60, "environment": "production", "switchedOn": "2026-11-05T12:00:00Z", "why": "Spool will not switch on a rule about people until it holds an event with a user."}
+  ],
+  "oldService": {
+    "about": "How the old service was set up for the same company. Mail to everyone, Slack and the pager as in the rules above.",
+    "groupingRules": [
+      "error.type:CalendarTimeout -> calendar-timeout-{{ message }}",
+      "error.value:\"Cannot read properties*\" -> cannot-read"
+    ],
+    "sourceMaps": "uploaded to the old service only",
+    "inboundFilters": "all off",
+    "alertRules": [
+      "A new issue is created, or an issue goes from resolved to unresolved, or from ignored to unresolved; environment production; level error or above: mail everyone, once every 30 minutes at most",
+      "A new issue is created in studio-web; environment production; level error or above: Slack",
+      "An issue in bookings-api is seen 50 times or more in 5 minutes: pager",
+      "An issue in studio-web is seen by more than 10 users in one hour: mail Ilse"
+    ],
+    "cronMonitors": ["invoices-every-morning, 05:00 UTC daily, five minutes of grace"]
+  },
+  "outages":[{"service": "slack", "from": "2026-11-24T10:00:00Z", "to": "2026-11-24T11:00:00Z"}]
+}

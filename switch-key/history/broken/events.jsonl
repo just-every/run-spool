@@ -1,0 +1,7 @@
+{"id":"27a6dbe45b32299c0e5027c911c4d810","issue":"BOOKINGS-API-Z","timestamp":"2026-11-04T10:00:00+00:00","title":"FormError: Form has no teacher","environment":"production","release":"bookings-api@2.14.0"}
+{"id":"bd6e514fc5f8e23a059f9fd048b803c8","issue":"BOOKINGS-API-10","timestamp":"2026-11-06T10:00:00+00:00","title":"CacheError: Cache entry has no owner","environment":"production","release":"bookings-api@2.14.0"}
+{"id":"bd6e514fc5f8e23a059f9fd048b803c8","issue":"BOOKINGS-API-10","timestamp":"2026-11-06T10:00:00+00:00","title":"CacheError: Cache entry has no owner","environment":"production","release":"bookings-api@2.14.0"}
+{"id":"0dcd56d32c9a0e1ab70e82bdbd277367","timestamp":"2026-11-10T10:00:00+00:00","title":"IconError: Icon set has no key","environment":"production","release":"bookings-api@2.14.0"}
+{"issue":"BOOKINGS-API-12","timestamp":"2026-11-13T10:00:00+00:00","title":"LabelError: Label is not text","environment":"production","release":"bookings-api@2.14.0"}
+{"id":"cc576ab14b0bda8f95041dd475675a41","issue":"BOOKINGS-API-13","timestamp":"2026-11-30 23:30:00","title":"DigestError: Weekly digest has no reader","environment":"production","release":"bookings-api@2.14.0"}
+{"id":"3f0c
