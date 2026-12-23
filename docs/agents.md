@@ -42,20 +42,32 @@ Every change also needs a new `idempotency_key`. Repeat the same key and argumen
 | `insufficient_scope` | The tool is listed but this token does not cover it. An agent key never covers more than reading and grouping suggestions. |
 | `not_found` | The project, issue or record does not exist, or this token cannot open it. |
 | `native_refused` | Spool cannot save this, and the answer names the reason, such as a destination test nobody has reviewed or a preview that is too old. |
-| `resultType: "input_required"` | A person has to approve this change. Give them the approval link in the answer. Nothing has changed yet. |
+| `resultType: "input_required"`, or `approval_required` in an older MCP version | A person has to approve this change. Give them the approval link: it is in `_meta`, under `com.runeditrun/approval` or `com.runeditrun/error`. Nothing has changed yet. Spool makes the change by itself when they approve; repeat the same call with the same `idempotency_key` to read its result. |
 
 ## Save an alert rule that reaches people
 
 This needs a business access token with `spool:alerts`. A person creates the rule and its destination once in **Alerts → Rules**, or `spool.projects.connect` does when it sets up the project. From then on your agent can change the rule and turn it on.
 
-1. **Find the rule.** `spool.alerts.read` returns each rule with its `revision` and whether it sends. `spool.alerts.destinations` returns where it can go.
-2. **Test the destination.** `spool.alerts.test` sends one message marked TEST. Ask every person it goes to whether it arrived. The owner then reviews the test in **Alerts → Rules**; until then the rule cannot be turned on.
-3. **Preview.** Send the whole rule to `spool.alerts.preview`. To hear of every single repeat of a known error, use the kind `spike` with `threshold` 1 and a short `windowMs`, such as 300000.
-4. **Save.** Send the same rule to `spool.alerts.update` with `previewToken` and `enabled: true`.
-5. **Have it approved.** If the answer is `input_required`, give the owner the approval link. It says when the rule sends, to whom, which way and how often at most. The owner has 24 hours from the preview; after that, preview and save again.
+For each rule the owner answers up to three times: they approve the test mail if the policy asks first, review its result, and approve the rule. Rules that go to the same place share one test. After that nothing more is asked.
+
+1. **Find the rule.** `spool.alerts.read` returns each rule with its `revision` and whether it sends. `spool.alerts.destinations` returns where it can go. For a team you see its name only; the approval pages of steps 2 and 5 show the owner who is in it.
+2. **Test the destination.** `spool.alerts.test` sends one message marked TEST, once a person has approved it if the policy asks first. Ask every person it goes to whether it arrived; the owner can tell you who that is.
+3. **Have the test reviewed.** Ask the owner to open `/projects/<project>/alerts`, choose **Rules** and review the test of that destination. Until then the rule cannot be turned on: `native_refused`.
+4. **Preview.** Send the whole rule to `spool.alerts.preview` with the values you will save, `enabled: true` included. It lists past events that match, so a new project shows none.
+5. **Save and have it approved.** Send the same rule to `spool.alerts.update` with `previewToken` and `enabled: true`, and give the owner the approval link. It says when the rule sends, to whom, which way and how often at most. An approval stays open as long as the policy says, and a preview counts for 24 hours; after that, preview and save again.
 6. **Prove it.** Cause one error the rule fires on, in a test environment if the rule covers one. Read `spool.notifications.read` until the message is accepted, then ask each person by name whether it arrived. Accepted means the mail service took it, not that a person has it.
 
-One yes is enough. The rule then sends by itself, also when the policy says “ask first” for messages to outside people. It asks again before it writes to someone else, another way, more often or about more errors, and the approved version keeps sending while it waits. Make a rule narrower and the yes stays.
+What a rule fires on:
+
+| `kinds` | When |
+| --- | --- |
+| `new_issue` | An error is seen for the first time. `threshold` and `windowMs` must be sent but change nothing. |
+| `regression` | An error that was resolved comes back. |
+| `spike` | An error happens at least `threshold` times within `windowMs`, whether it is new, known or back again. `threshold` 1 means every window in which it happens. No kind leaves new errors out. |
+
+Windows follow the clock and start after the rule is on: with `windowMs` 300000 the message leaves a few minutes after the end of the five minutes the error fell into, so up to about ten minutes after the error.
+
+One yes is enough. The rule then sends by itself, also when the policy says “ask first” for messages to outside people. It asks again before it writes to someone else, another way, more often or about more errors, and the approved version keeps sending while it waits. Make a rule narrower and the yes to its messages stays, though the policy may still ask about saving the change.
 
 `sending` in `spool.alerts.read` says how a rule stands:
 

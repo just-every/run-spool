@@ -11,7 +11,7 @@ import { priorityVersionSql } from '../issue-priority/model';
 import { catalogue, occurrenceResult, affectedResult } from './catalogue.mjs';
 import { nativeCall,authorizeNative } from './native';
 import { spoolTarget } from './targets';
-import { savableRule, savingClasses, savingSummary, type StandingEnvironment } from './standing-yes';
+import { recipientsOf, savableRule, savingClasses, savingSummary, type StandingEnvironment } from './standing-yes';
 import { withIssueLinks } from './issue-links';
 import { packetSummary } from './packet-summary';
 import { proposeScrubbingRule } from './scrubbing-proposal';
@@ -349,7 +349,8 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     const grant=JSON.parse(row.grant_spec);summary.target={id:String(a.id),name:grant.repository};summary.items=[grant.branch,'Base '+grant.base,grant.file.path,grant.file.sha256,grant.pullRequest.body,'GitHub draft data PR only; no merge or deploy'];
    }else if(route==='alert-test'){
     const choices=await destinationChoices(env as Bindings&AlertEnvironment,String(a.project));const d=choices.find((d:any)=>d.id===a.id);if(!d)throw new ToolRefusal('not_found');
-    summary.recipients=[String(d.channel==='mail'?(await findDestination(env as Bindings&AlertEnvironment,String(a.project),String(a.id),'mail')).recipient:d.label)];
+    summary.recipients=(await recipientsOf(env as StandingEnvironment,String(a.project),{destination:String(a.id),channel:d.channel})).people.map(person=>person.label);
+    summary.items=[`Send one ${d.channel==='mail'?'mail':'kind' in d&&d.kind==='oncall'?'event':'message'} marked TEST, once, to see that it arrives`,'No alert rule is turned on by this'];
    }else if(route==='access-member'){
     const person=await member(env,String(a.id));if(!person)throw new ToolRefusal('not_found');
     return accessSummary(env.DB,person,String(a.role),a.grants as any[]);

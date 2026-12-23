@@ -197,7 +197,13 @@ async function describe(env: StandingEnvironment, project: string, id: string, n
 /** The approval text for a save. */
 export async function savingSummary(env: StandingEnvironment, kind: ConfigurationKind, args: Arguments): Promise<StandingSummary> {
  const prior = await savedConfiguration(env.DB, kind, args.project, idOf(kind, args));
- try { return await describe(env, args.project, idOf(kind, args), await requested(env, kind, args), !!prior?.terms && !!ruleLimits(prior.terms.config)); }
+ const project = scrub((await env.DB.prepare('SELECT name FROM projects WHERE id=?').bind(args.project).first<{ name: string }>())?.name ?? String(args.project));
+ const lead = kind === 'followup' ? `For ${project}`
+  : prior?.on ? `Changes an alert rule that is on in ${project}. Until you say yes it stays as it is` : `Turns this alert rule on in ${project}`;
+ try {
+  const summary = await describe(env, args.project, idOf(kind, args), await requested(env, kind, args), !!prior?.terms && !!ruleLimits(prior.terms.config));
+  return { ...summary, items: [lead, ...summary.items] };
+ }
  catch (cause) { throw new ToolRefusal('native_refused', 'Native action refused', { status: 400, reason: (cause as Error).message }); }
 }
 /** The same text for something already saved, with the digest a person's answer names. */

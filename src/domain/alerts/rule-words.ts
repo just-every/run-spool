@@ -24,7 +24,7 @@ function burst(rule: RuleTerms, config: RuleConfig, span: string) {
  return n === 1 ? 'any error happens, even once and even if it is already known' : `one error happens at least ${n} times within ${span}`;
 }
 
-/** When the rule sends: one line for each event it watches. */
+/** When the rule sends: one line for each event it watches, and how soon a counted one is sent. */
 export function ruleMoments(rule: RuleTerms): string[] {
  const span = spanOf(rule.windowMs / 60000), config = rule.config;
  if (config.metric === 'aggregate') {
@@ -37,7 +37,8 @@ export function ruleMoments(rule: RuleTerms): string[] {
   reactivation: 'an error that was set aside starts again',
   spike: burst(rule, config, span),
  };
- return rule.kinds.map(kind => `Sends when ${moments[kind as keyof typeof moments]}`);
+ return [...rule.kinds.map(kind => `Sends when ${moments[kind as keyof typeof moments]}`),
+  ...rule.kinds.includes('spike') ? [`It counts in steps of ${span}: the message leaves shortly after the step with the error ends`] : []];
 }
 
 /** How often the rule can send at most. */
