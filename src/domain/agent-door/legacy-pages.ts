@@ -1,4 +1,6 @@
 import type { Sent } from './standing-page'
+import { importApprovalTool } from '../sentry-import/import-approval'
+import { importedAt, importProgress, type ImportProgress } from '../sentry-import/import-progress'
 import type { AuditRow } from '../../modules/agent-door/audit.ts'
 import { auditFilter } from './legacy-audit'
 import { reviewList } from './legacy-history'
@@ -82,15 +84,15 @@ function policyWarning(waiting: number, how: string): string {
   return `<p class="notice" data-waiting-approvals="${waiting}">${waiting === 1 ? '1 request is' : `${waiting} requests are`} waiting for approval. ${how} cancels ${waiting === 1 ? 'it: the agent must ask' : 'them: the agent must ask for each'} again.</p>`
 }
 
-function activity(rt: Runtime, rows: AuditRow[], url: URL, agents: Array<{ id: string; name: string }>, classes: readonly ClassId[]): string {
+function activity(rt: Runtime, rows: AuditRow[], imports: Map<string, ImportProgress>, url: URL, agents: Array<{ id: string; name: string }>, classes: readonly ClassId[]): string {
   const agent = url.searchParams.get('agent') ?? '', cls = url.searchParams.get('class') ?? ''
   const query = new URLSearchParams()
   if (agent) query.set('agent', agent)
   if (cls) query.set('class', cls)
   const filters = `<form method="get" action="/agents"><label for="audit-agent">Agent</label><select id="audit-agent" name="agent"><option value="">All agents</option>${agents.map(item => `<option value="${escape(item.id)}"${item.id === agent ? ' selected' : ''}>${escape(item.name)}</option>`).join('')}</select><label for="audit-class">Class</label><select id="audit-class" name="class"><option value="">All classes</option>${classes.map(item => `<option value="${escape(item)}"${item === cls ? ' selected' : ''}>${escape(className(item))}</option>`).join('')}</select><div class="actions"><button type="submit">Filter activity</button><a href="/agents/api/audit/export?${escape(query.toString())}">Export JSON</a><a href="/agents">Clear filters</a></div></form>`
   return `<section aria-labelledby="activity-title"><h2 id="activity-title">Recent activity</h2>${filters}${rows.length ? `<ul class="stack">${rows.map(row => {
-    const name = escape(actionName(rt, row.tool, row.resource))
-    return `<li data-audit-id="${escape(row.id)}" data-audit-agent="${escape(row.agent.id)}"><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(row.tombstone ? 'Erased record' : row.agent.name)}${row.tombstone ? '' : ' for ' + escape(row.sponsor.name)} · ${escape(activityOutcome(row.decision, row.outcome, row.code))} · ${time(row.at)}</p></li>`
+    const name = escape(actionName(rt, row.tool, row.resource)), known = row.outcome === 'done' && row.approval ? imports.get(row.approval.id) : undefined
+    return `<li data-audit-id="${escape(row.id)}" data-audit-agent="${escape(row.agent.id)}"><p class="row-title">${row.approval ? `<a href="/agents/approvals/${segment(row.approval.id)}">${name}</a>` : name}</p><p class="meta">${escape(row.tombstone ? 'Erased record' : row.agent.name)}${row.tombstone ? '' : ' for ' + escape(row.sponsor.name)} · ${escape(!known ? activityOutcome(row.decision, row.outcome, row.code) : row.tool === importApprovalTool ? known.status : 'Approved, step done')} · ${time(row.at)}</p></li>`
   }).join('')}</ul>` : empty('No agent activity yet.')}</section>`
 }
 
@@ -126,7 +128,9 @@ async function dashboard(rt: Runtime, request: Request, person: Person, sending?
     content += `<p><a href="/agents?${escape(next.toString())}">Earlier reviews</a></p>`
   }
   if (!rules.urgent) content += rules.html
-  if (recent) content += activity(rt, recent.results.map(record => JSON.parse(record.row) as AuditRow), url, agents?.results ?? [], [...new Set([...declaredClasses(rt), ...(state.document?.rules.flatMap(rule => rule.class === '*' ? [] : [rule.class]) ?? [])])])
+  const done = (recent?.results ?? []).map(record => JSON.parse(record.row) as AuditRow)
+  const imports = await importProgress(rt, [...new Set(done.flatMap(row => row.outcome === 'done' && row.approval ? [row.approval.id] : []))], state.revision)
+  if (recent) content += activity(rt, done, imports, url, agents?.results ?? [], [...new Set([...declaredClasses(rt), ...(state.document?.rules.flatMap(rule => rule.class === '*' ? [] : [rule.class]) ?? [])])])
   if (counts) content += countTable(counts.results, weekStart)
   if (complete) content += policy
   return shell(rt, 'Agents', content + zone, 200, true)
@@ -135,6 +139,18 @@ async function dashboard(rt: Runtime, request: Request, person: Person, sending?
 /** The rules agents saved, for one person. */
 export type SendingReader = (rt: Runtime, person: Person, manages: boolean) => Promise<Sent>
 export async function spoolAgentPage(rt: Runtime, request: Request, person: Person | null, sending?: SendingReader): Promise<Response> {
-  if (new URL(request.url).pathname === '/agents' && person?.active && request.method === 'GET') return dashboard(rt, request, person, sending)
-  return agentPage(rt, request, person)
+  const { pathname } = new URL(request.url), approval = /^\/agents\/approvals\/([0-9a-f-]{36})\/?$/.exec(pathname)?.[1]
+  if (pathname === '/agents' && person?.active && request.method === 'GET') return dashboard(rt, request, person, sending)
+  const response = await agentPage(rt, request, person)
+  return approval && person?.active && request.method === 'GET' && response.ok ? importedPage(rt, response, approval) : response
+}
+
+/** A yes to an import is not the import. Its request says what is still to come, and when it has come. */
+async function importedPage(rt: Runtime, response: Response, id: string): Promise<Response> {
+  const known = (await importProgress(rt, [id], (await policyState(rt)).revision)).get(id)
+  if (!known) return response
+  const finished = known.state === 'completed' ? await importedAt(rt, id) : null
+  const detail = `<p data-import-progress="${known.state}">${escape(known.detail)}${known.before ? ` ${time(known.before)}.` : ''}${finished ? ` The last step ran ${time(finished)}.` : ''}</p>`
+  const page = (await response.text()).replace(/(<p class="state" data-approval-state="executed"[^>]*><strong>)[^<]*(<\/strong>.*?<\/p>)/s, (_all, open, close) => open + escape(known.status) + close + detail)
+  return new Response(page, response)
 }
