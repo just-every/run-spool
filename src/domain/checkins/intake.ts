@@ -20,7 +20,7 @@ export async function admitCheckIns(c: Context<any>, scope: IngestScope, items: 
   if ((await filterCategory(c, scope, { release: checkIn.release, environment: checkIn.environment })).length) { await record('check_in_refused'); continue; }
   const window = Math.floor(Date.now() / 60000) * 60000;
   const used = await stmt(db, "SELECT COALESCE(SUM(count),0) total FROM outcomes WHERE project=? AND window>=? AND reason LIKE 'check\\_in\\_%' ESCAPE '\\'", project, window).first<{ total: number }>();
-  if (used!.total >= minuteLimit) { await record('check_in_refused', outcomeStatement(db, project, 'rate_limited')); continue; }
+  if (used!.total >= minuteLimit) { await record('check_in_refused'); continue; }
   const outcome = await routeCheckIn(c.env, project, checkIn), now = Date.now();
   await record(outcome, ...(checkIn.traceId ? [
    stmt(db, 'INSERT INTO checkin_links(project,check_in_id,trace_id,slug,status,outcome,received) VALUES(?,?,?,?,?,?,?) ON CONFLICT(project,check_in_id) DO UPDATE SET trace_id=excluded.trace_id,slug=excluded.slug,status=excluded.status,outcome=excluded.outcome,received=excluded.received', project, checkIn.id, checkIn.traceId, checkIn.slug, checkIn.status, outcome, now),
