@@ -3,8 +3,8 @@ import { sizeLimitError } from '../../modules/import-kit/src/door/limits';
 import { DoorError } from '../../modules/import-kit/src/door/protocol';
 import { assertion, authorized, erasedSince, sql, statement, transact } from '../../modules/import-kit/src/door/store';
 import type { DoorRequest } from '../../modules/import-kit/src/door/types';
-import { retiredPrefixes } from '../short-ids/assign';
-import { base32Sql, prefixBase } from '../short-ids/format';
+import { choosePrefixes, unnamedSql, type Unnamed } from '../short-ids/assign';
+import { base32Sql } from '../short-ids/format';
 import { nativeIssue, nativeProject } from './native-identity';
 
 const unmoved = `s.assigned=s.issue AND NOT EXISTS(SELECT 1 FROM issue_short_id_moves m WHERE m.short_id=s.short_id)`;
@@ -21,39 +21,21 @@ export function removeImportIssueShortIds(issueId: string): D1Sql {
   AND s.assigned=? AND ${unmoved}`,issueId,issueId);
 }
 
-async function choosePrefixes(db: D1Database, projects: {id:string}[]) {
- // Sentry's native project IDs use a fixed prefix and a hex digest, so their
- // canonical bases are distinct. Existing native or retired prefixes can collide.
- const assignments: {id:string;prefix:string}[] = [];
- let pending = projects.map(project => ({...project,base:prefixBase(project.id)}));
- for (let n=1; pending.length; n++) {
-  const round = pending.map(project => ({...project,prefix:n===1?project.base:`${project.base}_${n}`}));
-  const candidates = round.map(project => project.prefix);
-  const {results:live} = await db.prepare(`SELECT s.prefix FROM json_each(?) p
-   CROSS JOIN short_id_prefixes s ON s.prefix=p.value`).bind(JSON.stringify(candidates)).all<{prefix:string}>();
-  const taken = new Set(live.map(row => row.prefix));
-  const retired = await retiredPrefixes(db,candidates.filter(prefix => !taken.has(prefix)));
-  pending = [];
-  for (const project of round) {
-   if (taken.has(project.prefix) || retired.has(project.prefix)) pending.push(project);
-   else assignments.push({id:project.id,prefix:project.prefix});
-  }
- }
- return assignments;
-}
-
 async function applyShortIds(request: DoorRequest, jobId: string, authority: D1Sql) {
  const db=request.options.database;
  const scope=sql(`WITH owned AS MATERIALIZED (${creations}), missing AS MATERIALIZED (${missing})`,jobId,request.options.destination,0);
  const needed=`SELECT target_id AS id FROM owned WHERE target_kind='project' UNION SELECT project FROM missing`;
  const state = await db.prepare(`SELECT ${portabilityState} AS value`).first<{value:string|null}>();
- const projects=(await statement(db,sql(`${scope.sql} SELECT p.id FROM (${needed}) n
-  CROSS JOIN projects p ON p.id=n.id WHERE NOT EXISTS(SELECT 1 FROM short_id_prefixes s WHERE s.project=p.id)
-  ORDER BY p.created,p.id LIMIT ?`,...scope.params!,request.access.maxRecords+1)).all<{id:string}>()).results;
+ const projects=(await statement(db,sql(`${scope.sql} SELECT ${unnamedSql.columns} FROM (${needed}) n
+  CROSS JOIN projects p ON p.id=n.id ${unnamedSql.joins} WHERE ${unnamedSql.where}
+  ORDER BY p.created,p.id LIMIT ?`,...scope.params!,request.access.maxRecords+1)).all<Unnamed>()).results;
  if (projects.length > request.access.maxRecords) throw new DoorError('import_door_too_large',413);
  const assignments=await choosePrefixes(db,projects);
  await transact(db,authority,[
   ...assignments.length?[assertion(sql(`${portabilityState} IS ?`,state?.value??null)),
+   // A project imported while its identifier named its issues takes its name from here on.
+   sql(`UPDATE short_id_prefixes AS s SET prefix=json_extract(a.value,'$.prefix') FROM json_each(?) a
+    WHERE s.project=json_extract(a.value,'$.id') AND s.prefix=json_extract(a.value,'$.prior')`,JSON.stringify(assignments)),
    sql(`${scope.sql}, needed AS MATERIALIZED (${needed}) INSERT INTO short_id_prefixes(prefix,project,next,created)
     SELECT json_extract(a.value,'$.prefix'),p.id,1,p.created FROM json_each(?) a
     CROSS JOIN needed n ON n.id=json_extract(a.value,'$.id') JOIN projects p ON p.id=n.id

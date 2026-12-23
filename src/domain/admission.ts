@@ -21,7 +21,7 @@ import { admissionAlerts, receivedAtSql } from './alerts/admission';
 import { startCaptureHistory, rememberUnsuppressedCapture } from './alerts/capture-history';
 import { mintAdmission } from './dev-credentials';
 import { credentialDigest, mintedByCurrentPerson } from './credential-fence';
-import { assignShortId } from './short-ids/assign';
+import { assignShortId, ensureShortIds, unnamedSql } from './short-ids/assign';
 import { continueKnownError, knownError } from './sentry-import/known-errors';
 const observeReleaseSql = `UPDATE issue_resolutions SET observed_seq=(SELECT CASE WHEN ${newerReleaseSql('issue_resolutions.project','incoming','issue_resolutions.observed_seq')} THEN incoming.release_seq ELSE issue_resolutions.observed_seq END FROM events incoming WHERE incoming.project=issue_resolutions.project AND incoming.id=? AND incoming.occurrence=?) WHERE project=? AND issue=?`;
 const advanceIssueSql = `UPDATE issues AS i SET count=count+1,last_seen=?,revision=revision+1,state=CASE WHEN state='resolved' AND EXISTS(SELECT 1 FROM events incoming WHERE incoming.project=i.project AND incoming.id=? AND incoming.occurrence=? AND ${regressionSql()} AND NOT EXISTS(SELECT 1 FROM event_suppressions receipt WHERE receipt.project=incoming.project AND receipt.event=incoming.id AND receipt.occurrence=incoming.occurrence)) THEN 'open' ELSE state END WHERE id=?`;
@@ -101,11 +101,12 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
     const scrubbed=preScrubbed?null:await prepareScrubbing(db,project,event,identity?.scrubbingKey),privacy=preScrubbed??scrubbed!;if(scrubbed)event=normalize(scrubbed.document);
     const matches=captureFilterMatches(c,scope,event);
     if(matches.length){await ingestBatch(c,scope,[outcomeStatement(db,project,'filtered',1,scope.at),...matches.map(id=>outcomeStatement(db,project,'filtered:'+id,1,scope.at))]);return c.json({outcome:'filtered',reason:'inbound_filter',filters:matches},202)}
-    const precheck=(await stmt(db,`SELECT e.digest,e.issue,o.total,o.total-o.limited AS spent
+    const precheck=(await stmt(db,`SELECT e.digest,e.issue,o.total,o.total-o.limited AS spent,
+     EXISTS(SELECT 1 FROM projects p ${unnamedSql.joins} WHERE p.id=?1 AND ${unnamedSql.where}) AS unnamed
      FROM (SELECT COALESCE(SUM(count),0) total,COALESCE(SUM(CASE WHEN reason='rate_limited' THEN count END),0) limited FROM outcomes WHERE project=?1 AND window>=?3
       AND reason IN ('accepted','rejected','invalid','oversized','rate_limited','budget','unregistered_release_or_build','missing_release_register_required')) o
      LEFT JOIN events e ON e.project=?1 AND e.id=?2`,project,event.eventId,Math.floor((scope.at??Date.now())/60000)*60000)
-     .first<{digest:string|null;issue:string|null;total:number;spent:number}>())!;
+     .first<{digest:string|null;issue:string|null;total:number;spent:number;unnamed:number}>())!;
     if(precheck.digest!==null)return await duplicate(precheck);
     if(precheck.total>=minuteBudget&&(precheck.spent>=minuteBudget+minuteReserve||!await reservedCapture(db,project,event,sentryIntake,clean))){await record('rate_limited');c.header('Retry-After','60');return c.json({outcome:'dropped',reason:'minute_budget',retryAfter:60},429)}
     const planned=preScrubbed?.planCapture;
@@ -122,6 +123,7 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
     const {algorithm,basis,fingerprint,route,issue,diagnosis,groupingRevision}=evidence;
     // An error the project's Sentry import already holds continues it, in the state people left it.
     const known=await knownError(db,project,event,issue,diagnosis);
+    if(precheck.unnamed)await ensureShortIds(db,project);
     const time=scope.at??Date.now(),originGuard=scope.foreign?crypto.randomUUID():null,alertId=crypto.randomUUID(),occurrence=crypto.randomUUID();
     const {statements:alertStatements,routing}=admissionAlerts(db,{alertId,project,issue,eventId:event.eventId,occurrence,release:event.release,build:event.build,sequence:0,time,origin:c.env.ALERT_PUBLIC_ORIGIN??c.env.AUTH_ORIGIN});
     const jobs=[spendKeyEvent(db,project,scope.keyHash),...privacy.jobs,...prepared.jobs,groupingPolicyFence(db,project,groupingRevision),
