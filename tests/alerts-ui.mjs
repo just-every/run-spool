@@ -40,6 +40,7 @@ try {
    const shortDestination=(await app.json('/api/projects/web/alerting/destinations')).rows.find(row=>row.recipient==='synthetic-spool-short@example.test');
    const shortRule=(await app.json('/api/projects/web/alerting/rules')).find(row=>row.destination===shortDestination.id);
    assert.ok(shortRule?.enabled,'the short flow persists an enabled native email rule');
+   assert.deepEqual(JSON.parse(shortRule.kinds),['new_issue','regression'],'the short flow tells of returning errors too');
    const shortDest=(await app.json('/api/projects/web/alerting/destinations')).rows.find(row=>row.id===shortRule.destination);
    assert.ok(shortDest.test.reviewed_at,'Turn on records review of the actual passing test');
   }

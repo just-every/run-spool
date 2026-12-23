@@ -94,7 +94,7 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
    s(db, 'INSERT INTO alert_destinations(id,project,label,recipient,created) VALUES(?,?,?,?,?)',
     destination, project, 'Installation owner', ownerMailbox, time),
    s(db, `INSERT INTO alert_rules(id,project,revision,name,enabled,channel,destination,kinds,window_ms,threshold,created,updated)
-    VALUES(?,?,1,'Email the owner about new errors',1,'mail',?,'["new_issue"]',300000,10,?,?)`,
+    VALUES(?,?,1,'Email the owner about new and returning errors',1,'mail',?,'["new_issue","regression"]',300000,10,?,?)`,
     crypto.randomUUID(), project, destination, time, time),
   );
  }

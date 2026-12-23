@@ -288,6 +288,25 @@ async function agentCreatedProject() {
  } finally {await app.close();}
 }
 
+async function captureAgain(app,key,args) {
+ const event={version:1,eventId:randomUUID(),release:args.release,build:args.build,environment:'test',type:'TypeError',message:'Checkout sample',frames:[{file:args.website+'/cart.js',line:4,column:1,function:'checkout'}]};
+ const accepted=await app.request('/api/ingest/'+args.projectId,'POST',event,{Origin:args.website,Cookie:'',Authorization:'Bearer '+key});
+ assert.equal(accepted.status,201);await app.schedule(Date.now());return (await accepted.json()).issue;
+}
+async function resolveIssue(app,project,id) {
+ const {revision}=(await app.json(`/api/projects/${project}/issues`)).find(row=>row.id===id);
+ await app.json(`/api/projects/${project}/issues/${id}`,'PATCH',{state:'resolved',resolution:'plain',revision});
+}
+/** With nothing set up beyond the project itself, the owner hears once that a fixed error is back. */
+async function returnIsHeard(app,key,args) {
+ const sent=app.relay.length,issue=await captureAgain(app,key,args);
+ assert.equal(app.relay.length,sent,'An open error is not announced again');
+ await resolveIssue(app,args.projectId,issue);
+ await captureAgain(app,key,args);await captureAgain(app,key,args);
+ assert.equal(app.relay.length,sent+1,'The return is announced once');
+ assert.equal((await app.json(`/api/projects/${args.projectId}/alerts`))[0].kind,'regression');
+}
+
 /** A dry run reaches nobody. The live rule that mails the owner decides the
  * replay, and only the saved comparison and the door's own records change. */
 async function dryRunReachesNobody(app) {
@@ -356,7 +375,7 @@ export async function firstProject() {
   await ownerLanding(claimed,args);
   const [route] = await claimed.json('/api/projects/checkout/alerting/rules');
   assert.equal(route.enabled,1);
-  assert.deepEqual(JSON.parse(route.kinds),['new_issue']);
+  assert.deepEqual(JSON.parse(route.kinds),['new_issue','regression']);
   const tool='spool.projects.verify_intake';
   await claimed.adopt();
   const params={project:args.projectId,release:args.release,build:args.build,ingestKeySha256:args.ingestKeySha256};
@@ -396,6 +415,9 @@ export async function firstProject() {
   const [alert]=await claimed.json('/api/projects/checkout/alerts');
   assert.equal(alert.kind,'new_issue');
   console.log(JSON.stringify({ordinaryCapture:alert.kind,relayPosts:claimed.relay.length,mailJobs:jobs.length}));
+  await returnIsHeard(claimed,key,args);
+  // A project set up by an earlier version keeps the rule it was given.
+  await claimed.DB.prepare(`UPDATE alert_rules SET kinds='["new_issue"]' WHERE id=?`).bind(route.id).run();
   await dryRunReachesNobody(claimed);
   const replay=await claimed.request('/auth/bootstrap','POST',{token:testSetupToken,displayName:'Different owner'});assert.equal(replay.status,409);
   assert.equal((await claimed.json('/api/projects/checkout/keys')).length,1);

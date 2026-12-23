@@ -18,7 +18,7 @@ export function EmailAlert({project,tested,refresh}:{project:string;tested?:any;
  async function sendTest(){
   setBusy(true);setError('');setSaved('');setTest(null);
   try{
-   const result=destination?{id:destination}:await alertApi(`/api/projects/${project}/alerting/destinations`,'POST',{label:'New errors',recipient:address.trim()});
+   const result=destination?{id:destination}:await alertApi(`/api/projects/${project}/alerting/destinations`,'POST',{label:'New and returning errors',recipient:address.trim()});
    setDestination(result.id);
    setTest(await alertApi(`/api/projects/${project}/alerting/destinations/${result.id}/test`,'POST',{}));
   }catch(failure){setError((failure as Error).message);}finally{setBusy(false);refresh();}
@@ -28,7 +28,7 @@ export function EmailAlert({project,tested,refresh}:{project:string;tested?:any;
   setBusy(true);setError('');
   try{
    await alertApi(`/api/projects/${project}/alerting/destinations/${destination}/review`,'POST',{testId:test.id});
-   const rule={name:'New errors',destination,enabled:true,channel:'mail',kinds:['new_issue'],windowMs:300000,threshold:10,config:{metric:'count',filters:{},tagKeys:[]}};
+   const rule={name:'New and returning errors',destination,enabled:true,channel:'mail',kinds:['new_issue','regression'],windowMs:300000,threshold:10,config:{metric:'count',filters:{},tagKeys:[]}};
    const preview=await alertApi(`/api/projects/${project}/alerting/rules/preview`,'POST',rule);
    if(preview.refusal||!preview.token)throw new Error(preview.refusal||'Review could not finish. Try again.');
    await alertApi(`/api/projects/${project}/alerting/rules`,'POST',{...rule,previewToken:preview.token});
@@ -36,10 +36,10 @@ export function EmailAlert({project,tested,refresh}:{project:string;tested?:any;
   }catch(failure){setError((failure as Error).message);}finally{setBusy(false);}
  }
  return <section className="evidence" aria-labelledby="email-alert-title"><h2 id="email-alert-title">Add an email alert</h2>
-  <p>Email me about new errors.</p>
+  <p>Email me about new errors, and about fixed errors that come back.</p>
   <form onSubmit={event=>{event.preventDefault();void sendTest();}}>
    <Field label="Email me at" type="email" required maxLength={254} value={address} disabled={busy} autoComplete="email" onChange={event=>{setAddress(event.target.value);setDestination('');setTest(null);setSaved('');}}/>
-   <ol><li>Enter your email address.</li><li>Send a test email and check the result.</li><li>Turn on alerts for new errors.</li></ol>
+   <ol><li>Enter your email address.</li><li>Send a test email and check the result.</li><li>Turn on the alerts.</li></ol>
    <div className="button-row"><button className="text-button" disabled={busy||!address.trim()}>{busy&&!test?'Sending…':'Send test email'}</button><button type="button" className="primary-button" disabled={busy||test?.state!=='passing'} aria-describedby="email-alert-readiness" onClick={()=>void turnOn()}>Turn on</button></div>
    <p id="email-alert-readiness" role="status">{remaining}</p>
    {test&&<p role="status">{testNotice(test)}</p>}
