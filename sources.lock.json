@@ -2647,7 +2647,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "a607995218f478ec412cf600385fca8fccc83bf7f28346d21bb901261a55d077",
+      "sha256": "663c9703b5ba4c3e2352a10e521310db3d77eff933471cf00b0f2cef526a3596",
       "executable": false
     },
     "AGENTS.md": {
@@ -4691,7 +4691,7 @@
       "executable": false
     },
     "scripts/agent-door/surface.mjs": {
-      "sha256": "21265a06651f3a4870d6e5987cdf58a00e2f147939ea5e4d40c285093159b6b3",
+      "sha256": "21f4e0b1657d3cf3fa598540011d9f7ef2b4bf5fa262b6dacddc811bc68f23fa",
       "executable": false
     },
     "scripts/bugsnag-import.mjs": {
