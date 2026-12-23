@@ -15,6 +15,7 @@ import { importedRuleId, importedRuleStates } from './alert-approval';
 import { localImportDestination, missingImportDestination } from '../alerts/import-state';
 import { destinationKey, sentryRuleKinds, type AlertProposal } from './alert-rules';
 import { importReadReasons, rejectionReasonCode, unknownJobTimes } from './read-reasons';
+import { changedHere, keptReason, splitKept } from './kept-rows';
 import { projectUndoCheck } from './project-undo';
 import { sentryNativeFacts } from './targets';
 
@@ -140,8 +141,8 @@ export async function readOwnerPlan(request:DoorRequest, planId:string, inventor
  const representedProjects = new Set(snapshot?.records.flatMap(r => r.targets.filter(t => t.kind === 'project').map(t => t.id)) ?? []);
  const projectIds = lineage?.projectIds ?? (snapshot ? live.rows.filter(r => r.targetKind === 'project' && representedProjects.has(r.targetId)).map(r => r.targetId).sort() : null);
  const organization = snapshot ? snapshotOrganization(snapshot) : null;
- const rejected = snapshot?.plan.entries.filter(e => e.rejection).map(entry => ({kind:entry.source.kind,sourceId:entry.source.sourceId,
-  reason:entry.rejection!, reasonCode:rejectionReasonCode(entry.rejection!), ...recordLabel(entry.source,snapshot!)})) ?? null;
+ const review = snapshot && splitKept(snapshot.plan.entries.filter(e => e.rejection).map(entry => ({kind:entry.source.kind,sourceId:entry.source.sourceId,
+  reason:entry.rejection!, reasonCode:rejectionReasonCode(entry.rejection!), ...recordLabel(entry.source,snapshot!)})),snapshot.plan.counts);
  const comparison=snapshot?rollbarComparison(snapshot,live):undefined;
  const sentry=snapshot?await sentryAccounting(db,snapshot,live,job):undefined;
  if(sentry&&lineage)sentry.nativeBytes=lineage.nativeBytes;
@@ -157,8 +158,8 @@ export async function readOwnerPlan(request:DoorRequest, planId:string, inventor
  }
  const details = {...(sentry?{sentry}:{}),...(comparison?{comparison}:{}),...snapshot?{bugsnag:bugsnagReport(snapshot)}:{},organization, organizationReasonCode:organization === null ? (snapshot ? 'organization_unavailable' : 'snapshot_withdrawn') : null,
   projectIds, projectIdsReasonCode:snapshot ? null : 'snapshot_withdrawn',
-  counts:snapshot?.plan.counts ?? null, countsReasonCode:snapshot ? null : 'snapshot_withdrawn',
-  rejected, rejectedReasonCode:snapshot ? null : 'snapshot_withdrawn',
+  counts:review?.counts ?? null, countsReasonCode:snapshot ? null : 'snapshot_withdrawn',
+  rejected:review?.rejected ?? null, kept:review?.kept ?? null, rejectedReasonCode:snapshot ? null : 'snapshot_withdrawn',
   undo,
   ...unknownJobTimes()};
  await finishOwnerRead(request);
@@ -180,13 +181,13 @@ export async function ownerReadResponse(request:DoorRequest,response:Response,ac
  if (['plan','status','reconcile'].includes(action) && typeof body.planId === 'string') {
   const details = await readOwnerPlan(request,body.planId,undefined,witnessed,!!pageFacts);
   // Preserve every original field, including reconcile's native by-kind counts.
-  const {counts,rejected,...facts} = details;
+  const {counts,rejected,kept,...facts} = details;
   Object.assign(body,facts,{recordCounts:counts,recordCountsReasonCode:details.countsReasonCode});
   if (pageFacts) {
    body.projectIds=pageFacts.projectIds;
    if (body.sentry) body.sentry.nativeBytes=pageFacts.nativeBytes;
   }
-  if (action === 'plan' && rejected) body.rejected = rejected;
+  if (action === 'plan' && counts) Object.assign(body,{rejected,kept,counts:{...body.counts,rejected:counts.rejected,kept:counts.kept}});
  }
  body.reasonLabels = importReadReasons;
  await finishOwnerRead(request);
@@ -203,7 +204,8 @@ async function sentryAccounting(db:DoorRequest['options']['database'], snapshot:
   const source=records.filter(r=>r.kind===kind),unique=entries.filter(e=>e.source.kind===kind);
   return {kind,records:source.length,unique:unique.length,duplicates:source.length-unique.length,
    payloadBytes:source.reduce((n,r)=>n+new TextEncoder().encode(JSON.stringify((r.payload as any).data)).length,0),
-   mapped:unique.filter(e=>e.effects.length).length,rejected:unique.filter(e=>e.rejection).length};
+   mapped:unique.filter(e=>e.effects.length).length,rejected:unique.filter(e=>e.rejection&&!changedHere(e.rejection)).length,
+   kept:unique.filter(e=>changedHere(e.rejection)).length};
  });
  const alertEntries=entries.filter(entry=>sentryRuleKinds.includes(entry.source.kind));
  const proposals=alertEntries.flatMap(entry=>entry.effects.flatMap(effect=>{
@@ -220,6 +222,7 @@ async function sentryAccounting(db:DoorRequest['options']['database'], snapshot:
  const accounting=(entry:typeof entries[number])=>{
   const payload=entry.source.payload as any;
   const fields=sentryFieldAccounting(entry.source.kind,payload.data,entry.rejection,payload.mapping);
+  if(changedHere(entry.rejection))return fields.map(field=>field.disposition==='rejected'?{...field,disposition:'kept' as const,reason:importReadReasons[keptReason(entry.source.kind)]}:field);
   if(entry.source.kind==='issues'&&payload.viewerMemberId&&typeof payload.data.isSubscribed==='boolean'&&entry.effects.length){
    return fields.map(field=>field.disposition!=='redacted'&&['/isSubscribed','/subscriptionDetails/disabled'].includes(field.path)?{...field,disposition:'transformed' as const,reason:'Viewer-specific preference. Effective only for a matching active source member and signed-in Spool operator; local choices take precedence.'}:field);
   }
@@ -252,7 +255,7 @@ async function sentryAccounting(db:DoorRequest['options']['database'], snapshot:
   const local=new Map(accounted.get(entry.identity)!.map(f=>[f.path,f.disposition]));
   const walk=(value:any,path='')=>{
    if(Array.isArray(value))result.push({kind:entry.source.kind,sourceId:entry.source.sourceId,path,elements:value.length,
-    omitted:value.flatMap((child:any,i:number)=>sourceLeaves(child,`${path}/${i}`).every(leaf=>['unmapped','rejected'].includes(local.get(leaf.path)??''))?[i]:[])});
+    omitted:value.flatMap((child:any,i:number)=>sourceLeaves(child,`${path}/${i}`).every(leaf=>['unmapped','rejected','kept'].includes(local.get(leaf.path)??''))?[i]:[])});
    if(value&&typeof value==='object')for(const [key,child] of Object.entries(value))walk(child,`${path}/${key.replace(/~/g,'~0').replace(/\//g,'~1')}`);
   };walk((entry.source.payload as any).data);return result;
  });
@@ -287,7 +290,7 @@ async function sentryAccounting(db:DoorRequest['options']['database'], snapshot:
   return {kind:entry.source.kind,sourceId:entry.source.sourceId,sourceBytes,nativeBytes,difference:sourceBytes-nativeBytes,
    duplicates:source.length-1,unmappedFields:own.filter(f=>f.disposition==='unmapped').length,transformedFields:own.filter(f=>f.disposition==='transformed').length,
    targets:present.map(row=>({kind:row.targetKind,id:row.targetId})),
-   reason:entry.rejection?'Rejected record has no native bytes.':!targets.length?'Unsupported record has no native bytes.':'Native projection includes converted fields, derived identities and source provenance; omitted fields and repeated source rows are counted separately.'};
+   reason:changedHere(entry.rejection)?importReadReasons[keptReason(entry.source.kind)]:entry.rejection?'Rejected record has no native bytes.':!targets.length?'Unsupported record has no native bytes.':'Native projection includes converted fields, derived identities and source provenance; omitted fields and repeated source rows are counted separately.'};
  });
  const items=proposals.map(proposal=>{
   const {data}=proposal,rule=nativeRules.get(importedRuleId(proposal.id));
@@ -306,13 +309,13 @@ async function sentryAccounting(db:DoorRequest['options']['database'], snapshot:
  const missing=alertEntries.filter(entry=>!proposals.some(proposal=>proposal.sourceId===entry.source.sourceId)
    && !(entry.source.kind==='detectors'&&linkedMonitors.has(entry.source.location.pointer??'')));
  for(const entry of missing){
-  const location=entry.source.location.pointer??'';
-  items.push({id:entry.identity,name:recordLabel(entry.source,snapshot).label??'Alert rule',project:'',location,state:entry.rejection?'rejected':'unsupported',ruleId:null,
-   status:entry.rejection?'Rule refused':'Rule definition not carried over',settings:null,destinations:[],scope:null,local:false,
-   omissions:[{path:location,reason:entry.rejection?'Invalid rule definition':'This import contains the original rule definition'}]});
+  const location=entry.source.location.pointer??'',kept=changedHere(entry.rejection);
+  items.push({id:entry.identity,name:recordLabel(entry.source,snapshot).label??'Alert rule',project:'',location,state:kept?'kept':entry.rejection?'rejected':'unsupported',ruleId:null,
+   status:kept?'Kept as edited here':entry.rejection?'Rule refused':'Rule definition not carried over',settings:null,destinations:[],scope:null,local:false,
+   omissions:[{path:location,reason:kept?importReadReasons.kept_as_edited_here:entry.rejection?'Invalid rule definition':'This import contains the original rule definition'}]});
  }
  const pending=items.filter(item=>item.state==='pending').length, created=items.filter(item=>item.ruleId).length;
- const rules={sourceDefinitions:alertEntries.length,notImported:missing.length,pending,created,items};
+ const rules={sourceDefinitions:alertEntries.length,notImported:missing.filter(entry=>!changedHere(entry.rejection)).length,pending,created,items};
  return {collections,fields,arrays,loaders,byteLedger,rules,capture:meta.capture??null,
   sourcePayloadBytes:collections.reduce((n,c)=>n+c.payloadBytes,0),
   nativeBytes:native.reduce((n,row)=>n+new TextEncoder().encode(canonicalJson(row.value)).length,0),

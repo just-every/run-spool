@@ -17,11 +17,11 @@ Ask the people who triage what they rely on that nobody wrote down, such as whic
 
 1. Preview, apply and reconcile every part. The same files again change nothing.
 2. Prepare the privacy rules. **The owner saves them before any app sends here.** Data that arrives earlier is stored as it was sent.
-3. Copy the notes with `spool.issues.comment`. Start each one with its Sentry author and date, and use the Sentry note ID in `idempotency_key` so a second run adds nothing. Do this after reconciling: an issue somebody has worked on here reads as `mismatched` in a later reconcile, and a catch-up keeps the work.
+3. Copy the notes with `spool.issues.comment`. Start each one with its Sentry author and date, and use the Sentry note ID in `idempotency_key` so a second run adds nothing. A later import keeps every note.
 4. Register the releases in use and upload their source maps.
 5. If an app sends minified code, the owner sets a [grouping rule](GROUPING-RULES.md) for that project first. Spool groups by the function names the app sends, before it applies a source map. Those names change with every build, so without a rule nearly every known error is announced as new after each release. `error.type:* -> {{ error.type }}, {{ error.value }}` groups by the error's kind and text instead. An error Sentry already held is still known when Spool finds it at the same place in the code; the others are then announced once more. Code that is not minified needs no rule.
 6. The owner makes one ingest key per project. Change the DSN in the next release of each app.
-7. While both products receive events, import a fresh capture with `--catchup` as often as you like. An event both received counts once.
+7. While both products receive events, import a fresh capture with `--catchup` as often as you like. An event both received counts once. [What people decided here stays](#what-a-newer-import-changes).
 8. Set up every cron monitor and uptime check in Uptime, as below. Do this before Sentry stops receiving.
 
 To show the owner what will change before the apps switch, call [`spool.projects.dry_run`](AGENT-DOOR.md#dry-run-over-the-old-services-history). It replays the imported errors through this project's rules, sends nothing, and gives a page with every case. Connect the app key and switch on the alert rules first, or it reports that nobody would be told.
@@ -33,6 +33,20 @@ node scripts/sentry-privacy.mjs save --endpoint "$SPOOL" --session-env SPOOL_OWN
 ```
 
 `project-settings.json` is a list of Retrieve a Project responses, or `{"organization": …, "projects": […]}` when the organization has rules of its own. The draft sends nothing. Saving leaves a project alone when it already has rules here.
+
+## What a newer import changes
+
+A catch-up compares each imported issue with what the earlier import brought. Four things count as a decision: its state, how it was resolved, what ends its archive, and its priority.
+
+- **Nobody decided anything different here.** The issue takes the newer title, state, archive and priority from the file. Comments, an assignee, events your apps send and the nightly clean-up of old events do not hold it back, and all of them stay as they are.
+- **People here decided something else.** The issue stays exactly as they left it. The preview lists it under `kept` with the reason "Kept as edited here", `counts.kept` counts it, and a later reconcile gives it the status `kept_as_edited_here`. Nothing is lost: the file's version stays in the import's private source, and the issue here is the one your team chose.
+- **A decision that was taken back is no longer a decision.** An issue acknowledged and then opened again takes the newer state from the file. To hold an issue against the next import, leave it in the state you want.
+
+An issue resolved here stays as resolved here, even when the file says resolved too. An event that Spool has since removed is not brought back; the preview lists its record under `kept` when the file changed it, and reconcile reports it as `mismatched` because its row is missing.
+
+When an app already sends here, new events of a known error open their own issue. That live issue starts with the imported state and then keeps its own: a later import does not change it.
+
+`rejected` is only for records Spool cannot import, each with its reason. Undoing a catch-up puts each issue back as your team had it, comments included. If somebody worked on an updated issue after the catch-up, undo refuses instead of dropping that work.
 
 ## Scheduled jobs and uptime checks
 
@@ -100,7 +114,7 @@ node scripts/sentry-import.mjs dry-run --endpoint "$SPOOL" --agent-token-env SPO
   --format csv --organization "$ORG" --file "$FILE" > preview.json
 ```
 
-Read the preview’s rejected rows and omissions. Take `PLAN` and `FINGERPRINT` from that preview. Apply and reconcile with the same source and identity. Repeating apply resumes or returns the same job.
+Read the preview’s `rejected` rows and omissions. In a newer import, rows under `kept` [stay as your team edited them](#what-a-newer-import-changes). Take `PLAN` and `FINGERPRINT` from that preview. Apply and reconcile with the same source and identity. Repeating apply resumes or returns the same job.
 
 ```sh
 node scripts/sentry-import.mjs apply --endpoint "$SPOOL" --agent-token-env SPOOL_IMPORT_TOKEN \

@@ -7,6 +7,7 @@ import type { ManagedBindings } from '../../editor/bindings';
 import { agentNamespace, doorDestination, doorKey, importLimits, importSource } from './door.server';
 import { runDelegatedImport, type Authorize } from './delegated-policy';
 import { removeSentryTarget, sentryTargets } from './targets';
+import { withImportTargets } from './catchup-targets';
 import { maintainImportShortIds, removeImportIssueShortIds } from './import-short-ids';
 import { delegatedRecovery } from './delegated-recovery';
 import { classifyPlanEffects } from './plan-policy-effects';
@@ -112,7 +113,8 @@ export async function delegatedImport(request: Request, env: ManagedBindings, ki
      options:{database,targets:history?retainedTargets:pairedTargets,ownerPrincipalId:owner.id,destination:doorDestination,limits,format:'json',...source},
      access:{action,installationId:key,email:owner.email,namespace,maxBytes:limits.maxBytes,maxChunks:1024,maxRecords:limits.maxRecords}};
     return prepared;
-   },async (admitted,input)=>{
+   },async (request,input)=>{
+    const admitted=withImportTargets(request,action,input.planId);
     if (effectPrincipal && action==='plan' && input.goneCursor===undefined) {
      // The native planner can discard credential-bearing or erased input. A
      // preview may only do this with a separately held, byte-equivalent copy.
