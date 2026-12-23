@@ -30,7 +30,7 @@ export function RulePreview({preview,project,destinations}:{preview:Preview;proj
  {preview.refusal?<p role="alert" className="callout">{status(preview.refusal)}</p>:<p role="status">Preview ready</p>}
  <p>These errors are in the past. Turning the rule on sends nothing for them.</p>
  <h4>Matching transitions ({preview.transitions.length})</h4>
- {preview.transitions.length?<ul className="alert-records">{preview.transitions.map((sample,index)=><DecisionRow key={index} {...{sample,project}} preview/>)}</ul>:<p>No transitions in this sample.</p>}
+ {preview.transitions.length?<ul className="alert-records">{preview.transitions.map((sample,index)=><DecisionRow key={index} {...{sample,project}} preview/>)}</ul>:<p>In this time the rule would have told nobody.</p>}
  {!!preview.decisions.length&&<details><summary>Window decisions ({preview.decisions.length})</summary><ul className="alert-records">{preview.decisions.map((sample,index)=><DecisionRow key={index} {...{sample,project}} preview/>)}</ul></details>}
  </section>;
 }
