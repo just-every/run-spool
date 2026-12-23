@@ -61,7 +61,7 @@ try{
   const projects=await json('/api/projects'),importedProject=projects.find(project=>!beforeProjects.some(before=>before.id===project.id));
   const importedIssue=(await json(`/api/projects/${importedProject.id}/issues`))[0];
   // The issue carries Sentry's name and total beside its own short ID and the events copied.
-  assert.match(importedIssue.short_id,/^SENTRY-[0-9A-F]{32}-1$/);assert.equal(importedIssue.sentry_short_id,'CHARGEDESK-WEB-DC');assert.equal(importedIssue.sentry_count,4312);assert.equal(importedIssue.count,1);
+  assert.equal(importedIssue.short_id,'IMPORTED-WEB-1');assert.equal(importedIssue.sentry_short_id,'CHARGEDESK-WEB-DC');assert.equal(importedIssue.sentry_count,4312);assert.equal(importedIssue.count,1);
   assert.deepEqual((await json(`/api/projects/${importedProject.id}/issue-search?q=chargedesk-web-dc`)).rows.map(row=>[row.id,row.sentry_short_id,row.sentry_count]),[[importedIssue.id,'CHARGEDESK-WEB-DC',4312]]);
   assert.equal((await json(`/api/projects/${importedProject.id}/issues/chargedesk-web-dc/packet`)).issue.id,importedIssue.id,'Sentry\'s short ID opens the issue');
   assert.equal((await req(`/api/projects/native/issues/CHARGEDESK-WEB-DC/packet`)).status,404,'another project never answers to it');

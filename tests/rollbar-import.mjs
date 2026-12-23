@@ -107,10 +107,18 @@ try {
  const sdkFile=join(scratch,'sdk.mjs');
  await build({entryPoints:['packages/sdk/src/node.ts'],outfile:sdkFile,bundle:true,platform:'node',format:'esm',logLevel:'silent'});
  const sdk=await import(pathToFileURL(sdkFile).href),capture=sdk.init({endpoint:origin,project:imported,ingestKey:ingest.key,release:'checkout@2.0.0',build:'b2'});
+ // An import made up to 0.7.84 took its prefix from the project's identifier, as these rows then stood.
+ assert.ok(historicalIssue.short_id.startsWith('CHECKOUT-MIGRATION-'),'imported issues carry the project\'s name');
+ const given=historicalIssue.short_id.replace('CHECKOUT-MIGRATION','ROLLBAR-71');
+ await worker.DB.batch([worker.DB.prepare("UPDATE short_id_prefixes SET prefix='ROLLBAR-71' WHERE project=?").bind(imported),
+  worker.DB.prepare("UPDATE issue_short_ids SET short_id=replace(short_id,'CHECKOUT-MIGRATION','ROLLBAR-71') WHERE project=?").bind(imported)]);
  try {
   const error=new TypeError('New checkout capture');error.stack='TypeError: New checkout capture\n    at chargeCard (https://checkout.example/app.js:27:12)';
   const result=await sdk.captureException(error,['checkout: payment submitted']);assert.equal(result.outcome,'accepted');
   const fresh=await json(path+`/issues/${result.issue}/packet`);
+  assert.equal(fresh.issue.short_id,'CHECKOUT-MIGRATION-S','the next issue takes the project\'s name and the next number');
+  const earlier=await json(path+`/issues/${given.toLowerCase()}/packet`);
+  assert.deepEqual([earlier.issue.id,earlier.issue.short_id],[historicalIssue.id,given],'a number already given stays');
   assert.equal(fresh.events[0].historical,false);assert.equal(fresh.events[0].event.release,'checkout@2.0.0');assert.equal(fresh.events[0].event.build,'b2');
   assert.equal(fresh.events[0].event.frames[0].function,'chargeCard');assert.equal(fresh.events[0].event.breadcrumbs[0],'checkout: payment submitted');
  } finally {capture.close();}
@@ -132,6 +140,7 @@ try {
   const response=await fetch(restored.origin+'/api/restore',{method:'POST',headers:{Origin:restored.origin,Cookie:restoredCookie,'Content-Type':'application/x-ndjson','X-Confirm-Restore':'yes'},body:archive});
   assert.equal(response.status,200,'portable Rollbar history restores through the ordinary restore door');
   const restoredData=(await archiveProjection(await fetch(restored.origin+'/api/archive',{headers:{Cookie:restoredCookie}}))).data;
+  for(const table of ['short_id_prefixes','issue_short_ids'])assert.deepEqual(restoredData[table],editedSnapshot[table],`earlier and new numbers restore from ${table}`);
   assert.deepEqual(restoredData.events.filter(row=>row.historical===1),editedSnapshot.events.filter(row=>row.historical===1));
   const history=await (await fetch(restored.origin+'/api/imports/business',{headers:{Cookie:restoredCookie}})).json();
   assert.deepEqual(history.history,[],'restore transfers no executable import custody');

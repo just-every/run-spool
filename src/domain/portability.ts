@@ -537,7 +537,7 @@ export async function restoreStream(service: any, source: ReadableStream<Uint8Ar
  await restoreArchive(service, source, laterJournal);
  // An archive made before short IDs restores its issues without them: they are numbered
  // now, in first-seen order, as migration 0059 numbered the source. Current archives keep theirs.
- await ensureShortIds(service.db);
+ await ensureShortIds(service.db, undefined, true);
  await ensureIssuePriorities(service.db);
  await ensureRecurrenceBoundaries(service.db);
 }

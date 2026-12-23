@@ -17,12 +17,21 @@ export function base32Sql(n: string) {
 export function prefixBase(project: string) {
  return project.toUpperCase().replace(/[.:_]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '') || 'P';
 }
+const capitals = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').toUpperCase();
+const nameBase = (name: string) => capitals(name).replace(/[^A-Z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '');
 /** An agent's new project gets a random identifier, which nobody can read aloud: its name names it. */
 export function newPrefixBase(project: string, name: string) {
- const named = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(project)
-  ? name.normalize('NFKD').replace(/\p{M}/gu, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') : '';
- return named || prefixBase(project);
+ return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(project) && nameBase(name) || prefixBase(project);
 }
+/** An imported project's identifier is a digest or the old service's number. Its name names it,
+ * or its slug there when the name has letters a prefix cannot hold, or else that service. */
+export function importedPrefixBase(project: string, name: string, slug = '') {
+ const named = nameBase(name), whole = !/(?![A-Z])\p{L}/u.test(capitals(name));
+ return whole && named || nameBase(slug) || (/[A-Z]/.test(named) ? named : prefixBase(project.split('-')[0]));
+}
+/** The prefix an imported project had while its identifier named its issues. */
+export const isImportedIdPrefix = (project: string, prefix: string) => /^(?:(?:sentry|bugsnag)-[0-9a-f]{32}|rollbar-[1-9][0-9]*)$/.test(project)
+ && new RegExp(`^${prefixBase(project)}(?:_[1-9][0-9]*)?$`).test(prefix);
 export function prefixBaseSql(column: string) {
  let sql = `upper(${column})`;
  for (const c of ['.', ':', '_']) sql = `replace(${sql},'${c}','-')`;

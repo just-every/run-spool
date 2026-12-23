@@ -1,4 +1,4 @@
-import { base32 } from './format';
+import { base32, isImportedIdPrefix } from './format';
 export const shortIdTables: Record<string, string[]> = {
  short_id_prefixes: ['prefix', 'project', 'next', 'created'],
  issue_short_ids: ['short_id', 'project', 'issue', 'assigned', 'number', 'created'],
@@ -16,8 +16,11 @@ export function validateShortIdArchive(data: any) {
   prefixes.set(row.project, row);
  }
  for (const row of data.issue_short_ids) {
-  const prefix = prefixes.get(row.project), key = row.project + '\n' + row.number;
-  assert(prefix && integer(row.number, 1) && row.number < prefix.next && row.short_id === `${prefix.prefix}-${base32(row.number)}` && !ids.has(row.short_id) && !numbers.has(key) && integer(row.created));
+  const prefix = prefixes.get(row.project), key = row.project + '\n' + row.number, suffix = `-${base32(row.number)}`;
+  assert(prefix && integer(row.number, 1) && row.number < prefix.next && typeof row.short_id === 'string' && row.short_id.endsWith(suffix) && !ids.has(row.short_id) && !numbers.has(key) && integer(row.created));
+  // An imported project keeps the IDs it gave before its prefix came from its name.
+  const given = row.short_id.slice(0, -suffix.length);
+  assert(given === prefix.prefix || isImportedIdPrefix(row.project, given));
   assert(issues.get(row.issue)?.project === row.project && issues.get(row.assigned)?.project === row.project);
   ids.set(row.short_id, row); numbers.add(key);
  }

@@ -151,6 +151,7 @@ export async function bugsnagDocumentedShapes(){
   const point={bucket_start:'2026-06-01T00:00:00Z',bucket_end:'2026-06-02T00:00:00Z',total_sessions_count:1000,unhandled_sessions_count:7,users_seen:800,users_with_unhandled:6};
   const stability={project_id:'web',release_stage_name:'production',timeline_points:[point]};
   bundle.collections.push({kind:'stability',project:'web',pages:[{cursor:null,nextCursor:null,response:stability}]});
+  await json('/api/projects','POST',{id:'cedar-android-shop',name:'Numbered here already'});
   const file=join(scratch,'documented.json');await writeFile(file,JSON.stringify(bundle));
   process.env.SPOOL_BUGSNAG_SHAPES_SESSION=cookie;
   const cli=(action,...args)=>bugsnagImportCli([action,'--endpoint',origin,'--session-env','SPOOL_BUGSNAG_SHAPES_SESSION',...args]);
@@ -166,6 +167,7 @@ export async function bugsnagDocumentedShapes(){
   for(const [name,count,build,fileName] of [['Cedar web shop',1,'unspecified','https://shop.example/checkout.js'],['Cedar Android shop',2,'42','CheckoutActivity.kt'],['Cedar iOS shop',1,'84','CheckoutController.swift']]){
    const project=projects.find(p=>p.name===name);assert.ok(project);
    const issues=await json(`/api/projects/${project.id}/issues`);assert.equal(issues.length,1);assert.equal(issues[0].count,count);
+   assert.equal(issues[0].short_id,{'Cedar web shop':'CEDAR-WEB-SHOP-1','Cedar Android shop':'CEDAR-ANDROID-SHOP_2-1','Cedar iOS shop':'CEDAR-IOS-SHOP-1'}[name],'the project name numbers its issues, beside a prefix another project holds');
    const packet=await json(`/api/projects/${project.id}/issues/${issues[0].id}/packet`);assert.equal(packet.events.length,count);
    for(const {event} of packet.events){assert.equal(event.environment,'production');assert.equal(event.release,`1.0.0@production+${build}`);assert.equal(event.build,build);assert.equal(event.type,'CheckoutError');assert.equal(event.frames.length,1);assert.equal(event.frames[0].file,fileName);if(build!=='42')assert.equal(event.frames[0].column,0);}
    assert.equal(archive.data.events.filter(e=>e.project===project.id&&e.release===`1.0.0@production+${build}`).length,count,'public archive agrees with native issue/packet and reconciliation');

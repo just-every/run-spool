@@ -242,7 +242,8 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
   assert.equal(imported.length, 8);
   const held = new Map(await Promise.all(imported.map(async p => [p.id, await releaseSequences(json, p)])));
   const unlabelled = async () => { for (const project of imported) for (const issue of await json(`/api/projects/${project.id}/issues`)) {
-    assert.match(issue.short_id, /^SENTRY-[0-9A-F]{32}-1$/); assert.equal(issue.sentry_short_id, undefined); assert.equal(issue.sentry_count, undefined);
+    // Sentry's own numbers for "App 0" start with APP-0, so Spool's never do.
+    assert.match(issue.short_id, /^APP-\d_2-1$/); assert.equal(issue.sentry_short_id, undefined); assert.equal(issue.sentry_count, undefined);
   } };
   await unlabelled();
   assert.equal([...held.values()].filter(order => order.has(shared)).length, 3);
@@ -296,7 +297,7 @@ export async function partsCatchup({ origin, cookie, cli, json, scratch }, captu
       assert.equal(sourceIssue.project.slug, projectSlugs.get(project.name));
       // The catch-up names every issue as Sentry does, those the first import made included, and shows Sentry's total.
       assert.equal(issue.sentry_short_id, sourceIssue.shortId);
-      assert.match(issue.short_id, /^SENTRY-[0-9A-F]{32}-[0-9A-Z]+$/);
+      assert.match(issue.short_id, /^APP-\d_2-[0-9A-Z]+$/);
       assert.equal(issue.sentry_count, Number(sourceIssue.count));
       const issueRelease = sourceIssue.lastRelease?.version ?? expected;
       // A native archive restores only an issue whose watermark covers every event it holds.
