@@ -7,7 +7,7 @@ export function tracebackHidden(frame:SentryFrame):boolean {
  const value=frame.vars?.__traceback_hide__;
  return value===true||value==='True'||value==='true';
 }
-function stackBasis(frames:SentryFrame[],platform?:string,rules:StackRule[]=[]){
+function stackBasis(frames:SentryFrame[],platform:string|undefined,rules:StackRule[],folder:(file:string)=>string){
  const classified=frames.map(frame=>classifyFrame(frame,platform,rules));
  const hasApp=frames.some((frame,index)=>!tracebackHidden(frame)&&classified[index].group&&classified[index].inApp);
  const contributions:FrameContribution[]=frames.map((frame,index)=>{
@@ -16,22 +16,23 @@ function stackBasis(frames:SentryFrame[],platform?:string,rules:StackRule[]=[]){
  });
  const basis=frames.flatMap((frame,index)=>{
   if(!contributions[index].contributes)return [];
-  const path=releaseFolder(frame.abs_path??frame.filename??'');
+  const path=folder(frame.abs_path??frame.filename??'');
   return [[platform==='javascript'||platform==='node'||!platform?bundleFile(path):path,frame.module??'',frame.package??'',frame.function??frame.raw_function??frame.symbol??'',frame.lineno??null,...(!path?[frame.instruction_addr??null]:[])]];
  });
  return {basis,frames:contributions};
 }
-/** Pure grouping explanation for the owner event detail. No stored input is executed. */
-export function sentryGroupingInfo(sentry:SentryEvidence){
+/** Pure grouping explanation for the owner event detail. No stored input is executed.
+ * `folder` prepares each path; evidence saved before release folders were set aside used the path as it came. */
+export function sentryGroupingInfo(sentry:SentryEvidence,folder=releaseFolder){
  const stackRules=parseStackRules(sentry.grouping?.policy.stack??'');
  const ids=new Map(sentry.exceptions.map((e,index)=>[e.mechanism?.exception_id,index]));
  const exceptions:ExceptionContribution[]=[],chains:any[]=[];
  for(const [index,e] of sentry.exceptions.entries()){
-  const stack=stackBasis(e.stacktrace?.frames??[],sentry.platform,stackRules),valueContributes=stack.basis.length===0;
+  const stack=stackBasis(e.stacktrace?.frames??[],sentry.platform,stackRules,folder),valueContributes=stack.basis.length===0;
   exceptions.push({index,type:e.type,value:e.value,valueContributes,reason:valueContributes?'no contributing frames; exception value':'exception type and stack; value excluded',frames:stack.frames});
   chains.push([e.type??'',valueContributes?e.value??'':null,stack.basis,e.mechanism?.is_exception_group===true,e.mechanism?.parent_id===undefined?null:ids.get(e.mechanism.parent_id)??null]);
  }
- const standalone=stackBasis(sentry.stacktrace?.frames??[],sentry.platform,stackRules);
+ const standalone=stackBasis(sentry.stacktrace?.frames??[],sentry.platform,stackRules,folder);
  const template=sentry.logentry?.message??sentry.message??sentry.logentry?.formatted??'';
  let variant:'exception chain'|'stack'|'message'|'custom fingerprint'=sentry.exceptions.length?'exception chain':standalone.basis.length?'stack':'message';
  const defaultBasis=JSON.stringify(['sentry-chain-v1',sentry.platform??'javascript',variant,chains,standalone.basis,variant==='message'?template:null]);

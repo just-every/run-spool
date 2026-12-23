@@ -1,5 +1,6 @@
 import { grouping, hash, normalize, type Envelope } from './privacy';
 import { beforeStamp, matchesStamp } from './grouping/stamp';
+import { sentryGroupingInfo } from './sentry/grouping';
 
 const bundleSuffix = /(^|\/)([^/]+?)(?:[.-]([a-fA-F0-9]{8,64})|-([A-Za-z0-9_-]{8}))(\.(?:m?js|cjs))$/;
 
@@ -21,6 +22,8 @@ function basisWithFile(event: Envelope,file: string): string {
 function recordedBundleBasis(event: Envelope): string {
  return basisWithFile(event,event.frames[0]!.file.replace(bundleSuffix,'$1$2-[hash]$5'));
 }
+// Until 0.7.83 the name of a release folder was part of a Sentry event's group.
+const folderBasis=(event:Envelope)=>sentryGroupingInfo(event.sentry!,file=>file).basis;
 export type GroupingRoute = {project:string; fingerprint:string; issue:string; basis:string};
 export const bundleTables = { grouping_routes: ['project','fingerprint','issue','basis'] };
 export const bundleDefaults = (data:any) => ({grouping_routes:[],...data});
@@ -35,6 +38,12 @@ async function groupingFingerprints(db:D1Database,project:string,event:Envelope)
 
 export async function captureGrouping(db:D1Database,project:string,event:Envelope) {
  let raw=grouping(event);
+ if(event.sentry){
+  // An issue that already carries its folder's name keeps its events, its state and its silence.
+  const saved=folderBasis(event),fingerprint=saved===raw.basis?'':await hash(saved);
+  if(fingerprint&&await db.prepare('SELECT 1 FROM issues WHERE id=?').bind(await hash(project+':'+fingerprint)).first())
+   return {...raw,basis:saved,fingerprint,route:null};
+ }
  if(event.sentry||('defaultBasis' in raw&&raw.basis!==raw.defaultBasis))return {...raw,fingerprint:await hash(raw.basis),route:null};
  const unshifted=beforeStamp(event);
  if(unshifted && await matchesStamp(db,project,event,
@@ -71,8 +80,9 @@ export async function captureGrouping(db:D1Database,project:string,event:Envelop
 /** Recover the original admission basis without changing old v1 evidence. */
 export async function admissionBasis(event:Envelope,issue:{id:string;fingerprint:string},routes:GroupingRoute[]) {
  const info=grouping(event),raw=info.basis;
- if(event.sentry||('defaultBasis' in info&&raw!==info.defaultBasis))return raw;
+ if('defaultBasis' in info&&raw!==info.defaultBasis)return raw;
  if(await hash(raw)===issue.fingerprint)return raw;
+ if(event.sentry){const saved=folderBasis(event);return await hash(saved)===issue.fingerprint?saved:raw;}
  const fromRoute=async(input:Envelope)=>{
   const key=await hash(recordedBundleBasis(input));
   return routes.find(route=>route.issue===issue.id&&route.fingerprint===key)?.basis;
