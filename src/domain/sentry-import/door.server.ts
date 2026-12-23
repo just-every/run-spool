@@ -113,29 +113,29 @@ function sentryCsv(held: (records:ParsedRecord[])=>Promise<Held>, organization: 
  * their status, reconcile, undo and catch-up. Anything else is refused. */
 export async function importSource(db: D1Database, key: string, name: string, action?: string, ownerEmail?: string): Promise<ImportDoorResolvedSource | null> {
  // RER's Business export names the vendor: one `sentry` namespace per installation.
- if (name === 'bugsnag') return bugsnagImport();
+ const imported = (vendor?:'bugsnag') => async (records:readonly ParsedRecord[]) => ['plan','archive','restore-check'].includes(action??'')
+  ? heldRecords(db,key,name,records,action==='plan',vendor) : nothingHeld;
+ if (name === 'bugsnag') return bugsnagImport(undefined,imported('bugsnag'));
  if (name.startsWith('bugsnag-org:')) {
-  try { return bugsnagImport(sourceText(name.slice('bugsnag-org:'.length),'organization')); } catch { return null; }
+  try { return bugsnagImport(sourceText(name.slice('bugsnag-org:'.length),'organization'),imported('bugsnag')); } catch { return null; }
  }
  if (name.startsWith('rollbar-project:')) {
   try { return rollbarSource(rollbarId(name.slice('rollbar-project:'.length))); } catch { return null; }
  }
- const imported = async (records:ParsedRecord[]) => ['plan','archive','restore-check'].includes(action??'')
-  ? heldRecords(db,key,name,records,action==='plan') : nothingHeld;
  const roster = ownerEmail && ['plan','archive','restore-check'].includes(action??'') ? await rosterDestination(db,ownerEmail) : undefined;
- if (name === 'sentry') return sentryImport(imported,undefined,roster);
+ if (name === 'sentry') return sentryImport(imported(),undefined,roster);
  if (name.startsWith(csvPrefix)) {
   let organization: string;
   try { organization=sourceText(name.slice(csvPrefix.length),'organization'); } catch { return null; }
-  return sentryCsv(imported,organization);
+  return sentryCsv(imported(),organization);
  }
  if (name.startsWith(namespacePrefix)) {
   let organization: string;
   try { organization = sourceText(name.slice(namespacePrefix.length), 'organization'); } catch { return null; }
-  return sentryImport(imported,organization,roster);
+  return sentryImport(imported(),organization,roster);
  }
  const held = await db.prepare('SELECT 1 FROM ik_door_namespaces WHERE installation_id=? AND namespace=?').bind(key, name).first();
- return held ? sentryImport(imported,undefined) : null;
+ return held ? sentryImport(imported(),undefined) : null;
 }
 
 async function activeOwner(db: D1Database) {

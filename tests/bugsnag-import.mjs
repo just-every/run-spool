@@ -213,7 +213,12 @@ export async function bugsnagKnownErrors(){
   await crash('push');await worker.scheduled(Date.now()+60000);
   assert.equal((await json(`/api/projects/${web.id}/issues`)).find(i=>i.algorithm!=='sentry-import-v1'&&i.title.startsWith('pushError')).state,'open','the snooze ends after the occurrences Bugsnag still allowed');
   assert.equal((await crash('sync','1.1.0')).state,'open','a fixed error seen in a later release comes back');
-  console.log('PROBE MIG-004 known: ignored, fixed, snoozed and open Bugsnag errors keep their state live; a snooze ends, and a later release reopens.');
+  // A second export after live capture: what changed in Bugsnag meanwhile joins, and nothing live is lost.
+  assert.equal((await crash('cart','1.2.0')).count,2);
+  add('basket','open');source.basket='basket.add(item)';rows('releases').push({...release,id:'web-late',app_version:'1.1.5',release_time:'2026-06-01T20:00:00Z'},{...release,id:'web-both',app_version:'1.2.0',release_time:'2026-06-02T00:00:00Z'});
+  await bring(['Release name already belongs to a native release'],'--catchup');
+  assert.equal((await crash('cart','1.2.0')).count,3,'live issues keep counting after the second import');
+  console.log('PROBE MIG-004 known: ignored, fixed, snoozed and open Bugsnag errors keep their state live; a snooze ends, a later release reopens, and a catch-up import joins live history.');
  }finally{await worker.stop();await rm(scratch,{recursive:true,force:true});delete process.env.SPOOL_BUGSNAG_KNOWN_SESSION}
 }
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href)await bugsnagMigrationFlow();

@@ -1,5 +1,5 @@
 import type { ParsedRecord } from '../../modules/import-kit/src/types';
-import { nativeIssue, nativeProject } from './native-identity';
+import { nativeIssue as issueId, nativeProject as projectId } from './native-identity';
 
 export interface HeldRelease {
   project: string;
@@ -32,7 +32,8 @@ const owned = (kind:string,id:string) => `EXISTS(
   WHERE p.destination='spool-owner' AND p.reversed=0 AND p.target_kind='${kind}' AND p.target_id=${id}
    AND plan.job_id=p.job_id AND plan.installation_id=? AND plan.namespace=?)`;
 
-function captureKeys(records:ParsedRecord[],organization:string) {
+function captureKeys(records:readonly ParsedRecord[],organization:string,vendor?:'bugsnag') {
+  const nativeProject=(organization:string,slug:string)=>projectId(organization,slug,vendor),nativeIssue=(organization:string,slug:string,id:string)=>issueId(organization,slug,id,vendor);
   const projects=new Set<string>(), releases=new Set<string>(), issues=new Set<string>(), events=new Set<string>();
   const release=(project:unknown,name:unknown)=>{
    if(typeof project==='string'&&typeof name==='string')releases.add(JSON.stringify([nativeProject(organization,project),name]));
@@ -64,9 +65,9 @@ const captured = `captured AS (
 
 /** Load release names and event overlaps in the incoming part. Only the native
  * count and release watermark of each touched issue leave D1 for older events. */
-export async function heldRecords(db:D1Database,installation:string,namespace:string,records:ParsedRecord[],checkOccupied:boolean):Promise<Held> {
-  const organization=(records[0].payload as any).organization.slug;
-  const keys=captureKeys(records,organization), scope=[installation,namespace];
+export async function heldRecords(db:D1Database,installation:string,namespace:string,records:readonly ParsedRecord[],checkOccupied:boolean,vendor?:'bugsnag'):Promise<Held> {
+  const {organization:source}=records[0].payload as any,organization=vendor?source.id:source.slug;
+  const keys=captureKeys(records,organization,vendor), scope=[installation,namespace];
   const [releases,highest,events,eventStats,stored,live,occupied] = await db.batch([
     db.prepare(`SELECT r.project,r.name,r.seq,r.build,${owned('release','json_array(r.project,r.name)')} AS imported
       FROM json_each(?) k CROSS JOIN releases r WHERE r.project=json_extract(k.value,'$[0]') AND r.name=json_extract(k.value,'$[1]')

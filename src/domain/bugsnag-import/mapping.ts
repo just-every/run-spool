@@ -1,23 +1,28 @@
 import branding from '../../branding.json' with { type: 'json' };
 import type { SourceBundle, SourceRecord, ImportMapping } from '../../modules/import-kit/src/types';
 import { organizationMapping } from '../sentry-import/mapping';
-import { bugsnagEvent, releaseIdentity } from './event';
+import { bugsnagEvent, eventId, eventRelease, releaseIdentity } from './event';
+import type { Held } from '../sentry-import/release-order';
 import { mappingVersion } from './source';
 import { nativeFrames, nativeStackReason } from './native';
 import { bugsnagKeys, groupingHashKeys, snoozeDetails } from './known';
 const states:Record<string,string>={open:'unresolved',fixed:'resolved',ignored:'ignored',snoozed:'ignored'};
-/** Translate vendor fields into the shared inert native graph, retaining original source rows. */
-export function bugsnagMapping(bundle:SourceBundle,operationKey:string):ImportMapping {
+/** Vendor fields in the shape the shared inert native graph reads. */
+export function translateRecords(bundle:SourceBundle):Map<string,SourceRecord> {
  const translated=new Map<string,SourceRecord>();
  for(const record of bundle.records){
   const p=record.payload as any,d=p.data;let kind=record.kind,data=d;
   if(kind==='projects')data={id:d.id,slug:d.id,name:d.name,dateCreated:d.created_at};
   if(kind==='releases')data={version:releaseIdentity(d.app_version,d.release_stage,d.app_version_code??d.app_bundle_version),dateCreated:d.release_time,projects:[{slug:p.project}]};
   if(kind==='errors'){kind='issues';data={id:d.id,title:`${d.error_class}: ${d.message}`,status:states[d.status]??d.status,firstSeen:d.first_seen,lastSeen:d.last_seen,...snoozeDetails(d)?{statusDetails:snoozeDetails(d)}:{}};}
-  if(kind==='events')data={...d,eventID:bugsnagEventId(record),groupID:d.error_id,__organization:p.organization,__project:p.project};
+  if(kind==='events')data={...d,eventID:eventId(p.organization,p.project,d.id),release:eventRelease(d.app),groupID:d.error_id,__organization:p.organization,__project:p.project};
   translated.set(JSON.stringify([record.kind,record.sourceId]),{...record,kind,payload:kind==='manifest'?record.payload:{...p,data,...kind==='issues'?{issueKeys:groupingHashKeys(d)}:{}}});
  }
- const native=organizationMapping({...bundle,records:[...translated.values()]},operationKey,'bugsnag',data=>bugsnagEvent(data,data.__organization,data.__project),undefined,undefined,
+ return translated;
+}
+/** Translate vendor records, retaining original source rows. `held` is what this installation already keeps of them. */
+export function bugsnagMapping(bundle:SourceBundle,operationKey:string,translated=translateRecords(bundle),held?:Held):ImportMapping {
+ const native=organizationMapping({...bundle,records:[...translated.values()]},operationKey,'bugsnag',data=>bugsnagEvent(data,data.__organization,data.__project),held,undefined,
   (project,data)=>bugsnagKeys(project,data,data.__organization,data.__project));
  // The door compares source hashes: an unchanged error is read again when other records give it an event, a key or a release.
  for(const record of bundle.records){
@@ -38,4 +43,3 @@ export function bugsnagMapping(bundle:SourceBundle,operationKey:string):ImportMa
   return result;
  }};
 }
-function bugsnagEventId(record:SourceRecord){const p=record.payload as any;const event=bugsnagEvent(p.data,p.organization,p.project);return event.event.eventId;}
