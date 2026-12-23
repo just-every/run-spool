@@ -86,11 +86,14 @@ async function describe(db: D1Database, args: Record<string, unknown>) {
  const rules = proposals('alert').map(item => scrub(String(item.name)) + (names.has(item.project) ? ` (${names.get(item.project)})` : ''));
  const readable = services(projects);
  const keys = (await db.prepare(`SELECT a.name ${readable.sql}`).bind(...readable.params!).all<{ name: string }>()).results.map(row => scrub(row.name));
+ // Read from the reviewed plan, so the request reads the same while its import is under way.
+ const updated = plan.entries.flatMap(entry => entry.effects).filter(effect => effect.targetKind === 'issue' && effect.expectedRevision !== undefined).length, added = of('issue').length - updated;
  const kept = plan.entries.filter(entry => entry.source.kind === 'issues' && changedHere(entry.rejection)).length;
  return {
   target: { id: snapshot.id, name: `${trackerOf(plan.mappingVersion)} ${namespace.slice(namespace.indexOf(':') + 1)}` },
   items: [
    `Bring in ${count(of('issue').length, 'error')} with ${count(of('event').length, 'saved occurrence')}${projects.length ? `, in ${count(projects.length, 'project')}: ${listed(projects.map(id => names.get(id) ?? id))}` : ''}`,
+   ...updated ? [`${count(added, 'error')} ${added === 1 ? 'is' : 'are'} new. ${count(updated, 'error')} already here ${updated === 1 ? 'gets' : 'get'} the newer state, priority and counts; comments and assignees stay`] : [],
    ...kept ? [`${count(kept, 'error')} your team decided about ${kept === 1 ? 'stays' : 'stay'} as edited here`] : [],
    'Saved errors can hold details of your customers, such as names and addresses',
    `Can be read by ${already.length ? `${owner.display_name} (owner) and ${people(already)}` : `${owner.display_name} (owner)`}`,
