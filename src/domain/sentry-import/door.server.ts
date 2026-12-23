@@ -34,11 +34,12 @@ import { doorRefusal } from './door-refusal';
 export const doorDestination = 'spool-owner';
 export const sentryLimits = { maxBytes: 2 * 1024 * 1024, maxRecordBytes: 2 * 1024 * 1024, maxRecords: 1000 };
 const operatorPrefix = '/api/operator/import/', grantPrefix = '/api/rer/import/', namespacePrefix = 'sentry-org:', csvPrefix = 'sentry-csv:';
+const bugsnagPrefix = 'bugsnag-org:', rollbarPrefix = 'rollbar-project:';
 export const sentryNamespace = (name:string) => name==='sentry'||name.startsWith(namespacePrefix)||name.startsWith(csvPrefix);
+/** The sources a paired Business agent may bring under its own policy. */
+export const agentNamespace = (name:string) => sentryNamespace(name)||name.startsWith(bugsnagPrefix)||name.startsWith(rollbarPrefix);
 const legacyLimits = { maxBytes: 2 * 1024 * 1024, maxRecordBytes: 2 * 1024 * 1024, maxRecords: 500 };
 export const importLimits = (name:string) => sentryNamespace(name) ? sentryLimits : legacyLimits;
-/** The sources the company's own agent may import under its Business policy. */
-export const agentNamespace = (name:string) => sentryNamespace(name)||name.startsWith('rollbar-project:');
 
 /** The permanent door key for settings, lineage and history. The first key an
  * installation stored stays; before that it is RER's owner-claim installation
@@ -116,11 +117,11 @@ export async function importSource(db: D1Database, key: string, name: string, ac
  const imported = (vendor?:'bugsnag') => async (records:readonly ParsedRecord[]) => ['plan','archive','restore-check'].includes(action??'')
   ? heldRecords(db,key,name,records,action==='plan',vendor) : nothingHeld;
  if (name === 'bugsnag') return bugsnagImport(undefined,imported('bugsnag'));
- if (name.startsWith('bugsnag-org:')) {
-  try { return bugsnagImport(sourceText(name.slice('bugsnag-org:'.length),'organization'),imported('bugsnag')); } catch { return null; }
+ if (name.startsWith(bugsnagPrefix)) {
+  try { return bugsnagImport(sourceText(name.slice(bugsnagPrefix.length),'organization'),imported('bugsnag')); } catch { return null; }
  }
- if (name.startsWith('rollbar-project:')) {
-  try { return rollbarSource(rollbarId(name.slice('rollbar-project:'.length))); } catch { return null; }
+ if (name.startsWith(rollbarPrefix)) {
+  try { return rollbarSource(rollbarId(name.slice(rollbarPrefix.length))); } catch { return null; }
  }
  const roster = ownerEmail && ['plan','archive','restore-check'].includes(action??'') ? await rosterDestination(db,ownerEmail) : undefined;
  if (name === 'sentry') return sentryImport(imported(),undefined,roster);
@@ -238,7 +239,7 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  let reportRows: TargetRow[]|undefined;
  let witnessed: Readonly<DoorSnapshot>|undefined;
  const continuation=action==='reconcile' && (await request.clone().json<{cursor?:string}>().catch(()=>null))?.cursor !== undefined;
- if (action==='undo' && (name.startsWith('rollbar-project:')||sentryNamespace(name))) {
+ if (action==='undo' && (name.startsWith(rollbarPrefix)||sentryNamespace(name))) {
   const input=await request.clone().json().catch(()=>null) as any;
   if(typeof input?.planId==='string') {
    try { undoFence=await undoPreflight(read,input.planId); }

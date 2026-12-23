@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { agentRuntime } from '../agent-door/runtime.mjs';
 import { sentryDoorClient, sentryImportCli } from '../../scripts/sentry-import.mjs';
+import { bugsnagImportCli } from '../../scripts/bugsnag-import.mjs';
+import { bugsnagFixture } from '../fixtures/bugsnag/organization.mjs';
 import { exportCapture } from '../../scripts/sentry-export.mjs';
 import { signJws } from '../../src/modules/agent-door/conformance/crypto.mjs';
 import { checkScreens } from './move-in-screens.mjs';
@@ -97,6 +99,7 @@ export async function delegatedMove({before=false, browser=false}={}) {
   }
 
   // Simulate an existing paired installation that has never saved a setting.
+  await directBugsnag(app,original);
   await app.DB.prepare('DELETE FROM ik_door_settings').run();
   const csvTime=await directCsv(app,original);
   assert.equal((await app.json('/api/imports/business')).enabled,true);
@@ -242,6 +245,31 @@ async function directCsv(app,original) {
   const elapsed=Math.round(performance.now()-started);
   console.log(`Direct Sentry CSV via the agent CLI reconciled and was undone in ${elapsed} ms`);
   return elapsed;
+ }finally{
+  delete process.env[tokenEnv];
+  await rm(directory,{recursive:true,force:true});
+ }
+}
+
+/** The same agent identity brings a Bugsnag organization, and takes it back. */
+async function directBugsnag(app,original) {
+ const directory=await mkdtemp(join(tmpdir(),'spool-bugsnag-agent-')),file=join(directory,'organization.json'),tokenEnv='SPOOL_TEST_BUSINESS_IMPORT';
+ process.env[tokenEnv]=await app.token({scope:'spool:import'});
+ const cli=(action,...args)=>bugsnagImportCli([action,'--endpoint',app.origin,'--agent-token-env',tokenEnv,...args]);
+ try {
+  const bundle=bugsnagFixture();
+  await writeFile(file,JSON.stringify(bundle),{mode:0o600});
+  const plan=await cli('dry-run','--file',file),args=['--organization',bundle.organization.id,'--plan',plan.planId];
+  assert.equal(plan.counts.rejected,0);
+  assert.equal((await cli('apply',...args,'--fingerprint',plan.fingerprint)).job.state,'completed');
+  assert.equal((await cli('reconcile',...args)).ok,true);
+  const state=await snapshot(app);
+  assert.equal(state.issues.length-original.issues.length,2);
+  assert.equal(state.events.length-original.events.length,2);
+  await cli('undo',...args);
+  assert.deepEqual(await snapshot(app),original);
+  assert.equal(app.relay.length,0);
+  console.log('Bugsnag organization via the agent CLI reconciled and was undone');
  }finally{
   delete process.env[tokenEnv];
   await rm(directory,{recursive:true,force:true});

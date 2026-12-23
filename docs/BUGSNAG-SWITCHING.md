@@ -40,9 +40,11 @@ This empty structural example contains no historical events. Replace its organiz
 
 The complete file is bounded to 2 MiB and 500 source records including the manifest, with at most 100 collections and 100 pages per collection. Every exported project must have error, event and release collections, even when their authorized responses are empty. A rejected oversize export is not a successful full-organization import. Reduce the explicitly declared source window or selection and review the resulting scope. Do not silently split history into overlapping unrelated imports. Protect the file with private permissions, for example `chmod 600 bugsnag-organization.json`, and keep it out of source control. Scrubbed native evidence and privately retained exact originals have different privacy boundaries.
 
-## Review and apply through the owner door
+## Review and apply
 
-Obtain the current owner session through the installation's existing sign-in flow and place its complete cookie header value in a private environment variable named `SPOOL_OWNER_SESSION`. Do not paste the value into a command or report. Agent, ingest and deploy keys do not authorize an import. The endpoint must be the exact Spool origin: HTTPS outside loopback, no credentials, path, query or fragment. Requests carry the owner's cookie, the exact `Origin` and `X-Import-Source: bugsnag-org:<organization.id>`; redirects are refused.
+The approved Business agent brings the bundle itself. Put its short-lived `spool:import` token in a private environment variable and name that variable with `--agent-token-env SPOOL_IMPORT_TOKEN` in place of `--session-env` in every command below. The owner's Business policy decides what the agent may apply and undo, exactly as for a [Sentry move-in](SENTRY-MOVE-IN.md); no owner session is copied.
+
+To import as the owner instead, obtain the current owner session through the installation's existing sign-in flow and place its complete cookie header value in a private environment variable named `SPOOL_OWNER_SESSION`. Do not paste the value into a command or report. Project agent, ingest and deploy keys do not authorize an import. The endpoint must be the exact Spool origin: HTTPS outside loopback, no credentials, path, query or fragment. Requests carry the owner's cookie, the exact `Origin` and `X-Import-Source: bugsnag-org:<organization.id>`; redirects are refused.
 
 ```sh
 node scripts/bugsnag-import.mjs dry-run --endpoint https://spool.example \
@@ -62,7 +64,7 @@ node scripts/bugsnag-import.mjs undo --endpoint https://spool.example \
   --session-env SPOOL_OWNER_SESSION --organization synthetic-spool-1 --plan PLAN_ID
 ```
 
-Use the real organization ID printed by dry run. Upload sends the exact bytes in SHA-256-checked 64 KiB chunks through the existing owner-session import door. Dry run stores private upload and review custody and writes no native projects, releases, issues or events. Review its source counts, rejections, omissions, unmapped fields and proposed native differences. Apply requires the plan ID and the exact reviewed 64-character fingerprint; it performs up to 100 bounded requests. If interrupted, `resume` is an alias for `apply` and requires the same organization, plan and reviewed fingerprint. It never silently approves a changed plan.
+Use the real organization ID printed by dry run. Upload sends the exact bytes in SHA-256-checked 64 KiB chunks through the import door. Dry run stores private upload and review custody and writes no native projects, releases, issues or events. Review its source counts, rejections, omissions, unmapped fields and proposed native differences. Apply requires the plan ID and the exact reviewed 64-character fingerprint; it performs up to 100 bounded requests. If interrupted, `resume` is an alias for `apply` and requires the same organization, plan and reviewed fingerprint. It never silently approves a changed plan.
 
 For a newer capture of the same organization, use `dry-run --catchup`, inspect the changes and review the new fingerprint before applying. Status and reconciliation use the saved plan ID. Reconcile the admitted historical subset against source-ID dispositions and native values; explain every rejected or omitted record before cutover. Review source deletion differences explicitly. Keep the capture window, API totals and sampling evidence beside the report: a successful subset reconciliation does not prove vendor-wide completeness.
 

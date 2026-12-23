@@ -4,16 +4,20 @@ import { DoorError } from '../../modules/import-kit/src/door/protocol';
 import type { DoorSnapshot } from '../../modules/import-kit/src/door/types';
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity';
 import { mappingVersion } from './source';
+import { mappingVersion as bugsnagVersion } from '../bugsnag-import/source';
 import { mappingVersion as rollbarVersion } from '../rollbar-import/identity';
 import { destinationEffects, type PolicyMember, type PolicyProject, type Team } from './plan-policy-destination';
 
+/** Whose records an approval names. A mapping that is not listed cannot be classified. */
+const trackers = new Map([[mappingVersion,'Sentry'],[bugsnagVersion,'Bugsnag'],[rollbarVersion,'Rollbar']]);
 const unsupported = (): never => { throw new DoorError('unsupported_import_effect',409); };
 // A source row or its retained original can carry text and fields beyond the
 // native projection, including personal data scrubbed from that projection.
 // Classification never needs to inspect or emit the contents of an original.
 export async function classifyPlanEffects(db:D1Database, snapshot:Readonly<DoorSnapshot>) {
  const {plan}=snapshot;
- if (plan.destination!=='spool-owner' || ![mappingVersion,rollbarVersion].includes(plan.mappingVersion)) unsupported();
+ const tracker=trackers.get(plan.mappingVersion);
+ if (plan.destination!=='spool-owner' || !tracker) return unsupported();
  const projects=new Map<string,PolicyProject>(), members:PolicyMember[]=[];
  const project=(id:string)=>{
   if (typeof id!=='string' || !id) unsupported();
@@ -79,7 +83,7 @@ export async function classifyPlanEffects(db:D1Database, snapshot:Readonly<DoorS
  const result=await destinationEffects(db,plan.principalId,snapshot.id,[...projects.values()],members);
  const classes: ClassAndFacts[]=[];
  if (standard || !privateRecords && !result.people) classes.push({class:'standard',facts:{measure:standard}});
- if (privateRecords) classes.push({class:'sensitive',facts:{measure:privateRecords,kind:(plan.mappingVersion===rollbarVersion?'Rollbar':'Sentry')+' import records',counterparty:'internal'}});
+ if (privateRecords) classes.push({class:'sensitive',facts:{measure:privateRecords,kind:tracker+' import records',counterparty:'internal'}});
  if (result.people) classes.push({class:'access',facts:{measure:result.people,...result.direction?{direction:result.direction}:{}}});
  return {classes,guard:result.guard,binding:sha256(canonicalJson([plan.fingerprint,classes,result.witness]))};
 }

@@ -24,6 +24,15 @@ export function importConnection(options) {
   return { endpoint, cookie: process.env[options.sessionEnv] };
 }
 
+/** The approved agent's transport: its Business token in place of the owner's session. */
+export const agentTransport = (origin, token) => (action, body, namespace, headers) => fetch(origin + '/api/rer/import/' + action, { method: 'POST', redirect: 'error',
+  headers: { ...headers, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'X-Import-Source': namespace }, body: JSON.stringify(body) });
+export function agentConnection(options) {
+  if (options.sessionEnv) throw new Error('Choose a single import identity');
+  if (!/^[A-Z_][A-Z0-9_]*$/i.test(options.tokenEnv) || !process.env[options.tokenEnv]) throw new Error('agent-token-env must name a populated Business credential environment variable');
+  return { endpoint: importEndpoint(options.endpoint), token: process.env[options.tokenEnv] };
+}
+
 /** Shared owner-session transport. Vendor adapters supply identity extraction;
  * uploaded bytes are never translated into another vendor's export format. */
 export function importDoorClient({ endpoint, cookie, organization, transport, namespaceOf, organizationOf, uploadName }) {

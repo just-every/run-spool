@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { importConnection, importDoorClient, importEndpoint, MAX_BUNDLE_BYTES } from './import-door-client.mjs';
+import { agentConnection, agentTransport, importConnection, importDoorClient, importEndpoint, MAX_BUNDLE_BYTES } from './import-door-client.mjs';
 
 /** The namespace the import door keeps one Sentry organization's lineage under. */
 export const sentryNamespace = organization => `sentry-org:${organization}`;
@@ -20,11 +20,7 @@ function organizationOf(bytes) {
 export function sentryDoorClient({ endpoint, cookie, organization, transport, token, format='json' }) {
   const csv=format==='csv';
   if(csv&&!organization)throw new Error('The CSV requires its Sentry organization slug');
-  if(token&&!transport) {
-    const origin=importEndpoint(endpoint);
-    transport=(action,body,namespace,headers)=>fetch(origin+'/api/rer/import/'+action,{method:'POST',redirect:'error',
-      headers:{...headers,Authorization:'Bearer '+token,'Content-Type':'application/json','X-Import-Source':namespace},body:JSON.stringify(body)});
-  }
+  if(token)transport??=agentTransport(importEndpoint(endpoint),token);
   return importDoorClient({endpoint,cookie,organization,transport,namespaceOf:csv?slug=>'sentry-csv:'+slug:sentryNamespace,
     organizationOf,uploadName:csv?'sentry-errors.csv':'sentry-organization.json'});
 }
@@ -47,10 +43,7 @@ export async function sentryImportCli(args) {
   let connection;
   if (options.tokenEnv) {
     if (nativeOnly) throw new Error('This action uses the native owner connection');
-    if (!/^[A-Z_][A-Z0-9_]*$/i.test(options.tokenEnv) || !process.env[options.tokenEnv]) {
-      throw new Error('agent-token-env must name a populated Business credential environment variable');
-    }
-    connection={endpoint:importEndpoint(options.endpoint),token:process.env[options.tokenEnv]};
+    connection=agentConnection(options);
   } else connection=importConnection(options);
   const { endpoint, cookie }=connection;
   const client=sentryDoorClient({...connection,organization:options.organization,format});

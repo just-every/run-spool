@@ -89,6 +89,7 @@ export async function delegatedImport(request: Request, env: ManagedBindings, ki
  const namespace=request.headers.get('X-Import-Source')??'';
  if (namespace.length>220||!agentNamespace(namespace)) return Response.json({error:'unknown_import_source'},{status:400,headers:noStore});
 
+ const limits=importLimits(namespace);
  try {
   const key=await doorKey(env);
   return await runDelegatedImport(request,env,action,key,kid,async (owner,authorize,approval,effectPrincipal,sourceObserved)=>{

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { importConnection, importDoorClient, MAX_BUNDLE_BYTES } from './import-door-client.mjs';
+import { agentConnection, agentTransport, importConnection, importDoorClient, MAX_BUNDLE_BYTES } from './import-door-client.mjs';
 
 /** Bugsnag organization IDs own their lineage independently of Sentry. */
 export const bugsnagNamespace = organization => `bugsnag-org:${organization}`;
@@ -15,7 +15,8 @@ function organizationOf(bytes) {
 }
 
 export function bugsnagDoorClient(options) {
-  const client = importDoorClient({ ...options, namespaceOf: bugsnagNamespace, organizationOf, uploadName: 'bugsnag-organization.json' });
+  const transport = options.token ? agentTransport(options.endpoint, options.token) : options.transport;
+  const client = importDoorClient({ ...options, transport, namespaceOf: bugsnagNamespace, organizationOf, uploadName: 'bugsnag-organization.json' });
   client.resume = client.apply;
   return client;
 }
@@ -24,14 +25,14 @@ export async function bugsnagImportCli(args) {
   const [action, ...rest] = args, options = {};
   const verbs = ['dry-run', 'apply', 'status', 'reconcile', 'undo', 'resume'];
   if (!verbs.includes(action)) throw new Error(`Expected ${verbs.join(', ')}`);
-  const names = new Map([['--endpoint', 'endpoint'], ['--session-env', 'sessionEnv'], ['--file', 'file'], ['--organization', 'organization'], ['--fingerprint', 'fingerprint'], ['--plan', 'plan']]);
+  const names = new Map([['--endpoint', 'endpoint'], ['--session-env', 'sessionEnv'], ['--agent-token-env', 'tokenEnv'], ['--file', 'file'], ['--organization', 'organization'], ['--fingerprint', 'fingerprint'], ['--plan', 'plan']]);
   for (let index = 0; index < rest.length; index++) {
     if (rest[index] === '--catchup' && !options.catchup) { options.catchup = true; continue; }
     const name = names.get(rest[index]);
     if (!name || options[name] || !rest[index + 1] || rest[index + 1].startsWith('--')) throw new Error('Invalid or duplicate option');
     options[name] = rest[++index];
   }
-  const connection = importConnection(options);
+  const connection = options.tokenEnv ? agentConnection(options) : importConnection(options);
   if (action === 'dry-run') {
     if (!options.file) throw new Error('file is required');
     let bytes;
