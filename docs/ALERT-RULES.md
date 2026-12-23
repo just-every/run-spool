@@ -1,6 +1,6 @@
 # Alert rules
 
-The owner configures rules in Alerts → Rules. New issue, regression and reactivation rules route accepted transitions; a plain Resolve regresses on the next accepted event, in the same release or with no release. Window rules evaluate complete aligned windows and retain fired and withheld decisions.
+The owner configures rules in Alerts → Rules. New issue, regression and reactivation rules route accepted transitions; a plain Resolve regresses on the next accepted event, in the same release or with no release. An ignored issue counts as reactivated when a person reopens it or its ignore condition ends: its next accepted event alerts once. Window rules evaluate complete aligned windows and retain fired and withheld decisions.
 
 Filters select environment, severity, a named release or no release, and exact values for owner-approved tag keys. The same filters run in preview and admission. Session percentage supports environment and release because sessions do not carry event severity or tags.
 

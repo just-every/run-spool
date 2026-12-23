@@ -18,6 +18,9 @@ export async function scheduleSuppression(env:{DB:D1Database},time:number){
    s(env.DB,`UPDATE issue_suppressions SET state='expired',ended=? WHERE id=? AND project=? AND state='active' AND historical=0 AND ${eligible}
     AND EXISTS(SELECT 1 FROM issues WHERE project=issue_suppressions.project AND id=issue_suppressions.issue AND state='suppressed' AND revision=?)`,time,row.id,row.project,time,time,time,time,row.revision),
    s(env.DB,"UPDATE issues SET state='open',revision=revision+1 WHERE project=? AND id=? AND state='suppressed' AND revision=? AND changes()=1",row.project,row.issue,row.revision),
+   // As when a person reopens it, the next occurrence raises the reactivation alert.
+   s(env.DB,`INSERT INTO alert_reactivation_markers SELECT project,id,revision FROM issues WHERE project=? AND id=? AND changes()=1
+    ON CONFLICT(project,issue) DO UPDATE SET revision=excluded.revision`,row.project,row.issue),
    s(env.DB,`INSERT INTO issue_activity(id,project,issue,kind,actor_kind,actor_label,detail,created)
     SELECT ?,?,?,'suppression_expired',?,?,?,? WHERE changes()=1`,crypto.randomUUID(),row.project,row.issue,actor.kind,actor.label,detail,time),
    s(env.DB,`INSERT INTO follow_up_attention(id,project,source,source_id,due,state,reason,created,updated)

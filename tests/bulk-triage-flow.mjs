@@ -57,7 +57,7 @@ export async function suppressionLifecycleFlow({req,json,origin}) {
  const identity=await json(base+'/identity-policy'),identityPolicy={...identity.policy,id:'hash'},identityPreview=await json(base+'/identity-policy/preview','POST',{policy:identityPolicy});await json(base+'/identity-policy','PUT',{revision:identity.revision,policy:identityPolicy,token:identityPreview.token});
  const dsn=new URL(project.dsn),door=`/api/${dsn.pathname.slice(1)}/envelope/?sentry_key=${dsn.username}&sentry_version=7`;
  let serial=0;
- const send=async(type,user='customer-one')=>{const response=await req(door,'POST','{}\n{"type":"event"}\n'+JSON.stringify({event_id:(++serial+26000).toString(16).padStart(32,'0'),release:'checkout@1.0.0',level:'warning',user:{id:user},exception:{values:[{type,value:'Checkout is unavailable',stacktrace:{frames:[{filename:'/app/checkout.js',function:type,lineno:24,colno:2}]}}]}}),{Cookie:''});assert.equal(response.status,200,await response.text())};
+ const send=async(type,user='customer-one',release='checkout@1.0.0')=>{const response=await req(door,'POST','{}\n{"type":"event"}\n'+JSON.stringify({event_id:(++serial+26000).toString(16).padStart(32,'0'),release,level:'warning',user:{id:user},exception:{values:[{type,value:'Checkout is unavailable',stacktrace:{frames:[{filename:'/app/checkout.js',function:type,lineno:24,colno:2}]}}]}}),{Cookie:''});assert.equal(response.status,200,await response.text())};
  const row=async type=>(await json(base+'/issues')).find(row=>row.title.startsWith(type+':'));
  const modes=['forever','until','count','users','escalating','snooze'];
  for(const mode of modes)await send('Archive'+mode);
@@ -74,7 +74,7 @@ export async function suppressionLifecycleFlow({req,json,origin}) {
  await schedule(Date.now());assert.equal((await row('Archivecount')).state,'suppressed');assert.equal((await row('Archiveusers')).state,'suppressed','repeated identity is still one affected user');assert.equal((await row('Archiveescalating')).state,'suppressed','forecast is not exceeded at archive time');
  await send('Archivecount');await send('Archiveusers','customer-two');
  const forecast=plans.escalating.preview.suppression.forecast;assert.ok(Number.isInteger(forecast));for(let i=plans.escalating.preview.suppression.metrics.rollingOccurrences;i<=forecast;i++)await send('Archiveescalating');
- await schedule(Date.now());for(const mode of ['count','users','escalating'])assert.equal((await row('Archive'+mode)).state,'open',mode+' suppression must expire');assert.equal((await row('Archiveescalating')).priority,'low','manual priority survives forecast escalation');
+ const limit=Date.now();await Promise.all([schedule(limit),schedule(limit)]);for(const mode of ['count','users','escalating'])assert.equal((await row('Archive'+mode)).state,'open',mode+' suppression must expire');assert.equal((await row('Archiveescalating')).priority,'low','manual priority survives forecast escalation');
  assert.equal((await json(base+'/issues/'+plans.users.issue.id+'/affected-users')).affectedUsers,plans.users.preview.suppression.userTarget);
  await schedule(deadline+60000);for(const mode of ['until','snooze'])assert.equal((await row('Archive'+mode)).state,'open');assert.equal((await row('Archiveforever')).state,'suppressed');
  const follow=await json(base+'/follow-up'),items=follow.rows.filter(row=>row.source_id.startsWith('suppression:'));assert.equal(items.length,modes.length-1);assert.ok(items.every(row=>row.owner==='installation_owner'&&row.state==='overdue'));
@@ -82,6 +82,12 @@ export async function suppressionLifecycleFlow({req,json,origin}) {
  await schedule(deadline+60000);assert.deepEqual((await json(base+'/follow-up')).rows.filter(row=>row.source_id.startsWith('suppression:')),items,'repeated schedule does not duplicate follow-up');
  const afterRepeat=await Promise.all(modes.map(async mode=>({issue:await row('Archive'+mode),discussion:await json(base+'/issues/'+plans[mode].issue.id+'/discussion')})));assert.deepEqual(afterRepeat,beforeRepeat,'expiry happens once with one timeline entry');
  for(const mode of ['until','count','users','escalating','snooze'])assert.equal((await json(base+'/issues/'+plans[mode].issue.id+'/discussion')).activity.filter(row=>row.kind==='suppression_expired').length,1);
+ // An archive that ends by itself says so with the next occurrence, once; a resolution made before then speaks for itself.
+ const alerted=async type=>{const {id}=await row(type);return (await json(base+'/alerts')).filter(alert=>alert.issue===id).map(alert=>alert.kind).reverse()};
+ for(const type of ['Archivecount','Archiveuntil']){assert.deepEqual(await alerted(type),['new_issue']);await send(type);await send(type);assert.deepEqual(await alerted(type),['new_issue','reactivation'],'an archive passing its limit alerts once')}
+ const settled=await row('Archivesnooze');await json(base+'/issues/'+settled.id,'PATCH',{state:'resolved',revision:settled.revision});
+ await send('Archivesnooze');assert.deepEqual(await alerted('Archivesnooze'),['new_issue'],'a repeat in the resolved release stays quiet');
+ for(let i=0;i<2;i++)await send('Archivesnooze','customer-one','checkout@2.0.0');assert.deepEqual(await alerted('Archivesnooze'),['new_issue','regression'],'its return is one regression');
  const completed=items[0];await json(base+'/follow-up/'+completed.id+'/reconcile','POST',{revision:completed.revision,evidence:'issue_reviewed',state:'accepted'});assert.equal((await json(base+'/follow-up')).rows.find(row=>row.id===completed.id).state,'completed');
  const selection=(await json(base+'/issue-search')).rows.filter(row=>row.state==='open').slice(0,2).map(({id,revision})=>({id,revision}));
  const bulk={state:'suppressed',issues:selection,suppression:{mode:'count',reason:'Wait for two additional checkout failures',count:2},apply:false},preview=await json(base+'/bulk-triage','POST',bulk);assert.equal(preview.issues.length,selection.length);assert.ok(preview.issues.every(row=>row.suppression?.occurrenceTarget>0));

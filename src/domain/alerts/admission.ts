@@ -52,7 +52,7 @@ export function routeStatements(db:D1Database,alertId:string,time:number,onlyRul
  SELECT id,project,alert_id,rule_id,rule_revision,channel,destination,state,created,? FROM alert_intents WHERE alert_id=? ON CONFLICT(id) DO NOTHING`,time,alertId)];
 }
 const admitAlertSql = `WITH candidate AS (
-  SELECT i.project,i.id,i.title,i.state,i.latest_release_seq,i.resolved_seq,EXISTS(SELECT 1 FROM alert_reactivation_markers m WHERE m.project=i.project AND m.issue=i.id) reactivated,${primaryShortIdSql('i')} short_id,${commitResolutionSql('i')} resolution,
+  SELECT i.project,i.id,i.title,i.state,i.latest_release_seq,i.resolved_seq,i.state<>'resolved' AND EXISTS(SELECT 1 FROM alert_reactivation_markers m WHERE m.project=i.project AND m.issue=i.id) reactivated,${primaryShortIdSql('i')} short_id,${commitResolutionSql('i')} resolution,
    (SELECT release_seq FROM events incoming WHERE incoming.project=i.project AND incoming.id=? AND incoming.occurrence=?) current_sequence,
    EXISTS(SELECT 1 FROM events incoming WHERE incoming.project=i.project AND incoming.id=? AND incoming.occurrence=? AND ${regressionSql()}) regresses,
    (${firstUnsuppressedAlert}) AS first_capture,
@@ -74,5 +74,5 @@ export function admissionAlerts(db:D1Database,input:{alertId:string;project:stri
  eventId,occurrence,eventId,occurrence,eventId,occurrence,eventId,occurrence,eventId,occurrence,issue,project,id,time,id,new Date(time).toISOString(),release,build,issueLink(publicOrigin(input.origin),project,issue),eventId,occurrence);
  const route=routeStatements(db,id,time,undefined,{eventId,occurrence});
  return {routing:route[0],statements:[alert,...route,
-  s(db,"DELETE FROM alert_reactivation_markers WHERE project=? AND issue=? AND EXISTS(SELECT 1 FROM alerts WHERE id=? AND kind='reactivation')",project,issue,id)]};
+  s(db,"DELETE FROM alert_reactivation_markers WHERE project=? AND issue=? AND EXISTS(SELECT 1 FROM alerts WHERE id=? AND kind IN ('reactivation','regression'))",project,issue,id)]};
 }
