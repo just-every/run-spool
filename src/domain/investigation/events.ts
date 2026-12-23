@@ -75,7 +75,7 @@ routes.get('/:project/issues/:issue/events/:event',async c=>{
  const routes=(await db.prepare('SELECT * FROM grouping_routes WHERE project=?').bind(c.req.param('project')).all()).results as GroupingRoute[];
  const historical=row.historical===1,atAdmission=diagnosticProjection(JSON.parse(row.diagnostic));
  const originalBasis=historical?null:row.original_basis??await admissionBasis(event,issue,routes);
- const originalFingerprint=row.original_fingerprint??(historical?issue.fingerprint:await hash(originalBasis!));
+ const originalFingerprint=row.original_fingerprint??issue.fingerprint;
  const currentLookup=historical?atAdmission:diagnosticProjection(await diagnose(db,c.req.param('project'),event));
  const repositorySources=await createRepositoryLinker(db,c.req.param('project'))(event,currentLookup,row.historical===1);
  return c.json({version:1,...metadata({...row,type:event.type,message:event.message}),event,historical,previous:metadata(previous),next:metadata(next),currentLookup,repositorySources,checkIns:await linkedCheckIns(db,c.req.param('project'),(event.sentry?.contexts?.trace as any)?.trace_id),atAdmission,

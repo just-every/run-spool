@@ -5,6 +5,10 @@ In project Settings, preview stack and fingerprint rules, then save them for lat
 <details>
 <summary>Details</summary>
 
+Without a rule, an error from a Sentry SDK is known by its exception types and by the file and function of each frame of your own code. The line number does not count, so code that moves down a file keeps its issue. Two failures of one type in one function are one issue. A frame without a real function name (an anonymous function, or a name of one or two letters in a minified file) is known by the text of its line, or by the line number when the SDK sent no text. Such an error can become a new issue after a deployment. The native SDKs for JavaScript, Python and Go know an error by one frame only, and there the line number counts.
+
+Up to 0.7.84 every line number counted. An issue from then keeps its number, owner, notes and state, and the next error from the same code joins it on whatever line it now is. When one function already had several issues, each keeps the errors from its own lines. Errors from a new line join one of them: an issue that still receives errors before one that had stopped, an open one before a resolved or archived one.
+
 Stack rules run in order. Match `stack.abs_path`, `stack.module`, `stack.package`, `stack.function` or `family`, then apply one or more of `+app`, `-app`, `+group`, `-group`. Only `*` is a wildcard. Combine matchers with spaces; quote patterns containing spaces. Prefix a matcher with `!` to negate it. Later matching actions override earlier actions. A hidden Python traceback frame never contributes, including after `+group`.
 
 ```

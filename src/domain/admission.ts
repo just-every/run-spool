@@ -129,8 +129,9 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
       stmt(db,"INSERT INTO issues(id,project,fingerprint,algorithm,title,state,revision,count,first_seen,last_seen,resolved_seq,latest_release_seq) VALUES(?,?,?,?,?,?,0,0,?,?,?,?) ON CONFLICT(id) DO NOTHING",issue,project,fingerprint,algorithm,clean(event.type+': '+event.message),known?.state??'open',time,time,known?.resolved??null,known?.state==='resolved'?Math.max(known.resolved??0,known.latest??0):0),
       ...assignShortId(db,project,issue,time),
       ...(route?[
-       stmt(db,'INSERT INTO grouping_routes VALUES(?,?,?,?) ON CONFLICT(project,fingerprint) DO NOTHING',project,route.fingerprint,issue,basis),
-       stmt(db,'INSERT INTO spool_authority_guards(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM grouping_routes WHERE project=? AND fingerprint=? AND issue=? AND basis=?) THEN 1 ELSE 0 END',project,route.fingerprint,issue,basis),
+       stmt(db,'INSERT INTO grouping_routes VALUES(?,?,?,?) ON CONFLICT(project,fingerprint) DO NOTHING',project,route.fingerprint,route.issue,route.basis),
+       // Only an event that follows the route depends on it.
+       ...route.issue===issue?[stmt(db,'INSERT INTO spool_authority_guards(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM grouping_routes WHERE project=? AND fingerprint=? AND issue=? AND basis=?) THEN 1 ELSE 0 END',project,route.fingerprint,issue,route.basis)]:[],
       ]:[]),
       // Its history began in Sentry, so this installation claims no complete record of it.
       ...known?continueKnownError(db,project,issue,known,time):[startCaptureHistory(db,project,issue,time)],

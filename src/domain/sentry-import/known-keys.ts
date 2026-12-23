@@ -3,11 +3,12 @@ import { sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import { scrub, type Envelope } from '../privacy.ts';
 import { convertSentry } from '../sentry/convert.ts';
 import type { SentryEvidence } from '../sentry/evidence-types.ts';
-import { sentryGroupingInfo } from '../sentry/grouping.ts';
+import { earlierBases, sentryGroupingInfo } from '../sentry/grouping.ts';
 import { sourceMapFile } from '../source-map-path.ts';
 
 // How a live error is recognised as one the earlier tracker already held. A key is a hash:
-//  i: the native issue the same event groups into here (the exact live basis)
+//  i: the native issue the same event groups into here (the exact live basis), and the ones it
+//     grouped into in earlier releases: imports and issues from then name those
 //  p: the same place in the source: exception types, the in-app functions and
 //     the text of the failing line, without line numbers, so it survives a release
 //  c: the same for a source-mapped frame, whose function name depends on the reader:
@@ -65,20 +66,24 @@ function shownContext(detail: any, types: (string | undefined)[]): string[] {
   const line = (at: number) => { const text = top?.context?.find?.((row: any) => row?.[0] === top.lineNo + at)?.[1]; return typeof text === 'string' ? text : ''; };
   return contextKey(types, frames.map((frame: any) => frame.filename ?? frame.absPath ?? ''), [line(-1), line(0), line(1)]);
 }
-export const nativeKey = (project: string, sentry: SentryEvidence) => 'i:' + sha256(project + ':' + sha256(sentryGroupingInfo(sentry).basis));
+const basisKey = (project: string, basis: string) => 'i:' + sha256(project + ':' + sha256(basis));
+const earlierKeys = (project: string, sentry: SentryEvidence) => earlierBases(sentry).map(basis => basisKey(project, basis));
+/** Today's group and the one with the line numbers, which tells two errors of one function apart. */
+export const nativeKeys = (project: string, sentry: SentryEvidence) => [basisKey(project, sentryGroupingInfo(sentry).basis), ...earlierKeys(project, sentry).slice(-1)];
 /** Every key one exported event gives its issue. */
 export function exportedKeys(project: string, detail: any): string[] {
   const shape = (processed: boolean) => convertSentry(wire(detail, processed), undefined, undefined, undefined, true).sentry!;
   const sent = shape(false), shown = shape(true);
-  return [nativeKey(project, sent), ...placeKey(exceptionTypes(shown), sentryPlace(shown)), ...shownContext(detail, exceptionTypes(shown)),
+  return [...nativeKeys(project, sent), ...placeKey(exceptionTypes(shown), sentryPlace(shown)), ...shownContext(detail, exceptionTypes(shown)),
     ...(Array.isArray(detail.fingerprints) ? detail.fingerprints : []).filter((value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)).map((value: string) => 'f:' + value)];
 }
-/** The keys of a live event, the best first; `mapped` is where its source map puts it, when one was held.
- * A fingerprint the SDK set separates errors on purpose, so its place never speaks for it. A fingerprint rule
- * of this project is only where people here file the error: the earlier tracker knew it by its place. */
-export function liveKeys(event: Envelope, issue: string, mapped?: { files: string[]; lines: string[] }): { exact: string; others: string[]; ruled: boolean } {
-  const sentry = event.sentry!, info = sentryGroupingInfo(sentry), exact = 'i:' + issue, custom = info.variant === 'custom fingerprint', ruled = custom && info.projectFingerprintRule !== null;
+/** The keys of a live event: the groups it forms, today's first, and then the others, the best first. `mapped` is where
+ * its source map puts it, when one was held. A fingerprint the SDK set separates errors on purpose, so its place never
+ * speaks for it. A fingerprint rule of this project is only where people here file the error: the earlier tracker knew
+ * it by its place. */
+export function liveKeys(project: string, event: Envelope, mapped?: { files: string[]; lines: string[] }): { groups: string[]; others: string[]; ruled: boolean } {
+  const sentry = event.sentry!, info = sentryGroupingInfo(sentry), custom = info.variant === 'custom fingerprint', ruled = custom && info.projectFingerprintRule !== null;
   const place = () => mapped ? contextKey(exceptionTypes(sentry), mapped.files, mapped.lines) : placeKey(exceptionTypes(sentry), sentryPlace(sentry));
   const set = custom && !info.fingerprint!.some(value => /^\{\{\s*default\s*\}\}$/.test(value)) ? [fingerprintKey(info.fingerprint!)] : [];
-  return { exact, others: [...set, ...!custom || ruled ? place() : []], ruled };
+  return { groups: [basisKey(project, info.basis), ...earlierKeys(project, sentry)], others: [...set, ...!custom || ruled ? place() : []], ruled };
 }

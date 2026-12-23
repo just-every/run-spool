@@ -166,7 +166,7 @@ erasing the project removes them.
 
 - `old`: the old service told someone when Spool would not have, or told them
   sooner, or Spool refused events, or Spool took a known error for a new one
-  because its line number moved.
+  because its line number moved in code without a function name.
 - `new`: Spool told someone where the old service told nobody, or the old service
   told someone about a crawler or a browser extension that Spool leaves out.
 - `same`: both kept one problem and told someone equally often. Both can be wrong.
@@ -207,8 +207,9 @@ are not applied.
 Give browser errors their `page` and `userAgent` (`request` in Sentry). Without them
 the replay cannot say which errors Spool would refuse because the project does not
 list their website, or leave out as a crawler's. Give the stack as the browser sent
-it, which Sentry keeps as `rawStacktrace`: Spool groups by those file names and
-lines, never by column, so two faults on one line of a built file become one issue.
+it, which Sentry keeps as `rawStacktrace`: Spool groups by those file and function
+names, and by the line where a built file has shortened the function's name. It never
+groups by column, so two faults on one line of a built file become one issue.
 
 Give what people did with a problem in `decisions`, or the replay cannot show an
 error that came back after a fix. In a Sentry export, read them from the issue's

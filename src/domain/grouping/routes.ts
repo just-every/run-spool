@@ -3,6 +3,7 @@ import { AuthError } from '../../modules/operator-auth/index.mjs';
 import { ownerProjectRouter,ownerWrites,jsonBody } from '../owner-router';
 import { canonical,hash,normalize,grouping } from '../privacy';
 import { captureGrouping } from '../bundle-grouping';
+import { previewSentryGrouping } from './line-routes';
 import { sentryGroupingInfo } from '../sentry/grouping';
 import { readGroupingPolicy } from './policy';
 import { validateGroupingPolicy } from './rules';
@@ -19,12 +20,16 @@ groupingRoutes.get('/versions',async c=>{
 export async function previewGroupingPolicy(db:D1Database,project:string,policy:any,after=''){
  const snapshot=await readGroupingPolicy(db,project);
  const page=await db.prepare('SELECT id,occurrence,issue,payload,historical FROM events WHERE project=? AND id>? ORDER BY id LIMIT 101').bind(project,after).all<any>();
- const rows=await Promise.all(page.results.slice(0,100).map(async row=>{
-  const event=normalize(JSON.parse(row.payload));
+ const read=page.results.slice(0,100).map(row=>{
+  const event=normalize(JSON.parse(row.payload)),grouping={revision:snapshot.revision+1,policy};
+  return {row,event,candidate:event.sentry?normalize({...event,sentry:{...event.sentry,grouping}}):normalize({...event,grouping})};
+ });
+ const live=read.filter(({row,event})=>event.sentry&&!row.historical),sentry=await previewSentryGrouping(db,project,live.map(({candidate})=>candidate));
+ const destinations=new Map(live.map(({row},index)=>[row.id,sentry[index]]));
+ const rows=await Promise.all(read.map(async({row,event,candidate})=>{
   if(row.historical)return {event:row.id,occurrence:row.occurrence,issue:row.issue,eligible:false,reason:'Imported history keeps its source grouping'};
-  const candidate=event.sentry?normalize({...event,sentry:{...event.sentry,grouping:{revision:snapshot.revision+1,policy}}}):normalize({...event,grouping:{revision:snapshot.revision+1,policy}});
   const explanation=event.sentry?sentryGroupingInfo(candidate.sentry!):grouping(candidate);
-  const captured=await captureGrouping(db,project,candidate),basis=captured.basis,destination=await hash(project+':'+captured.fingerprint);
+  const captured=destinations.get(row.id)??await captureGrouping(db,project,candidate),basis=captured.basis,destination=await hash(project+':'+captured.fingerprint);
   return {event:row.id,occurrence:row.occurrence,issue:row.issue,eligible:true,destination,changed:row.issue!==destination,explanation:{...explanation,basis}};
  }));
  return ({revision:snapshot.revision,policy,policyDigest:await hash(canonical(policy)),scanned:rows.length,rows,next:page.results.length>100?rows.at(-1)!.event:null,behavior:'Preview only. Saving changes future intake; retained evidence moves only through an explicit split/merge correction.'});

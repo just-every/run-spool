@@ -122,7 +122,7 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
 
  const notes: string[] = [];
  if (shared.length) notes.push(`Same issue as ${shared.slice(0, 2).map(other => `“${cases[other].title.slice(0, 50)}”`).join(', ')}${shared.length > 2 ? ` and ${shared.length - 2} more` : ''}.`);
- if (moved) notes.push(`Only a line number moved. Spool takes that for a new error${sent.length > 1 ? ' and announces it again' : ''}.`);
+ if (moved) notes.push(`Only a line number moved, in code without a function name. Spool takes that for a new error${sent.length > 1 ? ' and announces it again' : ''}.`);
  else if (issues.length > 1) notes.push(`${source} kept these events as one problem. Spool groups by where in the code it happened.`);
  if (seen.every(event => !event.framed)) notes.push('No stack came with it, so Spool groups it by its message alone. Two faults with the same message look like one.');
  if (told && missed) notes.push(`${source} told someone ${n(missed, 'time')} when Spool would not have.`);

@@ -9,7 +9,7 @@ import { withReadableTimes } from './agent-door/readable-times';
 import { createRepositoryLinker } from './repository-links';
 import { admissionBasis, type GroupingRoute } from './bundle-grouping';
 import { observedDeployment } from './operators/deployments';
-import { grouping, hash } from './privacy';
+import { grouping } from './privacy';
 import { createDiagnoser } from './artifacts';
 import { canonical, normalize } from './privacy';
 import { clientDroppedSql, decodeIssueAttention, issueAttentionSql } from './issue-attention';
@@ -136,10 +136,10 @@ export async function issuePacket(db: D1Database, project: string, id: string, r
    row.historical === 1 ? atAdmission : diagnose(event).then(diagnosticProjection),
    row.original_basis??admissionBasis(event,issue,routes.results as GroupingRoute[]),
   ]);
-  const fingerprint=row.original_fingerprint??(row.historical?issue.fingerprint:await hash(basis));
+  const fingerprint=row.original_fingerprint??issue.fingerprint;
   const {grouping:nativePolicy,...nativeEvent}=event;
   const projectedEvent=event.sentry?{...event,sentry:agentSentryEvidence(event.sentry)}:nativeEvent;
-  return { originalGrouping:{...(!event.sentry?grouping(event):{}),ruleRevision:event.sentry?.grouping?.revision??event.grouping?.revision??0,issue:row.original_issue??(row.historical?row.issue:await hash(project+':'+fingerprint)),algorithm:row.original_algorithm??(row.historical?issue.algorithm:grouping(event).algorithm),basis:row.historical?null:JSON.parse(basis),fingerprint},currentGrouping:{issue:row.issue,correction:row.correction??null,direction:row.direction??null},suppression:row.suppression_reasons?JSON.parse(row.suppression_reasons).map((r:any)=>({id:text(r.id),revision:number(r.revision),field:text(r.field),mode:text(r.mode),value:text(r.value,160)})):[],occurrence:row.occurrence, id: text(row.id), received: number(row.received), historical: row.historical === 1, digest: text(row.digest), event:projectedEvent, atAdmission, currentLookup,
+  return { originalGrouping:{...(!event.sentry?grouping(event):{}),ruleRevision:event.sentry?.grouping?.revision??event.grouping?.revision??0,issue:row.original_issue??row.issue,algorithm:row.original_algorithm??(row.historical?issue.algorithm:grouping(event).algorithm),basis:row.historical?null:JSON.parse(basis),fingerprint},currentGrouping:{issue:row.issue,correction:row.correction??null,direction:row.direction??null},suppression:row.suppression_reasons?JSON.parse(row.suppression_reasons).map((r:any)=>({id:text(r.id),revision:number(r.revision),field:text(r.field),mode:text(r.mode),value:text(r.value,160)})):[],occurrence:row.occurrence, id: text(row.id), received: number(row.received), historical: row.historical === 1, digest: text(row.digest), event:projectedEvent, atAdmission, currentLookup,
    repositorySources: await repositoryLinks(event,currentLookup,row.historical === 1),
    release: release(row), build: text(row.build), environment: text(row.environment) };
  })));

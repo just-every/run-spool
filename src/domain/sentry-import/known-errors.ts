@@ -42,23 +42,23 @@ async function mappedPlace(db: D1Database, project: string, event: Envelope, dia
 
 /** Only an imported project's first capture of an issue asks. The same event's own group or fingerprint
  * decides before the same place in the source. When several imported issues match equally, the one people
- * would least like to miss decides. The index holds every issue's keys, so no source record is read.
+ * would least like to miss decides, and then the one on the same line. The index holds every issue's keys, so no source record is read.
  * A fingerprint rule of this project can gather more than the known error, so by its place that error passes
  * on everything but having been ignored: the group would otherwise hide what nobody chose to hide. */
 export async function knownError(db: D1Database, project: string, event: Envelope, issue: string, diagnosis: string): Promise<KnownError | null> {
   if (!event.sentry || !keepsKnownErrors(project) || await s(db, 'SELECT 1 FROM issues WHERE id=?', issue).first()) return null;
-  const { exact, others, ruled } = liveKeys(event, issue, await mappedPlace(db, project, event, JSON.parse(diagnosis)));
-  const held = "json_extract(m.source,'$.known')";
+  const { groups, others, ruled } = liveKeys(project, event, await mappedPlace(db, project, event, JSON.parse(diagnosis)));
+  const held = "json_extract(m.source,'$.known')", grouped = (from: number) => `EXISTS(SELECT 1 FROM json_each(?1) k WHERE k.key>=${from} AND instr(${held},k.value))`;
   const match = (place: string, heard: string) => s(db, `WITH matched AS (
     SELECT x.id imported,COALESCE(${continuedIssueSql('x')},x.id) held,m.source,
-     CASE WHEN instr(${held},?1) OR substr(?2,1,2)='f:' THEN 0 ELSE 1 END rank
+     CASE WHEN ${grouped(0)} OR substr(?2,1,2)='f:' THEN 0 ELSE 1 END rank,CASE WHEN ${grouped(1)} OR instr(${held},?2) THEN 0 ELSE 1 END line
     FROM sentry_import_targets m CROSS JOIN issues x ON x.id=m.id
-    WHERE m.kind='issue' AND ${held}>'' AND (instr(${held},?1) OR instr(${held},?2)) AND x.project=?3 AND x.algorithm='sentry-import-v1')
+    WHERE m.kind='issue' AND ${held}>'' AND (${grouped(0)} OR instr(${held},?2)) AND x.project=?3 AND x.algorithm='sentry-import-v1')
    SELECT f.imported,i.id "from",i.state,i.latest_release_seq latest,
     CASE WHEN i.state<>'resolved' THEN NULL WHEN i.id=f.imported THEN COALESCE((SELECT r.seq FROM releases r WHERE r.project=i.project AND r.name=json_extract(f.source,'$.resolution.release')),i.resolved_seq) ELSE i.resolved_seq END resolved
    FROM matched f JOIN issues i ON i.id=f.held AND i.project=?3${heard}
-   ORDER BY f.rank,CASE i.state WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,i.last_seen DESC,i.id LIMIT 1`, exact, place, project).first<KnownError>();
-  for (const key of others.length ? others : [exact]) {
+   ORDER BY f.rank,CASE i.state WHEN 'open' THEN 0 WHEN 'acknowledged' THEN 1 WHEN 'resolved' THEN 2 ELSE 3 END,f.line,i.last_seen DESC,i.id LIMIT 1`, JSON.stringify(groups), place, project).first<KnownError>();
+  for (const key of others.length ? others : groups.slice(0, 1)) {
     const known = await match(key, ruled && !key.startsWith('f:') ? " AND i.state<>'suppressed'" : '');
     if (known) return known;
   }

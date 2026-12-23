@@ -1,4 +1,4 @@
-import { contextKey, exceptionTypes, fingerprintKey, nativeKey, placeKey, sentryPlace, vendored } from '../sentry-import/known-keys';
+import { contextKey, exceptionTypes, fingerprintKey, nativeKeys, placeKey, sentryPlace, vendored } from '../sentry-import/known-keys';
 import { bugsnagEvent } from './event';
 
 const list = (value: any): any[] => Array.isArray(value) ? value : [];
@@ -13,7 +13,7 @@ export function bugsnagKeys(project: string, data: any, org: string, source: str
   const line = (frame: any) => ({ context_line: shown(frame) || undefined });
   const sentry = bugsnagEvent(data, org, source, line).event.sentry!, types = exceptionTypes(sentry);
   const frames = list(data.exceptions[0]?.stacktrace).filter(frame => (frame?.in_project ?? frame?.inProject) !== false && !vendored(frame?.file ?? ''));
-  return [nativeKey(project, sentry), ...placeKey(types, sentryPlace(sentry)),
+  return [...nativeKeys(project, sentry), ...placeKey(types, sentryPlace(sentry)),
     ...contextKey(types, frames.map(frame => frame.file ?? ''), [-1, 0, 1].map(at => shown(frames[0], at)))];
 }
 /** A grouping hash the app set itself. Bugsnag names no field for it, so only a single value is read as one. */

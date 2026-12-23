@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
-import { ContentVerifier, ArchiveVerifier } from '../src/modules/portability/format.mjs';
+import { ContentVerifier, ArchiveVerifier, makePart } from '../src/modules/portability/format.mjs';
 import { readArchive } from '../src/modules/portability/index.mjs';
 import { createHash } from 'node:crypto';
 import { canonical } from '../src/domain/privacy.ts';
@@ -53,6 +53,20 @@ export async function archiveConfiguration(text, configuration) {
  const records=[];for await(const record of readArchive(new Response(text).body))records.push(record);
  const manifest={...records[0],requiredConfiguration:configuration};
  const parts=records.filter(record=>record.kind==='part');
+ const content=new ContentVerifier(manifest),binding=new ArchiveVerifier(manifest);
+ for(const part of parts){binding.add(part);for(const item of part.items)content.add(item)}
+ return [manifest,...parts,{kind:'closing',partCount:parts.length,contentHash:content.digest(),archiveHash:binding.digest()}].map(record=>JSON.stringify(record)).join('\n')+'\n';
+}
+
+// The same archive with other rows, as an earlier release would have written them. Return null to leave a row out.
+export async function archiveRows(text, change) {
+ const records=[];for await(const record of readArchive(new Response(text).body))records.push(record);
+ const counts={},parts=[];
+ for(const {items} of records.filter(record=>record.kind==='part')){
+  const kept=items.flatMap(item=>{if(item.kind!=='row')return [item];const row=change(item.table,item.row);return row?[{...item,row,index:(counts[item.table]=(counts[item.table]??-1)+1)}]:[]});
+  if(kept.length)parts.push(await makePart(parts.length,kept));
+ }
+ const manifest={...records[0],partCount:parts.length,tables:records[0].tables.map(table=>({...table,count:(counts[table.name]??-1)+1}))};
  const content=new ContentVerifier(manifest),binding=new ArchiveVerifier(manifest);
  for(const part of parts){binding.add(part);for(const item of part.items)content.add(item)}
  return [manifest,...parts,{kind:'closing',partCount:parts.length,contentHash:content.digest(),archiveHash:binding.digest()}].map(record=>JSON.stringify(record)).join('\n')+'\n';

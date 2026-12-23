@@ -361,12 +361,12 @@ async function dryRunReachesNobody(app) {
   .filter(name=>!name.startsWith('agent_door_')&&!['dry_runs','audit_actor_links'].includes(name));
  const live=async()=>{const rows=await app.DB.batch(names.map(name=>app.DB.prepare(`SELECT * FROM "${name}"`)));return Object.fromEntries(names.map((name,index)=>[name,rows[index].results]));};
  const before=await live(),sent=app.relay.length;
- const event=(at,line)=>({at,type:'RangeError',message:'Invalid tide date',frames:[{file:'src/tide.js',line,function:'nextTide'}]});
+ const event=(at,line,name='nextTide')=>({at,type:'RangeError',message:'Invalid tide date',frames:[{file:'src/tide.js',line,function:name}]});
  const answer=await app.call('spool.projects.dry_run',{project:'checkout',from:'2026-03-01T00:00:00Z',to:'2026-03-31T00:00:00Z',source:'Old tracker',idempotency_key:randomUUID(),cases:[
   {id:'OLD-1',title:'RangeError: Invalid tide date',alerts:1,events:[event('2026-03-31T09:30:00+10:00',7)]},
   {id:'OLD-2',title:'RangeError: Invalid tide date again',alerts:0,events:[event('2026-03-31T09:40:00+10:00',7),event('2026-03-31T10:30:00+10:00',7)]},
   {id:'OLD-3',title:'Home page is down',kind:'check',at:'2026-03-04T00:00:00Z',count:9,alerts:9},
-  {id:'OLD-4',title:'RangeError: Payment failed at night',alertTimes:['2026-03-05T02:10:00+10:00'],events:[event('2026-03-05T02:10:00+10:00',90)]},
+  {id:'OLD-4',title:'RangeError: Payment failed at night',alertTimes:['2026-03-05T02:10:00+10:00'],events:[event('2026-03-05T02:10:00+10:00',90,'payAtNight')]},
  ]},{scope:'spool:projects'});
  assert.equal(answer.isError,false,JSON.stringify(answer._meta?.['com.runeditrun/error']));
  const {basis,cases,examples,url}=answer.structuredContent;

@@ -3,6 +3,7 @@ import {chooseLocalAgentPolicy} from './agent-door/local-policy.mjs';
 import { keyRateLimitFlow, keyRateLimitScreens } from './key-rate-limit-flow.mjs';
 import { releaseIdentityFlow, team004Flow } from './release-identity-flow.mjs';
 import { groupingRulesFlow } from './grouping-rules-flow.mjs';
+import { movedLineFlow } from './moved-line-flow.mjs';
 import { investigationFlow } from './investigation-flow.mjs';
 import { fidelityFlow } from './fidelity-flow.mjs';
 import { inboundFilterFlow } from './inbound-filter-flow.mjs';
@@ -121,7 +122,7 @@ try{
   await otlpFlow({req,json,origin});
   await investigationFlow({req,json,origin,db:await worker.db()});
   await fidelityFlow({req,json,origin,cookie});
-  await groupingRulesFlow({req,json,origin,cookie});
+  await Promise.all([groupingRulesFlow({req,json,origin,cookie}),movedLineFlow()]);
   await releaseIdentityFlow({req,json,origin,cookie});
   await team004Flow({req,json,origin,cookie});
   await inboundFilterFlow({req,json,origin});
