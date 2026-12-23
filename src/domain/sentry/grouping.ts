@@ -16,10 +16,11 @@ function stackBasis(frames:SentryFrame[],platform:string|undefined,rules:StackRu
   const hidden=tracebackHidden(frame),{inApp,group,rules:applied}=classified[index],contributes=!hidden&&group&&(!hasApp||inApp);
   return {index,contributes,reason:hidden?'__traceback_hide__':!group?'hidden by a -group rule':!contributes?'not in-app':!hasApp?'no in-app frames; stack fallback':'in-app',inApp,hidden,rules:applied};
  });
+ const failing=contributions.findLastIndex(frame=>frame.contributes);
  const basis=frames.flatMap((frame,index)=>{
   if(!contributions[index].contributes)return [];
   const path=reading.path(frame.abs_path??frame.filename??'');
-  return [[platform==='javascript'||platform==='node'||!platform?bundleFile(path):path,frame.module??'',frame.package??'',frameFunction(frame),place(frame,platform==='javascript'||platform==='node'||!platform),...(!path?[frame.instruction_addr??null]:[])]];
+  return [[platform==='javascript'||platform==='node'||!platform?bundleFile(path):path,frame.module??'',frame.package??'',frameFunction(frame),place(frame,platform==='javascript'||platform==='node'||!platform,index===failing),...(!path?[frame.instruction_addr??null]:[])]];
  });
  return {basis,frames:contributions};
 }
