@@ -45,11 +45,12 @@ export default {
    assert.equal(await page.locator('.event-table tr[aria-selected="true"]').getAttribute('data-list-occurrence-id'),event.occurrence,'event list highlights the exact occurrence');
    for(const exception of detail.event.sentry.exceptions)await page.locator('article.exception h3').filter({hasText:`${exception.type}: ${exception.value}`}).waitFor();
   };
-  await page.getByRole('button',{name:'Oldest',exact:true}).waitFor();await choose('Oldest',listed.oldest);
+  const order=[...listed.rows].reverse();assert.deepEqual([order[0].id,order.at(-1).id],[listed.oldest.id,listed.latest.id],'the list runs from latest to oldest');
+  await page.getByRole('button',{name:'Oldest',exact:true}).waitFor();await choose('Oldest',order[0]);
   assert.equal(await page.getByRole('button',{name:'Previous event',exact:true}).isEnabled(),false,'oldest matching event has no predecessor');
-  await page.getByRole('button',{name:'Next event',exact:true}).waitFor({state:'visible'});await choose('Next event',listed.latest);
+  await page.getByRole('button',{name:'Next event',exact:true}).waitFor({state:'visible'});for(const event of order.slice(1))await choose('Next event',event);
   assert.equal(await page.getByRole('button',{name:'Next event',exact:true}).isEnabled(),false,'latest matching event has no successor');
-  await choose('Previous event',listed.oldest);await choose('Latest',listed.latest);
+  await choose('Previous event',order.at(-2));await choose('Latest',listed.latest);
   assert.equal(await selected.getAttribute('data-event-id'),listed.latest.id);
   const sdk=handled.events.find(e=>e.id===listed.latest.id).event.sentry;
   const tagSummary=page.locator('.event-tags-summary');await tagSummary.locator('summary').click();

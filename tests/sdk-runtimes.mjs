@@ -49,9 +49,11 @@ try{
   }
   // Every SDK marks crashes its own way: an explicit unhandled mechanism, or (sentry-go) level fatal.
   const unhandled=runtime.unhandled??(sentry=>sentry.exceptions.some(x=>x.mechanism?.handled===false));
-  const handled=details.find(d=>JSON.stringify(exceptionTypes(d.events[0]))===JSON.stringify(runtime.chain)&&d.events.every(e=>!unhandled(e.event.sentry)));
+  // One fault is one issue, so the crash may be in it too: the same line fails, called from another place.
+  const calm=d=>d.events.filter(e=>!unhandled(e.event.sentry));
+  const handled=details.find(d=>JSON.stringify(exceptionTypes(calm(d)[0]??d.events[0]))===JSON.stringify(runtime.chain)&&calm(d).length);
   assert.ok(handled,`${name}: handled exception chain ${runtime.chain} persisted; stored ${JSON.stringify(details.map(d=>[exceptionTypes(d.events[0]),d.events.map(e=>e.event.sentry.level)]))}`);
-  assert.equal(handled.issue.count,2,`${name}: the restarted process groups into the same issue`);
+  assert.equal(calm(handled).length,2,`${name}: the restarted process groups into the same issue`);
   const crashed=details.find(d=>d.events.some(e=>unhandled(e.event.sentry)));
   assert.ok(crashed,`${name}: unhandled failure persisted as unhandled`);
   for(const {events} of details)for(const {event} of events){assert.equal(event.environment,'compatibility');assert.ok(event.sentry.sdk.name.startsWith(runtime.sdk),`${name}: SDK identity ${event.sentry.sdk?.name}`);assert.ok(event.sentry.sdk.version,`${name}: SDK version kept`)}
