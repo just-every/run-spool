@@ -30,7 +30,7 @@ export function Alerts({project,onIssue}:{project:string;onIssue:(id:string)=>vo
   <AlertDestinations key={project+'-destinations'} project={project} rows={data.destinations.rows} configuration={data.destinations.configuration} refresh={refresh} onReviewed={destinationReviewed}/>
   <AlertRules key={project} project={project} rules={data.rules} destinations={data.destinations.rows} refresh={refresh}/>
  </details>
- <EmailAlert key={project+'-email'} project={project} refresh={refresh}/>
+ <EmailAlert key={project+'-email'} project={project} refresh={refresh} tested={data.destinations.rows.find((row:any)=>row.channel==='mail'&&row.recipient&&row.test?.state==='passing'&&!row.test.reviewed_at&&!data.rules.some((rule:any)=>rule.destination===row.id))}/>
  </>}
  {tab==='controls'&&<AlertControls key={project} project={project} feed={data.feed} rules={data.rules} destinations={data.destinations.rows.filter((d:any)=>d.kind!=='target')}/>}
  {tab==='attention'&&<NeedsAttention onControls={()=>setTab('controls')} key={project} project={project} destinations={data.destinations.rows.filter((d:any)=>d.kind!=='target')}/>}

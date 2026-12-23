@@ -31,7 +31,9 @@ try {
    await short.getByLabel('Email me at',{exact:true}).fill('synthetic-spool-short@example.test');
    const tested=page.waitForResponse(response=>new URL(response.url()).pathname.endsWith('/test')&&response.request().method()==='POST');
    await short.getByRole('button',{name:'Send test email',exact:true}).click();const testResponse=await tested;assert.equal(testResponse.status(),200);assert.equal((await testResponse.json()).state,'passing');
-   await short.getByRole('button',{name:'Turn on',exact:true}).waitFor();
+   // The answer to "did it arrive?" often comes after the page was left.
+   await page.reload();await page.getByRole('button',{name:'Rules',exact:true}).click();await openAlertDetails(page);
+   await expect(short.getByLabel('Email me at',{exact:true})).toHaveValue('synthetic-spool-short@example.test');
    await expect(short.getByRole('button',{name:'Turn on',exact:true})).toBeEnabled();
    await short.getByRole('button',{name:'Turn on',exact:true}).click();
    await short.getByRole('status').filter({hasText:'Email alert turned on'}).waitFor();

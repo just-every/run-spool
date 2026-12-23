@@ -8,9 +8,11 @@ const testNotice = (test: {state:string;message:string}) => test.state !== 'pass
  ? 'No test email was sent. This copy runs on your computer.'
  : 'Your email service accepted the test. Check your inbox before turning on alerts.';
 
-/** The short path uses the same destination test, explicit review and preview gates. */
-export function EmailAlert({project,refresh}:{project:string;refresh:()=>void}) {
- const [address,setAddress]=useState(''),[destination,setDestination]=useState(''),[test,setTest]=useState<any>(null);
+/** The short path uses the same destination test, explicit review and preview gates.
+ * `tested` is an address whose test passed on an earlier visit and still waits to be turned on. */
+export function EmailAlert({project,tested,refresh}:{project:string;tested?:any;refresh:()=>void}) {
+ const [address,setAddress]=useState(tested?.recipient??''),[destination,setDestination]=useState(tested?.id??'');
+ const [test,setTest]=useState<any>(tested?{...tested.test,message:tested.test.detail}:null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState('');
  const remaining=!address.trim()?'Enter your email address.':!test?'Send a test email first.':test.state!=='passing'?'The test failed. Check the address and try again.':'Check the test result below, then turn on your alert.';
  async function sendTest(){
