@@ -71,7 +71,7 @@ const alert={project,id:from('alerts','/items/0/id'),name:'Checkout capture',cha
 add('alert-off','alerts.update',{...alert,enabled:false});
 add('alerts-current','alerts.read',{project});
 add('alert-preview','alerts.preview',{...alert,revision:from('alerts-current','/items/0/revision'),enabled:true});
-add('alert-on','alerts.update',{...alert,revision:from('alerts-current','/items/0/revision'),enabled:true,previewToken:from('alert-preview','/token')},['live']);
+add('alert-on','alerts.update',{...alert,revision:from('alerts-current','/items/0/revision'),enabled:true,previewToken:from('alert-preview','/token')},['live','external']);
 add('test','alerts.test',{project,id:from('destinations','/rows/1/id')},['external']);
 add('test-internal','alerts.test',{project,id:fixture('internalDestination')});
 add('connect-oncall','alerts.connect_oncall',{project,label:'On call',endpoint:'https://oncall.harbor.example/api/ingress/spool-shop',service:'shop',environment:'production'},['security']);
@@ -82,7 +82,7 @@ journey.at(-1).expect[0].facts.setting='alert destination in use';
 add('alert-create','alerts.create',{project,name:'Page for errors that hit several people',enabled:false,channel:'webhook',destination:from('connect-oncall','/id'),kinds:['new_issue','regression','reactivation'],windowMs:300000,threshold:2,conditions:{minUsers:3}});
 add('followup-read','followups.read',{project});
 add('followup-off','followups.update',{project,destination:null});
-add('followup-on','followups.update',{project,destination:from('alerts','/items/0/destination'),channel:'mail'},['live']);
+add('followup-on','followups.update',{project,destination:from('alerts','/items/0/destination'),channel:'mail'},['live','external']);
 add('access','access.read',{});
 add('member-current','access.read',{id:fixture('member')});
 add('narrow-member','access.update',{id:fixture('member'),version:from('member-current','/members/0/version'),role:'read-only',grants:[]},['access']);
@@ -111,6 +111,9 @@ add('witness','witness.read',{project});
 // Leave active settings unchanged at the next policy phase's start.
 add('alert-final','alerts.read',{project});
 add('alert-reset','alerts.update',{...alert,revision:from('alert-final','/items/0/revision'),enabled:false},['live']);
+const returns={project,name:'Tell me when a fixed error returns',enabled:true,channel:'mail',destination:from('alerts','/items/0/destination'),kinds:['regression'],windowMs:60000,threshold:1};
+add('returns-preview','alerts.preview',returns);
+add('returns-create','alerts.create',{...returns,previewToken:from('returns-preview','/token')},['live','external']);
 add('followup-reset','followups.update',{project,destination:null},['live']);
 add('issue-final','issues.read',{project,issue});
 add('issue-reset','issues.update',{project,issue,state:'open',revision:from('issue-final','/revision')},['live']);
