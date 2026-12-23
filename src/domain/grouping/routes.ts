@@ -49,7 +49,9 @@ groupingRoutes.post('/preview',async c=>{
   const project=c.req.param('project')!,outlook=await groupingOutlook(c.env.DB,project,policy);
   return c.json({...outlook,summary:outlookLines(outlook),token:await signOutlook(c.env.SESSION_SECRET,project,policy,outlook)});
  }
- return c.json(await previewGroupingPolicy(c.env.DB,c.req.param('project')!,policy,input.after??''));
+ const project=c.req.param('project')!,page=await previewGroupingPolicy(c.env.DB,project,policy,input.after??'');
+ // The settings page asks for its first page by an empty cursor, and shows the outcome above the events.
+ return c.json(input.after===''?{...page,summary:outlookLines(await groupingOutlook(c.env.DB,project,policy))}:page);
 });
 groupingRoutes.put('/',async c=>{
  const project=c.req.param('project')!;let input:any,policy;
