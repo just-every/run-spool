@@ -20,6 +20,7 @@ import { scrub } from '../privacy';
 import { resolutionInput, type Resolution } from '../releases/resolution';
 import { retentionPreview, retentionWindows } from '../retention-policy';
 import { findDestination, destinationChoices } from '../alerts/destinations.server';
+import { requireReviewedTest } from '../alerts/destination-tests.server';
 import { type AlertEnvironment } from '../alerts/types';
 import { internalRecipient } from './people';
 import { websiteOrigin } from '../origins';
@@ -103,7 +104,7 @@ const toolHelp:Record<string,string>={
  'spool.alerts.read':'List alert rules with their conditions, destination, revision and whether they are on. To see the alerts themselves use spool.notifications.read.',
  'spool.alerts.destinations':'List where alerts can be sent: saved email, Slack and webhook destinations. Use an id from here as destination in spool.alerts.preview and spool.alerts.update.',
  'spool.alerts.preview':'See which past events a changed rule would have alerted on. Nothing is saved or sent. To turn the rule on, pass the returned token to spool.alerts.update as previewToken, with exactly the same rule.',
- 'spool.alerts.update':'Change a rule, or turn it on or off. Send the whole rule with its revision from spool.alerts.read, and the token from spool.alerts.preview as previewToken when turning it on. A rule that is on sends real messages.',
+ 'spool.alerts.update':'Change a rule, or turn it on or off. Send the whole rule with its revision from spool.alerts.read, and the token from spool.alerts.preview as previewToken when turning it on. A rule that is on sends real messages, so its destination needs a test (spool.alerts.test) that the owner has reviewed under Alerts, Rules; that also holds for the rule Spool made when the app was connected.',
  'spool.alerts.test':'Send one real test message to a saved destination, by its id from spool.alerts.destinations. Use it before relying on that destination.',
  'spool.followups.read':'List work that has waited too long, and the backup destination told about it. Look here for overdue issues, failed alerts and stalled fixes.',
  'spool.followups.update':'Set the backup destination told when work waits too long, or clear it with null. Use an id from spool.alerts.destinations.',
@@ -244,6 +245,9 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     if(route==='alert'){
      const prior=await env.DB.prepare('SELECT enabled FROM alert_rules WHERE project=? AND id=?').bind(a.project,a.id).first<any>();
      if(!prior)throw new ToolRefusal('not_found');
+     // Nobody should be asked to approve a rule that its untested destination then refuses.
+     if(a.enabled&&!completed)try{await requireReviewedTest(env as Bindings&AlertEnvironment,String(a.project),String(a.destination),String(a.channel));}
+     catch(error){const reason=(error as Error).message;throw new ToolRefusal('native_refused',reason,{reason,next:'Send the test with spool.alerts.test. When it has arrived, the owner opens Alerts, Rules, Manage destinations and rules, and presses Review passing test. Then preview and send the rule again.'});}
      return prior.enabled||a.enabled?[{class:'live',facts:{measure:1,service:String(a.project)}}]:standard();
     }
     if(route==='followup'){const prior=await env.DB.prepare('SELECT destination FROM follow_up_settings WHERE project=?').bind(a.project).first<{destination:string|null}>();return prior?.destination||a.destination!==null?[{class:'live',facts:{measure:1,service:String(a.project)}}]:standard();}

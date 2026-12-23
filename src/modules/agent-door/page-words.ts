@@ -18,9 +18,15 @@ const reasons: Record<string, string> = {
   consent_revoked: 'its access was withdrawn', sponsor_unavailable: 'the person it works for is unavailable', self_escalation: 'it would widen its own access',
   narrowing_contract_violation: 'it would widen access', revision_conflict: 'the record changed first', rate_limited: 'too many requests',
   tool_not_found: 'the action no longer exists', capability_not_declared: 'this app does not offer it', resource_unavailable: 'the record is unavailable',
-  execution_failed: 'it failed', decision_busy: 'another decision was running', budget_exhausted: 'the spend cap is used up', unauthenticated: 'it was not signed in',
+  execution_failed: 'it failed', native_refused: 'the app did not accept it', decision_busy: 'another decision was running', budget_exhausted: 'the spend cap is used up', unauthenticated: 'it was not signed in',
 }
-const measures: Record<string, [string, string]> = {
+/** Refusals that come before the action starts: why the approval did nothing, and what helps. */
+export const refusedApproval: Record<string, string> = {
+  approval_evidence_changed: 'the company policy or the facts are no longer what they were when the agent asked. Ask the agent to prepare a new request.',
+  revision_conflict: 'the record changed after the agent asked. Ask the agent to prepare a new request.',
+  native_refused: 'something it needs is still missing. The agent can read what; ask it.',
+}
+const measures:Record<string, [string, string]> = {
   items: ['item', 'items'], recipients: ['recipient', 'recipients'], calls: ['call', 'calls'], people: ['person', 'people'], records: ['record', 'records'],
 }
 const counterparties: Record<string, string> = { internal: 'inside the company', known: 'a known counterparty', new: 'a new counterparty', public: 'the public' }

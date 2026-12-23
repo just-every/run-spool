@@ -176,6 +176,10 @@ async function silenceWhileItRepeats(app,project,{issue,again},{call,done,refusa
  assert.equal((await approve(byRevision)).code,'revision_conflict');
  assert.equal((await approve(byVersion)).state,'executed');assert.equal((await read()).state,'suppressed');
  assert.equal(refusal(await call(tool,{...change,state:'acknowledged',version:current.priority_version})).code,'revision_conflict','Another change makes the version stale');
+ // An untested destination cannot take the change, so nobody is asked to approve it.
+ const [rule]=await app.json(`/api/projects/${project}/alerting/rules`),wanted={project,id:rule.id,name:rule.name,enabled:true,channel:rule.channel,destination:rule.destination,kinds:['new_issue','regression'],windowMs:rule.window_ms,threshold:rule.threshold,revision:rule.revision};
+ const preview=done(await call('spool.alerts.preview',wanted)),untested=refusal(await call('spool.alerts.update',{...wanted,previewToken:preview.token}));
+ assert.equal(untested.code,'native_refused');assert.match(untested.reason,/Test this destination/);assert.match(untested.next,/spool\.alerts\.test/);
  await app.adopt();
 }
 
