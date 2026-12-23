@@ -12,7 +12,7 @@ export const nativeIssue = (slug, id) => digest(JSON.stringify(['sentry', org.sl
 export async function stage(build) {
   const app = await agentRuntime({ WORKSPACE_NAME: org.name, FIRST_PROJECT_ID: 'getting-started', FIRST_PROJECT_NAME: 'Getting started', FIRST_PROJECT_INGEST_SHA256: digest(randomUUID()),
     MAIL_RELAY_URL: 'https://relay.example.test/api/managed-mail/send', MAIL_RECIPIENTS: 'any' }, undefined, { mailProvider: 'rer', ...build ? { initialBuild: build } : {} });
-  await app.adopt(undefined, { exp: Math.floor(Date.now() / 1000) + 3000 });
+  await app.adopt(undefined, { exp: Math.floor(Date.now() / 1000) + 870 });
   const ledger = { importCalls: 0, toolCalls: 0, sdkPosts: 0, refusals: [], owner: [] };
   const transport = async (action, body, namespace, headers) => {
     ledger.importCalls++;

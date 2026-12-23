@@ -1,5 +1,6 @@
 import { metadataJson, loadInventory, clearInventory } from './object-inventory.mjs';
 import { canonicalJson } from './hash.mjs';
+import { editionSchemaMismatch, racedEditionSchema } from './edition-schema-error.mjs';
 // Installed helpers and copied runtimes can coexist in one Worker. Share only
 // constructor-issued identities, so arbitrary objects with code/status fields
 // never become PortabilityError instances across that boundary.
@@ -13,6 +14,13 @@ export class PortabilityError extends Error {
   constructor(code, status=400) { super(code); this.code=code; this.status=status; errorCodes.set(this,code); }
 }
 export function insist(condition, code, status=400) { if (!condition) throw new PortabilityError(code,status); }
+export async function editionSchemaBatch(db, schemaGuards, statements) {
+  try { return await db.batch([...schemaGuards, ...statements]); }
+  catch (error) {
+    if (schemaGuards.length && racedEditionSchema(error)) throw new PortabilityError(editionSchemaMismatch, 409);
+    throw error;
+  }
+}
 export const quote = name => '"'+name.replaceAll('"','""')+'"';
 export const statement = (db,sql,...values) => values.length ? db.prepare(sql).bind(...values) : db.prepare(sql);
 export const all = async (db,sql,...values) => (await statement(db,sql,...values).all()).results;
@@ -64,9 +72,15 @@ export function dropCopyStatements(db,row) {
   // Exact names recorded when this job created its copies, never a prefix sweep.
   return transferTables(row).map(name=>db.prepare(`DROP TABLE IF EXISTS ${quote(name)}`));
 }
+/** A finished transfer keeps its receipt, not the archive: staged rows, stored parts and file names go. */
+export function spentImportStatements(db,row) {
+  const statements=[...dropCopyStatements(db,row),...clearInventory(db,row),statement(db,'DELETE FROM rer_portability_segments WHERE job=?',row.id)];
+  for(const manifest of [row.metadata.manifest,row.metadata.restoreManifest])if(manifest)manifest.objects=[];
+  delete row.metadata.leftOutObjects;
+  return statements;
+}
 export function cleanCopyStatements(db,row) {
-  return [...dropCopyStatements(db,row),...clearInventory(db,row),statement(db,'DELETE FROM rer_portability_parts WHERE job=?',row.id),
-    statement(db,'DELETE FROM rer_portability_segments WHERE job=?',row.id)];
+  return [...spentImportStatements(db,row),statement(db,'DELETE FROM rer_portability_parts WHERE job=?',row.id)];
 }
 export async function cleanCopies(db,row) {
   await db.batch(cleanCopyStatements(db,row));

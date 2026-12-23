@@ -1,5 +1,7 @@
 import type { Sent } from './standing-page'
-import type { AuditRow } from '../../modules/agent-door/audit.ts'
+import { policySeed, type AuditRow } from '../../modules/agent-door/audit.ts'
+import { openFromBusiness } from '../../modules/agent-door/page-frame.ts'
+import { asksForOpen } from '../../modules/agent-door/person-proof.ts'
 import { auditFilter } from './legacy-audit'
 import { reviewList } from './legacy-history'
 import { agentPage } from '../../modules/agent-door/pages.ts'
@@ -19,15 +21,16 @@ interface Count { class: string; decision: string; count: number }
 const choice = (cls: ClassId) => `<div class="field" data-policy-question="${cls}"><label for="choice-${cls}">${escape(className(cls))}</label><p id="help-${cls}" class="meta">${escape(classDefinition(cls).when)}</p><select id="choice-${cls}" data-policy-class="${cls}" aria-describedby="help-${cls}" aria-errormessage="error-${cls}"><option value="">Choose…</option>${(['autonomous', 'review', 'approval', 'blocked'] as const).map(value => `<option value="${value}">${answers[value]}</option>`).join('')}</select><p id="error-${cls}" class="field-error" hidden>Choose an answer.</p></div>`
 const paidAI = '<fieldset class="field" data-paid-ai aria-describedby="error-paid-ai"><legend>Can agents use paid AI?</legend><label class="choice"><input type="radio" name="paidAI" value="no"> No</label><label class="choice"><input type="radio" name="paidAI" value="yes"> Yes</label><p id="error-paid-ai" class="field-error" hidden></p></fieldset>'
 
-function displayedAnswer(document: PolicyDocument, cls: ClassId, adopted: boolean) {
-  if (!adopted) return policyAnswer(document, cls)
+type AgentNames = ReadonlyMap<string, string>
+function displayedAnswer(rt: Runtime, document: PolicyDocument, cls: ClassId, adopted: boolean, agents: AgentNames) {
+  if (!adopted) return policyAnswer(document, cls, policySeed(rt), agents)
   const unscoped = (rule: PolicyDocument['rules'][number]) => scopeFields.every(field => rule[field] === undefined)
   const hasClassDefault = document.rules.some(rule => rule.class === cls && unscoped(rule))
   const rules = hasClassDefault ? document.rules.filter(rule => rule.class !== '*' || !unscoped(rule)) : document.rules
-  return policyAnswer({...document, rules}, cls)
+  return policyAnswer({...document, rules}, cls, policySeed(rt), agents)
 }
 
-function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
+function setup(rt: Runtime, state: PolicyState, owner: boolean, agents: AgentNames): string {
   const missing = unanswered(rt, state), current = publicState(rt, state)
   const classes = state.effectAdoption && state.document
     ? [...new Set(state.document.rules.flatMap(rule => rule.class === '*' ? [] : [rule.class]))]
@@ -36,7 +39,7 @@ function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
   let content = '<h2 id="policy-title">Agent policy</h2>'
   if (quick) content += '<p>Choose what agents may do. They wait until every answer is set.</p>'
   else {
-    content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(missing.includes(cls) || !state.document ? 'Not answered' : displayedAnswer(state.document, cls, !!state.effectAdoption))}</dd></div>`).join('')}</dl>`
+    content += `<dl class="fields">${classes.map(cls => `<div${missing.includes(cls) ? ` data-policy-question="${cls}"` : ''}><dt>${escape(className(cls))}</dt><dd>${escape(missing.includes(cls) || !state.document ? 'Not answered' : displayedAnswer(rt, state.document, cls, !!state.effectAdoption, agents))}</dd></div>`).join('')}</dl>`
     if (missing.length) content += '<p>Agents wait on anything not answered.</p>'
   }
   if (current.policy.spend_caps === 'not_enforced') content += '<p class="notice" data-spend-caps="not-enforced">Paid AI spend caps are not enforced by this app. A saved cap does not limit provider charges.</p>'
@@ -44,19 +47,19 @@ function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
   else if (owner) {
     const draft = state.document ?? { schema: SCHEMA, catalogue: CATALOGUE, rules: [], reviewers: ['role:owner'], spend: { none: true } }
     if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" novalidate>${classes.map(choice).join('')}${paidAI}<p><button type="submit">Save policy</button></p></form>`
-    content += `<details data-policy-editor><summary>Edit policy document</summary><form action="/agents/api/policy" method="post" data-json-action data-method="PUT"><label for="policy-document">Policy document</label><p id="policy-help" class="meta">Each declared class needs an unscoped rule: autonomous, review, approval or blocked. Review rules need reviewers; approval rules need approvers and a wait such as P1D. For paid AI, set spend caps; they are not enforced here. Saving applies the policy at once.</p><textarea id="policy-document" name="document" rows="16" spellcheck="false" aria-describedby="policy-help" required>${pretty(draft)}</textarea><p class="meta">Example rules</p><pre>${pretty([
+    content += `<details data-policy-editor><summary>Edit policy document</summary><form action="/agents/api/policy" method="post" data-json-action data-method="PUT"><label for="policy-document">Policy document</label><p id="policy-help" class="meta">Each declared class needs an unscoped rule: autonomous, review, approval or blocked. Review rules need reviewers; approval rules need approvers and a wait such as P30D. For paid AI, set spend caps; they are not enforced here. Saving applies the policy at once.</p><textarea id="policy-document" name="document" rows="16" spellcheck="false" aria-describedby="policy-help" required>${pretty(draft)}</textarea><p class="meta">Example rules</p><pre>${pretty([
       { id: 'internal-work', class: 'standard', do: 'review' },
-      { id: 'external-approval', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' },
+      { id: 'external-approval', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P30D' },
       { id: 'no-deletion', class: 'destructive', do: 'blocked' },
     ])}</pre><p><button type="submit">Save policy document</button></p></form></details>`
   }
   return `<section aria-labelledby="policy-title">${content}</section>`
 }
 
-function reviewFeed(rt: Runtime, items: Review[]): string {
+function reviewFeed(rt: Runtime, items: Review[], proven: boolean): string {
   const visible = items.filter(item => item.state === 'open' || item.state === 'flagged')
   if (!visible.length) return ''
-  return `<section aria-labelledby="reviews-title"><h2 id="reviews-title">To review</h2><ul class="stack">${visible.map(item => `<li data-review-id="${escape(item.id)}" data-review-state="${escape(item.state)}"><p class="row-title">${escape(actionName(rt, item.tool, uriOf(item.summary)))}${item.state === 'flagged' ? ' <span class="tag">Flagged</span>' : ''}</p><p class="meta">${escape(attribution(item))} · ${escape(item.classes.map(factsSentence).join('; '))}</p>${actionSummary(item.summary)}<div class="actions">${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/reviewed`, 'Mark reviewed', 'data-review-action="reviewed"')}${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/flag`, 'Flag', 'class="secondary" data-review-action="flag"')}${item.undo.available ? action(`/agents/api/reviews/${encodeURIComponent(item.id)}/undo`, 'Undo', 'class="secondary" data-review-action="undo"') : ''}</div></li>`).join('')}</ul></section>`
+  return `<section aria-labelledby="reviews-title"><h2 id="reviews-title">To review</h2><ul class="stack">${visible.map(item => `<li data-review-id="${escape(item.id)}" data-review-state="${escape(item.state)}"><p class="row-title">${escape(actionName(rt, item.tool, uriOf(item.summary)))}${item.state === 'flagged' ? ' <span class="tag">Flagged</span>' : ''}</p><p class="meta">${escape(attribution(item))} · ${escape(item.classes.map(factsSentence).join('; '))}</p>${actionSummary(item.summary)}${proven ? `<div class="actions">${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/reviewed`, 'Mark reviewed', 'data-review-action="reviewed"')}${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/flag`, 'Flag', 'class="secondary" data-review-action="flag"')}${item.undo.available ? action(`/agents/api/reviews/${encodeURIComponent(item.id)}/undo`, 'Undo', 'class="secondary" data-review-action="undo"') : ''}</div>` : ''}</li>`).join('')}</ul></section>`
 }
 
 function approvalFeed(rt: Runtime, items: Approval[]): string {
@@ -99,11 +102,14 @@ async function dashboard(rt: Runtime, request: Request, person: Person, sending?
   const approvals = await approvalResponse.json() as { approvals: Approval[] }
   const reviews = await reviewResponse.json() as { reviews: Review[]; cursor: string | null }
   const paused = state.paused || state.localPaused, complete = publicState(rt, state).policy.complete
-  const policy = canAudit ? setup(rt, state, role === 'owner') : ''
+  const policy = canAudit ? setup(rt, state, role === 'owner', new Map((agents?.results ?? []).map(agent => [agent.id, agent.name]))) : ''
+  // Someone let in by the installation claim or `rer signin` reads this page; answering waits for proof of who they are.
+  const proven = !reviews.reviews.length || !await asksForOpen(rt, request)
   const rules = sending ? await sending(rt, person, canAudit) : { urgent: false, html: '', pause: '' }
   let content = `<div class="heading"><div><h1>Agents</h1><p data-agents-state>${paused ? 'Agents are paused.' : 'Agents are on.'}</p>${state.paused ? '<p>Paused in Business.</p>' : ''}${rules.pause}</div>${role === 'owner' ? `<div class="actions">${action('/agents/api/pause', state.localPaused ? 'Resume agents' : 'Pause agents', 'data-agents-pause', `<input type="hidden" name="paused" value="${!state.localPaused}">`)}</div>` : ''}</div>`
   if (!complete) content += policy
-  content += (rules.urgent ? rules.html : '') + approvalFeed(rt, approvals.approvals) + reviewFeed(rt, reviews.reviews) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
+  if (!proven) content += openFromBusiness(rt)
+  content += (rules.urgent ? rules.html : '') + approvalFeed(rt, approvals.approvals) + reviewFeed(rt, reviews.reviews, proven) ||'<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
   if (reviews.cursor) {
     const next = new URLSearchParams(url.searchParams); next.set('reviews_after', reviews.cursor)
     content += `<p><a href="/agents?${escape(next.toString())}">Earlier reviews</a></p>`

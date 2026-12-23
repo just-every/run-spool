@@ -113,8 +113,13 @@ export async function nativeSetup(){
   const saved=await json('/agents/api/policy');assert.equal(saved.complete,true);assert.equal(saved.revision,1);
   assert.deepEqual(saved.document.rules.map(rule=>({class:rule.class,do:rule.do})).sort((a,b)=>a.class.localeCompare(b.class)),declared.map(cls=>({class:cls,do:cls==='standard'?'autonomous':'blocked'})));
   assert.deepEqual(saved.document.spend,{none:true});
-  const tools=(await mcp('tools/list')).result.tools;
-  assert.deepEqual([...new Set(tools.flatMap(tool=>tool._meta['com.runeditrun/classes']))].sort(),declared,'Displayed questions reconcile with the runtime tool declarations');
+  // A project key is shown the tools it may call, each with the classes the owner was asked about.
+  const tools=(await mcp('tools/list')).result.tools,surface=new Map(manifest.tools.map(tool=>[tool.name,tool]));
+  assert.ok(tools.some(tool=>tool.name==='spool.issues.list'));
+  for(const tool of tools){
+   assert.ok(['spool:evidence','spool:propose'].includes(surface.get(tool.name).scope),tool.name);
+   assert.deepEqual(tool._meta['com.runeditrun/classes'],surface.get(tool.name).classes,'Displayed questions reconcile with the runtime tool declarations');
+  }
   const allowed=await call();assert.equal(allowed.result.isError,false);
   const nativeRead=await app.call('/api/projects/'+project+'/issues',undefined,{Authorization:'Bearer '+grant.key,'x-rer-dev-key':testDevKey});
   assert.equal(nativeRead.status,200);

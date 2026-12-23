@@ -1,19 +1,19 @@
 import { readRawSource } from './raw.ts';
 import { randomUUID } from 'node:crypto';
-import { canonicalJson, sha256 } from '../provenance/identity.ts';
+import { canonicalJson } from '../provenance/identity.ts';
 import { readFileSource } from '../readers/file.ts';
 import { planD1Import } from '../d1/jobs.ts';
-import { buildImportPlan } from '../plan/index.ts';
 import { jsonChunks } from '../d1/sets.ts';
-import { erasedSourcePredicates } from '../d1/erasure-claims.ts';
 import type { ImportPlan, MappingResult, SourceBundle } from '../types.ts';
 import type { DoorPlanRow, DoorRecord, DoorRequest, DoorSnapshot } from './types.ts';
 import { kitContext } from './authority.ts';
-import { importedTargets } from './inventory.ts';
+import { importedTargets, withdrawn, withdrawnPlans } from './inventory.ts';
 import { recordKey } from './record-writes.ts';
 import { gonePage, previousRecords, recordPageSize, requireReportPages } from './record-reads.ts';
+import { absentRecord, plannedRecord, retainedRecords, UNCHANGED } from './retained-records.ts';
+import { kitNamespace as kitNamespaceOf, leaveOutErased, leftOutReason, withLeftOut } from './erased.ts';
 import { DoorError } from './protocol.ts';
-import { assertion, lineage, loadSnapshot, planRow, saveSnapshot, sql, statement, transact } from './store.ts';
+import { assertion, lineage, loadSnapshot, planRow, releaseWithdrawn, saveSnapshot, snapshotWithdrawn, sql, transact } from './store.ts';
 import { bundleBytes, text, uploadRow, type UploadRow } from './uploads.ts';
 import { sourceRefusal } from './refusals.ts';
 import { intakeState } from './intake-policy.ts';
@@ -21,9 +21,9 @@ import { intakeState } from './intake-policy.ts';
 export function preview(snapshot: DoorSnapshot, created: boolean) {
   const {plan,differences} = snapshot;
   return {planId:snapshot.id,fingerprint:plan.fingerprint,bundleSha256:snapshot.bundleSha256,created,
-    summary:{sourceRecords:snapshot.sourceCount,created:differences.additions.length,updated:differences.replacements.length,unchanged:differences.unchanged.length,gone:snapshot.indexed?.gone ?? differences.gone.length},
+    summary:{sourceRecords:snapshot.sourceCount,created:differences.additions.length,updated:differences.replacements.length,unchanged:differences.unchanged.length,gone:snapshot.indexed?.gone ?? differences.gone.length,...snapshot.leftOut?{leftOut:snapshot.leftOut}:{}},
     counts:plan.counts,rejected:plan.entries.filter(e=>e.rejection).map(e=>({kind:e.source.kind,sourceId:e.source.sourceId,reason:e.rejection})),
-    diagnostics:plan.diagnostics,differences};
+    diagnostics:plan.diagnostics,differences,...snapshot.leftOut?{leftOut:{records:snapshot.leftOut,reason:leftOutReason(snapshot.leftOut)}}:{}};
 }
 export async function plan(request: DoorRequest, input: Record<string, unknown>) {
   if (request.options.indexedLineage && input.goneCursor !== undefined) {
@@ -43,25 +43,28 @@ export async function plan(request: DoorRequest, input: Record<string, unknown>)
     // cannot inspect for one, never plans, so it is not kept.
     const unreadable = refused?.code === 'source_credential' || refused?.code === 'source_invalid_or_credential_source_data';
     if (unreadable) await forget(request,upload);
-    if (unreadable || refused?.code === 'source_erased') throw refused;
-    // Whatever refuses this plan first (a pending import, interrupted staging, a
-    // withdrawn snapshot, the catch-up shape, a bound or the source itself), an
-    // upload holding an erased record is refused for that instead, and goes. A
+    if (unreadable || erasedRefusal(refused)) throw refused;
+    // Whatever refuses this plan first (a pending import, interrupted staging,
+    // the catch-up shape, a bound or the source itself), an upload that can never
+    // be planned for its erased records is refused for that instead, and goes. A
     // failing screen leaves the original refusal standing. No refused plan keeps
-    // credential values the reader removes: their uploaded bytes go.
-    const withheld = await screen(request,upload).catch(screened => { if (refused && screened instanceof DoorError && screened.code === 'source_erased') throw screened; return false; });
-    if (withheld) await dropChunks(request,upload);
+    // credential values the reader removes, or erased records: their bytes go.
+    const withheld = await screen(request,upload).catch(screened => { if (refused && erasedRefusal(screened)) throw screened; return null; });
+    if (withheld?.leftOut) await dropErasedBytes(request,upload);
+    else if (withheld?.credentials) await dropChunks(request,upload);
     throw refused ?? error;
   }
 }
+const erasedRefusal = (error: unknown): boolean => error instanceof DoorError && ['source_erased','erased_links_unknown'].includes(error.code);
 async function planUpload(request: DoorRequest, input: Record<string, unknown>, upload: UploadRow) {
-  const current = await lineage(request);
+  const current = await releaseWithdrawn(request,await lineage(request));
   // A plan whose apply failed, or whose import was undone or rolled back, has
   // left the lineage: the same bundle plans afresh instead of reusing it. A
   // catch-up compares the bundle with the applied head, so it never reuses an
   // applied plan (the head or one before it): an unchanged source plans a
   // zero-change catch-up against the head, while an unapplied catch-up plan of
-  // the same bundle is still reused.
+  // the same bundle is still reused. One whose snapshot an erasure withdrew has
+  // nothing left to reuse.
   const catchup = input.catchup === true;
   const existing = await request.options.database.prepare(`WITH RECURSIVE applied(id) AS (
       SELECT head_id FROM ik_door_namespaces WHERE ? AND installation_id=? AND namespace=? AND head_id IS NOT NULL
@@ -69,7 +72,7 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
     SELECT p.* FROM ik_door_plans p WHERE installation_id=? AND namespace=? AND bundle_sha256=?
     AND NOT EXISTS(SELECT 1 FROM ik_door_apply_failures f WHERE f.plan_id=p.id)
     AND NOT EXISTS(SELECT 1 FROM ik_jobs j WHERE j.operation_key='door:'||p.id AND j.state IN ('undone','rolled_back'))
-    AND p.id NOT IN (SELECT id FROM applied)`)
+    AND p.id NOT IN (SELECT id FROM applied) AND (p.complete=0 OR EXISTS(SELECT 1 FROM ik_door_plan_chunks c WHERE c.plan_id=p.id))`)
     .bind(catchup?1:0,request.access.installationId,request.access.namespace,request.access.installationId,request.access.namespace,upload.bundle_sha256).first<DoorPlanRow>();
   if (existing) {
     if (!existing.complete) throw new DoorError('plan_staging_interrupted_cancel_and_replan',409,{planId:existing.id});
@@ -78,44 +81,58 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
     if (snapshot.sourceCount > request.access.maxRecords) throw new DoorError('plan_exceeds_grant_quota');
     if (snapshot.plan.mappingVersion !== request.options.mapping.version) throw new DoorError('snapshot_mapping_changed_use_new_namespace',409);
     if (request.access.catchup === 'bounded' && (!snapshot.standingApproval || snapshot.standingApproval.id !== request.access.approvalRecordId || snapshot.standingApproval.at !== request.access.approvedAt)) throw new DoorError('standing_approval_mismatch');
-    await refuseErased(request,upload,snapshot.plan);
     await dropCredentialBytes(request,snapshot,upload);
     return planPreview(request,snapshot,false);
   }
   if (current.pending_id) throw new DoorError('namespace_has_pending_import',409);
-  // An erasure withdrew the live import's snapshot, so nothing can be compared
-  // with it. An owner-session plan retires it as the baseline and plans a new
-  // one, once no earlier import of this source still holds a record the new one
-  // writes. A Business catch-up still answers the snapshot's 410.
+  // An erasure withdrew the live import's snapshot. A catch-up reads its records
+  // back from the kit's jobs, which keep everybody else's. An owner-session plan
+  // that is not a catch-up retires it as the baseline and plans a new one, once
+  // no earlier import of this source still holds a record the new one writes.
+  // An indexed lineage certifies every layer against its sealed snapshot, so it
+  // never builds on a withdrawn one: an owner-session catch-up retires it too,
+  // and a Business catch-up answers the snapshot's 410.
   let head = current.head_id ? await planRow(request,current.head_id) : null, retired: DoorPlanRow | null = null;
-  if (head && request.via === 'operator' && (await request.options.database.prepare('SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=?').bind(head.id).first()) === null) {
+  const withdrawnHead = !!head && (await request.options.database.prepare('SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=?').bind(head.id).first()) === null;
+  if (withdrawnHead && request.via === 'operator' && (request.options.indexedLineage || input.catchup !== true)) {
     retired = head;
     head = null;
   }
-  const previous = head && !request.options.indexedLineage ? await loadSnapshot(request,head) : null;
+  if (withdrawnHead && head && request.options.indexedLineage) throw snapshotWithdrawn(head.id);
   if (head && input.catchup !== true) throw new DoorError('catchup_required',409);
   if (!head && (input.catchup === true || request.access.catchup === 'bounded')) throw new DoorError('catchup_requires_baseline',409);
-  const planId = randomUUID(), options = request.options, uploadSource = await readUpload(request,upload,planId);
-  const {kitNamespace,source,retainedFrom} = uploadSource;
-  // Give erased records precedence over a conflict encountered comparing a catch-up.
-  if (head) await screen(request,upload,uploadSource);
-  const index = head && options.indexedLineage ? await previousRecords(request,head,source.records.map(recordKey)) : null;
-  const prior = index?.records ?? new Map((previous?.records ?? []).map(r=>[recordKey(r),r]));
-  const previousMapping = index?.mappingVersion ?? previous?.plan.mappingVersion;
+  const planId = randomUUID(), options = request.options;
+  const {kitNamespace,source,retainedFrom,leftOut,leftOutKeys} = await readUpload(request,upload,planId);
+  const previous = head && !withdrawnHead && !options.indexedLineage ? await loadSnapshot(request,head) : null;
+  const index = head && options.indexedLineage ? await previousRecords(request,head,[...source.records.map(recordKey),...leftOutKeys]) : null;
+  // An erasure withdraws every snapshot that listed the erased record. An index
+  // that still lists one was not reached by it, and cannot drop it.
+  if (head && index && [...leftOutKeys].some(key=>index.records.has(key))) throw snapshotWithdrawn(head.id);
+  const rebuilt = head && withdrawnHead ? await retainedRecords(request,head) : null;
+  const earlier = new Map(rebuilt?.records ?? index?.records ?? (previous?.records ?? []).map(r=>[recordKey(r),r] as const));
+  // What this file leaves out is neither carried on nor reported as gone.
+  for (const key of leftOutKeys) earlier.delete(key);
+  // What an undone earlier file brought in left the seed with it: the same
+  // record in this file is an addition, and one it leaves out is not carried on.
+  const undone = await withdrawnPlans(request,earlier.values());
+  const prior = new Map([...earlier].filter(([,record])=>!withdrawn(record,undone)));
+  const previousMapping = rebuilt?.mappingVersion ?? index?.mappingVersion ?? previous?.plan.mappingVersion;
+  const sameSource = (old: DoorRecord, record: {payloadHash:string}): boolean =>
+    (old.targets.length>0 || !!old.explanation) && old.sourceHash === record.payloadHash && previousMapping === options.mapping.version;
+  // Only the earlier records this file changes are read back and compared.
   const revisions = new Map<string,{revision:string;matches:boolean}>();
-  // The index returns just the overlap. Legacy mounts retain their full check.
-  const priorTargets = [...prior.values()].flatMap(record=>record.targets);
+  const priorTargets = source.records.flatMap(record=>{ const old=prior.get(recordKey(record)); return !old || sameSource(old,record) ? [] : old.targets; });
   const found = await importedTargets(request,priorTargets);
   priorTargets.forEach((target,i)=>revisions.set(canonicalJson([target.kind,target.id]),{revision:found[i].provenance.appliedRevision,matches:found[i].matches}));
   const snapshot: DoorSnapshot = {id:planId,namespace:request.access.namespace,bundleSha256:upload.bundle_sha256,kitNamespace,
     previous:head?.id ?? null,records:[],sourceCount:0,plan:{} as ImportPlan,
     differences:{additions:[],replacements:[],unchanged:[],gone:[],conflicts:[]},
-    standingApproval:request.access.catchup==='bounded'?{id:request.access.approvalRecordId!,at:request.access.approvedAt!}:null};
+    standingApproval:request.access.catchup==='bounded'?{id:request.access.approvalRecordId!,at:request.access.approvedAt!}:null,...leftOut?{leftOut}:{}};
   const mapping = {version:options.mapping.version,map(record:typeof source.records[number]):MappingResult {
     const key = recordKey(record), old = prior.get(key);
     let result: MappingResult;
-    if (old && (old.targets.length || old.explanation) && old.sourceHash === record.payloadHash && previousMapping === options.mapping.version) {
-      result = {effects:[],unmapped:[{reason:'Unchanged source; previous imported targets retained.'}]};
+    if (old && sameSource(old,record)) {
+      result = {effects:[],unmapped:[{reason:UNCHANGED}]};
       snapshot.differences.unchanged.push(key);
     } else {
       result = options.mapping.map(record);
@@ -136,28 +153,21 @@ async function planUpload(request: DoorRequest, input: Record<string, unknown>, 
   snapshot.plan = await planD1Import(source,mapping,kitContext(request,{...snapshot,plan:{mappingVersion:options.mapping.version} as ImportPlan}));
   const seen = new Set<string>();
   for (const entry of snapshot.plan.entries) {
-    const key = recordKey(entry.source), old = prior.get(key); seen.add(key);
-    const unchanged = snapshot.differences.unchanged.includes(key);
-    const record: DoorRecord = {kind:entry.source.kind,sourceId:entry.source.sourceId,
-      sourceHash:entry.rejection && old ? old.sourceHash : entry.source.payloadHash,
-      targets:entry.effects.length?entry.effects.map(e=>({kind:e.targetKind,id:e.targetId,ownerPlanId:snapshot.id,sourceIdentity:entry.identity})):(old?.targets ?? [])};
-    const reason = unchanged ? (old?.targets.length ? undefined : old?.explanation) : entry.rejection ?? (entry.unmapped.length ? entry.unmapped.map(u=>u.reason).join('; ') : undefined);
-    if (reason) record.explanation = reason;
-    snapshot.records.push(record);
+    const key = recordKey(entry.source); seen.add(key);
+    snapshot.records.push(plannedRecord(entry,prior.get(key),snapshot.id));
   }
   snapshot.sourceCount = seen.size;
-  if (options.indexedLineage) snapshot.indexed={records:seen.size+(index?.gone??0),gone:index?.gone??0};
+  if (options.indexedLineage && !rebuilt) snapshot.indexed={records:seen.size+(index?.gone??0),gone:index?.gone??0};
   else for (const [key,old] of prior) if (!seen.has(key)) {
     snapshot.differences.gone.push(key);
-    snapshot.records.push({...old,explanation:'Absent from source snapshot; retained in the seed. No deletion proposed.'});
+    snapshot.records.push(absentRecord(old));
   }
   if (request.access.catchup === 'bounded') {
-    assertBounded(snapshot, index ?? previous!, options.fullSizeCatchupNamespaces?.includes(request.access.namespace));
+    assertBounded(snapshot, rebuilt ?? index ?? previous!, options.fullSizeCatchupNamespaces?.includes(request.access.namespace));
   }
-  await refuseErased(request,upload,snapshot.plan);
   requireReportPages(request,(snapshot.indexed?.gone ?? 0)>recordPageSize);
   if (retired) await retire(request,retired,snapshot.plan);
-  await saveSnapshot(request,snapshot,upload,retainedFrom);
+  await saveSnapshot(request,snapshot,upload,{retainedFrom,rebuilt:!!rebuilt});
   await dropCredentialBytes(request,snapshot,upload);
   return planPreview(request,snapshot,true);
 }
@@ -186,7 +196,7 @@ async function retire(request: DoorRequest, head: DoorPlanRow, plan: ImportPlan)
     for (const row of results) holders.add(row.plan_id);
   }
   if (holders.size) throw new DoorError('earlier_import_holds_records',409,{planIds:[...holders],
-    reason:'An earlier import of this source, whose snapshot an erasure withdrew, still holds records this plan would write. Undo the earlier import first, then plan again.'});
+    reason:'An earlier import of this source, whose snapshot an erasure withdrew, still holds records this plan would write. Plan the file as an update of that import (catchup), or undo the earlier import first, then plan again.'});
   await transact(db,request.authority,[
     assertion(sql('NOT EXISTS(SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=?)',head.id)),
     ...request.options.indexedLineage ? [sql(`DELETE FROM ik_door_live_records WHERE installation_id=? AND namespace=?
@@ -199,21 +209,38 @@ async function retire(request: DoorRequest, head: DoorPlanRow, plan: ImportPlan)
  * the original, so the uploaded bytes that still hold them go once it is saved.
  * The upload's header stays, so repeating this plan finds the saved one. */
 async function dropCredentialBytes(request: DoorRequest, snapshot: DoorSnapshot, upload: UploadRow): Promise<void> {
-  if (withheldCredentials(snapshot.plan.source)) await dropChunks(request,upload);
+  if (snapshot.leftOut) await dropErasedBytes(request,upload);
+  else if (withheldCredentials(snapshot.plan.source)) await dropChunks(request,upload);
 }
+/** The same for a file whose erased records were left out, in each upload of it.
+ * Its name goes too: it can name a person. */
+const dropErasedBytes = (request: DoorRequest, upload: UploadRow) => transact(request.options.database,request.authority,[
+  sql(`DELETE FROM ik_door_chunks WHERE upload_id IN (SELECT id FROM ik_door_uploads WHERE ${SAME_FILE})`,...sameFile(request,upload)),
+  sql(`UPDATE ik_door_uploads SET name='file-not-kept' WHERE ${SAME_FILE}`,...sameFile(request,upload))]);
+const SAME_FILE = 'installation_id=? AND namespace=? AND bundle_sha256=?';
+const sameFile = (request: DoorRequest, upload: UploadRow) => [request.access.installationId,request.access.namespace,upload.bundle_sha256];
 const withheldCredentials = (source: SourceBundle) => source.artifacts.some(a=>a.original?.status==='unavailable' && a.original.reason==='credentials-removed');
 const dropChunks = (request: DoorRequest, upload: UploadRow) => transact(request.options.database,request.authority,[sql('DELETE FROM ik_door_chunks WHERE upload_id=?',upload.id)]);
-/** Each plan has its own kit namespace, so a replan after a failed apply never
- * meets the failed job's kit namespace. */
+/** The upload's records without anything of somebody erased here, and how many
+ * that left out. A file with nothing else in it is refused and goes. */
 async function readUpload(request: DoorRequest, upload: UploadRow, planId: string) {
+  const read = await decodeUpload(request,upload,kitNamespaceOf(request.access.namespace,upload.bundle_sha256,planId));
+  const {source,leftOut:found,keys} = await leaveOutErased(request,read.source).catch(async error => { if (erasedRefusal(error)) await forget(request,upload); throw error; });
+  const leftOut = read.leftOut + found;
+  if (leftOut && !source.records.length) {
+    await forget(request,upload);
+    throw new DoorError('source_erased',409,{leftOut,reason:'Every record in this file belongs to somebody whose data was erased here, so there is nothing to import. Nothing was changed, and the file was not kept.'});
+  }
+  return {...read,source:withLeftOut(source,leftOut),leftOut,leftOutKeys:keys};
+}
+async function decodeUpload(request: DoorRequest, upload: UploadRow, kitNamespace: string): Promise<{kitNamespace: string; source: SourceBundle; retainedFrom?: string; leftOut: number}> {
   const options = request.options;
   const intake = intakeState(upload.intake_json)?.custody;
-  const kitNamespace = 'door:' + sha256(canonicalJson([request.access.namespace,upload.bundle_sha256,planId]));
   const retained = await retainedSource(request,upload);
   if (retained) {
     await options.prepareRetainedSource?.(retained.plan,upload.bundle_sha256);
-    const source=retained.plan.source;
-    return {kitNamespace,retainedFrom:retained.planId,source:{...source,records:source.records.map(record=>({...record,namespace:kitNamespace}))}};
+    const source = retained.plan.source;
+    return {kitNamespace,retainedFrom:retained.planId,leftOut:retained.leftOut,source:{...source,records:source.records.map(record=>({...record,namespace:kitNamespace}))}};
   }
   // Credential values are removed per record, never imported, and never refuse a record.
   const bytes = await bundleBytes(request,upload);
@@ -222,15 +249,15 @@ async function readUpload(request: DoorRequest, upload: UploadRow, planId: strin
     ? await readRawSource(options,upload,bytes,kitNamespace,limits)
     : await readFileSource({namespace:kitNamespace,name:upload.name,bytes,format:intake ? 'ndjson' : options.format,parse:options.parse,credentials:'remove'},limits);
   if (intake) source.intake = intake;
-  return {kitNamespace,source,retainedFrom:undefined};
+  return {kitNamespace,source,leftOut:0};
 }
 /** An upload whose bytes went because the reader removed credential values
- * from them: chunks arrive with their upload header, so a header holding none
- * lost them. Its records come from a plan of the same bytes the namespace still
- * holds under the current mapping version (one whose apply failed, or that was
- * undone), which read them without those values. With none left, Business
- * uploads the bundle again. */
-async function retainedSource(request: DoorRequest, upload: UploadRow): Promise<{planId: string; plan: ImportPlan} | null> {
+ * from them, or they held erased records: chunks arrive with their upload
+ * header, so a header holding none lost them. Its records come from a plan of
+ * the same bytes the namespace still holds under the current mapping version
+ * (one whose apply failed, or that was undone), which read them without those.
+ * With none left, Business uploads the bundle again. */
+async function retainedSource(request: DoorRequest, upload: UploadRow): Promise<{planId: string; plan: ImportPlan; leftOut: number} | null> {
   const db = request.options.database;
   if (upload.total_bytes === 0 && intakeState(upload.intake_json)) return null;
   if ((await db.prepare('SELECT 1 FROM ik_door_chunks WHERE upload_id=? LIMIT 1').bind(upload.id).first()) !== null) return null;
@@ -239,34 +266,22 @@ async function retainedSource(request: DoorRequest, upload: UploadRow): Promise<
   for (const row of results) {
     const snapshot = await loadSnapshot(request,row).catch(error => { if (error instanceof DoorError && error.code === 'snapshot_withdrawn') return null; throw error; });
     // Records parsed under another mapping version are not reused.
-    if (!snapshot || !withheldCredentials(snapshot.plan.source) || snapshot.plan.mappingVersion !== request.options.mapping.version
+    if (!snapshot || !withheldCredentials(snapshot.plan.source) && !snapshot.leftOut || snapshot.plan.mappingVersion !== request.options.mapping.version
       || canonicalJson(snapshot.plan.source.intake ?? null) !== canonicalJson(intakeState(upload.intake_json)?.custody ?? null)) continue;
     if (snapshot.plan.source.records.length > request.access.maxRecords) throw new DoorError('plan_exceeds_grant_quota');
-    return {planId:row.id,plan:snapshot.plan};
+    return {planId:row.id,plan:snapshot.plan,leftOut:snapshot.leftOut ?? 0};
   }
-  throw new DoorError('upload_credentials_withheld',410,{reason:'The upload held credential values, so its bytes were not kept after its plan was refused or withdrawn. Upload the bundle again.'});
+  throw new DoorError('upload_credentials_withheld',410,{reason:'The upload held credential values or erased records, so its bytes were not kept after its plan was refused or withdrawn. Upload the bundle again.'});
 }
-/** The kit never stages an erased record, and neither does the door: an upload
- * holding one can never be planned, so it goes too. The epoch fences a later erasure. */
-export async function refuseErased(request: DoorRequest, upload: UploadRow, plan: ImportPlan): Promise<void> {
-  const db = request.options.database;
-  for (const clear of erasedSourcePredicates(plan)) if ((await statement(db, sql(`SELECT ${clear.sql} AS clear`, ...clear.params ?? [])).first())?.clear !== 1) {
-    await forget(request, upload);
-    throw new DoorError('source_erased', 409);
-  }
-}
-const forget = (request: DoorRequest, upload: UploadRow) => transact(request.options.database, request.authority,
-  [sql('DELETE FROM ik_door_chunks WHERE upload_id=?', upload.id), sql('DELETE FROM ik_door_uploads WHERE id=?', upload.id)]);
-/** The upload planned on its own with the plain mapping: one holding an erased
- * record is refused and goes. Answers whether the reader removed credential values. */
-async function screen(request: DoorRequest, upload: UploadRow, decoded?: Awaited<ReturnType<typeof readUpload>>): Promise<boolean> {
-  const {kitNamespace,source} = decoded ?? await readUpload(request,upload,randomUUID());
-  const {mapping,destination,ownerPrincipalId}=request.options;
-  // This provisional mapping only checks tombstones. The reviewed plan sizes
-  // and admits D1 job creation after comparing the incoming records.
-  await refuseErased(request,upload,buildImportPlan(source,mapping,{destination,namespace:kitNamespace,
-    mappingVersion:mapping.version,authorization:{principalId:ownerPrincipalId}}));
-  return withheldCredentials(source);
+/** A file that can never be planned or archived goes whole, in each upload of it. */
+export const forget = (request: DoorRequest, upload: UploadRow) => transact(request.options.database, request.authority,
+  [sql(`DELETE FROM ik_door_chunks WHERE upload_id IN (SELECT id FROM ik_door_uploads WHERE ${SAME_FILE})`, ...sameFile(request, upload)),
+    sql(`DELETE FROM ik_door_uploads WHERE ${SAME_FILE}`, ...sameFile(request, upload))]);
+/** What a refused plan's upload holds that must not stay: credential values the
+ * reader removed, or erased records. One with nothing else in it is refused. */
+async function screen(request: DoorRequest, upload: UploadRow): Promise<{credentials: boolean; leftOut: number}> {
+  const {source,leftOut} = await readUpload(request,upload,randomUUID());
+  return {credentials:withheldCredentials(source),leftOut};
 }
 export function assertBounded(snapshot: DoorSnapshot, previous: Pick<DoorSnapshot,'sourceCount'>, fullSizeCatchup = false): void {
   const d = snapshot.differences, changed = d.additions.length + d.replacements.length;

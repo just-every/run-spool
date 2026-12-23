@@ -9,7 +9,8 @@ import { signIn, testOwner } from '../auth.mjs';
 export async function runtime(extra={},options={}) {
  const issuer='https://owner-erasure-issuer.test',installationId=randomUUID();
  const {privateKey,publicKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'});
- const app=await admissionRuntime({RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:'https://spool.example',RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify({erasure:publicKey.export({format:'jwk'})}),...extra},{hostedMail:true,...options});
+ const keys={erasure:publicKey.export({format:'jwk'})};
+ const app=await admissionRuntime({RER_OWNER_CLAIM_ISSUER:issuer,RER_OWNER_CLAIM_INSTALLATION_ID:installationId,RER_OWNER_CLAIM_APP_ORIGIN:'https://spool.example',RER_OWNER_CLAIM_PUBLIC_KEYS:JSON.stringify(keys),RER_BUSINESS_TRUST:JSON.stringify({v:1,issuer,audience:'https://spool.example',subject:installationId,email:testOwner,keys}),...extra},{hostedMail:true,...options});
  try {
   const now=Math.floor(Date.now()/1000),encode=value=>Buffer.from(JSON.stringify(value)).toString('base64url');
   const body=encode({alg:'ES256',typ:'rer-owner-claim+jwt',kid:'erasure'})+'.'+encode({v:1,iss:issuer,aud:'https://spool.example',installationId,email:testOwner,jti:randomUUID(),iat:now,exp:now+240});
@@ -24,6 +25,9 @@ export async function runtime(extra={},options={}) {
   const signed=(typ,payload)=>{const input=encode({alg:'ES256',typ,kid:'erasure'})+'.'+encode(payload);return input+'.'+sign('sha256',Buffer.from(input),{key:privateKey,dsaEncoding:'ieee-p1363'}).toString('base64url');};
   const revision_signature=signed('rer-agent-policy-revision+jwt',{business:'fixture-company',revision:1,document_sha256:createHash('sha256').update(canonical(document)).digest('hex')});
   const policy=signed('rer-agent-policy+jwt',{v:1,iss:issuer,aud:'https://spool.example',sub:installationId,business:'fixture-company',seq:1,revision:1,paused:false,catalogue:'rer-agent-classes/1',document,revision_signature,iat:now,exp:now+300});
+  // A Business delivers its settings first; a policy for an unlinked installation is refused.
+  const settings=signed('rer-business-settings+jwt',{v:1,iss:issuer,aud:'https://spool.example',sub:installationId,business:'fixture-company',email:testOwner,owner_id:randomUUID(),jti:randomUUID(),iat:now,exp:now+300,rev:1,values:{display_name:'Spool'},logo:null,team:null});
+  await app.json('/api/rer/business-settings',{settings});
   await app.json('/api/rer/agent-policy',{policy});
   return app;
  }catch(error){await app.close();throw error;}

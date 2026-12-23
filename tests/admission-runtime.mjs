@@ -1,5 +1,5 @@
 import { splitStatements } from '../src/modules/portability/sql-text.mjs';
-import {registerLegacyMail} from './legacy-mail.mjs';
+import {registerLegacyMail,withSignInMail} from './legacy-mail.mjs';
 import { createRequire } from 'node:module';
 import { cp, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -87,18 +87,18 @@ export default {...application,async scheduled(event,env,ctx){try{return await a
    await db.batch(queries.map(sql => db.prepare(sql)));
   }
  };
- // The relay privacy migration alters the relay table 0099 creates, so both are the one deferred upgrade.
- const agentUpgradeFiles=new Set(['0099_agent_custody_replay_relay.sql','0103_agent_door_relay_privacy.sql']);
+ // The relay privacy and saved-authority migrations build on the table and column 0099 adds, so they are the one deferred upgrade.
+ const agentUpgradeFiles=new Set(['0099_agent_custody_replay_relay.sql','0103_agent_door_relay_privacy.sql','0140_agent_saved_authority.sql']);
  try {
   await configure(initialBuild);
   await start();
   const files = (await readdir('migrations/core')).filter(file => file.endsWith('.sql')).sort();
   await apply(files.filter(file => !deferImportMigrations.includes(file) && (!deferClaimMigration || !file.includes('owner_claim')) && (!deferAgentUpgrade || !agentUpgradeFiles.has(file))));
   const db = await worker.getD1Database(database.binding);registerLegacyMail(origin,db);
-  const call = (path, value, headers = {}, method = value === undefined ? 'GET' : 'POST') => fetch(origin + path, {
+  const call = (path, value, headers = {}, method = value === undefined ? 'GET' : 'POST') => withSignInMail(origin, path, () => fetch(origin + path, {
    method, redirect: 'manual', headers: {Origin: origin, Connection: 'close', ...(value === undefined ? {} : {'Content-Type': 'application/json'}), ...headers},
    ...(value === undefined ? {} : {body: JSON.stringify(value)}),
-  });
+  }));
   const runtime = {get origin() {return origin;}, DB: db, call,
    schedule:async time=>{const response=await call('/__fixture/schedule',{time});if(!response.ok)throw new Error('Native scheduled entry failed: '+response.status);return response.json();},
    applyImportMigration:file=>{if(!deferImportMigrations.includes(file))throw new Error('Unknown fixture migration');return apply([file]);},

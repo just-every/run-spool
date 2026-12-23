@@ -1,3 +1,4 @@
+import { recoveryAudit } from './runtime-tables.mjs';
 import { all, statement, guard, quote, insist } from './storage.mjs';
 import { canonicalJson } from './hash.mjs';
 import { excludedTable } from './catalogue.mjs';
@@ -52,7 +53,7 @@ export function legacyEmptyGuards(db,row) {
 export async function ensureLegacyAudit(db) {
  // Additive sidecar, installed only by recovery; existing product migrations
  // and transfer cleanup cannot remove the completed recovery audit.
- await db.prepare('CREATE TABLE IF NOT EXISTS rer_portability_recovery_audit (id TEXT PRIMARY KEY, recorded_at TEXT NOT NULL, details TEXT NOT NULL)').run();
+ await db.prepare(recoveryAudit).run();
 }
 export function legacyAuditStatements(db,row) {
  if(!row.metadata.legacyRecovery)return [];

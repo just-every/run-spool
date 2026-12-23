@@ -22,6 +22,11 @@ export async function planRow(request: DoorRequest, id: string): Promise<DoorPla
   if (!row) throw new DoorError('plan_not_found', 404);
   return row;
 }
+/** An erasure won: what it overtook is refused, and planning again works. */
+export const snapshotWithdrawn = (planId: string) => new DoorError('snapshot_withdrawn', 410, {planId,
+  reason: 'An erasure withdrew the records this plan held. Upload the file and plan again. If part of this plan was already applied, undo it first.'});
+export const erasedDuringRequest = () => new DoorError('erased_during_request', 410,
+  {reason: 'An erasure finished while this request ran, so nothing more was written. Upload the file and plan again.'});
 /** A saved plan's snapshot. A person's erasure withdraws every chunk of it:
  * the plan, its approval and its kit job stay, the reviewed records do not. */
 /** Snapshot rows are at most 32,000 characters; a read returns a bounded page
@@ -34,7 +39,7 @@ export async function loadSnapshot(request: DoorRequest, row: DoorPlanRow): Prom
     chunks.push(...page.results);
     if (page.results.length < SNAPSHOT_READ_ROWS) break;
   }
-  if (!chunks.length) throw new DoorError('snapshot_withdrawn', 410, {planId: row.id});
+  if (!chunks.length) throw snapshotWithdrawn(row.id);
   // A torn read across pages fails the ordinals or the snapshot hash below.
   const body = chunks.map(c => c.body).join('');
   // The writer hashes these exact canonical bytes before splitting the body.
@@ -94,7 +99,7 @@ export async function fenced<T>(request: DoorRequest, planId: string, held: D1Sq
   catch (error) {
     if (error instanceof DoorError) throw error;
     const row = await statement(request.options.database, sql(`SELECT CASE WHEN (${held.sql}) THEN 1 ELSE 0 END AS ok`, ...held.params ?? [])).first();
-    if (row?.ok !== 1) throw new DoorError('snapshot_withdrawn', 410, {planId});
+    if (row?.ok !== 1) throw snapshotWithdrawn(planId);
     throw error;
   }
 }
@@ -113,9 +118,11 @@ function packRows(rows: unknown[]): {json: string; count: number}[] {
 }
 /** `retainedFrom` names the plan whose records a re-plan read because the
  * upload's credential-bearing bytes went: that plan's snapshot must stay held
- * instead of the upload's chunks. */
-export async function saveSnapshot(request: DoorRequest, snapshot: DoorSnapshot, upload: {id: string}, retainedFrom?: string): Promise<void> {
-  const db = request.options.database, g = request.access, body = canonicalJson(snapshot);
+ * instead of the upload's chunks. `rebuilt`: the previous records were read back
+ * from the kit's jobs, so the previous snapshot need not be held; the request's
+ * authority already refuses every batch once another erasure commits. */
+export async function saveSnapshot(request: DoorRequest, snapshot: DoorSnapshot, upload: {id: string}, {retainedFrom, rebuilt}: {retainedFrom?: string; rebuilt?: boolean} = {}): Promise<void> {
+  const db = request.options.database, g = request.access, body = canonicalJson(snapshot), previous = rebuilt ? null : snapshot.previous;
   const stableHead = snapshot.indexed && snapshot.previous ? assertion(sql(`EXISTS(SELECT 1 FROM ik_door_plans p
     JOIN ik_jobs j ON j.id=p.job_id WHERE p.id=? AND j.state='completed')`,snapshot.previous)) : null;
   await transact(db, request.authority, [
@@ -143,17 +150,44 @@ export async function saveSnapshot(request: DoorRequest, snapshot: DoorSnapshot,
     AND (? IS NULL OR EXISTS(SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=?))
     AND (? IS NULL OR EXISTS(SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=?))
     AND (SELECT count(*) FROM ik_door_plan_chunks WHERE plan_id=?)=?`,
-    upload.id, g.installationId, g.namespace, snapshot.bundleSha256, retainedFrom ?? null, snapshot.previous, snapshot.previous, retainedFrom ?? null, retainedFrom ?? null, snapshot.id, written);
+    upload.id, g.installationId, g.namespace, snapshot.bundleSha256, retainedFrom ?? null, previous, previous, retainedFrom ?? null, retainedFrom ?? null, snapshot.id, written);
   const batch = (written: number, queries: D1Sql[]) => fenced(request, snapshot.id, held(written), () => transact(db, request.authority, [assertion(held(written)), ...queries]));
   let written = 0;
-  for (const packed of packRows(rows)) {
-    await batch(written, [sql("INSERT INTO ik_door_plan_chunks(plan_id,ordinal,body) SELECT ?,json_extract(value,'$.ordinal'),json_extract(value,'$.body') FROM json_each(?)", snapshot.id, packed.json)]);
-    written += packed.count;
+  try {
+    for (const packed of packRows(rows)) {
+      await batch(written, [sql("INSERT INTO ik_door_plan_chunks(plan_id,ordinal,body) SELECT ?,json_extract(value,'$.ordinal'),json_extract(value,'$.body') FROM json_each(?)", snapshot.id, packed.json)]);
+      written += packed.count;
+    }
+    await batch(written, [
+      ...snapshot.indexed ? stageRecords(request,snapshot) : [],
+      sql('UPDATE ik_door_plans SET complete=1 WHERE id=?', snapshot.id),
+    ]);
+  } catch (error) {
+    // An erasure ended this unfinished plan for good. It never was one, so it
+    // must not stand in the way of planning again.
+    if (await erasedSince(request)) await transact(db, sql('1'), [
+      sql('UPDATE ik_door_namespaces SET pending_id=NULL WHERE pending_id=? AND EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND complete=0)', snapshot.id, snapshot.id),
+      sql('DELETE FROM ik_door_plan_chunks WHERE plan_id IN (SELECT id FROM ik_door_plans WHERE id=? AND complete=0)', snapshot.id),
+      sql('DELETE FROM ik_door_plans WHERE id=? AND complete=0', snapshot.id),
+    ]);
+    throw error;
   }
-  await batch(written, [
-    ...snapshot.indexed ? stageRecords(request,snapshot) : [],
-    sql('UPDATE ik_door_plans SET complete=1 WHERE id=?', snapshot.id),
+}
+/** A plan nobody applied whose snapshot an erasure withdrew can never be
+ * applied. It lets go of the namespace, and keeps its own answers. */
+export async function releaseWithdrawn(request: DoorRequest, current: {head_id: string | null; pending_id: string | null}): Promise<typeof current> {
+  const {options, access} = request, id = current.pending_id, job = 'door:' + id;
+  if (!id) return current;
+  const spent = sql(`EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND complete=1 AND job_id IS NULL)
+    AND NOT EXISTS(SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=?)
+    AND NOT EXISTS(SELECT 1 FROM ik_jobs WHERE destination=? AND principal_id=? AND operation_key=?)`, id, id, options.destination, options.ownerPrincipalId, job);
+  if ((await statement(options.database, sql(`SELECT (${spent.sql}) AS ok`, ...spent.params!)).first())?.ok !== 1) return current;
+  await transact(options.database, request.authority, [
+    assertion(spent),
+    sql('DELETE FROM ik_d1_staging WHERE destination=? AND principal_id=? AND operation_key=?', options.destination, options.ownerPrincipalId, job),
+    sql('UPDATE ik_door_namespaces SET pending_id=NULL WHERE installation_id=? AND namespace=? AND pending_id=?', access.installationId, access.namespace, id),
   ]);
+  return {...current, pending_id: null};
 }
 /** The owner-session mount has no opt-in, and refuses an outdated schema just as loudly. */
 export async function schemaCurrent(database: D1Database): Promise<boolean> {
@@ -167,12 +201,16 @@ export const erasures = async (database: D1Database, destination: string): Promi
 export const erasedSince = async (request: DoorRequest): Promise<boolean> => await erasures(request.options.database, request.options.destination) !== request.epoch;
 /** What every batch of a door request asserts, whoever admitted it: the
  * destination's erasure count at admission (an erasure committed meanwhile
- * wins), and that the logical namespace belongs to this destination alone. */
+ * wins), and that the logical namespace belongs to this destination alone.
+ * The first upload binds the namespace under this same fence and the binding
+ * never leaves, so once it exists it answers alone, at one row however many
+ * files the namespace holds. Only a namespace no upload has bound yet (a door
+ * from before the binding) still reads its plans' kit jobs. */
 export function doorFence(key: string, namespace: string, destination: string, epoch: number): D1Sql {
+  const elsewhere = (job: string) => `NOT EXISTS(SELECT 1 FROM ik_door_plans p JOIN ik_jobs j ON ${job}
+      WHERE p.installation_id=? AND p.namespace=? AND j.destination<>?)`;
   return sql(`(SELECT count(*) FROM ik_d1_erasure_journal WHERE destination=?)=?
-    AND NOT EXISTS(SELECT 1 FROM ik_door_scopes WHERE installation_id=? AND namespace=? AND destination<>?)
-    AND NOT EXISTS(SELECT 1 FROM ik_door_plans p JOIN ik_jobs j
-      ON j.id=p.job_id OR (p.job_id IS NULL AND j.operation_key='door:'||p.id)
-      WHERE p.installation_id=? AND p.namespace=? AND j.destination<>?)`,
-    destination, epoch, key, namespace, destination, key, namespace, destination);
+    AND coalesce((SELECT destination=? FROM ik_door_scopes WHERE installation_id=? AND namespace=?),
+      ${elsewhere('j.id=p.job_id')} AND ${elsewhere("p.job_id IS NULL AND j.operation_key='door:'||p.id")})`,
+    destination, epoch, destination, key, namespace, key, namespace, destination, key, namespace, destination);
 }

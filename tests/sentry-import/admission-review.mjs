@@ -53,7 +53,7 @@ test('the owner must see the exact project scopes before admitting a person',asy
 
 test('a full native mailbox budget leaves a pending admission untouched',async()=>{
   await roster.apply(review);
-  const key=await hashToken(authBindings(app.origin).SESSION_SECRET,'rate','magic:email:'+email);
+  const key=await hashToken(authBindings(app.origin).SESSION_SECRET,'rate','magic:email:127.0.0.1:'+email);
   const db=app.DB;
   await db.prepare('INSERT INTO oa_limits(key,window,count) VALUES(?,?,5)').bind(key,Math.floor(Date.now()/900000)).run();
   try {

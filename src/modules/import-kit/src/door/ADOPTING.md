@@ -78,6 +78,13 @@ Owner history and undo must include jobs from either authority.
    already-imported target for catch-up, `list` must read the native set in a
    fixed number of queries, and large imports need a compact `matchesMany`
    (see Pitfalls).
+   **Erased people.** A later file can still hold somebody erased here. If the
+   source has records that belong to a person or name one (conversations,
+   bookings, reactions), declare `withoutErased` beside `parse` and `mapping`,
+   for both mounts; without it such a file is refused. See
+   [README.md](README.md#somebody-erased-is-still-in-a-later-file). Show
+   `leftOut.reason` in review.
+
    **Undo policy.** An adapter declaring `preparePreservedUndo` automatically
    selects `preserve-conflicts` for each new door job, on both operator and
    grant mounts. An adapter without that method keeps the kit's `strict`
@@ -138,7 +145,7 @@ Owner history and undo must include jobs from either authority.
 
    **Several import sources.** One namespace per source (for example one per
    vendor). Keep **one** server-owned allow-list, `importSource(name)`, that
-   returns a fresh `{parse, mapping, ownerPrincipalId?, intake?}` for a listed
+   returns a fresh `{parse, mapping, ownerPrincipalId?, intake?, withoutErased?}` for a listed
    name and `null` otherwise; step 4 passes the same function to the grant mount. Build
    the owner handler per request from it and refuse anything else before the
    door runs. An entry may supply a mapping that needs that request's whole
@@ -163,9 +170,11 @@ Owner history and undo must include jobs from either authority.
      return createImportOperatorHandler({...runtime(env), ...source, namespace: name})(request);
    }
    ```
-4. **Settings and grants.** A seed with a trusted Business claim can use
-   `defaultEnabledWhen` to admit signed grants after the designated owner
-   completes setup. Base checks this server-owned SQL predicate in each
+4. **Settings and grants.** A signed Business link opens the grant mount by
+   itself; pass `setting: env.RER_IMPORT_DOOR`, and see “Imports in an app linked
+   to a Business” in `modules/agent-door/ADOPTING.md`. For an app without that
+   link, a seed with a trusted Business claim can use `defaultEnabledWhen` to
+   admit signed grants after the designated owner completes setup. Base checks this server-owned SQL predicate in each
    transaction. A stored owner choice takes precedence. A seed can instead
    persist its initial choice with `enableDoorAtFirstClaim` or require explicit
    opt-in. The owner's settings action uses `writeImportDoorSettings`.
@@ -198,7 +207,8 @@ Owner history and undo must include jobs from either authority.
    JSON chunk envelopes or a client sanitizer/hash for that source. Show the
    returned counts, rejections, differences and each
    `CREDENTIAL_REMOVED` diagnostic (a credential value the door removed from that
-   record), and each named source refusal's `details.reason`. Apply the reviewed
+   record) and `CREDENTIAL_RECORD_LEFT_OUT` diagnostic (a record that did not come
+   in; no count holds it), and each named source refusal's `details.reason`. Apply the reviewed
    fingerprint with `{planId, reviewedFingerprint}`. When the company requires
    review, wait for its confirmation before submitting the plan.
    Repeat bounded apply calls with that fingerprint until `job.state` is
@@ -366,7 +376,8 @@ both mounts, including a grant allow-list entry. The reader receives the verifie
 and returns a `ParsedRecord[]` (or a promise of it). Bound archive expansion while
 reading, inspect every member for credentials, and reject malformed or unsupported
 archives; thrown errors become a non-secret 422 `source_raw_reader_failed`.
-The door validates returned records, retains the exact original archive and binds
+The door validates returned records, retains the exact original archive (withheld
+when a returned record held a credential) and binds
 it to the reviewed fingerprint. Raw sources cannot declare `intake`, which changes
 custody bytes. Chunk uploads have at most 1,024 chunks of 64 KiB: a 64 MiB
 (67,108,864-byte) ceiling, also the default owner quota. Signed quotas can reduce

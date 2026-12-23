@@ -4,6 +4,7 @@ import { tokens, identifier, folded } from './generated.mjs';
 import { laterData } from './backfills.mjs';
 import { matchMigrationLedger } from './ledgers.mjs';
 import { checkRebuild } from './rebuilds.mjs';
+import { withoutCopiedColumns } from './column-copies.mjs';
 import { schemaSQL } from './schema-identity.mjs';
 
 function recordedMigrations(manifest, archived, files, replay) {
@@ -146,8 +147,8 @@ async function placement(db,manifest,cat,replay,ledger,history,legacyRecovery,un
   const tables=(await all(db,"SELECT name FROM sqlite_master WHERE type IN ('table','view')")).map(t=>t.name);
   const baseline=await replay.rowImages?.(cat.tables.filter(t=>!archivedTables.includes(t.name)).map(t=>({name:t.name,columns:t.columns.map(c=>c.name)})),0);
   const replayEmpty=baseline?[...baseline].filter(([,rows])=>!rows.length).map(([name])=>name):[];
-  const {replays,rebuilt}=laterData({applied,unapplied,replay,catalogue,archived:archivedTables,empty,tables,secrets:manifest.excludedColumns??{},manifest:manifest.tables,replayEmpty});
-  return {applied,earlier,replays,rebuilt};
+  const {replays,rebuilt,copied}=await laterData({applied,unapplied,replay,catalogue,archived:archivedTables,empty,tables,secrets:manifest.excludedColumns??{},manifest:manifest.tables,destination:cat.tables,replayEmpty});
+  return {applied,earlier,replays,rebuilt,copied};
 }
 // Old v2 writers recorded tables and applied migration names, but no behavioral
 // object inventory (later writers omitted objects attached to excluded tables).
@@ -197,18 +198,22 @@ export async function sameSchemaMigrations(db,ledger,manifest,cat,migrations,his
 export async function additiveBridge(db,ledger,manifest,cat,migrations,history,legacyRecovery,unverified=false) {
   insist(migrations,'schema_mismatch');
   const replay=await migrations();
-  const {applied,earlier,replays,rebuilt}=await placement(db,manifest,cat,replay,ledger,history,legacyRecovery,unverified);
+  const {applied,earlier,replays,rebuilt,copied}=await placement(db,manifest,cat,replay,ledger,history,legacyRecovery,unverified);
   const columns={};
   for(const table of manifest.tables) {
     const target=cat.tables.find(t=>t.name===table.name),label=':'+table.name;
     insist(target,'schema_mismatch:table'+label);
-    const kept=target.columns.slice(0,table.columns.length),added=target.columns.slice(table.columns.length);
-    insist(canonicalJson(kept)===canonicalJson(table.columns) && table.rowidAlias===target.rowidAlias && table.dependencies.every(d=>target.dependencies.includes(d)),'schema_mismatch:columns'+label);
-    const rebuiltChecks=rebuilt.has(folded(table.name)) && checkRebuild(table.sql,target.sql);
-    if(!added.length){insist(schemaSQL(table.sql)===schemaSQL(target.sql) || rebuiltChecks,'schema_mismatch:definition'+label);continue;}
+    // SQLite appends each replacement column. The copy proof checks it by
+    // name. The usual additive rules still govern every other declaration.
+    const moved=copied.get(table.name),original=table.columns.filter(c=>!moved?.has(c.name)),next=target.columns.filter(c=>!moved?.has(c.name));
+    const kept=next.slice(0,original.length),added=next.slice(original.length);
+    insist(canonicalJson(kept)===canonicalJson(original) && table.rowidAlias===target.rowidAlias && table.dependencies.every(d=>target.dependencies.includes(d)),'schema_mismatch:columns'+label);
+    const before=moved?withoutCopiedColumns(table.sql,moved):table.sql,after=moved?withoutCopiedColumns(target.sql,moved):target.sql;
+    const rebuiltChecks=!moved && rebuilt.has(folded(table.name)) && checkRebuild(before,after);
+    if(!added.length){insist(schemaSQL(before)===schemaSQL(after) || rebuiltChecks,'schema_mismatch:definition'+label);continue;}
     const declared=await all(db,`PRAGMA table_xinfo(${quote(table.name)})`);
     insist(added.every(c=>!c.pk && !c.generated && (!c.notnull || declared.find(d=>d.name===c.name)?.dflt_value!=null)),'schema_mismatch:column_default'+label);
-    insist(appended(table.sql,target.sql,added.map(c=>c.name)),'schema_mismatch:definition'+label);
+    insist(appended(before,after,added.map(c=>c.name)),'schema_mismatch:definition'+label);
     columns[table.name]=added.map(c=>c.name);
   }
   // replays: the statements finalize runs (backfills.mjs); replayed: the job's record of them.

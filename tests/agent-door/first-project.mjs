@@ -185,7 +185,7 @@ async function silenceWhileItRepeats(app,project,{issue,again,another},{call,don
  assert.equal((await approve(byVersion)).state,'executed');assert.equal((await read()).state,'suppressed');
  assert.equal(refusal(await call(tool,{...change,state:'acknowledged',version:current.priority_version})).code,'revision_conflict','Another change makes the version stale');
  const misnamed=refusal(await call('spool.alerts.read',{project_id:project}));
- assert.deepEqual([misnamed.code,misnamed.missing,misnamed.unknown],['invalid_arguments',['project'],['idempotency_key','project_id']]);
+ assert.deepEqual([misnamed.code,misnamed.field,misnamed.reason],['invalid_arguments','project','missing']);
  // An untested destination cannot take the change, so nobody is asked to approve it.
  const [rule]=await app.json(`/api/projects/${project}/alerting/rules`),wanted={project,id:rule.id,name:rule.name,enabled:true,channel:rule.channel,destination:rule.destination,kinds:['new_issue','regression','spike'],windowMs:300000,threshold:25,revision:rule.revision};
  const preview=done(await call('spool.alerts.preview',wanted)),untested=refusal(await call('spool.alerts.update',{...wanted,previewToken:preview.token}));

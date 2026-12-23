@@ -1,11 +1,11 @@
+import { tokenRevoked } from '../agent-access-revocation/index.ts'
+import { businessRunning } from './business-state.ts'
+import { CATALOGUE_V2, isCatalogue } from './policy/catalogue.ts'
 import { parseReceiverClaim } from './receiver-qualification.ts'
-import { ownerAdmission } from './owner-sponsor.ts'
-import type { AgentDoorOptions, Principal } from './types.ts'
+import { document_sha256 } from './policy/document.ts'
+import type { AgentDoorOptions, PolicyState, Principal } from './types.ts'
 import { INSTALLER_TOKEN, installerPrincipal } from './installer-grants.ts'
-import { IAT_SKEW_SECONDS, SHORT_BEARER_SECONDS, issuedBeforeCurrentPolicy } from './bearer-revision.ts'
-
-/** The longest Business bearer this door admits. Stop, sponsor loss and every policy revision are read per request, so expiry is not the control. */
-export const BEARER_MAX_LIFETIME_SECONDS = 86400
+import { BEARER_MAX_LIFETIME_SECONDS, IAT_SKEW_SECONDS, SHORT_BEARER_SECONDS, issuedBeforePolicy } from './bearer-lifetime.ts'
 
 const encoder = new TextEncoder()
 const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -69,18 +69,61 @@ export async function verifyJws(
   }
 }
 
+/** Private admission evidence. Never retain the signed assertion or its header. */
+export interface BusinessAuthority {
+  issuer: string; origin: string; installation: string; business: string; subject: string; tokenId: string; exp: number
+}
+
+export interface Admission extends Pick<PolicyState, 'seq' | 'revision' | 'document' | 'effectAdoption'> {
+  businessAuthority?: BusinessAuthority
+  policyBehind?: boolean
+}
+
+// Only an envelope can install policy. A signed access grant can require a
+// minimum sequence, including for changes that leave the revision untouched.
+async function checkPolicy(value: unknown, installation: string, admission: Admission): Promise<boolean> {
+  if (!record(value) || value.installation_id !== installation || admission.seq === null ||
+    value.receiver !== undefined && value.catalogue !== CATALOGUE_V2) return false
+  const { seq, revision, catalogue, document_sha256: digest } = value
+  if (revision === null) {
+    if (catalogue !== null || digest !== null) return false
+    // Platform's LEFT JOIN returns all nulls before the first control row.
+    if (seq === null) return true
+  } else if (!Number.isSafeInteger(revision) || Number(revision) < 1 || !isCatalogue(catalogue) ||
+    typeof digest !== 'string' || !/^[0-9a-f]{64}$/.test(digest)) return false
+  if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 0) return false
+  if (seq === admission.seq) {
+    return revision === admission.revision &&
+      digest === (admission.effectAdoption?.document_sha256 ?? (admission.document ? await document_sha256(admission.document) : null))
+  }
+  admission.policyBehind = seq > admission.seq
+  return true
+}
+
+/** The signed policy a Business grant was made under, kept for the effect protocol. `null` refuses the credential. */
+function effectGrant(claims: Record<string, any>, trust: NonNullable<AgentDoorOptions['trust']>, origin: string): Principal['grant'] | null {
+  const policy = claims.policy
+  if (!record(policy) || policy.revision == null) return undefined
+  const receiver = policy.receiver === undefined ? null : parseReceiverClaim(policy.receiver)
+  if (policy.receiver !== undefined && !receiver) return null
+  return { ...(receiver ? { receiver } : {}), subject: claims.sub, email: claims.email, issuer: trust.issuer, audience: `${origin}/mcp`,
+    installation: trust.installationId, business: claims.business, expires: claims.exp, seq: Number(policy.seq), revision: Number(policy.revision),
+    policyDigest: String(policy.document_sha256), catalogue: policy.catalogue as NonNullable<Principal['grant']>['catalogue'] }
+}
+
 export async function authenticate(
   options: AgentDoorOptions,
   request: Request,
   business: string | null,
+  admission: Admission,
 ): Promise<Principal | null> {
   try {
     const authorization = request.headers.get('authorization')
     const bearer = authorization?.match(/^Bearer[ \t]+([^\s]+)/i)?.[1]
     if (bearer && isBusinessCredential(bearer)) {
       if (!options.trust || !/^Bearer[ \t]+[^\s]+$/i.test(authorization!)) return null
-      const stopped = await options.people.businessStopped()
-      if (typeof stopped !== 'boolean' || stopped && !options.ownerSponsor) return null
+      // A stopped Business admits no token, whoever its subject is.
+      if (!await businessRunning(options.people)) return null
       const claims = await verifyJws(bearer, 'at+jwt', options.trust.publicKeys)
       const now = (options.now ?? Date.now)() / 1000
       if (!claims || claims.iss !== options.trust.issuer || claims.aud !== `${options.origin}/mcp` ||
@@ -96,28 +139,22 @@ export async function authenticate(
         typeof claims.exp !== 'number' || !Number.isFinite(claims.exp) || claims.iat > now + IAT_SKEW_SECONDS ||
         claims.exp <= now || claims.exp <= claims.iat || claims.exp - claims.iat > BEARER_MAX_LIFETIME_SECONDS) return null
       if (!nonempty(claims.consent)) return null
-      if (claims.exp - claims.iat > SHORT_BEARER_SECONDS && (stopped || await issuedBeforeCurrentPolicy(options, claims.iat))) return null
-      const admission = stopped ? await ownerAdmission(options, claims.business, claims.sub, claims.email) : null
-      const person = stopped ? admission?.person : await options.people.sponsor({ sub: claims.sub })
+      if (claims.exp - claims.iat > SHORT_BEARER_SECONDS && await issuedBeforePolicy(options, admission.seq, claims.iat)) return null
+      const person = await options.people.sponsor({ sub: claims.sub })
       // A token outlives no change of address: its email must still be the subject's current native email.
       if (!person?.active || person.email.trim().toLowerCase() !== claims.email) return null
-      const policy = claims.policy
-      if (record(policy) && policy.catalogue != null && policy.catalogue !== 'rer-agent-classes/1' && policy.catalogue !== 'rer-agent-classes/2') return null
-      let grant: Principal['grant']
-      if (record(policy) && (policy.catalogue === 'rer-agent-classes/2' || policy.catalogue === 'rer-agent-classes/1' && policy.revision != null)) {
-        if (policy.installation_id !== options.trust.installationId || claims.seed !== (options.policySeed ?? options.seed) ||
-            !Number.isSafeInteger(policy.seq) || !Number.isSafeInteger(policy.revision) ||
-            typeof policy.document_sha256 !== 'string' || !/^[a-f0-9]{64}$/.test(policy.document_sha256)) return null
-        const receiver = Object.hasOwn(policy,'receiver') ? parseReceiverClaim(policy.receiver) : null
-        if (Object.hasOwn(policy,'receiver') && (!receiver || policy.catalogue !== 'rer-agent-classes/2')) return null
-        grant = {...(receiver ? {receiver} : {}),subject:claims.sub,email:claims.email,issuer:options.trust.issuer,audience:options.origin+'/mcp',
-          installation:options.trust.installationId,business:claims.business,expires:claims.exp,
-          seq:Number(policy.seq),revision:Number(policy.revision),policyDigest:policy.document_sha256,catalogue:policy.catalogue}
+      if (await tokenRevoked(options, claims.business, claims.jti, claims.exp)) return null
+      // Legacy signed credentials can omit the entire policy claim.
+      if (claims.policy !== undefined && (claims.seed !== (options.policySeed ?? options.seed) ||
+        !await checkPolicy(claims.policy, options.trust.installationId, admission))) return null
+      const grant = effectGrant(claims, options.trust, options.origin)
+      if (grant === null) return null
+      admission.businessAuthority = {
+        issuer: options.trust.issuer, origin: options.origin, installation: options.trust.installationId,
+        business: claims.business, subject: claims.sub, tokenId: claims.jti, exp: claims.exp,
       }
       return {
-        person, source: 'business',
-        ...(grant ? {grant} : {}),
-        ...(admission ? { ownerSponsor: admission.ownerSponsor } : {}),
+        person, source: 'business', ...(grant ? { grant } : {}),
         agent: { id: claims.act.sub, name: claims.act.name, specialist: claims.act.specialist as string | null | undefined },
         scopes: claims.scope === '' ? [] : claims.scope.split(' '), clientId: claims.client_id, consent: claims.consent,
       }
@@ -131,7 +168,7 @@ export async function authenticate(
       !Array.isArray(local.scopes) || !local.scopes.every(nonempty)) return null
     const person = await options.people.person(local.sponsor.id)
     if (!person?.active) return null
-    return { person, source: 'local', ...(options.nativeInstaller && nonempty(local.installerGrantId) ? {installerGrantId:'native:'+local.installerGrantId} : {}), agent: local.agent, scopes: local.scopes, clientId: local.clientId }
+    return { person, source: 'local', ...(options.nativeInstaller && nonempty(local.installerGrantId) ? { installerGrantId: 'native:' + local.installerGrantId } : {}), agent: local.agent, scopes: local.scopes, clientId: local.clientId }
   } catch {
     return null
   }

@@ -15,6 +15,7 @@ import type { ClassAndFacts, PolicyState, Principal, Runtime } from '../../modul
 import { DoorError, type DoorAction } from '../../modules/import-kit/src/door/protocol.ts';
 import { canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts';
 import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
+import { importsClosed, importSwitch } from '../../modules/owner-claim/import-switch.mjs';
 import type { ManagedBindings } from '../../editor/bindings';
 import { agentTrust, spoolAgentOptions } from '../agent-door/index.server';
 import { auditActor } from '../audit/identity';
@@ -61,7 +62,7 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
  if (!trust || new URL(request.url).origin!==trust.appOrigin) throw new DoorError('grant_binding_mismatch');
  const options=spoolAgentOptions(env), rt:Runtime={options,tools:options.tools,now:Date.now};
  const initial=await policyState(rt), adopted=usesEffects(initial);
- const principal=await authenticate({...options,localCredentials:undefined},request,initial.business);
+ const principal=await authenticate({...options,localCredentials:undefined},request,initial.business,{...initial});
  if (principal?.source!=='business' || !principal.consent || revoked(initial,principal)) throw new DoorError('grant_required',401);
  if (principal.person.role!=='owner' || !principal.scopes.includes(importScope)) throw new DoorError('insufficient_scope');
  const effectMode=principal.grant?.catalogue===CATALOGUE_V2;
@@ -75,10 +76,17 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
   ? await qualifiedImport(rt,initial,principal,key,action) : null;
  const db=env.DB, owner=principal.person;
  if (!adopted) await openDoorAtBusinessApproval(env,key);
- const permission=await db.prepare(`SELECT coalesce((SELECT enabled FROM ik_door_settings WHERE installation_id=?),0) AS enabled,
+ // The owner's switch on Agents. Reading, ending or undoing an earlier import stays open while new ones are off.
+ const importRule={key,setting:env.RER_IMPORT_DOOR}, rule=await importSwitch(db,importRule);
+ const gate=(['status','reconcile','undo','cancel'] as DoorAction[]).includes(action)?rule.undo:rule.open;
+ const permission=await db.prepare(`SELECT (${gate.sql}) AS enabled,
   EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?) AS revoked`)
-  .bind(key,key,kid).first<{enabled:number;revoked:number}>();
- if (permission?.enabled!==1 || permission.revoked) throw new DoorError('grant_revoked_or_expired');
+  .bind(...gate.params??[],key,kid).first<{enabled:number;revoked:number}>();
+ if (permission?.revoked) throw new DoorError('grant_revoked_or_expired');
+ if (permission?.enabled!==1) {
+  const closed=await importsClosed(db,{...importRule,app:options.name,origin:trust.appOrigin});
+  throw closed ? new DoorError(closed.code,403,{message:closed.message,next:closed.next}) : new DoorError('grant_revoked_or_expired');
+ }
  const capacity=await admit(rt,principal);
  if (capacity==='revoked') throw new DoorError('grant_revoked_or_expired');
  if (typeof capacity==='number') throw new DoorError('rate_limited',429);
@@ -137,7 +145,7 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
      specialist:principal.agent.specialist??null,classes:currentClasses},usageToday:usageToday(currentUsage)});
     if (currentDecision.result!=='autonomous') throw new DoorError('policy_blocked',409);
    }
-   const sponsor=await authenticate({...options,localCredentials:undefined},request,state.business);
+   const sponsor=await authenticate({...options,localCredentials:undefined},request,state.business,{...state});
    const ownerRow=await db.prepare(`SELECT o.version,
     (SELECT owner_id FROM bs_settings WHERE singleton=1 AND stopped=0) AS settings_owner
     FROM oa_operators o WHERE o.id=? AND o.email=? AND o.role='owner' AND o.status='active'`)
@@ -154,10 +162,10 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
      AND json_extract(policy.envelope,'$.paused')=0 AND json_extract(policy.envelope,'$.exp')>unixepoch()
     WHERE o.id=? AND o.email=? AND o.role='owner' AND o.status='active' AND o.version=?)
     AND ?>unixepoch()
-    AND EXISTS(SELECT 1 FROM ik_door_settings WHERE installation_id=? AND enabled=1)
+    AND (${gate.sql})=1
     AND NOT EXISTS(SELECT 1 FROM ik_door_revoked_keys WHERE installation_id=? AND kid=?)
     AND (${pairing.sql})`,
-    values:[principal.agent.id,envelope,owner.id,owner.email,ownerRow.version,deadline,key,key,kid,...pairing.values]};
+    values:[principal.agent.id,envelope,owner.id,owner.email,ownerRow.version,deadline,...gate.params??[],key,kid,...pairing.values]};
    const evidence={document,usage:totals,classes,result:decision.result,rules:decision.classes,seed,
     ...(projected && qualified ? {effect:{fingerprint:projected.receipt.fingerprint,surface:qualified.surface,
      seq:qualified.identity.seq,policyDigest:qualified.identity.adoption.document_sha256,
@@ -166,7 +174,8 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
    row.decision_id=row.id;
    recordDecision(row,{id:row.id,disposition:decision.result,revision,
     classes:decision.classes.map(item=>({...item,facts:classes.find(cls=>cls.class===item.class)!.facts}))});
-   if (!await startExecution(rt,row,principal,classes,state,evidence,undefined,authority)) throw new DoorError('grant_revoked_or_expired');
+   try { await startExecution(rt,row,principal,classes,state,evidence,true,undefined,undefined,undefined,authority); }
+   catch (error) { if (error instanceof ToolRefusal) throw new DoorError('grant_revoked_or_expired'); throw error; }
    if (reading) sourceExecution={row,evidence};
    else execution=evidence;
    return {sql:authority.sql,params:authority.values};

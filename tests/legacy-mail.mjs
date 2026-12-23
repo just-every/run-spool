@@ -16,6 +16,14 @@ export async function legacyMailRows(origin){
  }
  throw new Error('No legacy fixture database');
 }
+// Asking for a sign-in link is answered before its mail goes, so nobody learns from the wait which addresses are known.
+// A test that reads the mail next waits here for it; an address that gets none simply waits out the two seconds.
+export async function withSignInMail(origin,path,send){
+ if(!/^\/auth\/(owner-)?magic-link$/.test(path))return send();
+ const count=()=>legacyMailRows(origin).then(rows=>rows.length,()=>null),before=await count(),response=await send();
+ if(before!==null&&response.status===202)for(let i=0;i<40&&await count()===before;i++)await new Promise(done=>setTimeout(done,50));
+ return response;
+}
 export async function plantLegacyAlertMail(root,project){
  const directory=resolve(root,'.wrangler/state');
  for(const file of await readdir(directory,{recursive:true}))if(file.endsWith('.sqlite')){

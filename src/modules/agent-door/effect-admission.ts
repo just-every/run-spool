@@ -2,7 +2,7 @@ import { receiverFence } from './receiver-qualification.ts'
 import { grantMatchesPolicy } from './legacy-policy.ts'
 import { installerContinuity } from './installer-continuity.ts'
 import { canonical } from './policy/document.ts'
-import { ToolRefusal } from './errors.ts'
+import { refused, type DoorCode } from './answers.ts'
 import { businessRunning } from './business-state.ts'
 import { document_sha256 } from './policy/document.ts'
 import { planDigest, policyClasses } from './effects.mjs'
@@ -12,7 +12,10 @@ import type { EffectBinding, EffectFence } from './effect-types.ts'
 
 export const effectCatalogue = 'rer-agent-classes/2'
 export const usesEffects = (state: PolicyState) => !!state.effectAdoption || state.document?.catalogue === effectCatalogue
-const held = (code = 'effect_evidence_unavailable'): never => { throw new ToolRefusal(code) }
+/** Whether this grant and the adopted policy both cover a surface. */
+export const effectSurfaceOpen = (state: PolicyState, principal: Principal, surface: string) => grantMatchesPolicy(state, principal) &&
+  !!state.effectAdoption?.surfaces.includes(surface) && (!principal.grant?.receiver || principal.grant.receiver.effects.some(effect => effect.surface === surface))
+const held = (code: DoorCode = 'effect_evidence_unavailable'): never => { throw refused(code) }
 
 async function boundIdentity(rt: Runtime, state: PolicyState, principal: Principal) {
   const trust = rt.options.trust, grant = principal.grant, adoption = state.effectAdoption

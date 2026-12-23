@@ -1,29 +1,30 @@
+import { digest } from './execution.ts'
 import type { Principal, ResourceContext, ResourceDefinition, Runtime, ToolContext, ToolDefinition } from './types.ts'
 import { templateMatches } from './registry.ts'
+import { refused } from './answers.ts'
 import { ToolRefusal } from './errors.ts'
 import { policyState } from './policy-store.ts'
-import { digest } from './execution.ts'
-import { canonical } from './policy/document.ts'
 
 const resourceContext = (ctx: ToolContext): ResourceContext => ({ person: ctx.person, agent: ctx.agent, scopes: [...ctx.scopes], clientId: ctx.clientId, db: ctx.db,
-  ownerSponsorGuard: ctx.ownerSponsorGuard, grant: ctx.grant, consent: ctx.consent, operationId: ctx.operationId, idempotencyKey: ctx.idempotencyKey, continuationItemId: ctx.continuationItemId })
+  grant: ctx.grant, consent: ctx.consent, operationId: ctx.operationId, idempotencyKey: ctx.idempotencyKey, continuationItemId: ctx.continuationItemId })
 const projection = (record: NonNullable<Awaited<ReturnType<ResourceDefinition['read']>>>) => {
-  // Retain classifier inputs and serialize the JSON fallback once for comparison and serving.
-  const value = record.json, text = record.text, untrusted = !!record.untrusted
-  const json = text == null ? JSON.stringify(value) : undefined
-  return { snapshot: canonical({ json: value, text, untrusted, serialized: json === undefined ? undefined : JSON.parse(json) }), text: text ?? json, untrusted }
+  // Retain the served text before a classifier can mutate the record.
+  const text = record.text ?? JSON.stringify(record.json)
+  return { text, untrusted: !!record.untrusted }
 }
 
 export const resourceAdmissionScope = (resource: ResourceDefinition, effects: boolean) =>
   resource.scope ?? (effects ? resource.localDiscoveryScope : undefined)
 
-/** A resource read uses the same admission, decision and execution as a tool. */
+/** A resource read uses the same admission, decision and execution as a tool. Its classification reads the record,
+ * and its execution serves that same read: the record classified is the record served, and it is read once. A call
+ * executed later (after an approval wait) is classified, and so read, again first. */
 export function resourceTool(rt: Runtime, uri: string, principal?: Pick<Principal, 'source'>): ToolDefinition | undefined {
   const resource = rt.options.resources?.find(resource => templateMatches(resource.uriTemplate, uri))
   if (!resource || principal && resource.effectSurface && !resource.scope && principal.source !== 'local') return undefined
-  let snapshot: string | undefined
+  let classified: ReturnType<typeof projection> | undefined
   const consentFence = async (ctx: ToolContext) => {
-    if (ctx.consent && (await policyState(rt)).revoked.consents.includes(ctx.consent)) throw new ToolRefusal('consent_revoked')
+    if (ctx.consent && (await policyState(rt)).revoked.consents.includes(ctx.consent)) throw refused('consent_revoked')
   }
   const tool: ToolDefinition = {
     name: 'resources/read', title: resource.name, description: resource.description ?? resource.name,
@@ -31,26 +32,21 @@ export function resourceTool(rt: Runtime, uri: string, principal?: Pick<Principa
     inputSchema: { type: 'object', properties: { uri: { type: 'string' } }, required: ['uri'], additionalProperties: false },
     outputSchema: { type: 'object', properties: { contents: { type: 'array', items: { type: 'object' } } }, required: ['contents'], additionalProperties: false },
     async classify(_args, ctx) {
-      snapshot = undefined
+      classified = undefined
       let record: Awaited<ReturnType<typeof resource.read>>
       try { record = await resource.read(uri, resourceContext(ctx)) } catch { record = null }
-      if (!record) throw new ToolRefusal('resource_unavailable')
-      // Retain values before a classifier or later read can mutate the record.
-      snapshot = projection(record).snapshot
-      return resource.classify(record, resourceContext(ctx))
+      if (!record) throw refused('resource_unavailable')
+      classified = projection(record)
+      try { return await resource.classify(record, resourceContext(ctx)) }
+      catch (cause) { if (cause instanceof ToolRefusal) cause.untrusted ??= classified.untrusted; throw cause }
     },
     async run(_args, ctx) {
-      if (snapshot === undefined) throw new ToolRefusal('resource_unavailable')
+      const current = classified
+      classified = undefined
+      if (current === undefined) throw refused('resource_unavailable')
       await consentFence(ctx)
-      const record = await resource.read(uri, resourceContext(ctx))
-      const current = record && projection(record)
-      const contents = current && [{ uri, mimeType: resource.mimeType ?? 'application/json', text: current.text,
-        ...(current.untrusted ? { _meta: { 'com.runeditrun/untrusted': true } } : {}) }]
-      // Fence the awaited read itself, including a revocation inside its hook.
-      await consentFence(ctx)
-      if (!contents) throw new ToolRefusal('resource_unavailable')
-      if (current?.snapshot !== snapshot) throw new ToolRefusal('resource_changed')
-      return { result: { contents } }
+      return { result: { contents: [{ uri, mimeType: resource.mimeType ?? 'application/json', text: current.text,
+        ...(current.untrusted ? { _meta: { 'com.runeditrun/untrusted': true } } : {}) }] } }
     },
   }
   if (resource.effectSurface) {
@@ -58,13 +54,13 @@ export function resourceTool(rt: Runtime, uri: string, principal?: Pick<Principa
     tool.effectPolicy = {
       surfaces: [surfaceId],
       async prepare() {
-        if (snapshot === undefined) throw new ToolRefusal('resource_unavailable')
-        return {surfaceId, surface:'business-tool', operation:'ordinary', complete:true,
-          effects:[{kind:'internal'}], evidence:{uri, content_sha256:await digest(snapshot)}}
+        if (classified === undefined) throw refused('resource_unavailable')
+        return { surfaceId, surface: 'business-tool', operation: 'ordinary', complete: true,
+          effects: [{ kind: 'internal' }], evidence: { uri, content_sha256: await digest(classified) } }
       },
-      async execute(args,ctx,fence) {
-        const result = await tool.run(args,ctx)
-        if (!await rt.options.db.prepare('SELECT 1 WHERE '+fence.sql).bind(...fence.values).first()) throw new ToolRefusal('resource_unavailable')
+      async execute(args, ctx, fence) {
+        const result = await tool.run(args, ctx)
+        if (!await rt.options.db.prepare('SELECT 1 WHERE ' + fence.sql).bind(...fence.values).first()) throw refused('resource_unavailable')
         return result
       },
     }

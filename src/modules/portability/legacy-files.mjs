@@ -26,7 +26,7 @@ export async function recoverLegacyArchive({db,buckets,policy:input,migrations,m
     // Normal import/finalize retain their v2 checks and erasure fence.
     manifest={...record,version:2};integrity=new ArchiveVerifier(manifest);
     id=await createImport(context,manifest,'legacy-v1',{
-     event:'legacy_v1_unverified_restore',acknowledgedUnverifiedMetadata:true,
+     event:'legacy_v1_unverified_restore',acknowledgedUnverifiedMetadata:acknowledged,
      sourceIdentity:record.sourceIdentity,exportedAt:record.exportedAt,
      recoveryOutput:output,...target,
     },ledger.ledgers());
@@ -41,6 +41,6 @@ export async function recoverLegacyArchive({db,buckets,policy:input,migrations,m
  // A failure here must be reported; the durable restore audit remains intact.
  try {
   const recovered=await exportArchive(await createPortability({db,buckets,policy:input,migrations,migrationHistory}),output,transient);
-  return {...recovered,legacyRecovery:true,unverifiedMetadata:true,restoredContentHash:closing.contentHash,...(status.bridged?{bridged:status.bridged}:{}),...(status.safetyChanges?{safetyChanges:status.safetyChanges}:{})};
+  return {...recovered,legacyRecovery:true,unverifiedMetadata:true,restoredContentHash:closing.contentHash,...(status.bridged?{bridged:status.bridged}:{}),...(status.installationKeyInventoryUnknown?{installationKeyInventoryUnknown:true}:{}),...(status.installationKeyReopen?{installationKeyReopen:status.installationKeyReopen}:{}),...(status.safetyChanges?{safetyChanges:status.safetyChanges}:{})};
  }catch{throw new PortabilityError('legacy_restored_export_failed',500);}
 }

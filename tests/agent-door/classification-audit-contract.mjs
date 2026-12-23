@@ -54,8 +54,8 @@ export async function classificationAuditContract(app,{project,issue}){
   assert.ok(before.usage.length>0,'Refusal cannot erase or add to existing execution usage');
   const answer=await app.call(tool,args);
   assert.equal(answer.isError,true);
-  assert.deepEqual(answer._meta['com.runeditrun/error'],{code:'policy_blocked',class:'live',rule,revision},'The explicit live rule wins over either baseline');
-  const decision=answer._meta['com.runeditrun/decision'];
+  assert.deepEqual(answer._meta['com.runeditrun/error'],{code:'policy_blocked',class:'live',rule,revision,setup_url:app.policyUrl},'The explicit live rule wins over either baseline');
+  const decision=await app.decided(answer);
   assert.ok(decision?.id,'The refusal returns its own decision identity');
   assert.deepEqual({disposition:decision.disposition,revision:decision.revision,classes:decision.classes},{
    disposition:'blocked',revision,classes:[{...expectedClasses[0],rule,do:'blocked'}],

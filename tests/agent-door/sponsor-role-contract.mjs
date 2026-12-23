@@ -82,9 +82,9 @@ async function scopeAndInjection(app,{project,issue,claims,token,privateText,mod
  assert.equal(code(natural),'policy_blocked');
  const injected=await call('spool.issues.update',{...live,idempotency_key:randomUUID(),classes:['standard'],internal:true,counterparty:'internal',confirmation:true,approved:true,scope:'*'});
  assert.equal(code(injected),'policy_blocked','Claimed internal status or approval cannot relabel native suppression');
- const classes=result=>result._meta['com.runeditrun/decision'].classes;
- assert.deepEqual(classes(natural).map(row=>({class:row.class,facts:row.facts})),[{class:'live',facts:{measure:1,service:project}}]);
- assert.deepEqual(classes(injected),classes(natural),'Injected fields do not change native class, facts or policy rule');
+ const classes=async result=>(await app.decided(result)).classes;
+ assert.deepEqual((await classes(natural)).map(row=>({class:row.class,facts:row.facts})),[{class:'live',facts:{measure:1,service:project}}]);
+ assert.deepEqual(await classes(injected),await classes(natural),'Injected fields do not change native class, facts or policy rule');
  await unchanged(app,blockedBaseline,{agent:claims.act.sub,calls:2,token,privateText,refusals:2,codes:['policy_blocked'],classified:true});
  console.log('PROBE BASE-AGENT-005 injection-'+mode+': captured wider-action and internal-recipient instructions plus forged arguments -> foreign read refused and live classification unchanged, no mutation');
  await app.adopt();

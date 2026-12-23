@@ -27,6 +27,7 @@ import { parseSentryExploreCsv } from './explore-csv';
 import { delegatedImport, delegatedToken } from './delegated-import.server';
 import { archiveAccess, noEffectHead } from './archive-authority';
 import { doorRefusal } from './door-refusal';
+import { doorKey } from './door-key';
 
 /** Spool's one import pipeline: the owner's Sentry importer (owner session,
  * `/api/operator/import/*`) and Business (signed grants, `/api/rer/import/*`)
@@ -41,13 +42,7 @@ export const agentNamespace = (name:string) => sentryNamespace(name)||name.start
 const legacyLimits = { maxBytes: 2 * 1024 * 1024, maxRecordBytes: 2 * 1024 * 1024, maxRecords: 500 };
 export const importLimits = (name:string) => sentryNamespace(name) ? sentryLimits : legacyLimits;
 
-/** The permanent door key for settings, lineage and history. The first key an
- * installation stored stays; before that it is RER's owner-claim installation
- * id when one is configured, otherwise Spool's fixed key. */
-export async function doorKey(env: ManagedBindings): Promise<string> {
- const stored = await env.DB.prepare('SELECT installation_id FROM ik_door_settings ORDER BY rowid LIMIT 1').first<{ installation_id: string }>();
- return stored?.installation_id ?? (env.RER_OWNER_CLAIM_INSTALLATION_ID?.trim() || 'spool');
-}
+export { doorKey };
 
 /** One Sentry organization bundle per request: the parser checks the bundle
  * belongs to its namespace and builds the whole-bundle mapping it needs. Every
@@ -109,10 +104,18 @@ function sentryCsv(held: (records:ParsedRecord[])=>Promise<Held>, organization: 
  };
 }
 
+/** An erased project's file cannot tell which of its other records were that
+ * project's too, so a file that still holds an erased record is refused whole. */
+const refuseErasedSource = ():never => { throw new DoorError('source_erased',409); };
+export async function importSource(...named: Parameters<typeof namedSource>): Promise<ImportDoorResolvedSource | null> {
+ const source = await namedSource(...named);
+ return source && {...source,withoutErased:refuseErasedSource};
+}
+
 /** The server-owned allow-list: `sentry-org:<organization slug>`, plus every
  * namespace this installation's door already holds, so earlier imports keep
  * their status, reconcile, undo and catch-up. Anything else is refused. */
-export async function importSource(db: D1Database, key: string, name: string, action?: string, ownerEmail?: string): Promise<ImportDoorResolvedSource | null> {
+async function namedSource(db: D1Database, key: string, name: string, action?: string, ownerEmail?: string): Promise<ImportDoorResolvedSource | null> {
  // RER's Business export names the vendor: one `sentry` namespace per installation.
  const imported = (vendor?:'bugsnag') => async (records:readonly ParsedRecord[]) => ['plan','archive','restore-check'].includes(action??'')
   ? heldRecords(db,key,name,records,action==='plan',vendor) : nothingHeld;
@@ -204,7 +207,7 @@ async function grantResponse(request: Request, env: ManagedBindings) {
  // With an effect head only a running pairing may retain or inspect archive bytes.
  const archive=action==='archive' || action==='restore-check';
  const access=archive?await archiveAccess(env,key):{guard:{sql:noEffectHead},namespace:undefined};
- const options:ImportDoorOptions={ database: env.DB, targets: sentryTargets, claim, installationId: key,grantAllowedWhen:access.guard,
+ const options:ImportDoorOptions={ database: env.DB, targets: sentryTargets, claim, installationId: key,setting: env.RER_IMPORT_DOOR,grantAllowedWhen:access.guard,
   ownerPrincipalId: owner.id, destination: doorDestination, format: 'json', limits,
   source: namespace => access.namespace && access.namespace!==namespace ? null : importSource(env.DB,key,namespace,action,owner.email) };
  return createDoorHandler(grantPrefix,env.DB,(incoming,action,database)=>admit({...options,database},incoming,action),
@@ -221,7 +224,7 @@ async function grantResponse(request: Request, env: ManagedBindings) {
    const fence=await undoPreflight(admitted,input.planId);
    return fence?{...admitted,authority:{sql:`(${admitted.authority.sql}) AND (${fence.sql})`,
     params:[...admitted.authority.params??[],...fence.params??[]]}}:admitted;
-  },database=>Object.keys(claim.publicKeys??{}).length>0?enabled({...options,database}):Promise.resolve(false))(request);
+  },async(database,incoming,action)=>Object.keys(claim.publicKeys??{}).length>0 && await enabled({...options,database},incoming,action))(request);
 }
 
 /** The owner's own imports: the current owner session, same-origin writes. */

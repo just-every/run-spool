@@ -1,3 +1,3 @@
-// Existing tables use rowid order. Enrollment is a WITHOUT ROWID table whose
-// immutable primary key orders its active and permanently withdrawn records.
-export const snapshotOrder = name => name === 'agent_door_receiver_qualifications' ? 'id' : 'rowid';
+// Existing tables use rowid order. Enrollments and standing approvals are WITHOUT ROWID
+// tables whose immutable primary key orders their active and permanently withdrawn records.
+export const snapshotOrder = name => ['agent_door_receiver_qualifications','agent_door_standing_approvals'].includes(name) ? 'id' : 'rowid';

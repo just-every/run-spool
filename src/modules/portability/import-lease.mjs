@@ -1,3 +1,4 @@
+import { importLeases } from './runtime-tables.mjs';
 import { statement, guard, job, PortabilityError } from './storage.mjs';
 
 // Inactivity, not total restore time: the measured 20k-row round trip takes
@@ -18,10 +19,7 @@ export const importRunningMetadata=(error,actor)=>{
 // without changing product migrations or the archive's schema identity. Keep
 // it separate from metadata: staging/normalization compare that JSON by CAS.
 export async function ensureImportLeases(db) {
-  await db.prepare(`CREATE TABLE IF NOT EXISTS rer_portability_import_leases (
-    job TEXT PRIMARY KEY REFERENCES rer_portability_jobs(id) ON DELETE CASCADE,
-    expires_at INTEGER NOT NULL, holder TEXT
-  )`).run();
+  await db.prepare(importLeases).run();
   // An import left by an older runtime gets one conservative grace period.
   await statement(db,`INSERT OR IGNORE INTO rer_portability_import_leases(job,expires_at)
     SELECT j.id,? FROM rer_portability_jobs j JOIN rer_portability_state s ON s.import_job=j.id

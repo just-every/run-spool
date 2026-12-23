@@ -26,7 +26,11 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
     const alertWork = env.RER_DEMO==='1' ? demoAlertWork(env) : execution.exports.SpoolAlertWork;
     alertsChanged = await (await import('./domain/alerts/dispatch')).runAlerts(env,time,due,alertWork,calls => { alertsUsed = calls; });
    }
-   if (due.replay) await (await import('./modules/agent-door/erasure')).expireReplayCalls({options:{db:env.DB},now:()=>time});
+   if (due.replay) {
+    const [{expireReplayCalls},{dropFinishedPayloads}] = await Promise.all([import('./modules/agent-door/erasure'), import('./modules/agent-door/held-payload')]);
+    await expireReplayCalls({options:{db:env.DB},now:()=>time});
+    await dropFinishedPayloads({options:{db:env.DB},now:()=>time});
+   }
   } finally {
    // A broken dispatcher must not prevent independent operator follow-up.
    if (due.retention) await (await import('./domain/retention-schedule')).scheduledRetention(metered.DB,time,metered);

@@ -15,8 +15,8 @@ export async function internalDestinationContract(app,{baseline,policy,project,p
  const refused=async(destination,classification,rule,extra={})=>{
   const before=await state(),key=randomUUID();
   const result=await app.call('spool.alerts.test',{project,id:destination.id,...extra,idempotency_key:key});
-  const decision=result._meta?.['com.runeditrun/decision'];
-  assert.deepEqual(result._meta?.['com.runeditrun/error'],{code:'policy_blocked',class:classification.class,rule,revision:app.context.revision});
+  const decision=await app.decided(result);
+  assert.deepEqual(result._meta?.['com.runeditrun/error'],{code:'policy_blocked',class:classification.class,rule,revision:app.context.revision,setup_url:app.policyUrl});
   assert.equal(decision.disposition,'blocked');
   assert.deepEqual(decision.classes,[{...classification,rule,do:'blocked'}]);
   const audit=(await app.json('/agents/api/audit?agent='+app.context.agentId)).rows.find(row=>row.id===decision.id);
@@ -38,7 +38,11 @@ export async function internalDestinationContract(app,{baseline,policy,project,p
  const sameDomain=await create(['synthetic-spool-2',app.context.person.email.split('@')[1]].join('@'));
  await refused(sameDomain,external,'outside',claims);
  await app.adopt(blocked());
- const admitted=await app.call('spool.alerts.test',{project,id:owner.id,...claims,idempotency_key:randomUUID()});
+ // A write that would have to leave something out never runs: the agent hears which names the tool does not take.
+ const beforeClaims=await state(),undeclared=(await app.call('spool.alerts.test',{project,id:owner.id,...claims,idempotency_key:randomUUID()}))._meta['com.runeditrun/error'];
+ assert.equal(undeclared.code,'undeclared_arguments');assert.deepEqual([...undeclared.arguments].sort(),Object.keys(claims).sort());
+ assert.deepEqual(await state(),beforeClaims);
+ const admitted=await app.call('spool.alerts.test',{project,id:owner.id,idempotency_key:randomUUID()});
  assert.ok(!admitted.isError,'A current internal recipient is admitted while outside effects stay blocked');
  assert.equal(admitted._meta['com.runeditrun/decision'].disposition,baseline==='held'?'review':'autonomous');
  assert.deepEqual(admitted._meta['com.runeditrun/decision'].classes,[{...standard,rule:baseline==='held'?'standard':'all',do:baseline==='held'?'review':'autonomous'}]);
@@ -84,7 +88,7 @@ export async function internalDestinationContract(app,{baseline,policy,project,p
  const pending=await app.call('spool.alerts.test',{project,id:waiting.id,idempotency_key:key});
  const reference=pending._meta?.['com.runeditrun/approval']??pending._meta?.['com.runeditrun/error']?.approval;
  assert.ok(reference?.id,'A company can hold the internal TEST for exact approval');
- assert.deepEqual(pending._meta['com.runeditrun/decision'].classes,[{...standard,rule:'inside-approval',do:'approval'}]);
+ assert.deepEqual((await app.decided(pending)).classes,[{...standard,rule:'inside-approval',do:'approval'}]);
  assert.deepEqual({...await state(),approvals:beforePending.approvals},beforePending,'A held internal TEST creates no native test or provider send');
  const approval=(await app.json('/agents/api/approvals/'+reference.id)).approval;
  assert.deepEqual(approval.summary.recipients,[email]);

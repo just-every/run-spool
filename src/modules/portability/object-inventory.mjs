@@ -1,9 +1,10 @@
+import { objectInventory } from './runtime-tables.mjs';
 import { canonicalJson, utf8 } from './hash.mjs';
 
 const table='rer_portability_object_inventory';
 const chunkSize=50;
 export async function ensureObjectInventory(db) {
-  await db.prepare(`CREATE TABLE IF NOT EXISTS ${table}(job TEXT NOT NULL REFERENCES rer_portability_jobs(id) ON DELETE CASCADE, chunk INTEGER NOT NULL, data TEXT NOT NULL, PRIMARY KEY(job,chunk))`).run();
+  await db.prepare(objectInventory).run();
 }
 // Keep large manifests out of D1's per-value and per-row limits. Only the
 // storage representation changes; archive manifests still contain every object.

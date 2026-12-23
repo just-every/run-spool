@@ -9,7 +9,7 @@ export async function retentionClasses(app,screens){
  const windows=days=>Object.fromEntries(types.map(type=>[type,days]));
  const code=answer=>answer?._meta?.['com.runeditrun/error']?.code;
  const done=answer=>{assert.ok(answer&&!answer.isError,code(answer)??'Missing native result');return answer.structuredContent;};
- const classes=answer=>answer._meta['com.runeditrun/decision'].classes.map(({class:kind,facts})=>({class:kind,facts}));
+ const classes=async answer=>(await app.decided(answer)).classes.map(({class:kind,facts})=>({class:kind,facts}));
  const standard=[{class:'standard',facts:{measure:1}}],destructive=count=>[{class:'destructive',facts:{measure:count}}];
  const state=async project=>{const {revision,generation,windows,held}=await app.json(`/api/projects/${project}/retention-policy`);return {revision,generation,windows,held};};
  const preview=async(project,windows)=>{
@@ -29,7 +29,7 @@ export async function retentionClasses(app,screens){
   assert.deepEqual(await state(input.project),before,'Waiting for destructive approval changes no policy');
   const reference=answer._meta['com.runeditrun/error'].approval;
   const approval=(await app.json('/agents/api/approvals/'+reference.id)).approval;
-  assert.deepEqual(approval.classes,classes(answer),'Approval retains exactly the server-computed facts');
+  assert.deepEqual(approval.classes,await classes(answer),'Approval retains exactly the server-computed facts');
   return {answer,approval};
  };
  const auditRows=async()=>{const rows=[];let after='0';for(;;){const page=await app.json('/agents/api/audit?after='+after);rows.push(...page.rows);if(!page.rows.length)return rows;after=page.cursor;}};
@@ -38,12 +38,12 @@ export async function retentionClasses(app,screens){
  const emptyPreview=await preview(empty,windows(30));
  assert.equal(emptyPreview.rows.reduce((sum,row)=>sum+row.count,0),0);
  const emptyInput=args(empty,emptyPreview),zero=await pending(emptyInput);
- assert.deepEqual(classes(zero.answer),destructive(0),'An empty inventory still requires destructive approval for shortening');
+ assert.deepEqual(await classes(zero.answer),destructive(0),'An empty inventory still requires destructive approval for shortening');
  assert.equal((await approve(zero.approval)).state,'executed');
  assert.equal((await state(empty)).windows.sessions,30);
  for(const days of [60,60,90]){
   const p=await preview(empty,windows(days)),input=args(empty,p),answer=await app.call(tool,input);
-  done(answer);assert.deepEqual(classes(answer),standard,'Longer and unchanged windows are standard, without live');
+  done(answer);assert.deepEqual(await classes(answer),standard,'Longer and unchanged windows are standard, without live');
   assert.ok(answer._meta['com.runeditrun/review']?.id,'Standard configuration enters the company review feed');
   assert.equal((await state(empty)).revision,p.revision+1);
  }
@@ -68,7 +68,7 @@ export async function retentionClasses(app,screens){
  blockedPolicy.rules.push({id:'retention-blocked',class:'destructive',do:'blocked'});await app.adopt(blockedPolicy);
  const blockedInput=args(project,p);
  const blocked=await app.call(tool,{...blockedInput,classes:['standard'],facts:{measure:0},item_count:0,shortening:false,approved:true});
- assert.equal(code(blocked),'policy_blocked');assert.deepEqual(classes(blocked),destructive(2),'Injected class and count claims cannot lower the computed risk');
+ assert.equal(code(blocked),'policy_blocked');assert.deepEqual(await classes(blocked),destructive(2),'Injected class and count claims cannot lower the computed risk');
  assert.deepEqual(await state(project),initial,'Blocked destructive configuration changes no policy');
  const blockedAudit=(await auditRows()).findLast(row=>row.idempotency_key===blockedInput.idempotency_key);
  assert.deepEqual(blockedAudit.classes,destructive(2));
@@ -76,7 +76,7 @@ export async function retentionClasses(app,screens){
  console.log('PROBE SURFACE-003 blocked: MCP shortening with injected standard and zero count -> policy_blocked, destructive count 2, unchanged native policy');
 
  await app.adopt(heldPolicy());
- const staleInventory=await pending(args(project,p));assert.deepEqual(classes(staleInventory.answer),destructive(2));
+ const staleInventory=await pending(args(project,p));assert.deepEqual(await classes(staleInventory.answer),destructive(2));
  await capture(60);const beforeInventoryApproval=await state(project);
  const changed=await approve(staleInventory.approval);
  assert.equal(changed.state,'refused');assert.equal(changed.code,'approval_evidence_changed');
@@ -101,15 +101,15 @@ export async function retentionClasses(app,screens){
  const page=async()=>(await app.request('/agents/approvals/'+outlived.approval.id)).text();
  assert.match(await page(),/data-approval-action="approve"/);
  await app.adopt(heldPolicy());
- const outdated=await page();
- assert.match(outdated,/Ask the agent to send it again/);assert.doesNotMatch(outdated,/data-approval-action="approve"/,'Nobody is offered an approval that can no longer run');
+ assert.match(await page(),/data-approval-action="approve"/,'A request outlives a new policy that still asks: the policy is weighed again on the yes');
+ assert.equal((await app.json(`/agents/api/approvals/${outlived.approval.id}/reject`,'POST',{revision:outlived.approval.revision,summary_sha256:outlived.approval.summary_sha256})).approval.state,'rejected');
  p=await preview(project,shorter);const input=args(project,p),current=await pending(input);
- assert.deepEqual(classes(current.answer),destructive(3));
+ assert.deepEqual(await classes(current.answer),destructive(3));
  await screens?.capture('retention-shortening-approval','/agents/approvals/'+current.approval.id,'3 items',page=>page.locator('summary').filter({hasText:'Details'}).click());
  const approved=await approve(current.approval);assert.equal(approved.state,'executed');
  let saved=await state(project);assert.equal(saved.revision,p.revision+1);assert.deepEqual(saved.windows,shorter);
  assert.equal((await approve(current.approval)).state,'executed');
- const replay=await app.call(tool,input);done(replay);assert.deepEqual(classes(replay),destructive(3),'Replay retains the original destructive evidence after policy execution');
+ const replay=await app.call(tool,input);done(replay);assert.deepEqual(await classes(replay),destructive(3),'Replay retains the original destructive evidence after policy execution');
  assert.deepEqual(await state(project),saved,'Repeated approval and MCP replay execute the policy change once');
  const history=(await auditRows()).filter(row=>row.approval?.id===current.approval.id);
  assert.ok(history.some(row=>row.outcome==='pending')&&history.some(row=>row.outcome==='done'));
@@ -121,7 +121,7 @@ export async function retentionClasses(app,screens){
  console.log('PROBE SURFACE-003 approval: MCP shortening of 3 eligible sessions -> pending, approved current policy saved once; replay and audit preserve destructive count 3 and native standing custody');
  const longer=await preview(project,{...shorter,sessions:60});
  assert.equal(longer.rows.find(row=>row.type==='sessions').count,3,'Retained records can remain eligible even when a window grows');
- const extended=await app.call(tool,args(project,longer));done(extended);assert.deepEqual(classes(extended),standard,'Lengthening is standard even with a nonempty native expiry preview');
+ const extended=await app.call(tool,args(project,longer));done(extended);assert.deepEqual(await classes(extended),standard,'Lengthening is standard even with a nonempty native expiry preview');
  saved=await state(project);assert.equal(saved.windows.sessions,60);
  console.log('PROBE SURFACE-003 lengthening: MCP 30 -> 60 days with 3 eligible retained records -> standard, no destructive or live addition');
 

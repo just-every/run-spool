@@ -37,7 +37,7 @@ function createDiagnostics() {
 }
 
 export function transferClient({ endpoint, origin, cookie }) {
-  const responses = new WeakMap();
+  const responses = new WeakMap(), refusals = new WeakSet();
   const failure = (path, status, body) => diagnostics.failure(path, status, body, cookie);
   async function request(path, method = 'GET', body) {
     let response;
@@ -46,10 +46,16 @@ export function transferClient({ endpoint, origin, cookie }) {
         headers: { Cookie: cookie, Origin: origin, ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) },
         body: body === undefined ? undefined : JSON.stringify(body) });
     } catch { throw failure(path); }
-    if (!response.ok) throw failure(path, response.status, await errorBody(response));
+    if (!response.ok) {
+      const body = await errorBody(response), error = failure(path, response.status, body);
+      // A decision about this archive, not about the session, the pace or another running import.
+      if ([400, 404, 409, 413].includes(response.status) && !['import_running', 'import_lease_expired'].includes(body?.error)) refusals.add(error);
+      throw error;
+    }
     return response;
   }
   return {
+    refused: error => refusals.has(error),
     async download(id) {
       const path = 'exports/' + id + '/download', response = await request(path);
       // Consumption and verification happen after the HTTP request succeeds.

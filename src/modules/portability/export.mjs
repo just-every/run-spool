@@ -1,6 +1,6 @@
 import { prepareInventory, metadataJson, inventoryStatements } from './object-inventory.mjs';
 import { archiveStep } from './archive-step.mjs';
-import { statement, state, guard, job, save, partStatements, parts, readPart, cleanCopies, quote, stream, insist } from './storage.mjs';
+import { statement, state, guard, job, save, partStatements, parts, readPart, cleanCopies, quote, stream, insist, editionSchemaBatch } from './storage.mjs';
 import { catalogue, encodedRow } from './catalogue.mjs';
 import { checkReferences } from './references.mjs';
 import { createCopy,readCopy,normalizeCopy } from './copies.mjs';
@@ -13,6 +13,7 @@ import { capturePayload, payloadRange } from './payloads.mjs';
 import { dropProviderData } from './provider-data.mjs';
 import { dropDevData } from './dev-data.mjs';
 import { revokePolicyApprovals, refusePolicyApprovals } from './policy-data.mjs';
+import { sourceSealColumns } from './seal-inventory.mjs';
 export async function createExport(context,actor='direct',{signal}={}) {
   signal?.throwIfAborted();
   const {db,buckets}=context,s=await state(db);insist(!s.applying,'import_applying',409);
@@ -30,23 +31,22 @@ export async function createExport(context,actor='direct',{signal}={}) {
   const copies=Object.fromEntries(cat.tables.map((t,i)=>[t.name,'rer_portability_snap_'+id.replaceAll('-','')+'_'+i]));
   const origin=await (ledger?.owners?nativeOrigin(ledger,replay,cat.identity):platformOrigin(ledger,replay));
   const migrations=origin?origin.entries.map(entry=>entry.name):ledger?.entries.map(entry=>entry.name);
-  const manifest={kind:'manifest',format:FORMAT,version:2,product:config.product,exportedAt:new Date().toISOString(),sourceIdentity:s.source_identity,schema:cat.identity,tables:cat.tables,schemaObjects:cat.schemaObjects,objects,payloads:[],excludedTables:cat.excludedTables,excludedColumns:config.secretColumns,requiredConfiguration:config.requiredConfiguration,partCount:0,epoch:s.epoch,journal:await journal(db,s.source_identity),...(migrations?{migrations}:{}),...(origin?{migrationLedger:origin}:{})};
+  const installationSealColumns=await sourceSealColumns(db,config,cat.tables);
+  const manifest={kind:'manifest',format:FORMAT,version:2,product:config.product,exportedAt:new Date().toISOString(),sourceIdentity:s.source_identity,schema:cat.identity,tables:cat.tables,schemaObjects:cat.schemaObjects,objects,payloads:[],excludedTables:cat.excludedTables,excludedColumns:config.secretColumns,requiredConfiguration:config.requiredConfiguration,partCount:0,epoch:s.epoch,journal:await journal(db,s.source_identity),...(migrations?{migrations}:{}),...(origin?{migrationLedger:origin}:{}),...(installationSealColumns===undefined?{}:{installationSealColumns})};
   const row={id,kind:'export',actor,phase:'building',completed:0,metadata:{manifest,copies,cursor:{table:0,row:0,binary:0,offset:0},partBytes:config.partBytes}};
   const audit=context.onExport?context.onExport({id,actor:actor==='direct'?null:actor,scope:'installation'}):[];
   prepareInventory(row);
   signal?.throwIfAborted();
-  await archiveStep('export_snapshot',()=>db.batch([guard(db,'EXISTS(SELECT 1 FROM rer_portability_state WHERE id=1 AND applying=0 AND source_identity=? AND epoch=?)',s.source_identity,s.epoch),
-    ...cat.tables.flatMap(t=>createCopy(db,t,copies[t.name],true)),statement(db,'INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES(?,?,?,?,?)',id,'export',actor,row.phase,metadataJson(row.metadata)),...inventoryStatements(db,row),db.prepare('DELETE FROM rer_portability_guard'),
+  await archiveStep('export_snapshot',()=>editionSchemaBatch(db,cat.schemaGuards,[guard(db,'EXISTS(SELECT 1 FROM rer_portability_state WHERE id=1 AND applying=0 AND source_identity=? AND epoch=?)',s.source_identity,s.epoch),
+    ...cat.tables.flatMap(t=>createCopy(db,t,copies[t.name],cat.keyed)),statement(db,'INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES(?,?,?,?,?)',id,'export',actor,row.phase,metadataJson(row.metadata)),...inventoryStatements(db,row),db.prepare('DELETE FROM rer_portability_guard'),
     ...audit.map(([sql,args])=>statement(db,sql,...args))]));
   try {
     signal?.throwIfAborted();
     await dropDevData(db,cat.tables,copies);
     await dropProviderData(db,cat.tables,copies);
     await revokePolicyApprovals(db,copies);
-    if(manifest.tables.length) {
-      const counts=await db.batch(manifest.tables.map(table=>db.prepare(`SELECT COUNT(*) AS n FROM ${quote(copies[table.name])}`)));
-      manifest.tables.forEach((table,index)=>{table.count=counts[index].results[0].n;});
-    }
+    const counted=manifest.tables.length?await db.batch(manifest.tables.map(t=>statement(db,`SELECT COUNT(*) AS n FROM ${quote(copies[t.name])}`))):[];
+    manifest.tables.forEach((t,i)=>{t.count=counted[i].results[0].n;});
     for(const [name,producer] of Object.entries(config.extraPayloads).sort()) {
       const descriptor=await capturePayload(db,id,manifest.payloads.length,await producer.produce());manifest.payloads.push({name,...descriptor});
     }

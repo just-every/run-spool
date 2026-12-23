@@ -117,13 +117,13 @@ export async function protocolContract(){
    for(const headers of [{'Mcp-Method':'tools/list'},{Origin:'https://foreign.invalid'}]){
     const refused=await rpc('tools/call',{params,headers});
     assert.equal(refused.status,headers.Origin?403:400);
-    assert.equal(refused.error.message,headers.Origin?'Origin refused':'HeaderMismatch');
+    assert.equal(refused.error.message,headers.Origin?'Requests from origin https://foreign.invalid are refused here.':'HeaderMismatch');
     assert.deepEqual(await state(),before,'A transport refusal cannot execute the valid native mutation or change retained custody');
    }
    for(const stream of [false,true]){
     // Padding is transport metadata, leaving the actual native mutation valid.
     const oversized=await rpc('tools/call',{params:{...params,_meta:{padding:'x'.repeat(max+1)}},stream});
-    assert.equal(oversized.status,413);assert.equal(oversized.error.message,'Body too large');
+    assert.equal(oversized.status,413);assert.match(oversized.error.message,/8388608 bytes this app takes in one request\. Nothing ran\.$/);
     assert.deepEqual(await state(),before,'Oversized mutation changes no populated records, native attribution, replay custody or approvals');
    }
    console.log(`PROBE BASE-AGENT-001 6 ${phase}: oversized valid issue mutation with declared length and streamed body -> HTTP 413, identical populated native records and custody`);

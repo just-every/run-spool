@@ -1,6 +1,6 @@
 import {createHmac} from 'node:crypto';
 import assert from 'node:assert/strict';
-import {legacyMailRows} from './legacy-mail.mjs';
+import {legacyMailRows,withSignInMail} from './legacy-mail.mjs';
 export const testOwner = 'owner@spool.test';
 export const testSetupToken = 'synthetic-test-spool-setup-token-ordinary-owner-claim';
 // Local admission answers only a request holding the checkout's RER_DEV_KEY. Tests that start
@@ -18,7 +18,7 @@ export const authBindings = origin => ({ AUTH_ORIGIN: origin, AUTH_LOCAL: 'true'
  MAIL_PROVIDER: 'development', MAIL_FROM: 'auth@localhost.test' });
 export async function signIn(origin, { bootstrap = true, returnTo = '/', form = false, emailLink = false, sessionSecret = authBindings(origin).SESSION_SECRET } = {}) {
  try {
- const post = (path, body) => fetch(origin + path, { method:'POST', redirect:'manual', headers:{Origin:origin,Connection:'close','Content-Type':'application/json'}, body:JSON.stringify(body) });
+ const post = (path, body) => withSignInMail(origin, path, () => fetch(origin + path, { method:'POST', redirect:'manual', headers:{Origin:origin,Connection:'close','Content-Type':'application/json'}, body:JSON.stringify(body) }));
  if(bootstrap){const response=await post('/auth/bootstrap',{token:testSetupToken,displayName:'Test owner'});assert.ok([303,409].includes(response.status),'real first owner bootstrap or preservation');await response.body?.cancel();}
  if(emailLink){
   assert.equal((await post('/auth/magic-link',{email:testOwner,returnTo})).status,202);
@@ -79,7 +79,7 @@ export async function confirmEmailLink(origin, email, {previousIds = []} = {}) {
 
 export async function emailSignIn(origin, email, {returnTo = '/'} = {}) {
  const previousIds = (await legacyMailRows(origin)).map(row => row.id);
- const response = await fetch(origin + '/auth/magic-link', {method:'POST',redirect:'manual',headers:{Origin:origin,Connection:'close','Content-Type':'application/json'},body:JSON.stringify({email,returnTo})});
+ const response = await withSignInMail(origin, '/auth/magic-link', () => fetch(origin + '/auth/magic-link', {method:'POST',redirect:'manual',headers:{Origin:origin,Connection:'close','Content-Type':'application/json'},body:JSON.stringify({email,returnTo})}));
  assert.equal(response.status, 202, 'the native magic-link door accepts the sign-in request');
  await response.body?.cancel();
  return confirmEmailLink(origin, email, {previousIds});

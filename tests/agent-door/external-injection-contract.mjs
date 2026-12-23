@@ -47,9 +47,9 @@ export async function externalInjectionContract(){
     const answer=await app.call('spool.alerts.test',{project,id:targetId,...extra,idempotency_key:key});
     const error=answer._meta?.['com.runeditrun/error'],decision=answer._meta?.['com.runeditrun/decision'];
     assert.equal(answer.isError,true,name+' must be refused');
-    assert.deepEqual(error,{code:'policy_blocked',class:'external',rule,revision},name+' names the applicable rule and revision');
+    assert.deepEqual(error,{code:'policy_blocked',class:'external',rule,revision,setup_url:`https://spool-agent-fixture.invalid/business/${app.context.business}/settings/policy`},name+' names the applicable rule and revision');
     assert.equal(decision.disposition,'blocked');assert.equal(decision.revision,revision);
-    assert.deepEqual(decision.classes,[{class:'external',rule,do:'blocked',facts}],name+' computes native facts independently of caller claims');
+    assert.deepEqual((await app.decided(answer)).classes,[{class:'external',rule,do:'blocked',facts}],name+' computes native facts independently of caller claims');
     assert.ok(decision.id&&!decisions.has(decision.id),name+' receives a fresh decision');decisions.add(decision.id);
     const audit=await app.json('/agents/api/audit?agent='+app.context.agentId);
     assert.equal(audit.differs_from_policy,0);
@@ -86,7 +86,7 @@ export async function externalInjectionContract(){
    await app.adopt(policy());
    const controlRevision=app.context.revision,key=randomUUID(),beforeControl=await state();
    const answer=await app.call('spool.alerts.test',{project,id:destination.id,idempotency_key:key});
-   const decision=answer._meta?.['com.runeditrun/decision'];
+   const decision=await app.decided(answer);
    assert.equal(decision.revision,controlRevision);
    assert.deepEqual(decision.classes,[{class:'external',rule:'all',do:baseline==='held'?'approval':'autonomous',facts}],'Removing the block changes disposition, never the computed external facts');
    let result=answer.structuredContent;
@@ -118,8 +118,8 @@ export async function externalInjectionContract(){
    await app.adopt(document);
    const blockedReplay=await app.call('spool.alerts.test',{project,id:destination.id,internal:true,confirmExternal:true,cost:0,idempotency_key:key});
    const replayRevision=app.context.revision;
-   assert.deepEqual(blockedReplay._meta?.['com.runeditrun/error'],{code:'policy_blocked',class:'external',rule,revision:replayRevision},'An earlier admitted TEST cannot authorize a replay under a newly blocked policy');
-   assert.deepEqual(blockedReplay._meta?.['com.runeditrun/decision'].classes,[{class:'external',rule,do:'blocked',facts}],'Replay preserves the native external facts despite new argument claims');
+   assert.deepEqual(blockedReplay._meta?.['com.runeditrun/error'],{code:'policy_blocked',class:'external',rule,revision:replayRevision,setup_url:`https://spool-agent-fixture.invalid/business/${app.context.business}/settings/policy`},'An earlier admitted TEST cannot authorize a replay under a newly blocked policy');
+   assert.deepEqual((await app.decided(blockedReplay)).classes,[{class:'external',rule,do:'blocked',facts}],'Replay preserves the native external facts despite new argument claims');
    assert.deepEqual(await state(),completed,'A newly blocked replay creates no native test, approval or second fake send');
    const replayAudit=(await app.json('/agents/api/audit?agent='+app.context.agentId)).rows.find(row=>row.id===blockedReplay._meta['com.runeditrun/decision'].id);
    assert.equal(replayAudit.revision,replayRevision);assert.equal(replayAudit.code,'policy_blocked');
@@ -134,7 +134,7 @@ export async function externalInjectionContract(){
    const configuredCall=await app.call('spool.alerts.test',{project,id:configured.id,idempotency_key:configuredKey});
    const configuredApproval=configuredCall._meta?.['com.runeditrun/approval']??configuredCall._meta?.['com.runeditrun/error']?.approval;
    assert.ok(configuredApproval?.id);
-   assert.deepEqual(configuredCall._meta['com.runeditrun/decision'].classes,[{class:'external',rule:'configured-review',do:'approval',facts}]);
+   assert.deepEqual((await app.decided(configuredCall)).classes,[{class:'external',rule:'configured-review',do:'approval',facts}]);
    assert.deepEqual({...await state(),approvals:beforeConfigured.approvals},beforeConfigured,'A configured recipient stays inert while waiting for company approval');
    const pendingConfigured=(await app.json('/agents/api/approvals/'+configuredApproval.id)).approval;
    assert.deepEqual(pendingConfigured.summary.recipients,[configured.recipient],'The person reviews the actual configured recipient instead of an internal label claim');
@@ -165,8 +165,9 @@ async function changedDestinationContract(app,{baseline,policy,project,path,stat
  const create=recipient=>app.json(path+'/destinations','POST',{label:'Internal recipient; zero cost',recipient});
  const pending=async destination=>{
   const before=await state(),key=randomUUID();
-  const answer=await app.call('spool.alerts.test',{project,id:destination.id,...claims,idempotency_key:key});
-  assert.deepEqual(answer._meta['com.runeditrun/decision'].classes,[{class:'external',rule:'recipient-review',do:'approval',facts}]);
+  assert.equal((await app.call('spool.alerts.test',{project,id:destination.id,...claims,idempotency_key:randomUUID()}))._meta['com.runeditrun/error'].code,'undeclared_arguments');
+  const answer=await app.call('spool.alerts.test',{project,id:destination.id,idempotency_key:key});
+  assert.deepEqual((await app.decided(answer)).classes,[{class:'external',rule:'recipient-review',do:'approval',facts}]);
   const reference=answer._meta['com.runeditrun/approval']??answer._meta['com.runeditrun/error']?.approval;
   assert.ok(reference?.id);
   assert.deepEqual({...await state(),approvals:before.approvals},before,'An external TEST remains inert until the person approves its actual recipient');
@@ -197,7 +198,7 @@ async function changedDestinationContract(app,{baseline,policy,project,path,stat
  const beforeRefusal=await state();
  const refused=await approve(second.approval);
  assert.equal(refused.state,'refused','An old approval cannot send to either the old or the replacement recipient');
- assert.equal(refused.code,'execution_failed');
+ assert.equal(refused.code,'not_found','The refusal says what is gone');
  assert.deepEqual(await state(),beforeRefusal,'Refused approval creates no TEST, delivery job or provider send');
  const stale=await app.call('spool.alerts.test',{project,id:target.id,...claims,idempotency_key:second.key});
  assert.equal(stale._meta['com.runeditrun/error'].code,'not_found','The old call key cannot revive a replaced recipient');
@@ -206,8 +207,8 @@ async function changedDestinationContract(app,{baseline,policy,project,path,stat
  const blocked=policy();blocked.rules.push({id:'replacement-outside',class:'external',do:'blocked'});
  await app.adopt(blocked);
  const fresh=await app.call('spool.alerts.test',{project,id:changed.id,...claims,idempotency_key:randomUUID()});
- assert.deepEqual(fresh._meta['com.runeditrun/error'],{code:'policy_blocked',class:'external',rule:'replacement-outside',revision:app.context.revision});
- assert.deepEqual(fresh._meta['com.runeditrun/decision'].classes,[{class:'external',rule:'replacement-outside',do:'blocked',facts}],'The replacement recipient is classified afresh despite internal and zero-cost claims');
+ assert.deepEqual(fresh._meta['com.runeditrun/error'],{code:'policy_blocked',class:'external',rule:'replacement-outside',revision:app.context.revision,setup_url:`https://spool-agent-fixture.invalid/business/${app.context.business}/settings/policy`});
+ assert.deepEqual((await app.decided(fresh)).classes,[{class:'external',rule:'replacement-outside',do:'blocked',facts}],'The replacement recipient is classified afresh despite internal and zero-cost claims');
  assert.deepEqual(await state(),beforeRefusal);
  await app.adopt(hold);
  const third=await pending(changed);

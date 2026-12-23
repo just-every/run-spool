@@ -163,7 +163,7 @@ try{
  await app.json('/agents/api/approvals/'+pending.id+'/approve','POST',{revision:approval.revision,summary_sha256:approval.summary_sha256});
  assert.equal((await app.json(`/api/projects/${project}/issues`))[0].state,'suppressed');
  assert.equal((await app.json('/agents/api/approvals/'+pending.id)).approval.state,'executed','The refreshed person wording retains the executed native state');
- await screens.capture('approval-executed','/agents/approvals/'+pending.id,'Approved and done');
+ await screens.capture('approval-executed','/agents/approvals/'+pending.id,'Approved. The action ran');
  // Approving an alarm rule approves its messages too; the request says so before the owner decides.
  const wanted={project,id:rule.id,name:rule.name,enabled:true,channel:'mail',destination:destination.id,kinds:['new_issue'],windowMs:60000,threshold:2,revision:enabled.revision+1};
  assert.equal(code(await app.call('spool.alerts.update',{...wanted,idempotency_key:randomUUID()})),'native_refused','Nobody is asked about a rule that could not be turned on');

@@ -1,5 +1,5 @@
 import { relatedDecisions, ToolRefusal, type AgentDoorOptions, type ToolContext } from '../../modules/agent-door/index.ts';
-import { readNativeApproval } from '../../modules/agent-door/native-approval-read.ts';
+import { readNativeApproval } from '../../modules/agent-door/effect-approval-read.ts';
 import { digest } from '../../modules/agent-door/execution.ts';
 import { targetIdentity } from '../../modules/import-kit/src/d1/erasure-index.ts';
 import { mentions, projectAgentArtifacts } from './artifact-map.mjs';

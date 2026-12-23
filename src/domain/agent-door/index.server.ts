@@ -2,10 +2,11 @@ import { repositoryProof } from '../fixes/delegation';
 import branding from '../../branding.json' with { type: 'json' };
 import seed from '../../../seed.json' with { type: 'json' };
 import { nativeErasureFence } from './erasure-fence';
-import { createAgentDoor, settingsEffectAuthority, INSTALLER_GRANT_PATH, type Trust, type Principal, type AgentDoor, type AgentDoorOptions } from '../../modules/agent-door/index.ts';
+import { createAgentDoor, settingsEffectAuthority, INSTALLER_GRANT_PATH, type Principal, type AgentDoor, type AgentDoorOptions } from '../../modules/agent-door/index.ts';
 import type { Bindings } from '../../auth/bindings';
 import { localCredentialId } from './native-authority';
 import { spoolPeople, businessSettings } from './people';
+import { agentTrust } from './trust';
 import { spoolTools } from './tools';
 import { standingTools } from './standing';
 import { wakeAnswered, wakeMessages } from './standing-send';
@@ -26,13 +27,7 @@ import { hasInstallerBearer } from './paths';
 import { servesTriageTool } from './issue-triage';
 import { mintedByCurrentPerson } from '../credential-fence';
 
-export function agentTrust(env:Bindings):Trust|null {
- const issuer=env.RER_OWNER_CLAIM_ISSUER,installationId=env.RER_OWNER_CLAIM_INSTALLATION_ID,
-  appOrigin=env.RER_OWNER_CLAIM_APP_ORIGIN,keys=env.RER_OWNER_CLAIM_PUBLIC_KEYS;
- if(![issuer,installationId,appOrigin,keys].some(Boolean))return null;
- if(!issuer||!installationId||!appOrigin||!keys||appOrigin!==env.AUTH_ORIGIN)throw new Error('Incomplete agent door trust configuration');
- return {issuer,installationId,appOrigin,publicKeys:JSON.parse(keys)};
-}
+export { agentTrust };
 export async function localAgent(request:Request,env:Bindings) {
  const grant=await bearerAgentGrant(request,env.DB);
  if(!grant?.mintedBy)return null;
@@ -76,7 +71,7 @@ export function spoolAgentDoor(env:Bindings,name=branding.name,now?:()=>number):
  const options=spoolAgentOptions(env,name,now);
  const door=createAgentDoor(options);
  const triageDoor=(installer?:AgentDoorOptions['installer'])=>createAgentDoor({...options,tools:options.tools.filter(servesTriageTool),
-  installer,localCredentials:undefined,capabilities:options.capabilities?.filter(name=>name!=='events')});
+  installer,localCredentials:undefined,ownKeys:undefined,capabilities:options.capabilities?.filter(name=>name!=='events')});
  return {...door,async handle(request:Request) {
   const path=new URL(request.url).pathname;
   if (path==='/api/rer/agent-policy' && request.method==='POST' && options.trust && options.receiverQualification) {

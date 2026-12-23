@@ -30,7 +30,7 @@ export async function releaseImpact(){
   }
   const {capture,sentry}=await setup(project),neighbor=await setup(other);
   await app.adopt();
-  const bearer=await app.token({scope:'spool:evidence'});
+  let bearer=await app.token({scope:'spool:evidence'});
   const tool=(await app.mcpWithToken(bearer,'tools/list')).tools.find(t=>t.name===name);
   assert.equal(tool.annotations.readOnlyHint,true);
   assert.match(tool.description,/receipt/);
@@ -174,6 +174,7 @@ export async function releaseImpact(){
   await app.adopt(undefined,{revoked:{agents:[],consents:[app.context.consent]}});
   assert.equal((await call(query,bearer,401)).httpStatus,401);
   await app.adopt();
+  bearer=await app.token({scope:'spool:evidence'});
   await app.json(root+'/keys/'+grant.hash,'DELETE');
   assert.equal((await call(query,grant.key,401)).httpStatus,401);
   await app.json(root+'/retention','POST',{cutoff:to,apply:true});

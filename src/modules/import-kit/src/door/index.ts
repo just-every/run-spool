@@ -16,7 +16,7 @@ export function createImportDoorHandler(options: ImportDoorOptions): (request: R
   else if (typeof options.source !== 'function' || options.parse !== undefined || options.mapping !== undefined || options.readRaw !== undefined
     || !mountValid(options)) throw new DoorError('invalid_configuration',503);
   return createDoorHandler('/api/rer/import/', options.database, (request, action, database) => admit({...options, database}, request, action),
-    undefined, async database => !!options.claim?.publicKeys && Object.keys(options.claim.publicKeys).length > 0 && await enabled({...options, database}));
+    undefined, async (database, request, action) => !!options.claim?.publicKeys && Object.keys(options.claim.publicKeys).length > 0 && await enabled({...options, database}, request, action));
 }
 
 export { importDoorRecordSealSchema } from './record-seal-schema.ts';

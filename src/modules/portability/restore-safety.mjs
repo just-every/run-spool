@@ -4,12 +4,13 @@ const identifier=value=>value.replace(/[A-Z]/g,c=>c.toLowerCase());
 
 export async function excludedDependentGuards(db,targets,replaceable) {
   if(!replaceable.length)return [];
-  const tables=await all(db,"SELECT name,sql FROM sqlite_master WHERE type='table' AND sql IS NOT NULL ORDER BY name"),references=[];
+  const tables=await all(db,"SELECT name FROM sqlite_master WHERE type='table' AND sql IS NOT NULL ORDER BY name"),references=[];
   // REFERENCES is required in every FK declaration. Tables without that keyword have no
   // FKs, including D1's protected metadata tables which refuse PRAGMA inspection.
-  for(const table of tables.filter(t=>/\bREFERENCES\b/i.test(t.sql)))for(const fk of await all(db,`PRAGMA foreign_key_list(${quote(table.name)})`)) {
+  for(const fk of await all(db,`SELECT m.name AS child,f."table",f.on_delete,f.on_update FROM sqlite_master m JOIN pragma_foreign_key_list(m.name) f
+    WHERE m.type='table' AND m.sql LIKE '%REFERENCES%' ORDER BY m.name,f.id,f.seq`)) {
     const parent=tables.find(t=>identifier(t.name)===identifier(fk.table))?.name??fk.table;
-    if([fk.on_delete,fk.on_update].some(action=>['CASCADE','SET NULL','SET DEFAULT'].includes(action)))references.push({child:table.name,parent});
+    if([fk.on_delete,fk.on_update].some(action=>['CASCADE','SET NULL','SET DEFAULT'].includes(action)))references.push({child:fk.child,parent});
   }
   const affected=new Set(replaceable),protectedTables=new Map();
   let changed=true;

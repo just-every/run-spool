@@ -4,7 +4,8 @@ import type { FileSourceInput, Json, ParsedRecord, ReaderLimits, SourceBundle, S
 import { consumeBytes, utf8Decoder } from './bytes.ts';
 import { fail } from './errors.ts';
 import { limitsFor, RecordCollector, readerCredentialPolicy, readerPaginationPolicy, safeValue, textId } from './records.ts';
-import { liveCredentialRemoved, removeCredentials, withholdsOriginal } from '../provenance/credentials.ts';
+import { canonicalJson } from '../provenance/identity.ts';
+import { heldCredential, heldCredentials, liveCredentialRemoved, removeCredentials, withholdsOriginal } from '../provenance/credentials.ts';
 
 /** JSON arrays are visited per element; an object/scalar is one input. NDJSON uses physical rows. */
 export async function readFileSource(input: FileSourceInput, limits?: ReaderLimits): Promise<SourceBundle> {
@@ -26,21 +27,28 @@ export async function readFileSourceRemovals(input: FileSourceInput, limits?: Re
   const decoder = utf8Decoder(location);
   let withheld = false, live = false;
   const parse = async (value: Json, index: number, at: SourceLocation) => {
-    // Removing credentials: the source value must hold none once its plain ones
-    // go, and its records may repeat none of them. The parser sees the value as
-    // read, so each record reports its own removals.
-    // A value too deeply encoded to inspect is refused by name, as refuse mode does.
-    let clean: ReturnType<typeof removeCredentials> | undefined;
-    try { clean = remove ? removeCredentials(value, policy) : undefined; } catch { fail('INVALID_OR_CREDENTIAL_SOURCE_DATA', at); }
-    if (clean?.removed.some(withholdsOriginal)) withheld = true;
-    if (clean?.removed.some(liveCredentialRemoved)) live = true;
-    const encoded = safeValue(clean ? clean.value : value, [], at, policy);
+    // Removing credentials: the parser sees the value as read, so each record
+    // reports its own removals. A record may repeat no value removed here, nor
+    // one this value holds in a form that cannot be removed: it is left out.
+    // A value too deeply encoded to inspect has all its records left out.
+    let removal: { secrets: readonly string[]; held?: string } | undefined, encoded: string;
+    if (remove) {
+      let clean: ReturnType<typeof removeCredentials> | undefined;
+      try { clean = removeCredentials(value, policy); } catch { withheld = live = true; }
+      if (clean?.removed.some(withholdsOriginal)) withheld = true;
+      if (clean?.removed.some(liveCredentialRemoved)) live = true;
+      const left = clean ? clean.value : value, held = heldCredential(left, policy);
+      if (held !== undefined) withheld = live = true;
+      else if (!clean) fail('INVALID_OR_CREDENTIAL_SOURCE_DATA', at);
+      encoded = canonicalJson(left);
+      removal = { secrets: [...clean?.secrets ?? [], ...(held === undefined ? [] : heldCredentials(left))], ...(clean ? {} : { held }) };
+    } else encoded = safeValue(value, [], at, policy);
     if (Buffer.byteLength(encoded) > bounded.maxRecordBytes) fail('SOURCE_RECORD_BYTE_LIMIT', at);
     let result: ParsedRecord | ParsedRecord[];
     try { result = await input.parse(value, index); } catch { fail('SOURCE_PARSER_FAILED', at); }
     const records = Array.isArray(result) ? result : [result];
     if (!records.length) fail('SOURCE_OBJECT_DROPPED', at);
-    collector.add(records, at, '', clean && { secrets: clean.secrets });
+    collector.add(records, at, '', removal);
   };
   let pending = '', row = 0, index = 0;
   const line = async (text: string) => {

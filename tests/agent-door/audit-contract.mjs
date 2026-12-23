@@ -10,7 +10,7 @@ const fixture=()=> 'synthetic-spool-'+randomUUID();
 
 /** Populated native audit, review, filters and downloads through the emitted Worker. */
 export async function auditContract(app,screens,{agents=[]}={}){
- const fixed=Date.parse('2026-11-04T12:00:00Z'),weekStart=Date.parse('2026-11-02T00:00:00Z');
+ const today=Math.floor(Date.now()/86400000),weekStart=(today+7-(new Date().getUTCDay()+6)%7)*86400000,fixed=weekStart+60000;
  const project=fixture(),created=await app.json('/api/projects','POST',{id:project,name:'Audit fixture week'});
  await app.json('/api/projects/'+project+'/releases','POST',{name:'1.0.0',build:'web-1'});
  for(let i=0;i<2;i++)await app.json('/api/ingest/'+project,'POST',{version:1,eventId:fixture(),release:'1.0.0',build:'web-1',environment:'production',type:'TypeError',message:'Audit fixture',frames:[{file:'https://checkout.example/audit.js',line:1,column:0,function:'total'}],breadcrumbs:[]},{Cookie:'',Authorization:'Bearer '+created.ingestKey});
@@ -21,9 +21,9 @@ export async function auditContract(app,screens,{agents=[]}={}){
  await app.syncSettings([{id:sub,email,name:'Audit member',role:'member',invite:1}]);
  const member=(await app.json('/api/organization')).members.find(row=>row.id===invited.id);assert.ok(member);
  const priorNow=app.context.now;
- // Native SQL transaction fences use the database clock. Keep signed fixture
- // authority live there while the Worker clock fixes audit-week expectations.
- const adopt=document=>app.adopt(document,{exp:Math.floor(Math.max(Date.now(),fixed)/1000)+3600});
+ // Native SQL transaction fences use the database clock, and signed authority lives
+ // minutes. The Worker clock therefore only moves forward, into next week.
+ const adopt=document=>app.adopt(document);
  const clock=async at=>{app.context.now=()=>at;await app.setTime(at);};
  const browser=await chromium.launch({headless:true,...process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{},args:['--no-sandbox','--use-mock-keychain','--password-store=basic']});
  const context=await browser.newContext({viewport:{width:1440,height:1000},extraHTTPHeaders:{Cookie:app.cookie}}),page=await context.newPage();
@@ -33,7 +33,7 @@ export async function auditContract(app,screens,{agents=[]}={}){
    const claims={act:{sub:fixture(),name:'Audit engineer '+policy,specialist:'triage engineer'},consent:fixture()};subjects.push(claims.act.sub);
    const select='agent='+encodeURIComponent(claims.act.sub),read=()=>app.call('spool.issues.list',{project},claims);
    // A prior-week real call must not inflate this week's dashboard.
-   await clock(weekStart-3600000);await adopt(document);done(await read());
+   await clock(Date.now());await adopt(document);done(await read());
    await clock(fixed);await adopt(document);
    let initial=(await app.json('/api/projects/'+project+'/issues')).find(row=>row.count>0);assert.ok(initial);
    if(initial.state!=='open'){await app.json('/api/projects/'+project+'/issues/'+initial.id,'PATCH',{state:'open',revision:initial.revision});initial=(await app.json('/api/projects/'+project+'/issues')).find(row=>row.id===initial.id);}

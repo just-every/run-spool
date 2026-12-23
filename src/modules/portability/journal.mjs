@@ -2,6 +2,7 @@ import { purgeTransferJobs } from '../../auth/mail-restore-state.mjs';
 import { all, statement, state, insist, quote } from './storage.mjs';
 import { canonicalJson, sha256 } from './hash.mjs';
 import { sidecar } from './copies.mjs';
+import { leaveOutErased } from './erased-rows.mjs';
 export async function tombstone(source,table,key) { return sha256(canonicalJson([source,table,key])); }
 export const sourceIdentity=async db=>(await state(db)).source_identity;
 /** A caller fencing many rows in one batch reads the source once and passes it. */
@@ -25,18 +26,28 @@ export async function invalidateTransfersStatements(db) {
 export async function journal(db,source) {
   return (await all(db,'SELECT tombstone FROM rer_portability_journal WHERE source=? ORDER BY tombstone',source)).map(x=>x.tombstone);
 }
-export async function checkEpoch(db,manifest) {
+// A complete later archive covers the erasures recorded up to its own epoch.
+export async function checkEpoch(db,manifest,later) {
   const recorded=await statement(db,'SELECT epoch FROM rer_portability_epochs WHERE source=?',manifest.sourceIdentity).first();
   const s=await statement(db,'SELECT source_identity,epoch FROM rer_portability_state WHERE id=1').first();
-  insist(manifest.epoch>=Math.max(recorded?.epoch??0,s?.source_identity===manifest.sourceIdentity?s.epoch:0),'erasure_epoch');
+  const known=typeof later?.records==='function' && later.sourceIdentity===manifest.sourceIdentity && Number.isSafeInteger(later.epoch)?Math.max(manifest.epoch,later.epoch):manifest.epoch;
+  insist(known>=Math.max(recorded?.epoch??0,s?.source_identity===manifest.sourceIdentity?s.epoch:0),'erasure_epoch');
 }
-export async function fence(db,manifest,copies,later) {
-  await checkEpoch(db,manifest);
+export async function fence(context,row,manifest,later) {
+  const {db}=context,{copies}=row.metadata;
+  await checkEpoch(db,manifest,later);
   if(later) insist(later.sourceIdentity===manifest.sourceIdentity && Number.isSafeInteger(later.epoch) && later.epoch>=manifest.epoch && Array.isArray(later.journal),'later_journal');
   const hashes=new Set([...manifest.journal,...await journal(db,manifest.sourceIdentity),...(later?.journal??[])]);
   insist([...hashes].every(x=>/^[a-f0-9]{64}$/.test(x)),'invalid_journal');
-  // A later trusted redaction checkpoint refuses the entire older archive; an
-  // archive made after redaction still carries its anonymous attribution rows.
+  // With the later archive's own rows, only what its erasures took is left out.
+  if(typeof later?.records==='function' && later.epoch>manifest.epoch) {
+    const names=table=>table.columns.filter(c=>c.pk).sort((a,b)=>a.pk-b.pk).map(c=>c.name);
+    await leaveOutErased(context,row,{hashes,later,tombstoneOf:(table,item)=>{const pk=names(table);return tombstone(manifest.sourceIdentity,table.name,pk.length?Object.fromEntries(pk.map(c=>[c,item.row[c]])):{rowid:item.rowid});}});
+    return {hashes:[...hashes],epoch:later.epoch};
+  }
+  // A later journal without rows cannot tell a redacted row from an older one, so
+  // its redaction checkpoint refuses the entire older archive; an archive made
+  // after redaction still carries its anonymous attribution rows.
   const checkpoint=await tombstone(manifest.sourceIdentity,'rer_portability_state',{id:1});
   if(later && hashes.has(checkpoint)) insist(manifest.epoch>=later.epoch,'erasure_epoch');
   for(const table of manifest.tables) {

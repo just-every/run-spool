@@ -33,7 +33,7 @@ function ownerSponsored(saved:SavedApproval) {
  * An unsupported native plan keeps its original grant-bound approval. */
 export async function enrollOwnerResponse(rt:Runtime, saved:SavedApproval): Promise<EffectGuard | null> {
   const bound = saved.evidence.effect, principal = saved.principal
-  if (!ownerSponsored(saved) || !bound || bound.continuations.length || saved.door !== 'mcp' ||
+  if (!ownerSponsored(saved) || !bound || saved.args === undefined || bound.continuations.length || saved.door !== 'mcp' ||
       !saved.key || saved.claimKey !== saved.key || principal.operationId !== saved.decision_id || !principal.clientId ||
       saved.approvers.length !== 1 || saved.approvers[0] !== 'person:'+bound.owner) return null
   const tool = rt.tools.find(tool=>tool.name===saved.tool)
@@ -50,7 +50,7 @@ async function ownerFence(rt:Runtime, response:OwnerReview, tool:ToolDefinition,
   ctx:ToolContext, state:PolicyState, phase:'pending'|'executing', decisionDeadline = Infinity): Promise<OwnerResponseFence> {
   const {id,saved,person} = response, bound = saved.evidence.effect
   const grant = saved.principal.grant, owner = bound?.owner, ref = 'person:'+owner
-  if (!grant || !bound || !owner || bound.ownerResponse !== 'named-native-owner' || !bound.leaseExpiresAt ||
+  if (!grant || !bound || !owner || saved.args === undefined || bound.ownerResponse !== 'named-native-owner' || !bound.leaseExpiresAt ||
       !state.expires || !tool.effectPolicy?.ownerResponse || !person.active || bound.nativeOwner !== person.id ||
       bound.continuations.length || tool.continuationItem || tool.proof || tool.exposure === 'invoke' || saved.door !== 'mcp' ||
       !saved.key || saved.claimKey !== saved.key || saved.principal.operationId !== saved.decision_id ||
@@ -93,7 +93,7 @@ export async function inspectOwnerResponse(rt:Runtime, id:string, saved:SavedApp
   if (bound?.ownerResponse !== 'named-native-owner' || !ownerSponsored(saved)) return null
   const tool = rt.tools.find(tool=>tool.name===saved.tool)
   const [principal,state] = await Promise.all([livePrincipal(rt,saved.principal),policyState(rt)])
-  if (!tool || !principal || saved.principal.scopes.some(scope=>!principal.scopes.includes(scope)) ||
+  if (!tool || saved.args === undefined || !principal || saved.principal.scopes.some(scope=>!principal.scopes.includes(scope)) ||
       tool.scope && !principal.scopes.includes(tool.scope)) return changed()
   const ctx = context(rt,principal,saved.door,[],[{id:owner.id,name:owner.name}])
   const response = await ownerFence(rt,{id,saved,person:owner},tool,ctx,state,'pending')

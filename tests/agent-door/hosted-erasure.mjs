@@ -48,7 +48,7 @@ export async function hostedErasure(){
    assert.equal(listed.find(row=>row.id===kept).erasing_since,undefined);
    done(await app.call('spool.issues.list',{project:kept},peer));
    const refused=await app.mcp('tools/call',{name:'spool.issues.list',arguments:{project}},peer,'2025-11-25',409);
-   assert.deepEqual(refused.error.data,{code:'subject_erasure_in_progress',project,since},'the refusal names the project and since when');
+   assert.deepEqual(refused.error.data,{code:'subject_erasure_in_progress',message:'This project is being erased, so the call did not run.',next:'Leave this project alone and carry on with other work.',project,since},'the refusal names the project and since when');
   };
 
   // The scheduled run is all it takes: no agent, person or database edit continues it, even after a restart.

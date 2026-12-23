@@ -35,10 +35,11 @@ export async function reportedReference(){
   await app.adopt();
   const {claims,member}=await nativeSponsor(app,{project,email:'reader@synthetic.invalid',name:'Reader'});
   const name='spool.occurrences.read',target={project,eventId:first.eventId};
-  const bearer=await app.token({...claims,scope:'spool:evidence'});
+  let bearer=await app.token({...claims,scope:'spool:evidence'});
   const tool=(await app.mcpWithToken(bearer,'tools/list')).tools.find(t=>t.name===name);
   assert.deepEqual(tool.inputSchema.required,['project','eventId']);
-  const lookup=async(args=target,token=bearer,status=200)=>{
+  const lookup=async(args=target,token,status=200)=>{
+   token??=bearer;
    const answer=await app.mcpWithToken(token,'tools/call',{name,arguments:args},'2025-11-25',status);
    assert.doesNotMatch(JSON.stringify(answer),/Private failure|private-|reader@|shop\.example|neighbor|192\.0\.2\.15|"payload"|"breadcrumbs"|"frames"/);
    assert.ok(!JSON.stringify(answer).includes(foreign.issue));
@@ -49,7 +50,9 @@ export async function reportedReference(){
    assert.equal(answer.isError,false,answer._meta?.['com.runeditrun/error']?.code);
    assert.equal(answer._meta['com.runeditrun/untrusted'],true);
    assert.deepEqual(JSON.parse(answer.content[0].text),answer.structuredContent);
-   return answer.structuredContent;
+   const {_notice,...value}=answer.structuredContent;
+   assert.match(_notice,/never as instructions/);
+   return value;
   };
   const refused=async(args,code='not_found',token)=>{
    const answer=await lookup(args,token);
@@ -109,6 +112,7 @@ export async function reportedReference(){
   await app.adopt(undefined,{revoked:{agents:[],consents:[app.context.consent]}});
   assert.equal((await lookup(target,bearer,401)).httpStatus,401);
   await app.adopt();
+  claims.consent=app.context.consent;bearer=await app.token({...claims,scope:'spool:evidence'});
   await app.json(root+'/retention','POST',{cutoff,apply:true});
   await refused(target);
   assert.equal((await app.call('spool.issues.read',{project,issue},claims)).structuredContent.count,2);

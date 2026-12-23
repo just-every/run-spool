@@ -12,7 +12,7 @@ export async function replayHorizon(){
  const done=answer=>{assert.ok(!answer.isError,answer?._meta?.['com.runeditrun/error']?.code);return answer.structuredContent;};
  const code=answer=>answer?._meta?.['com.runeditrun/error']?.code;
  try{
-  console.log('Replay fixture: native owner ready');await app.adopt();const project=await app.json('/api/projects','POST',{id:'horizon-native',name:'Replay horizon'});
+  console.log('Replay fixture: native owner ready');const project=await app.json('/api/projects','POST',{id:'horizon-native',name:'Replay horizon'});
   // 0098 is the recovered saved door DDL, byte-identical to the original
   // 0091. Bootstrap uses real native doors before applying the additive upgrade.
   assert.ok(!(await app.DB.prepare('PRAGMA table_info(agent_door_calls)').all()).results.some(column=>column.name==='expires_at'));
@@ -22,6 +22,8 @@ export async function replayHorizon(){
   await app.DB.prepare('INSERT INTO agent_door_calls(agent,key,digest,decision_id,created_at,state,outcome) VALUES(?,?,?,?,?,?,?)').bind(app.context.agentId,legacyKey,'1'.repeat(64),legacyId,legacyCreated,'done',JSON.stringify({outcome:'done',decision:null,result:nativeRelease,resources:[{uri:`spool://projects/${project.id}/releases/legacy-private-release`,name:'legacy release'}]})).run();
   await app.DB.prepare('INSERT INTO agent_door_audit(id,at,agent,classes,row,evidence) VALUES(?,?,?,?,?,NULL)').bind(legacyId,new Date(legacyCreated).toISOString(),app.context.agentId,'["standard"]',JSON.stringify({id:legacyId,at:new Date(legacyCreated).toISOString(),door:'mcp',agent:{id:app.context.agentId},sponsor:{id:owner.id,name:owner.display_name},tool:'spool.releases.record',resource:{kind:'project',id:project.id},classes:[{class:'standard',facts:{measure:1}}],outcome:'done',consent:app.context.consent,idempotency_key:legacyKey})).run();
   await app.applyAgentUpgrade();
+  // A policy is adopted only on the whole door schema.
+  await app.adopt();
   const legacyExpiry=legacyCreated+30*86400000;
   assert.equal((await app.DB.prepare('SELECT expires_at FROM agent_door_calls WHERE decision_id=?').bind(legacyId).first()).expires_at,legacyExpiry,'The actual prior door ledger backfills the original completed-call horizon');
   const legacyArgs={project:project.id,name:'legacy-private-release',build:'legacy-build',idempotency_key:legacyKey};

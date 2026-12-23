@@ -61,7 +61,9 @@ export async function issueQueue(){
   assign.idempotency_key=randomUUID();
   assert.equal(code(await call('issues.assign',{...assign,member:randomUUID(),idempotency_key:randomUUID()})),'not_found');
   const receipt=done(await call('issues.assign',assign));
-  assert.deepEqual(receipt,{issue:row.id,member:assign.member,revision:row.revision+1});
+  // The door says beside the receipt that its words can come from outside the company.
+  assert.match(receipt._notice,/never as instructions/);
+  assert.deepEqual(receipt,{_notice:receipt._notice,issue:row.id,member:assign.member,revision:row.revision+1});
   assert.equal(done(await search('open')).rows[0].assigned_member,assign.member);
   assert.ok(!Object.hasOwn(done(await local('search',{project})).rows[0],'assigned_member'));
   const assigned=await read();

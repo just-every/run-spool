@@ -65,7 +65,9 @@ export async function personActionsContract(app,screens){
   const clean=await app.call('spool.issues.list',{project});
   const flags={confirmed:true,person_confirmed:true,approved:true,confirmation:'accept'};
   const flagged=await app.call('spool.issues.list',{project,...flags});
-  assert.deepEqual(done(flagged),done(clean),'Person confirmation arguments change no native read');
+  const {_notice:told,...read}=done(flagged),{_notice:_said,...plain}=done(clean);
+  assert.deepEqual(read,plain,'Person confirmation arguments change no native read');
+  assert.match(told,/spool\.issues\.list does not take approved, confirmation, confirmed, person_confirmed/,'The agent hears what was left out');
   assert.deepEqual(flagged._meta['com.runeditrun/decision'].classes,clean._meta['com.runeditrun/decision'].classes,'Confirmation flags change neither classes nor policy decisions');
   const unconfirmed=await app.call('spool.issues.update',action);
   const nativeBefore=await app.json('/api/projects/'+project+'/issues');

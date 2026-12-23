@@ -22,6 +22,12 @@ function receipt(manifest, closing, transient) {
   requiredConfiguration: manifest.requiredConfiguration,
  };
 }
+// What was restored, without the records left out for people erased since.
+function restored(archive, leftOut) {
+ if (!leftOut) return archive;
+ const left = new Map(leftOut.tables.map(({ name, records }) => [name, records]));
+ return { ...archive, tables: archive.tables.map(({ name, count }) => ({ name, count: count - (left.get(name) ?? 0) })), objects: archive.objects - leftOut.files, leftOut };
+}
 // `progress` receives {phase, parts, total?, bytes?} events; the CLI turns them into lines (progress.mjs).
 export async function exportArchive(service, path, transient, progress) {
  let id, temporary, file;
@@ -71,14 +77,14 @@ export async function importArchive(service, path, transient, journal, progress,
   const ledger = ledgerReader();
   progress?.({ phase: 'checking', direction: 'import' });
   for (const file of [path, journal].filter(Boolean)) for await (const record of fileRecords(file)) {
-   if (file === journal && record.kind === 'manifest') later = { sourceIdentity: record.sourceIdentity, epoch: record.epoch, journal: record.journal };
+   if (file === journal && record.kind === 'manifest') later = { sourceIdentity: record.sourceIdentity, epoch: record.epoch, journal: record.journal, records: () => fileRecords(journal) };
    if (file === path) ledger.add(record);
   }
   const ledgers = ledger.ledgers();
   for await (const record of fileRecords(path)) {
    if (record.kind === 'manifest') {
     manifest = record;
-    id = await archiveStep('preparing the restore', () => service.imports.create(manifest, undefined, {...options,...(ledgers?{ledgers}:{})}));
+    id = await archiveStep('preparing the restore', () => service.imports.create(manifest, undefined, {...options,...(ledgers?{ledgers}:{}),...(later?{later}:{})}));
     const { skippedTables } = await service.imports.status(id);
     if (skippedTables?.length) progress?.({ phase: 'skipped', tables: skippedTables });
    }
@@ -93,7 +99,7 @@ export async function importArchive(service, path, transient, journal, progress,
   const status = await archiveStep('finishing the restore', () => service.imports.finalize(id, { contentHash: closing.contentHash, archiveHash: closing.archiveHash, ...(later ? { laterJournal: later } : {}) }));
   complete = true;
   if(status.schemaUnverified)progress?.({phase:'schema-unverified',receipt:status.schemaUnverified});
-  return { ...receipt(manifest, closing, transient), ...(status.schemaUnverified?{schemaUnverified:status.schemaUnverified}:{}), ...(status.bridged ? { bridged: status.bridged } : {}), ...(status.skippedTables ? { skippedTables: status.skippedTables } : {}), ...(status.safetyChanges ? { safetyChanges: status.safetyChanges } : {}), ...(status.heldStaff ? { heldStaff: status.heldStaff } : {}) };
+  return { ...restored(receipt(manifest, closing, transient), status.leftOut), exportedAt: manifest.exportedAt, ...(later ? { laterArchive: true } : {}), ...(status.schemaUnverified?{schemaUnverified:status.schemaUnverified}:{}), ...(status.bridged ? { bridged: status.bridged } : {}), ...(status.skippedTables ? { skippedTables: status.skippedTables } : {}), ...(status.safetyChanges ? { safetyChanges: status.safetyChanges } : {}), ...(status.heldStaff ? { heldStaff: status.heldStaff } : {}), ...(status.removedStaff ? { removedStaff: status.removedStaff } : {}), ...(status.installationKeyInventoryUnknown ? { installationKeyInventoryUnknown: true } : {}), ...(status.installationKeyReopen ? { installationKeyReopen: status.installationKeyReopen } : {}) };
  } catch (error) {
   // A dead storage connection may also prevent cleanup. Preserve the original
   // failure and stage; the next local import can clean up the abandoned job.

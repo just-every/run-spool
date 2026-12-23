@@ -1,4 +1,5 @@
 import { importRunningMetadata } from './import-lease.mjs';
+import { editionSchemaMismatch } from './edition-schema-error.mjs';
 
 // A code's spelling is not evidence that it is public. Keep the established
 // vocabulary closed, and discard diagnostic suffixes containing schema/input.
@@ -13,7 +14,7 @@ const publicCodes = new Set(`
  invalid_accepted_schema invalid_bookkeeping_rows invalid_bucket_policy invalid_bucket_prefix invalid_extra_payload
  invalid_handler_configuration invalid_import_safety invalid_import_safety_column invalid_journal invalid_json invalid_object_references
  invalid_part_limit invalid_policy invalid_policy_importSafety invalid_policy_importSafety_pair invalid_secret_column invalid_secret_columns
- invalid_policy_excludeTables invalid_policy_includeTables invalid_policy_derivedTables invalid_policy_replaceableTables
+ invalid_policy_editionSchema invalid_policy_installationSeals invalid_policy_excludeTables invalid_policy_includeTables invalid_policy_derivedTables invalid_policy_replaceableTables
  invalid_policy_requiredConfiguration invalid_policy_exportRow invalid_policy_importRow invalid_policy_validateStaged
  job_not_found later_journal ledger_inventory legacy_acknowledgement_required legacy_archive_unverifiable legacy_bucket_not_empty
  legacy_output_exists legacy_output_required legacy_restored_export_failed legacy_target_not_empty legacy_v1_required live_policy_approval
@@ -27,7 +28,8 @@ const publicCodes = new Set(`
  upgrade_row_must_be_pure virtual_table wrong_product
  unauthenticated forbidden owner_required authority_changed step_up_required rate_limited operation_failed
 `.trim().split(/\s+/));
-const publicCode = code => code === 'schema_mismatch:owner_migration_history' ? code : typeof code === 'string' && publicCodes.has(code.split(':')[0]) ? code.split(':')[0] : 'operation_failed';
+const publicDetails = new Set(['schema_mismatch:owner_migration_history', editionSchemaMismatch]);
+const publicCode = code => publicDetails.has(code) ? code : typeof code === 'string' && publicCodes.has(code.split(':')[0]) ? code.split(':')[0] : 'operation_failed';
 
 // Public errors use the existing {error:code} vocabulary. Native messages can
 // contain SQL, row values or credentials; inspect causes only to choose status.

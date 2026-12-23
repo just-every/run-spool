@@ -10,10 +10,11 @@ import { recordView } from './record-view.ts';
 import { indexedUndoGuard } from './record-custody.ts';
 import { inspectRecords } from './inventory.ts';
 import { DoorError } from './protocol.ts';
-import { assertion, authorized, fenced, lineage, loadSnapshot, planRow, snapshotHeld, sql, transact } from './store.ts';
+import { assertion, authorized, fenced, lineage, loadSnapshot, planRow, snapshotHeld, snapshotWithdrawn, sql, transact } from './store.ts';
 import { text } from './uploads.ts';
 import { approvalCaption, failedPlan, recordApplyFailure, requireNewPlan } from './failures.ts';
 import { sizeLimitError } from './limits.ts';
+import { undoRefusal } from './undo-refusals.ts';
 import { D1RequestLimitError } from '../d1/budget.ts';
 
 /** Whether this kit job holds the plan the owner reviewed. A person's erasure
@@ -72,7 +73,13 @@ export async function apply(request: DoorRequest, input: Record<string,unknown>)
     if (jobId) await jobContext(request,{...row,job_id:jobId});
     else {
       created = await createD1ImportJob(snapshot.plan,{...context,reversalPolicy:request.options.reversalPolicy
-        ?? (typeof request.options.targets.preparePreservedUndo === 'function' ? 'preserve-conflicts' : 'strict')});
+        ?? (typeof request.options.targets.preparePreservedUndo === 'function' ? 'preserve-conflicts' : 'strict')}).catch(async error=>{
+        // Erased after the plan by a seed that left the snapshot to the door: it goes now, as with any erasure.
+        if (!(error instanceof Error) || error.message !== 'IMPORT_SOURCE_ERASED') throw error;
+        await transact(request.options.database,request.authority,[sql('DELETE FROM ik_door_plan_chunks WHERE plan_id=?',row.id),
+          sql('DELETE FROM ik_d1_staging WHERE destination=? AND principal_id=? AND operation_key=?',context.destination,context.authorization.principalId,'door:'+row.id)]);
+        throw snapshotWithdrawn(row.id);
+      });
       jobId = created.id;
       await transact(request.options.database,request.authority,[
         sql('UPDATE ik_door_plans SET job_id=? WHERE id=? AND (job_id IS NULL OR job_id=?)',jobId,row.id,jobId),
@@ -124,7 +131,7 @@ export async function reconcile(request: DoorRequest, input: Record<string,unkno
     const job=await request.options.database.prepare('SELECT state FROM ik_jobs WHERE id=?').bind(row.job_id).first();
     if (job?.state!=='completed') throw new DoorError('import_not_completed',409);
     if (!(await request.options.database.prepare('SELECT 1 FROM ik_door_plan_chunks WHERE plan_id=? LIMIT 1').bind(row.id).first())) {
-      throw new DoorError('snapshot_withdrawn',410,{planId:row.id});
+      throw snapshotWithdrawn(row.id);
     }
   }
   const current = await lineage(request);
@@ -133,7 +140,7 @@ export async function reconcile(request: DoorRequest, input: Record<string,unkno
   requireReportPages(request,next!==undefined);
   const recordTotal=paged && snapshot ? total : undefined;
   if (snapshot && total<(snapshot.indexed?.records??snapshot.records.length)) throw new DoorError('import_lineage_incomplete',409);
-  const report = await inspectRecords(request,records);
+  const report = await inspectRecords(request,records,!!paged);
   await authorized(request);
   return {planId:row.id,fingerprint:row.fingerprint,bundleSha256:row.bundle_sha256,...report,...next?{cursor:next,...recordTotal!==undefined?{recordTotal}:{}}:{}};
 }
@@ -196,16 +203,7 @@ export async function undo(request: DoorRequest, input: Record<string,unknown>) 
   const context = await jobContext(request,{...row,job_id:row.job_id}), job = await readD1ImportJob(row.job_id,context);
   const undoContext = request.options.indexedLineage && ['completed','undoing'].includes(job.state)
     ? {...context,reversalPublication:await indexedUndoGuard(request,row)} : context;
-  const result = await (['completed','undoing','undone'].includes(job.state)?undoD1Import(job.id,undoContext):rollbackD1Import(job.id,context)).catch(error=>{throw undoRefusal(error) ?? error;});
+  const result = await (['completed','undoing','undone'].includes(job.state)?undoD1Import(job.id,undoContext):rollbackD1Import(job.id,context)).catch(async error=>{throw await undoRefusal(request,job.id,error) ?? error;});
   if(undoContext===context)await lineage(request);
   return {planId:id,job:result};
-}
-/** The kit's undo refusals an owner can act on, by name, never a bare conflict. */
-const undoRefusals: Record<string,[string,string]> = {
-  IMPORT_SUPERSEDED: ['import_superseded','A newer import of this source still holds records this import wrote. Undo the newer import first.'],
-  NATIVE_EDIT_CONFLICT: ['native_edit_conflict','Records this import wrote were changed in the seed since, and its undo is strict, so nothing more was undone.'],
-};
-function undoRefusal(error: unknown): DoorError | undefined {
-  const known = error instanceof Error && !(error instanceof DoorError) && Object.hasOwn(undoRefusals,error.message) ? undoRefusals[error.message] : undefined;
-  return known && new DoorError(known[0],409,{reason:known[1]});
 }

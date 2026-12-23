@@ -5,7 +5,15 @@ export function options(args) {
   const command=args.shift(),result={command};
   if(!['export','import','status','abort'].includes(command))throw new Error('Choose export, import, status or abort.');
   const allowed=['origin','session-file','out','from','resume','base-path'];
-  while(args.length){const key=args.shift();if(!key?.startsWith('--') || !allowed.includes(key.slice(2)) || result[key.slice(2)]!==undefined || !args.length)throw new Error('Invalid command options.');result[key.slice(2)]=args.shift();}
+  while (args.length) {
+    const flag=args.shift(), key=flag?.slice(2);
+    if (!flag?.startsWith('--') || result[key]!==undefined) throw new Error('Invalid command options.');
+    if (command==='import' && key==='yes') result.yes=true;
+    else {
+      if (!allowed.includes(key) || !args.length) throw new Error('Invalid command options.');
+      result[key]=args.shift();
+    }
+  }
   let url;try{url=new URL(result.origin);}catch{throw new Error('Supply a valid origin.');}
   if(url.username || url.password || url.pathname!=='/' || url.search || url.hash)throw new Error('The origin must have no credentials, path, query or fragment.');
   if(url.protocol!=='https:' && !(url.protocol==='http:' && /^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?\/?$/.test(result.origin)))throw new Error('Use HTTPS or an exact loopback HTTP origin.');

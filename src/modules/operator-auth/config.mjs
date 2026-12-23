@@ -24,11 +24,15 @@ export function configure(input) {
     || input.OIDC_TRANSACTION_SECRET === input.SESSION_SECRET)) throw new AuthError('invalid_configuration', 503);
   const externalIssuers = input.externalIssuers ?? [];
   if (!Array.isArray(externalIssuers) || externalIssuers.some((v) => { try { const u = new URL(v); return u.protocol !== 'https:' || !!u.username || !!u.password || !!u.hash || !!u.search; } catch { return true; } })) throw new AuthError('invalid_configuration', 503);
+  // Without a chosen maximum, a tool that set its own sessionSeconds keeps that fixed end.
+  const sessionSeconds = seconds(input.sessionSeconds, 7 * 86400, 30 * 86400);
+  const sessionMaxSeconds = seconds(input.sessionMaxSeconds, input.sessionSeconds ?? 30 * 86400, 30 * 86400);
+  if (sessionMaxSeconds < sessionSeconds) throw new AuthError('invalid_configuration', 503);
   return Object.freeze({
     ...input, branding: configureBranding(input.branding), local, secure: url.protocol === 'https:', cookieName, OWNER_EMAIL: normalizeEmail(input.OWNER_EMAIL), externalIssuers: Object.freeze([...externalIssuers]), providers: Object.freeze([...providers]),
     review: input.review ? Object.freeze({ ...input.review, operatorEmail: normalizeEmail(input.review.operatorEmail) }) : undefined,
     allowList: input.allowList === undefined ? undefined : input.allowList.map(normalizeEmail),
-    sessionSeconds: seconds(input.sessionSeconds, 7 * 86400, 30 * 86400),
+    sessionSeconds, sessionMaxSeconds,
     linkSeconds: seconds(input.linkSeconds, 900, 3600),
     invitationSeconds: seconds(input.invitationSeconds, 7 * 86400, 7 * 86400),
     reviewSeconds: seconds(input.reviewSeconds, 3600, 3600),

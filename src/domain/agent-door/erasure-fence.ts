@@ -29,7 +29,8 @@ export async function nativeErasureFence(db: D1Database, name: string, args: Rec
     UNION ALL SELECT project FROM alert_intents WHERE id IN named UNION ALL SELECT project FROM follow_up_notices WHERE id IN named)
   ))) LIMIT 1`).bind(JSON.stringify(named)).first<Deleting>();
  if (!deleting) return false;
- throw new ToolRefusal('subject_erasure_in_progress', undefined, deleting.project === null ? { since: deleting.since } : { project: deleting.project, since: deleting.since });
+ if (deleting.project === null) throw new ToolRefusal('subject_erasure_in_progress', undefined, { since: deleting.since });
+ throw new ToolRefusal('subject_erasure_in_progress', 'This project is being erased, so the call did not run.', { project: deleting.project, since: deleting.since, next: 'Leave this project alone and carry on with other work.' });
 }
 
 /** A project stays listed until its last row is gone; the list says it is leaving. */
