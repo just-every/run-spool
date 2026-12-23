@@ -42,7 +42,7 @@ The complete file is bounded to 2 MiB and 500 source records including the manif
 
 ## Review and apply
 
-The approved Business agent brings the bundle itself. Put its short-lived `spool:import` token in a private environment variable and name that variable with `--agent-token-env SPOOL_IMPORT_TOKEN` in place of `--session-env` in every command below. The owner's Business policy decides what the agent may apply and undo, exactly as for a [Sentry move-in](SENTRY-MOVE-IN.md); no owner session is copied.
+The approved Business agent brings the bundle itself. Put its short-lived `spool:import` token in a private environment variable and name that variable with `--agent-token-env SPOOL_IMPORT_TOKEN` in place of `--session-env` in every command below. The owner's Business policy decides what the agent may apply and undo, exactly as for a [Sentry move-in](SENTRY-MOVE-IN.md#when-the-policy-asks-first); no owner session is copied.
 
 To import as the owner instead, obtain the current owner session through the installation's existing sign-in flow and place its complete cookie header value in a private environment variable named `SPOOL_OWNER_SESSION`. Do not paste the value into a command or report. Project agent, ingest and deploy keys do not authorize an import. The endpoint must be the exact Spool origin: HTTPS outside loopback, no credentials, path, query or fragment. Requests carry the owner's cookie, the exact `Origin` and `X-Import-Source: bugsnag-org:<organization.id>`; redirects are refused.
 

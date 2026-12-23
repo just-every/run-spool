@@ -9,7 +9,7 @@ import { sentryDoorClient, sentryImportCli } from '../../scripts/sentry-import.m
 import { bugsnagImportCli } from '../../scripts/bugsnag-import.mjs';
 import { bugsnagFixture } from '../fixtures/bugsnag/organization.mjs';
 import { exportCapture } from '../../scripts/sentry-export.mjs';
-import { signJws } from '../../src/modules/agent-door/conformance/crypto.mjs';
+import { autonomousPolicy, signJws } from '../../src/modules/agent-door/conformance/crypto.mjs';
 import { checkScreens } from './move-in-screens.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -261,7 +261,15 @@ async function directBugsnag(app,original) {
   await writeFile(file,JSON.stringify(bundle),{mode:0o600});
   const plan=await cli('dry-run','--file',file),args=['--organization',bundle.organization.id,'--plan',plan.planId];
   assert.equal(plan.counts.rejected,0);
-  assert.equal((await cli('apply',...args,'--fingerprint',plan.fingerprint)).job.state,'completed');
+  // A policy that asks a person first names the way on, and an unused preview can still be given up.
+  const allowed=autonomousPolicy(),asking={...allowed,rules:[{id:'standard',class:'standard',do:'autonomous'},{id:'rest',class:'*',do:'approval',approver:['sponsor'],wait:'P2D'}]};
+  await app.adopt(asking);
+  await assert.rejects(cli('apply',...args,'--fingerprint',plan.fingerprint),error=>error.code==='approval_required'&&/Sensitive information/.test(error.message));
+  await cli('undo',...args);
+  await app.adopt(allowed);
+  const again=await cli('dry-run','--file',file);
+  args[3]=again.planId;
+  assert.equal((await cli('apply',...args,'--fingerprint',again.fingerprint)).job.state,'completed');
   assert.equal((await cli('reconcile',...args)).ok,true);
   const state=await snapshot(app);
   assert.equal(state.issues.length-original.issues.length,2);

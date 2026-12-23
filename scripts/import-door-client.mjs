@@ -4,9 +4,10 @@ const CHUNK = 65_536;
 export const MAX_BUNDLE_BYTES = 2 * 1024 * 1024;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 
-/** What to do about a refusal that waits for another import. */
+/** What to do about a refusal that waits for another import or for a person. */
 const nextSteps = {
   namespace_has_pending_import: 'an earlier preview of this source is not applied yet; apply it, or cancel it with undo --plan and that preview\'s planId, then preview again',
+  approval_required: 'your Business policy asks for a person here, and an import cannot wait for an answer: the owner can allow "Sensitive information" (to apply) or "Deleting information" (to undo an applied import) for you in Business, or run this step from their own session with --session-env',
   import_superseded: 'a later import of this source holds these records; use its planId, and undo newest first',
 };
 /** Keep import credentials at the exact app origin. */
@@ -35,7 +36,7 @@ export function agentConnection(options) {
 
 /** Shared owner-session transport. Vendor adapters supply identity extraction;
  * uploaded bytes are never translated into another vendor's export format. */
-export function importDoorClient({ endpoint, cookie, organization, transport, namespaceOf, organizationOf, uploadName }) {
+export function importDoorClient({ endpoint, cookie, organization, transport, namespaceOf, organizationOf, uploadName, agent }) {
   transport ??= (action, body, namespace, headers) => {
     const url = new URL(endpoint), origin = url.origin;
     // Local Workers can retire an idle socket during a bounded apply. Use a
@@ -133,7 +134,13 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
     apply: (planId, reviewedFingerprint) => until('apply', { planId, reviewedFingerprint }, 'completed'),
     status: planId => call('status', { planId }),
     reconcile,
-    undo: planId => until('undo', { planId }, 'undone'),
+    // An agent's preview that never ran holds no Spool data: giving it up deletes nothing.
+    undo: async planId => {
+      if (agent && !(await call('status', { planId })).job) {
+        try { return await call('cancel', { planId }); } catch (error) { if (error.code !== 'plan_cancel_refused') throw error; }
+      }
+      return until('undo', { planId }, 'undone');
+    },
     get organization() { return organization; },
   };
 }

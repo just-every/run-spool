@@ -21,7 +21,7 @@ export function sentryDoorClient({ endpoint, cookie, organization, transport, to
   const csv=format==='csv';
   if(csv&&!organization)throw new Error('The CSV requires its Sentry organization slug');
   if(token)transport??=agentTransport(importEndpoint(endpoint),token);
-  return importDoorClient({endpoint,cookie,organization,transport,namespaceOf:csv?slug=>'sentry-csv:'+slug:sentryNamespace,
+  return importDoorClient({endpoint,cookie,organization,transport,agent:!!token,namespaceOf:csv?slug=>'sentry-csv:'+slug:sentryNamespace,
     organizationOf,uploadName:csv?'sentry-errors.csv':'sentry-organization.json'});
 }
 

@@ -94,6 +94,10 @@ A preview you do not apply holds its place: cancel it with `undo` before the nex
 
 To undo, call the same script with `undo`, the same origin, source format, organization and plan, and a current agent token. Undo checks native data before removing imported rows. Changes to live data or membership can prevent reversal. For the organization API capture, use the same commands with `--format json`. A completed roster appears in **Settings → Members**. Active directory members use normal Spool sign-in on their next visit. Pending, expired, inactive, suspended and identity-restricted people are visible under **Imported roster and ownership**. The company’s existing owner stays in place.
 
+### When the policy asks first
+
+A preview is everyday work. Applying it stores private source records, which Business calls **Sensitive information**; undoing an applied import is **Deleting information**. The import cannot wait for a person: when the policy says **Ask first** for either, it stops with `approval_required` and nothing appears for the owner to approve. Before the move, ask the owner to allow these two for the agent in Business, and to set them back to **Ask first** afterwards, or to run the step from their own session with `--session-env`. Giving up a preview that was never applied deletes nothing and needs no answer.
+
 ## Delegated history under a lasting Business policy
 
 For a qualified installation, configure the read-only Sentry credential in

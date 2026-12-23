@@ -16,7 +16,7 @@ function organizationOf(bytes) {
 
 export function bugsnagDoorClient(options) {
   const transport = options.token ? agentTransport(options.endpoint, options.token) : options.transport;
-  const client = importDoorClient({ ...options, transport, namespaceOf: bugsnagNamespace, organizationOf, uploadName: 'bugsnag-organization.json' });
+  const client = importDoorClient({ ...options, transport, agent: !!options.token, namespaceOf: bugsnagNamespace, organizationOf, uploadName: 'bugsnag-organization.json' });
   client.resume = client.apply;
   return client;
 }
