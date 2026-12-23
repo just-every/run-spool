@@ -35,11 +35,13 @@ export async function decide(storage: DurableObjectStorage, db: D1Database, proj
  storage.sql.exec('INSERT INTO dry_run_decisions VALUES(?,?,?,?)', item, at, decision.action, issues.length);
 }
 
-/** End each archive whose condition is met. The minute schedule does this live: here it runs in
- * the minute after the last event, when a count is highest, and in the minute of `time` for a deadline. */
+/** End each archive whose condition is met. The minute schedule does this live: here it runs in the
+ * minute after the last event, when a count is highest, in the minute of each deadline, and in that of `time`. */
 export async function endArchives(storage: DurableObjectStorage, env: { DB: D1Database }, time: number) {
- if (!storage.sql.exec("SELECT 1 FROM issue_suppressions WHERE state='active' AND mode<>'forever' LIMIT 1").toArray().length) return;
- const { last } = storage.sql.exec<{ last: number | null }>('SELECT MAX(at) last FROM dry_run_outcomes').one(), next = (Math.floor((last ?? time) / 60000) + 1) * 60000;
- if (next < time) await scheduleSuppression(env, next);
- await scheduleSuppression(env, Math.max(last ?? 0, Math.floor(time / 60000) * 60000));
+ const waiting = storage.sql.exec<{ deadline: number | null }>("SELECT deadline FROM issue_suppressions WHERE state='active' AND mode<>'forever'").toArray();
+ if (!waiting.length) return;
+ const last = storage.sql.exec<{ last: number | null }>('SELECT MAX(at) last FROM dry_run_outcomes').one().last ?? 0;
+ const minutes = [Math.floor(last / 60000) + 1, ...waiting.flatMap(({ deadline }) => deadline === null ? [] : Math.ceil(deadline / 60000))].map(minute => minute * 60000);
+ for (const minute of [...new Set(minutes)].sort((a, b) => a - b)) if (minute >= last && minute < time) await scheduleSuppression(env, minute);
+ await scheduleSuppression(env, Math.max(last, Math.floor(time / 60000) * 60000));
 }
