@@ -29,10 +29,19 @@ function reviewed(value) {
   return value;
 }
 
-/** Every request uses the existing owner-session import door. An injected
- * transport(action, body, namespace) must provide its own authenticated request. */
-export function rollbarDoorClient({ endpoint, cookie, project, transport }) {
+/** Requests use the owner-session import door, or with `token` the paired
+ * agent's door. An injected transport(action, body, namespace) must provide its
+ * own authenticated request. */
+export function rollbarDoorClient({ endpoint, cookie, token, project, transport }) {
   if (project !== undefined) project = projectId(project);
+  if (!transport && token) {
+    const origin = endpointOrigin(endpoint);
+    transport = (action, body, namespace) => fetch(`${origin}/api/rer/import/${action}`, {
+      method: 'POST', redirect: 'error',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-Import-Source': namespace },
+      body: JSON.stringify(body),
+    });
+  }
   if (!transport) {
     const origin = endpointOrigin(endpoint);
     if (typeof cookie !== 'string' || !cookie || /[\r\n]/.test(cookie)) throw new Error('A valid owner session cookie is required');
@@ -106,7 +115,7 @@ export async function rollbarImportCli(args) {
   const [action, ...rest] = args, options = {};
   const verbs = ['dry-run', 'apply', 'resume', 'status', 'reconcile', 'undo', 'originals'];
   if (!verbs.includes(action)) throw new Error(`Expected ${verbs.join(', ')}`);
-  const allowed = new Set(['endpoint', 'session-env', 'project', ...(action === 'dry-run' ? ['file'] : ['plan']),
+  const allowed = new Set(['endpoint', 'session-env', 'agent-token-env', 'project', ...(action === 'dry-run' ? ['file'] : ['plan']),
     ...(['apply', 'resume'].includes(action) ? ['fingerprint'] : []), ...(action === 'apply' ? ['once'] : []), ...(action === 'originals' ? ['output'] : [])]);
   for (let index = 0; index < rest.length; index++) {
     const name = rest[index].startsWith('--') ? rest[index].slice(2) : '';
@@ -116,17 +125,22 @@ export async function rollbarImportCli(args) {
     options[name] = rest[++index];
   }
   const endpoint = endpointOrigin(options.endpoint);
-  if (!/^[A-Z_][A-Z0-9_]*$/i.test(options['session-env'] ?? '') || !process.env[options['session-env']]) throw new Error('session-env must name a populated owner session environment variable');
-  const cookie = process.env[options['session-env']];
-  if (/[\r\n]/.test(cookie)) throw new Error('A valid owner session cookie is required');
+  const named = { session: options['session-env'], agent: options['agent-token-env'] };
+  if (named.session && named.agent) throw new Error('Choose a single import identity');
+  const held = name => /^[A-Z_][A-Z0-9_]*$/i.test(name ?? '') ? process.env[name] : undefined;
+  if (named.agent && !held(named.agent)) throw new Error('agent-token-env must name a populated Business credential environment variable');
+  if (!named.agent && !held(named.session)) throw new Error('session-env must name a populated owner session environment variable');
+  if (named.agent && action === 'originals') throw new Error('Originals use the owner session: name it with --session-env');
+  const identity = named.agent ? { token: held(named.agent) } : { cookie: held(named.session) };
+  if (/[\r\n]/.test(identity.cookie ?? '')) throw new Error('A valid owner session cookie is required');
   if (action === 'dry-run') {
     if (!options.file) throw new Error('file is required');
     const bytes = await readFile(options.file);
-    return rollbarDoorClient({ endpoint, cookie, project: options.project }).plan(bytes);
+    return rollbarDoorClient({ endpoint, ...identity, project: options.project }).plan(bytes);
   }
   const project = projectId(options.project);
   if (!options.plan) throw new Error('plan is required');
-  const client = rollbarDoorClient({ endpoint, cookie, project });
+  const client = rollbarDoorClient({ endpoint, ...identity, project });
   if(action==='originals'){
     if(!options.output)throw new Error('Originals require --output FILE');
     const original=await client.originals(options.plan);

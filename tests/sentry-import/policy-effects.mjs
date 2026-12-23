@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
+import { rollbarDoorClient } from '../../scripts/rollbar-import.mjs';
 import { agentRuntime } from '../agent-door/runtime.mjs';
+import { rollbarFixture } from '../rollbar-import/fixture.mjs';
 import {
   activeEmail, applyInput, csvHistory, detailedBundle, eventId, heldEmail, issueTitle, pairedDoor, policy, refused, ruleName,
 } from './policy-effects-fixture.mjs';
@@ -153,6 +155,23 @@ async function refusesVisibilityDrift(app, door, organization, project) {
   await changeTeam(originalTeam);
 }
 
+/** The paired agent moves a Rollbar project under the same policy, without the owner's cookie. */
+async function rollbarByAgent(app) {
+  const door = rollbarDoorClient({ transport: async (action, body, namespace) => app.request('/api/rer/import/' + action, 'POST', body, {
+    Cookie: '', Authorization: 'Bearer ' + await app.token({ scope: 'spool:import' }), 'X-Import-Source': namespace,
+  }) });
+  const plan = await door.plan(Buffer.from(JSON.stringify(rollbarFixture())));
+  assert.equal(plan.counts.rejected, 0);
+  await app.adopt(policy({ sensitive: false }));
+  await assert.rejects(door.apply(plan.planId, plan.fingerprint), error => error.code === 'policy_blocked');
+  await app.adopt(policy());
+  await door.apply(plan.planId, plan.fingerprint);
+  await auditDecision(app, 'apply', { standard: {}, sensitive: { kind: 'Rollbar import records', counterparty: 'internal' } });
+  assert.equal((await door.reconcile(plan.planId)).ok, true);
+  assert.equal((await app.json(issues('rollbar-71'))).find(row => row.title === 'Checkout failure 1').state, 'resolved');
+  await assert.rejects(door.undo(plan.planId), error => error.code === 'policy_blocked');
+}
+
 export async function policyEffects() {
   const app = await agentRuntime({ MAIL_RELAY_URL: 'https://fixture-mail.invalid/send', MAIL_RECIPIENTS: 'any' }, undefined, {
     mailProvider: 'rer',
@@ -201,6 +220,7 @@ export async function policyEffects() {
     const csvCompleted = await csv.apply(csvPlan.planId, csvPlan.fingerprint);
     await auditDecision(app, 'apply', { standard: {}, sensitive: sensitiveImport });
     const csvNative = await importedHistory(app, csv, csvPlan, csvCompleted);
+    await rollbarByAgent(app);
     const historicalCompleted = await detailed.apply(historical.planId, historical.fingerprint);
     await auditDecision(app, 'apply', { standard: {}, sensitive: sensitiveImport });
     await importedHistory(app, detailed, historical, historicalCompleted);

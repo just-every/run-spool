@@ -36,6 +36,9 @@ export const sentryLimits = { maxBytes: 2 * 1024 * 1024, maxRecordBytes: 2 * 102
 const operatorPrefix = '/api/operator/import/', grantPrefix = '/api/rer/import/', namespacePrefix = 'sentry-org:', csvPrefix = 'sentry-csv:';
 export const sentryNamespace = (name:string) => name==='sentry'||name.startsWith(namespacePrefix)||name.startsWith(csvPrefix);
 const legacyLimits = { maxBytes: 2 * 1024 * 1024, maxRecordBytes: 2 * 1024 * 1024, maxRecords: 500 };
+export const importLimits = (name:string) => sentryNamespace(name) ? sentryLimits : legacyLimits;
+/** The sources the company's own agent may import under its Business policy. */
+export const agentNamespace = (name:string) => sentryNamespace(name)||name.startsWith('rollbar-project:');
 
 /** The permanent door key for settings, lineage and history. The first key an
  * installation stored stays; before that it is RER's owner-claim installation
@@ -144,7 +147,7 @@ async function activeOwner(db: D1Database) {
 export async function ownerReadRequest(env:ManagedBindings, session:OwnerSession, key:string, namespace:string, source?:ImportDoorResolvedSource):Promise<DoorRequest> {
  const resolved = source ?? await importSource(env.DB,key,namespace);
  if (!resolved) throw new DoorError('unknown_import_source',400);
- const limits = sentryNamespace(namespace) ? sentryLimits : legacyLimits;
+ const limits = importLimits(namespace);
  const epoch = await erasures(env.DB,doorDestination), owner = ownerImportPredicate(session), fence = doorFence(key,namespace,doorDestination,epoch);
  return {options:{database:env.DB,targets:sentryTargets,ownerPrincipalId:session.operator.id,destination:doorDestination,limits,format:'json',...resolved},
   authority:{sql:`(${owner.sql}) AND (${fence.sql})`,params:[...owner.params,...fence.params ?? []]},via:'operator',epoch,

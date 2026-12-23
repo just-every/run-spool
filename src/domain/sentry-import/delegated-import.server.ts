@@ -4,7 +4,7 @@ import { DoorError, type DoorAction } from '../../modules/import-kit/src/door/pr
 import { authorized, schemaCurrent, doorFence, erasures, loadSnapshot, planRow } from '../../modules/import-kit/src/door/store.ts';
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts';
 import type { ManagedBindings } from '../../editor/bindings';
-import { doorDestination, doorKey, importSource, sentryLimits, sentryNamespace } from './door.server';
+import { agentNamespace, doorDestination, doorKey, importLimits, importSource } from './door.server';
 import { runDelegatedImport } from './delegated-policy';
 import { removeSentryTarget, sentryTargets } from './targets';
 import { maintainImportShortIds, removeImportIssueShortIds } from './import-short-ids';
@@ -87,7 +87,7 @@ export async function delegatedImport(request: Request, env: ManagedBindings, ki
  if (!actions.has(action)) return Response.json({error:'not_found'},{status:404,headers:noStore});
  if (request.method!=='POST') return Response.json({error:'method_not_allowed'},{status:405,headers:{...noStore,Allow:'POST'}});
  const namespace=request.headers.get('X-Import-Source')??'';
- if (namespace.length>220||!sentryNamespace(namespace)) return Response.json({error:'unknown_import_source'},{status:400,headers:noStore});
+ if (namespace.length>220||!agentNamespace(namespace)) return Response.json({error:'unknown_import_source'},{status:400,headers:noStore});
 
  try {
   const key=await doorKey(env);
@@ -106,10 +106,10 @@ export async function delegatedImport(request: Request, env: ManagedBindings, ki
     if (history) sourceReadFence=predicate;
     const source=await importSource(env.DB,key,namespace,action,owner.email);
     if (!source) throw new DoorError('unknown_import_source',400);
-    const epoch=await erasures(database,doorDestination), fence=doorFence(key,namespace,doorDestination,epoch);
+    const limits=importLimits(namespace), epoch=await erasures(database,doorDestination), fence=doorFence(key,namespace,doorDestination,epoch);
     prepared={via:'grant',epoch,authority:together(predicate,fence),
-     options:{database,targets:history?retainedTargets:pairedTargets,ownerPrincipalId:owner.id,destination:doorDestination,limits:sentryLimits,format:'json',...source},
-     access:{action,installationId:key,email:owner.email,namespace,maxBytes:sentryLimits.maxBytes,maxChunks:1024,maxRecords:sentryLimits.maxRecords}};
+     options:{database,targets:history?retainedTargets:pairedTargets,ownerPrincipalId:owner.id,destination:doorDestination,limits,format:'json',...source},
+     access:{action,installationId:key,email:owner.email,namespace,maxBytes:limits.maxBytes,maxChunks:1024,maxRecords:limits.maxRecords}};
     return prepared;
    },async (admitted,input)=>{
     if (effectPrincipal && action==='plan' && input.goneCursor===undefined) {

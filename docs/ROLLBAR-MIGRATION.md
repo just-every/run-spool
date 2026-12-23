@@ -1,6 +1,6 @@
 # Move a Rollbar project to Spool
 
-This bounded importer accepts one project's captured Rollbar API responses, reviews a plan without native writes, then applies that exact fingerprint through the existing owner import door. It does not fetch Rollbar automatically. The limit is 2 MiB and 500 parsed records, including the manifest and private journal records. This is a bounded project migration, with synthetic fixture evidence; it is not proof of a complete organization migration. Register R-4 real buyer field proof remains unrun.
+This bounded importer accepts one project's captured Rollbar API responses, reviews a plan without native writes, then applies that exact fingerprint. The company’s Business agent or the owner can run it. It does not fetch Rollbar automatically. The limit is 2 MiB and 500 parsed records, including the manifest and private journal records. This is a bounded project migration, with synthetic fixture evidence; it is not proof of a complete organization migration. Register R-4 real buyer field proof remains unrun.
 
 ## Capture the source
 
@@ -50,7 +50,9 @@ Store the bundle privately with restrictive permissions, outside the repository.
 
 ## Review, apply and recover
 
-Sign in as the installation's existing owner. Privately populate `SPOOL_OWNER_COOKIE` with that owner's session cookie through your session tooling. The CLI takes only the environment variable's name; there is no session-value flag. Use an HTTPS origin, or HTTP on loopback for local work. Each POST includes that exact Origin and `X-Import-Source: rollbar-project:<project ID>`; the source ID comes from `String(bundle.project.result.id)`.
+As the paired Business agent, get a token with `rer business call app.access --seed spool --installation-id "$INSTALLATION" --scopes '["spool:import"]' --json`, hold it in the private environment variable `SPOOL_IMPORT_TOKEN`, and use `--agent-token-env SPOOL_IMPORT_TOKEN` in place of `--session-env SPOOL_OWNER_COOKIE` in every command below. Your Business policy governs each step: a preview is ordinary work, applying also brings in private source records (`sensitive`), and undo is `destructive`. A step the policy does not leave to the agent is refused with `approval_required` or `policy_blocked`, and changes nothing. Then the owner runs that step, or changes the policy. `originals` always needs the owner.
+
+As the installation's existing owner, sign in. Privately populate `SPOOL_OWNER_COOKIE` with that owner's session cookie through your session tooling. The CLI takes only the environment variable's name; there is no session-value flag. Use an HTTPS origin, or HTTP on loopback for local work. Each POST includes that exact Origin and `X-Import-Source: rollbar-project:<project ID>`; the source ID comes from `String(bundle.project.result.id)`.
 
 ```sh
 node scripts/rollbar-import.mjs dry-run --endpoint https://spool.example \

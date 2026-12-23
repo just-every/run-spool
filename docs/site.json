@@ -80,6 +80,11 @@
           "label": "Move in from Sentry"
         },
         {
+          "slug": "rollbar-migration",
+          "source": "docs/ROLLBAR-MIGRATION.md",
+          "label": "Move a Rollbar project"
+        },
+        {
           "slug": "business-import-trust",
           "source": "docs/BUSINESS-IMPORT-TRUST.md",
           "label": "Business import trust"
