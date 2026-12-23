@@ -49,6 +49,8 @@ A job that still sends check-ins here without a connection is counted under **Ca
 
 An error Sentry already held opens one issue here in the state people left it. It keeps its priority, stays archived or resolved, and sends no new-issue alert. The issue shows Sentry's total beside what Spool received, and links to the imported history, where copied notes stay. An agent reads that issue's ID in `imported_issue`. An archive that ends on a date or after more events ends here too. "Until it escalates" uses the busiest hour Sentry reported, because Sentry does not export its forecast. A resolved error counts as a regression only from a later release than the one it was fixed in. An error Spool cannot match is announced as new.
 
+Spool does not keep which user had an error. The people who call customers may rely on that. To keep an internal user number, the owner sets **User identity policy → User ID** to keep, in each project, before the apps move. Earlier errors stay without it, and only the owner sees the values: other members see how many people an error reached. See [user identity](SENTRY-IDENTITY.md).
+
 ## What only the owner can do
 
 - Give read access to Sentry.
