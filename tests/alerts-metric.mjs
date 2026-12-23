@@ -39,6 +39,8 @@ export async function metricJourney(app){
  const transactionFacts=(await app.json(`/api/projects/${f.project.id}/alerts`)).filter(a=>a.kind==='metric');
  assert.deepEqual(transactionFacts.map(a=>JSON.parse(a.payload).metric.to).sort(),['critical','ok','warning','warning'].sort());assert.ok(transactionFacts.every(a=>a.issue===null));
  const deliveries=(await app.json(f.base+'/deliveries')).filter(d=>d.rule_id===txn.id);assert.equal(deliveries.length,4);assert.ok(deliveries.every(d=>d.attempts===1&&d.state==='accepted'));
+ const metricMail=JSON.parse((await app.db.prepare('SELECT message FROM alert_mail_jobs WHERE id=?').bind(deliveries[0].id).first()).message);
+ assert.ok(metricMail.text.includes('Project: Checkout service metric-service'));assert.ok(!metricMail.text.includes('null'),'a project alert names no issue');
  const replay=await app.tick(end-60000);assert.equal(replay.status,200);assert.equal((await app.json(f.base+'/deliveries')).filter(d=>d.rule_id===txn.id).length,4);
  // Session health includes both individual lifecycle updates and aggregate quantities.
  const started=new Date().toISOString(),sid='a'.repeat(32),sessions=[['session',{sid,init:true,started,status:'exited',errors:0,attrs:{release:'r1',environment:'production'}}],['sessions',{attrs:{release:'r1',environment:'production'},aggregates:[{started,exited:198,crashed:1}]}]];
