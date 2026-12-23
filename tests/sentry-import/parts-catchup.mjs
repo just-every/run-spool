@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import { writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { admissionRuntime } from '../admission-runtime.mjs';
+import { signIn } from '../auth.mjs';
+import { startTestWorker } from '../worker.mjs';
 import { largeOrganization } from '../../scripts/fixtures/sentry-organization.mjs';
 import { exportCapture, splitBundle, MAX_PART_BYTES } from '../../scripts/sentry-export.mjs';
-import { sentryDoorClient } from '../../scripts/sentry-import.mjs';
+import { sentryDoorClient, sentryImportCli } from '../../scripts/sentry-import.mjs';
 
 const shared = 'payments@1.0.0', retired = 'billing@1.0.0', added = 'payments@2.0.0';
 const credential = 'synthetic-private-fixture-value';
@@ -94,6 +98,124 @@ function exportEvents(capture) {
     page.body = original;
   }
   return result.bundle;
+}
+
+/** A newer capture over issues people worked on: it reaches every issue nobody decided about, and no other. */
+export async function editedCatchup() {
+  const worker = await admissionRuntime({}, { hostedMail: true });
+  const scratch = await mkdtemp(join(tmpdir(), 'spool-edited-catchup-'));
+  try {
+    const cookie = await signIn(worker.origin, { emailLink: true });
+    const request = (path, method = 'GET', value) => worker.call(path, value, { Cookie: cookie }, method);
+    const json = async (path, method, value) => { const response = await request(path, method, value); assert.ok(response.ok, `${method ?? 'GET'} ${path}: HTTP ${response.status}`); return response.json(); };
+    const base = JSON.parse(await readFile(new URL('../fixtures/sentry/organization.json', import.meta.url), 'utf8'));
+    const taken = ['untouched', 'comment', 'assignee', 'retention', 'live', 'stateback', 'lapse'], kept = ['state', 'priority', 'archive', 'resolved'];
+    const cases = [...taken, ...kept], day = 86_400_000, now = Date.now(), iso = ms => new Date(ms).toISOString();
+    const page = (bundle, kind) => bundle.collections.find(c => c.kind === kind).pages[0];
+    const [issue] = page(base, 'issues').response, [event] = page(base, 'events').response;
+    page(base, 'events').response = cases.map((name, index) => {
+      const own = structuredClone(event), [value] = own.entries[0].data.values;
+      Object.assign(value, { type: name + 'Error', value: 'failed ' + name });
+      for (const stack of [value.stacktrace, value.rawStacktrace]) stack.frames[0].function = 'run' + name;
+      // Only the retention case is older than the project keeps events.
+      return { ...own, eventID: String(index + 10).padStart(32, 'a'), groupID: String(600 + index), dateCreated: iso(now - (name === 'retention' ? 100 : 5) * day) };
+    });
+    page(base, 'issues').response = cases.map((name, index) => {
+      const at = page(base, 'events').response[index].dateCreated;
+      return { ...issue, id: String(600 + index), shortId: 'WEB-' + index, title: name, firstSeen: at, lastSeen: at, priority: 'medium',
+        ...name === 'lapse' ? { status: 'ignored', statusDetails: { ignoreUntil: iso(now + day) } } : {} };
+    });
+    const next = structuredClone(base);
+    for (const row of page(next, 'issues').response) Object.assign(row, { title: row.title + ' newer', status: 'resolved', statusDetails: {}, priority: 'low' });
+    process.env.SPOOL_EDITED_SESSION = cookie;
+    const file = join(scratch, 'organization.json');
+    const cli = (action, ...args) => sentryImportCli([action, '--endpoint', worker.origin, '--session-env', 'SPOOL_EDITED_SESSION', ...args]);
+    const preview = async (bundle, ...flags) => { await writeFile(file, JSON.stringify(bundle), { mode: 0o600 }); return cli('dry-run', '--file', file, ...flags); };
+    const on = (action, plan, ...args) => cli(action, '--organization', 'fixture-org', '--plan', plan.planId, ...args);
+    const apply = plan => on('apply', plan, '--fingerprint', plan.fingerprint);
+    const first = await preview(base);
+    assert.deepEqual([first.rejected, first.kept], [[], []]);
+    await apply(first);
+    const [project] = await json('/api/projects');
+    const imported = async () => new Map((await json(`/api/projects/${project.id}/issues`)).filter(row => row.algorithm === 'sentry-import-v1').map(row => [row.title.split(' ')[0], row]));
+    const ids = new Map([...await imported()].map(([name, row]) => [name, row.id]));
+    const at = name => `/api/projects/${project.id}/issues/${ids.get(name)}`;
+    const decide = async (name, state) => json(at(name), 'PATCH', { state, revision: (await imported()).get(name).revision });
+    const comment = async (name, body) => json(at(name) + '/comments', 'POST', { body, revision: (await imported()).get(name).revision });
+
+    await comment('comment', 'Looking into this');
+    await json(at('assignee') + '/assignment', 'PATCH', { revision: 1, label: 'Ada' });
+    await decide('state', 'acknowledged');
+    await decide('stateback', 'acknowledged'); await decide('stateback', 'open');
+    await decide('resolved', 'resolved');
+    await json(at('priority') + '/priority', 'PUT', { priority: 'high', version: (await json(at('priority') + '/priority')).version });
+    const archive = { version: (await json(at('archive') + '/suppression')).version, suppression: { mode: 'forever', reason: 'Known noise' } };
+    await json(at('archive') + '/suppression', 'POST', { ...archive, apply: true, preview: (await json(at('archive') + '/suppression', 'POST', { ...archive, apply: false })).preview });
+    const { dsn } = await json(`/api/projects/${project.id}/keys`, 'POST', { kind: 'ingest' }), key = new URL(dsn);
+    const live = { event_id: 'b'.repeat(32), release: 'web@1.0.0', dist: 'build-1', exception: { values: [{ type: 'liveError', value: 'failed live',
+      stacktrace: { frames: [{ filename: 'src/checkout.ts', lineno: 12, colno: 3, function: 'runlive', in_app: true }] } }] } };
+    const sent = await fetch(`${worker.origin}/api${key.pathname}/envelope/?sentry_key=${key.username}&sentry_version=7`, { method: 'POST',
+      body: [{ event_id: live.event_id }, { type: 'event' }, live].map(row => JSON.stringify(row)).join('\n') });
+    assert.equal(sent.status, 200);
+    // The nightly run removes the old event and ends the archive whose time is up.
+    for (const later of [0, 60_000]) await worker.schedule(now + 2 * day + later);
+    const worked = await imported();
+    assert.equal(worked.get('retention').count, 0);
+    assert.equal(worked.get('lapse').state, 'open');
+    assert.equal(worked.get('retention').revision, 1, 'the clean-up decides nothing');
+    for (const name of ['comment', 'assignee', 'stateback', 'lapse', ...kept]) assert.ok(worked.get(name).revision > 1, name + ' was worked on');
+
+    // Someone who decides between the preview and the apply still wins, whatever the preview said.
+    const early = await preview(next, '--catchup');
+    assert.deepEqual(early.kept.map(row => row.label).sort(), kept.map(name => name + ' newer').sort());
+    await decide('comment', 'acknowledged');
+    await assert.rejects(apply(early), error => error.status === 409);
+    assert.equal((await imported()).get('comment').state, 'acknowledged', 'a decision made after the preview is not written over');
+    await on('undo', early);
+    await decide('comment', 'open');
+
+    const before = await imported(), plan = await preview(next, '--catchup');
+    assert.deepEqual(plan.rejected, [], 'a row that stays as people left it is not called rejected');
+    assert.deepEqual(plan.kept.map(row => row.label).sort(), kept.map(name => name + ' newer').sort());
+    assert.ok(plan.kept.every(row => row.reasonCode === 'kept_as_edited_here' && row.reason.startsWith('Kept as edited here')));
+    assert.deepEqual([plan.counts.rejected, plan.counts.kept, plan.recordCounts.rejected], [0, kept.length, 0]);
+    await apply(plan);
+    const after = await imported();
+    for (const name of taken) {
+      assert.deepEqual([after.get(name).title, after.get(name).state], [name + ' newer', 'resolved'], name + ' takes the newer source state');
+      assert.equal(after.get(name).count, worked.get(name).count, 'the count stays the events held here');
+      if (before.get(name).revision > 1) assert.ok(after.get(name).revision > before.get(name).revision, 'a page still showing the older issue cannot decide over the newer one');
+    }
+    for (const name of kept) assert.deepEqual(after.get(name), before.get(name), name + ' stays as people decided');
+    assert.equal((await json(at('priority') + '/priority')).priority, 'high');
+    assert.equal(await worker.DB.prepare('SELECT label FROM issue_assignments WHERE issue=?').bind(ids.get('assignee')).first('label'), 'Ada', 'the assignee stays');
+    assert.equal((await json(at('comment') + '/discussion')).comments[0].body, 'Looking into this', 'the comment stays');
+
+    const report = await on('reconcile', plan), status = kind => report.sourceIds.filter(row => row.status === kind);
+    assert.deepEqual(status('kept_as_edited_here').map(row => row.kind), kept.map(() => 'issues'));
+    assert.deepEqual(status('mismatched').map(row => row.kind), ['events'], 'only the event the clean-up removed is missing');
+    assert.equal(report.counts.kept, kept.length);
+
+    // The archive holding these rows moves to an empty installation.
+    const saved = await (await request('/api/archive')).text(), target = await startTestWorker(15526);
+    try {
+      const restored = await fetch(target.origin + '/api/restore', { method: 'POST', body: saved,
+        headers: { Origin: target.origin, Cookie: await signIn(target.origin), 'X-Confirm-Restore': 'yes', 'Content-Type': 'application/x-ndjson' } });
+      assert.equal(restored.status, 200, 'an archive with updated issues restores');
+    } finally { await target.stop(); }
+
+    // Undo puts every row back, and refuses once someone worked on what it would take away.
+    await on('undo', plan);
+    assert.deepEqual(await imported(), before, 'undo restores each issue as people left it');
+    await assert.rejects(on('undo', first), error => error.status === 409);
+    const again = await preview(next, '--catchup');
+    assert.equal(again.kept.length, kept.length);
+    await apply(again);
+    await comment('live', 'Seen again');
+    await assert.rejects(on('undo', again), error => error.status === 409, 'undo would lose this comment');
+    assert.equal((await imported()).get('live').title, 'live newer');
+    console.log('Edited catch-up: a comment, an assignee, the nightly clean-up, a live event and a decision taken back let the newer source state in; state, resolution, archive and priority set here stay; undo restores all of it.');
+  } finally { await worker.close(); await rm(scratch, { recursive: true, force: true }); delete process.env.SPOOL_EDITED_SESSION; }
 }
 
 async function releaseSequences(json, project) {

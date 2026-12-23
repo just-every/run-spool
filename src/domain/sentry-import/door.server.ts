@@ -15,6 +15,8 @@ import { linkLiveIssues } from './known-errors';
 import { heldRecords, nothingHeld, type Held } from './release-order';
 import { organizationMapping } from './mapping';
 import { sentryTargets } from './targets';
+import { withImportTargets } from './catchup-targets';
+import { keptResponse } from './kept-rows';
 import { ownerImportPredicate } from './context';
 import { ensureShortIds } from '../short-ids/assign';
 import type { OwnerSession } from '../owner-authority';
@@ -211,7 +213,8 @@ async function grantResponse(request: Request, env: ManagedBindings) {
   ownerPrincipalId: owner.id, destination: doorDestination, format: 'json', limits,
   source: namespace => access.namespace && access.namespace!==namespace ? null : importSource(env.DB,key,namespace,action,owner.email) };
  return createDoorHandler(grantPrefix,env.DB,(incoming,action,database)=>admit({...options,database},incoming,action),
-  async(admitted,input)=>{
+  async(request,input)=>{
+   const admitted=withImportTargets(request,request.access.action,input.planId);
    if (admitted.access.action==='archive') {
     // The old archive reader normally discards a tombstoned upload. Its /2
     // archive grant can only append a copy. Prove input custody after the batch.
@@ -252,7 +255,8 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
    }
   }
  }
- const response = await createImportOperatorHandler({ database: env.DB, targets: sentryTargets, installationId: key, appOrigin: env.AUTH_ORIGIN,
+ const planId = action==='apply' ? (await request.clone().json<{planId?:unknown}>().catch(()=>null))?.planId : undefined;
+ const response = await createImportOperatorHandler({ database: env.DB, targets: withImportTargets(read,action,planId).options.targets, installationId: key, appOrigin: env.AUTH_ORIGIN,
   ownerEmail: owner.email, ownerPrincipalId: owner.id, namespace: name, destination: doorDestination, format: 'json', limits:read.options.limits, ...source,
   observeReportRows: rows=>{if(source.indexedLineage)reportRows=rows},
   observePlanSnapshot: snapshot=>{witnessed=snapshot},
@@ -269,7 +273,8 @@ export async function importDoorResponse(request: Request, env: ManagedBindings)
  const path = new URL(request.url).pathname;
  const action=path.split('/').at(-1);
  const kid=path.startsWith(grantPrefix)?delegatedToken(request):null;
- const response = path.startsWith(grantPrefix) ? await (kid ? delegatedImport(request,env,kid) : grantResponse(request,env)) : path.startsWith(operatorPrefix) ? await operatorResponse(request, env) : null;
+ const answered = path.startsWith(grantPrefix) ? await (kid ? delegatedImport(request,env,kid) : grantResponse(request,env)) : path.startsWith(operatorPrefix) ? await operatorResponse(request, env) : null;
+ const response = answered && await keptResponse(env.DB,answered,action);
  // Imported issues take short IDs in first-seen order; issues an undo removed release theirs (TEAM-004).
  if (response?.ok && request.method === 'POST' && (action==='apply'||action==='undo')) {
   if (!kid) await ensureShortIds(env.DB);

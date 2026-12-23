@@ -4,6 +4,8 @@ export const memberAddressRequired = 'Source member address required: Sentry ret
  * this table instead of turning identifiers or exception text into sentences. */
 const definitions = {
  native_edit_conflict: [`Records were edited in ${branding.name} after this import.`, 'Native edit conflict; previous imported targets preserved.'],
+ kept_as_edited_here: [`Kept as edited here: it was changed in ${branding.name} after the earlier import, so this import leaves it as it is.`],
+ event_no_longer_kept: [`Kept as it is here: ${branding.name} has since removed this event or erased its text, and an import does not bring that back.`],
  import_superseded: ['Undo a newer import that holds these records first.'],
  job_timestamps_not_recorded: ['This installation did not record import job transition times.'],
  key_metadata_not_provided: ['The trusted key configuration provides no name or creation date.'],

@@ -3,7 +3,8 @@ import { eventId, fingerprint, issueId, projectId, sourceId } from './identity.t
 export const importedAlgorithm=(algorithm:unknown)=>algorithm==='sentry-import-v1'||algorithm==='rollbar-import-v1';
 /** Validate the vendor-qualified lineage in portable native history. */
 export async function validateRollbarTarget(row:any,source:any,data:any) {
- if(Object.keys(source).sort().join()!=='id,organization,project,vendor' || source.organization!=='rollbar' || typeof source.id!=='string' || !source.id || source.id.length>200 || canonical(source)!==row.source)throw new Error('Archive Rollbar source');
+ const {nativeRevision,...named}=source;
+ if(Object.keys(named).sort().join()!=='id,organization,project,vendor' || nativeRevision!==undefined&&(row.kind!=='issue'||!Number.isSafeInteger(nativeRevision)||nativeRevision<2) || source.organization!=='rollbar' || typeof source.id!=='string' || !source.id || source.id.length>200 || canonical(source)!==row.source)throw new Error('Archive Rollbar source');
  const project=projectId(sourceId(source.project));
  let exists=false;
  if(row.kind==='project')exists=source.id===source.project && row.id===project && data.projects.some((p:any)=>p.id===project);

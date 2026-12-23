@@ -168,6 +168,7 @@ export async function delegatedMove({before=false, browser=false}={}) {
   assert.equal(app.relay.length,1,"only the person’s explicit sign-in request reached the recorder");
 
   await refusesEditedUndo(app);
+  await catchesUpCommentedIssue(app);
   await refusesProjectKeyUndo(app);
   await app.adopt(undefined,{revoked:{agents:[],consents:[app.context.consent]}});
   assert.equal((await post(app,'status',fixture,{planId:body.planId})).status,401);
@@ -203,6 +204,27 @@ async function refusesEditedUndo(app) {
  const before=await snapshot(app);
  assert.deepEqual(await post(app,'undo',fixture,body),{status:409,json:{error:'native_edit_conflict'}});
  assert.equal((await json(app,'status',fixture,body)).job.state,'completed');
+ assert.deepEqual(await snapshot(app),before);
+}
+
+/** An agent's newer CSV adds its event to an issue people only commented on; undo gives back the issue with its comment. */
+async function catchesUpCommentedIssue(app) {
+ const fixture={...basic,namespace:'sentry-csv:cedar-noted'};
+ const first=await json(app,'plan',fixture,{uploadId:await upload(app,fixture)});
+ await finish(app,'apply',fixture,{planId:first.planId,reviewedFingerprint:first.fingerprint},'completed');
+ const project=await app.DB.prepare(`SELECT id FROM sentry_import_targets
+  WHERE kind='project' AND json_extract(source,'$.organization')='cedar-noted'`).first('id');
+ const issue=()=>app.DB.prepare('SELECT * FROM issues WHERE project=?').bind(project).first(), {id,revision}=await issue();
+ assert.equal((await app.request(`/api/projects/${project}/issues/${id}/comments`,'POST',{body:'Seen by support',revision})).status,201);
+ const before=await snapshot(app), noted=await issue();
+ const newer={...fixture,bytes:Buffer.concat([basic.bytes,Buffer.from('3aaabbbbccccddddeeeeffff00001111,CHECKOUT-2,checkout,2026-11-29T23:30:00Z,Checkout again,production,error\r\n')])};
+ const plan=await json(app,'plan',newer,{uploadId:await upload(app,newer),catchup:true}), body={planId:plan.planId};
+ assert.deepEqual([plan.rejected,plan.kept],[[],[]]);
+ await finish(app,'apply',newer,{...body,reviewedFingerprint:plan.fingerprint},'completed');
+ const after=await issue();
+ assert.equal(after.count,noted.count+1);assert.ok(after.revision>noted.revision);
+ assert.equal(await app.DB.prepare('SELECT count(*) AS n FROM issue_comments WHERE issue=?').bind(id).first('n'),1);
+ await finish(app,'undo',newer,body,'undone');
  assert.deepEqual(await snapshot(app),before);
 }
 

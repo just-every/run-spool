@@ -20,10 +20,12 @@ export interface Held {
   stored: {id:string; preferences:string|null; known:string|null}[];
   /** Captured events this installation already received live. */
   live: {project:string; id:string; issue:string}[];
+  /** Captured events an earlier part imported that retention or an erasure has since removed; an import never brings them back. */
+  gone: {project:string; id:string}[];
   occupiedProjects: ReadonlySet<string>;
 }
 
-export const nothingHeld: Held = { releases: [], highest: [], events: [], eventStats: [], stored: [], live: [], occupiedProjects:new Set() };
+export const nothingHeld: Held = { releases: [], highest: [], events: [], eventStats: [], stored: [], live: [], gone: [], occupiedProjects:new Set() };
 
 // These lookups start with an exact active target. Its owning plan must belong
 // to this installation and namespace, even when another source imports here.
@@ -68,7 +70,7 @@ const captured = `captured AS (
 export async function heldRecords(db:D1Database,installation:string,namespace:string,records:readonly ParsedRecord[],checkOccupied:boolean,vendor?:'bugsnag'):Promise<Held> {
   const {organization:source}=records[0].payload as any,organization=vendor?source.id:source.slug;
   const keys=captureKeys(records,organization,vendor), scope=[installation,namespace];
-  const [releases,highest,events,eventStats,stored,live,occupied] = await db.batch([
+  const [releases,highest,events,eventStats,stored,live,gone,occupied] = await db.batch([
     db.prepare(`SELECT r.project,r.name,r.seq,r.build,${owned('release','json_array(r.project,r.name)')} AS imported
       FROM json_each(?) k CROSS JOIN releases r WHERE r.project=json_extract(k.value,'$[0]') AND r.name=json_extract(k.value,'$[1]')
       AND ${owned('project','r.project')}`).bind(...scope,keys.releases,...scope),
@@ -87,11 +89,13 @@ export async function heldRecords(db:D1Database,installation:string,namespace:st
       WHERE m.kind='issue' AND m.id=w.id AND (json_type(m.source,'$.preferences')='object' OR json_type(m.source,'$.known')='array')`).bind(keys.issues,...scope),
     db.prepare(`WITH ${captured} SELECT e.project,e.id,e.issue FROM captured k CROSS JOIN events e
       WHERE e.project=k.project AND e.id=k.id AND e.historical=0`).bind(keys.events),
+    db.prepare(`WITH ${captured} SELECT k.project,k.id FROM captured k
+      WHERE NOT EXISTS(SELECT 1 FROM events e WHERE e.project=k.project AND e.id=k.id) AND ${owned('event','json_array(k.project,k.id)')}`).bind(keys.events,...scope),
     db.prepare(`SELECT n.id FROM json_each(?) k CROSS JOIN projects n WHERE n.id=k.value AND ?
       AND NOT ${owned('project','n.id')}`).bind(keys.projects,Number(checkOccupied),...scope),
   ]);
   return {releases:releases.results as unknown as HeldRelease[],highest:highest.results as Held['highest'],events:events.results as HeldEvent[],
-    eventStats:eventStats.results as HeldEventStats[],stored:stored.results as Held['stored'],live:live.results as Held['live'],
+    eventStats:eventStats.results as HeldEventStats[],stored:stored.results as Held['stored'],live:live.results as Held['live'],gone:gone.results as Held['gone'],
     occupiedProjects:new Set((occupied.results as {id:string}[]).map(row=>row.id))};
 }
 

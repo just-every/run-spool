@@ -233,7 +233,7 @@ node scripts/sentry-import.mjs undo --endpoint https://spool.example \
   --session-env SPOOL_OWNER_SESSION --organization example --plan PLAN_ID
 ```
 
-Dry run uploads the exact bytes in SHA-256-checked 64 KiB chunks and returns the plan: its fingerprint, counts, rejected records with reasons, and differences against the organization's previous import. It writes no native records. Apply needs the plan ID and the exact reviewed fingerprint; it repeats bounded requests until the server reports the job `completed`, and repeating it answers the same job. `status` reads the job; `reconcile` re-derives every source ID's disposition (present, or explained with its reason) and the native counts, revisions and values from Spool's data. A newer bundle of an imported organization is a catch-up: add `--catchup` to the dry run; unchanged records stay, changed records it created are proposed as guarded replacements and records gone at source are only listed. One bundle's historical events keep one set of occurrence identities; a different bundle gives fresh ones. Apply and undo check the current owner session in the same SQL transaction as native rows and the Base journal. Undo runs newest import first, in reverse dependency order. Exact full-row fences catch native edits even when a revision number was not advanced; a conflict stops reversal and preserves edits. Restore the conflicting row deliberately or keep the import; never bypass the guard. Settings → **Business imports** lists every import ("approved by" for the owner's own, "approved via Business by" for Business) with an Undo.
+Dry run uploads the exact bytes in SHA-256-checked 64 KiB chunks and returns the plan: its fingerprint, counts, rejected records with reasons, and differences against the organization's previous import. It writes no native records. Apply needs the plan ID and the exact reviewed fingerprint; it repeats bounded requests until the server reports the job `completed`, and repeating it answers the same job. `status` reads the job; `reconcile` re-derives every source ID's disposition (present, explained with its reason, kept as edited here, or mismatched when its row is missing) and the native counts, revisions and values from Spool's data. A newer bundle of an imported organization is a catch-up: add `--catchup` to the dry run; unchanged records stay, changed records it created are proposed as guarded replacements, issues people here decided about are listed under `kept` and [stay as edited here](SENTRY-MOVE-IN.md#what-a-newer-import-changes), and records gone at source are only listed. One bundle's historical events keep one set of occurrence identities; a different bundle gives fresh ones. Apply and undo check the current owner session in the same SQL transaction as native rows and the Base journal. Undo runs newest import first, in reverse dependency order. Exact full-row fences catch native edits even when a revision number was not advanced; a conflict stops reversal and preserves edits. Restore the conflicting row deliberately or keep the import; never bypass the guard. Settings → **Business imports** lists every import ("approved by" for the owner's own, "approved via Business by" for Business) with an Undo.
 
 The current CLI follows the import door's pages and prints one complete result.
 Direct callers of the JSON API should continue a plan's `differences.gone` with
@@ -287,7 +287,10 @@ owner-generated Sentry organization bundle documented above, chunked with
 SHA-256 checks. The parser retains Spool's 2 MiB / 1,000-record limits and
 uses the existing native Sentry mapping. Planning retains private upload/review
 custody and makes no native project, release, issue or event writes. Apply needs
-the exact reviewed fingerprint and the signed owner's approval record.
+the exact reviewed fingerprint and the signed owner's approval record. A bounded
+catch-up under a standing approval still stops as a whole with
+`native_or_mapping_conflict` when it would leave a record as edited here; preview
+and apply that one as the owner.
 
 Reconciliation checks the exported/admitted historical subset against the bundle
 manifest and its omissions, with source-ID dispositions and server-derived native
@@ -383,12 +386,13 @@ for part in BUNDLE_DIR/part-*.json; do
 done
 ```
 
-Review each `.plan` file's `rejected` list. A later part lists the earlier
+Review each `.plan` file's `rejected` list, and `kept` for the records that
+stay as edited here. A later part lists the earlier
 parts' records under `gone`: they are absent from that part, never deleted.
 Each record names the mapping version that reads it, so after a mapping change
 the next catch-up plans every record once more (unchanged native rows are
-rewritten to the same values; rows edited in Spool are kept and listed as
-native-edit conflicts) and a repeat of the same part is a zero-change plan.
+rewritten to the same values; rows people decided about in Spool stay and are
+listed under `kept`) and a repeat of the same part is a zero-change plan.
 Undo runs newest plan first: undo each part's plan from the last to the first
 to remove the whole import.
 
