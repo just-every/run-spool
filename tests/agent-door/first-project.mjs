@@ -242,6 +242,19 @@ async function dryRunReachesNobody(app) {
  assert.deepEqual([basis,cases,examples.map(row=>[row.title,row.better])],['replay',3,
   [['Home page is down','old'],['RangeError: Invalid tide date','same'],['RangeError: Invalid tide date again','same']]]);
  assert.match(examples[1].new,/^One issue, shared with 1 other problem here\. Told someone once at 2026-03-30 23:30 UTC\.$/,'The live rule decided');
+ // What the team decided is replayed too, and a website the project does not list is refused as it is live.
+ const page={platform:'javascript',page:'https://partner.example/tides'},known={...event('2026-03-02T09:00:00Z',9),type:'TideError'};
+ const second=await app.call('spool.projects.dry_run',{project:'checkout',from:'2026-03-01T00:00:00Z',to:'2026-03-31T00:00:00Z',source:'Old tracker',idempotency_key:randomUUID(),cases:[
+  {id:'OLD-4',title:'Came back after a fix',alertTimes:['2026-03-02T09:00:00Z','2026-03-09T09:00:00Z'],decisions:[{at:'2026-03-03T09:00:00Z',action:'resolve'}],events:[known,{...known,at:'2026-03-09T09:00:00Z'}]},
+  {id:'OLD-5',title:'On a partner site',alerts:1,events:[{...event('2026-03-05T09:00:00Z',11),...page}]},
+  {id:'OLD-6',title:'A flood of which one event was kept',count:5000,alerts:1,events:[{...event('2026-03-06T09:00:00Z',13),id:'one'},{...event('2026-03-06T09:00:00Z',13),id:'one'}]},
+ ]},{scope:'spool:projects'});
+ assert.equal(second.isError,false,JSON.stringify(second._meta?.['com.runeditrun/error']));
+ const rows=Object.fromEntries(second.structuredContent.examples.map(row=>[row.case,row]));
+ assert.deepEqual([rows['OLD-4'].better,rows['OLD-4'].alerts.map(alert=>alert.at)],['old',['2026-03-02T09:00:00.000Z']],'The only rule here is about new errors');
+ assert.match(rows['OLD-4'].note,/Spool marked it “came back after it was resolved” at 2026-03-09 09:00 UTC, but no alert rule here passes that on\./);
+ assert.deepEqual([rows['OLD-5'].better,rows['OLD-5'].new],['old','Not kept: it came from https://partner.example, and this project does not accept errors from that website.']);
+ assert.match(rows['OLD-6'].note,/1 event came with an id that was here already\..*Judged on 1 event of 5,000\./);
  assert.deepEqual(await live(),before,'No live row changed');
  await app.schedule(Date.now());
  assert.equal(app.relay.length,sent,'Nobody was told');

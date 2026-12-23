@@ -2907,7 +2907,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "3248087916e54214fd4128f241aa78af39bc16138b56878c098467843e7bf898",
+      "sha256": "2bc37ab2b735e8405550763780acc5e10da2bc418076b9e44dd740fb116d0d24",
       "executable": false
     },
     "docs/agents.md": {
@@ -6487,15 +6487,15 @@
       "executable": false
     },
     "src/domain/dry-run/rehearsal.ts": {
-      "sha256": "faf6413e9bbfd5a6a0800a6e43157bb93708deeb9cca4f9b26b27ae5709ab0fc",
+      "sha256": "19151e2d11cb3ba7f256a1bb5e92c9566bd47506c359d7199803553459bc0bc9",
       "executable": false
     },
     "src/domain/dry-run/report.ts": {
-      "sha256": "3593c3017ec24c64cbbc7851bb07aa2196e37f65cf8dfa2ef54d253becabe35d",
+      "sha256": "1df369817e92ce8515d8927cc7b6da6a7f7af2f649ef87ac594efa600e0ec4f8",
       "executable": false
     },
     "src/domain/dry-run/routes.ts": {
-      "sha256": "d7b51d1dd0a420e31deb3e1303ae6403677ef39a201924915d0746c9e278f84a",
+      "sha256": "8ce6b3a398c8e608af884aea14c776ea5ef1ecccd22f1dc1e1470753d23c0c86",
       "executable": false
     },
     "src/domain/dry-run/scratch.ts": {
@@ -11867,7 +11867,7 @@
       "executable": false
     },
     "tests/agent-door/first-project.mjs": {
-      "sha256": "d1e5d80391c531c585866a4a7fb240b40f590e912ab2b7c3e0c16d5bdfda48b3",
+      "sha256": "9d15fc670880f925a8914cd842053c41562736533a7781607adc33035f4087b0",
       "executable": false
     },
     "tests/agent-door/github-binding.mjs": {

@@ -5,7 +5,7 @@ import type { Outcome, Rehearsed, RehearsedAlert } from './rehearsal';
 
 export type Better = 'old' | 'new' | 'same' | null;
 export type Told = { at: string; why: string; to: string[] };
-export type Compared = { number: number; ref?: string; title: string; kind: string; at: string; old: string; new: string; better: Better; alerts?: Told[]; note?: string; link?: string };
+export type Compared = { number: number; ref?: string; title: string; kind: string; at: string; old: string; new: string; better: Better; with?: string[]; alerts?: Told[]; note?: string; link?: string };
 export type Measure = { label: string; old: string | null; new: string; better: Better };
 export type Report = {
  basis: 'replay'; period: { from: string; to: string }; ran_at: string; source: string; cases: number; headline: string;
@@ -103,14 +103,19 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
  const late = Math.max(0, ...matched?.flatMap(({ at, alert }) => alert ? [alert.at - at] : []) ?? []), waits = sent.some(alert => alert.start !== null);
  const first = seen.reduce((a, b) => b.at < a.at ? b : a), later = seen.find(event => event.environment !== first.environment || event.level !== first.level);
  // A rule about how often needs every event and its time. A few of them prove only that it could have gone off.
- const partial = item.count - repeated > given, possible = waits ? [] : history.frequency.filter(({ metric, threshold }) => metric === 'count' ? item.count / (item.sampled ?? 1) >= threshold : metric !== 'users' || item.count > threshold);
- const untold = partial ? possible : item.sampled ? possible.filter(({ metric }) => metric === 'count') : [];
+ const partial = item.count - repeated > given, possible = waits ? [] : history.frequency.filter(({ metric, threshold }) => metric === 'count' ? item.count >= threshold : metric !== 'users' || item.count > threshold);
+ const untold = partial ? possible : [];
+ // The app dropped the rest, so Spool's limit stays quiet about an error that may well have passed it.
+ const hidden = item.sampled && !waits ? history.frequency.find(({ metric, threshold }) => metric === 'count' && item.count < threshold && item.count / item.sampled! >= threshold) : undefined;
  const straddled = partial || waits ? undefined : history.frequency.find(({ metric, threshold, windowMs }) => metric === 'count' && fullest(seen, windowMs) >= threshold);
- const besideFlood = !partial && !lost.length && seen.some(event => crowded.has(minuteOf(event.at)));
+ // Spool keeps room in a full minute for errors it has not seen, so only a known one is in doubt.
+ const besideFlood = !partial && !lost.length && seen.some(event => crowded.has(minuteOf(event.at)) && result.outcomes.find(other => other.issue === event.issue) !== event);
  const decisions = result.decisions.filter(({ item }) => item === index), unmade = decisions.filter(({ applied }) => !applied);
  const quiet = result.reopened.filter(({ issue, at }) => issues.includes(issue) && !raised.some(alert => alert.at >= at));
  const resolved = decisions.findLast(({ action, applied }) => applied && /^resolve_in/.test(action));
  const unheard = resolved && seen.some(event => event.at > resolved.at) && !raised.some(alert => alert.at > resolved.at);
+ const pressed = decisions.some(({ action, applied, at }) => applied && action === 'resolve' && sent.some(alert => alert.kind === 'regression' && alert.at > at));
+ if (shared.length) row.with = shared.flatMap(other => cases[other].ref ?? []).slice(0, 20);
 
  const notes: string[] = [];
  if (shared.length) notes.push(`Same issue as ${shared.slice(0, 2).map(other => `“${cases[other].title.slice(0, 50)}”`).join(', ')}${shared.length > 2 ? ` and ${shared.length - 2} more` : ''}.`);
@@ -123,21 +128,23 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
  else if (waits) notes.push('An alert about how often something happens goes out when its window ends, not when the limit is passed.');
  for (const { at } of quiet) notes.push(`Its archive ended at ${moment(at)}. Spool put it back on the list of open issues and told nobody.`);
  if (unheard) notes.push('It came back after your team resolved it, and Spool told nobody: for an issue resolved in a release it waits for a later one.');
+ if (pressed) notes.push('The alert about its return counts on someone pressing Resolve in Spool. If a script or agent resolves it without saying how, a return in the same release tells nobody.');
  if (unmade.length) notes.push(`Your team had ${unmade.some(({ action }) => action.startsWith('archive')) ? 'silenced' : 'dealt with'} it before the first event given here. Spool starts without that, unless an import brings it.`);
+ if (missed) for (const { kind, at } of result.unrouted.filter(alert => seen.some(event => event.event === alert.event)).slice(0, 2)) notes.push(`Spool marked it “${reasons[kind] ?? kind}” at ${moment(at)}, but no alert rule here passes that on.`);
  if (sent.length && held.length) notes.push(`Quiet hours held ${n(held.length, 'more alert')}.`);
  if (!sent.length && !held.length && !shared.length && issues.length === 1 && later) notes.push(`Spool decides once whether an issue is new, at its first event (${first.environment}, ${first.level}). The later ones (${later.environment}, ${later.level}) told nobody.`);
  if (!sent.length && earlier && shared.length) notes.push(`Spool had already told someone about that issue at ${moment(earlier.at)}.`);
  if (lost.length) notes.push(`${total(lost).toLocaleString('en')} of ${n(given, 'event')} not kept${refusal(lost[0].reason) ? `: ${refusal(lost[0].reason)}` : ''}.`);
  if (repeated) notes.push(`${n(repeated, 'event')} came with an id that was here already. Spool keeps an id once.`);
  if (straddled) notes.push(`Spool counts in fixed windows of ${minutes(straddled.windowMs)}. These events fell across two of them, so neither reached ${limit(straddled)}.`);
- if (item.sampled) notes.push(`The app sent about ${Math.round(item.sampled * 100)}% of its events, so this happened about ${Math.round(item.count / item.sampled).toLocaleString('en')} times. A limit in Spool counts only the events it receives.`);
+ if (item.sampled) notes.push(`The app sent about ${Math.round(item.sampled * 100)}% of its events, so this happened about ${Math.round(item.count / item.sampled).toLocaleString('en')} times. ${hidden ? `Spool counts only the events it receives, so ${limit(hidden)} stays quiet though the error may have passed that limit.` : 'A limit in Spool counts only the events it receives.'}`);
  if (partial) notes.push(`Judged on ${n(given, 'event')} of ${item.count.toLocaleString('en')}.`);
- if (untold.length) notes.push(`Whether ${untold.map(limit).join(' or ')} would have gone off cannot be known ${partial ? 'without the times of the others' : 'from a sample'}.`);
+ if (untold.length) notes.push(`Whether ${untold.map(limit).join(' or ')} would have gone off cannot be known without the times of the others.`);
  if (besideFlood) notes.push('It came in the same minute as a flood of other errors, of which only a few were given. Spool refuses known errors in a minute that is over its limit, so it may have lost this one.');
  if (notes.length) row.note = notes.join(' ');
 
  if (moved || lost.length) row.better = 'old';
- else if (told === undefined || untold.length || besideFlood) row.better = null;
+ else if (told === undefined || untold.length || hidden || besideFlood) row.better = null;
  else if (missed) row.better = partial || earlier && shared.length ? null : 'old';
  else if (late > 60000) row.better = 'old';
  // More alerts may be news or noise, and so may a split. Only the owner can say.
@@ -172,8 +179,9 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
  const crowded = new Set(cases.flatMap((item, index) => item.count - total(outcomes[index]) >= minuteBudget ? outcomes[index].map(event => minuteOf(event.at)) : []));
  const judged = cases.map((item, index) => judge(item, outcomes[index], result, members, crowded, index, history));
  rankJoined(judged, source);
- const rank = ({ item, row, issues }: Judged) => row.better === 'old' ? item.alerts ? 0 : 1 : row.better === null ? issues.length ? 2 : 3 : row.better === 'new' ? 4 : row.note || issues.length > 1 ? 5 : 6;
- judged.sort((a, b) => rank(a) - rank(b) || Number(!!a.sent.length) - Number(!!b.sent.length) || (b.item.alerts ?? 0) - (a.item.alerts ?? 0) || b.item.count - a.item.count);
+ // Worst first: an alert the old service sent and Spool did not, then one Spool sent later or for less.
+ const rank = ({ item, row, issues, sent }: Judged) => row.better === 'old' ? item.alerts ? sent.length ? 1 : 0 : 2 : row.better === null ? issues.length ? 3 : 4 : row.better === 'new' ? 5 : row.note || issues.length > 1 ? 6 : 7;
+ judged.sort((a, b) => rank(a) - rank(b) || (b.item.alerts ?? 0) - (a.item.alerts ?? 0) || b.item.count - a.item.count);
 
  const comparable = judged.filter(({ item, given }) => item.kind !== 'error' || given);
  const known = comparable.filter(({ item }) => item.alerts !== undefined);

@@ -30,8 +30,8 @@ export type Outcome = {
  environment: string | null; level: string | null; place: string | null; column: number | null; framed: number;
 };
 export type RehearsedAlert = { issue: string; kind: string; at: number; event: string | null; start: number | null; held: number; rules: string[] };
-/** `reopened` is each archive that ended by itself. */
-export type Rehearsed = { outcomes: Outcome[]; alerts: RehearsedAlert[]; decisions: Decided[]; reopened: { issue: string; at: number }[] };
+/** `reopened` is each archive that ended by itself, and `unrouted` each alert no rule passed on. */
+export type Rehearsed = { outcomes: Outcome[]; alerts: RehearsedAlert[]; unrouted: { kind: string; at: number; event: string | null }[]; decisions: Decided[]; reopened: { issue: string; at: number }[] };
 
 // The scratch copy admits one invented key, which no real app has.
 const key = 'dry-run';
@@ -142,6 +142,8 @@ export async function finishRehearsal(storage: DurableObjectStorage, run: Rehear
  await closeWindows(storage, env, run.to);
  return {
   decisions: storage.sql.exec<Decided>('SELECT * FROM dry_run_decisions ORDER BY rowid').toArray(),
+  unrouted: storage.sql.exec<{ kind: string; at: number; event: string | null }>(`SELECT kind,created at,json_extract(payload,'$.trigger.event') event FROM alerts a
+   WHERE NOT EXISTS(SELECT 1 FROM alert_intents i WHERE i.alert_id=a.id) ORDER BY created`).toArray(),
   reopened: storage.sql.exec<{ issue: string; at: number }>("SELECT issue,ended at FROM issue_suppressions WHERE state='expired' ORDER BY ended").toArray(),
   outcomes: storage.sql.exec<Outcome>('SELECT * FROM dry_run_outcomes ORDER BY rowid').toArray(),
   // An alert counts once a rule that is on has picked it up, however many places it goes to.

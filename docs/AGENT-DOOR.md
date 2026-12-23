@@ -152,6 +152,12 @@ same way. Give `alertTimes` when you know them: a rule about how often an error
 happens sends when its window ends, which can be later than the old service did.
 An alert that the project's quiet hours hold counts as not sent.
 
+A Sentry export does not say when Sentry alerted. Work it out from its alert rules
+and each issue's first event, `set_regression` and `set_escalating`, and tell the owner
+that you did. Leave `alerts` out where you cannot. When Spool joins problems, `with`
+names the others. The `examples` are the 12 worst cases, `others` the next 100 without
+their notes, and `unlisted` counts the rest: the page has them all.
+
 An export often holds a few events of an error that happened often. Give its full
 `count`. When you know when the others happened, give one event with `times`, `until`
 and `people`. Do not guess: without them the answer says what a rule about how often
