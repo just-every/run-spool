@@ -22,7 +22,7 @@ init({ endpoint: 'https://spool.example.com', project: 'web-app', ingestKey: 'YO
   release: 'web@1.4.0', build: 'b1907' });
 ```
 
-`init` installs once and captures uncaught errors and unhandled promise rejections. Spool must allow your page's exact origin: add it in first run, in Settings or on the project's **Connect** page. Other calls:
+`init` installs once and captures uncaught errors and unhandled promise rejections. Spool must allow your page's exact origin: add it in first run, in Settings or on the project's **Capture** page. Other calls:
 
 ```js
 import { captureException, breadcrumb } from '@just-every/spool';

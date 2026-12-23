@@ -146,7 +146,7 @@ See [supported languages](SUPPORTED-LANGUAGES.md) for the exact native/Sentry Py
 
 ### Use a browser loader tag
 
-For an existing Sentry Loader Script installation, open **Settings → Project keys → Details** for its capture key. Set the shipped SDK version, tracing sample rate, replay session/error sample rates and feedback option there. All three rates start at zero and feedback starts off; choose any higher rate explicitly. Paste that key's public DSN client key into the unsaved tag field to fill:
+For an existing Sentry Loader Script installation, open **Settings → Projects & keys → Details** for its capture key. Set the shipped SDK version, tracing sample rate, replay session/error sample rates and feedback option there. All three rates start at zero and feedback starts off; choose any higher rate explicitly. Paste that key's public DSN client key into the unsaved tag field to fill:
 
 ```html
 <script src="https://YOUR_SPOOL_ORIGIN/sdk/YOUR_INGEST_KEY.min.js" crossorigin="anonymous"></script>
