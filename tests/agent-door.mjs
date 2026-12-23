@@ -145,8 +145,15 @@ try{
  assert.equal(deploymentResource.error?.data?.capability,'resources');
  assert.equal(done(await app.call('spool.deployments.read',{project})).rows.find(row=>row.id===deployment.id).manifest.commitSha,'b'.repeat(40),'An observed deployment reads back as a recorded fact through its native tool');
  await app.adopt(heldPolicy());
- const held=await app.call('spool.issues.update',{project,issue,state:'suppressed',revision:packet.issue.revision,idempotency_key:randomUUID()});
- const pending=held._meta?.['com.runeditrun/approval']??held._meta?.['com.runeditrun/error']?.approval;assert.ok(pending?.id,JSON.stringify(held));
+ const hold=async()=>{const held=await app.call('spool.issues.update',{project,issue,state:'suppressed',revision:packet.issue.revision,idempotency_key:randomUUID()}),request=held._meta?.['com.runeditrun/approval']??held._meta?.['com.runeditrun/error']?.approval;assert.ok(request?.id,JSON.stringify(held));return request;};
+ // The policy section says how many waiting requests a change cancels; afterwards the page names those to ask for again.
+ const agentsPage=async()=>(await app.request('/agents')).text(),voidedRequest=await hold();
+ assert.match(await agentsPage(),/data-waiting-approvals="1">1 request is waiting for approval\. Changing the policy in Business cancels it: the agent must ask again\./);
+ await app.adopt(heldPolicy());
+ const voidedPage=await agentsPage();assert.ok(!voidedPage.includes('data-waiting-approvals')&&!voidedPage.includes('id="approvals-title"'));
+ assert.ok(voidedPage.indexOf(`data-approval-id="${voidedRequest.id}"`)>voidedPage.indexOf('To be asked for again')&&voidedPage.includes('To be asked for again'));
+ const pending=await hold();
+ const askedAgain=await agentsPage();assert.ok(askedAgain.includes(`data-approval-id="${pending.id}"`)&&!askedAgain.includes('To be asked for again'),'A request asked again replaces the voided one');
  assert.deepEqual(await app.json(`/api/projects/${project}/issues`),before);
  await screens.capture('approval-pending','/agents/approvals/'+pending.id,'Agent door conformance');
  await screens.capture('agents-pending','/agents','Agent door conformance');
