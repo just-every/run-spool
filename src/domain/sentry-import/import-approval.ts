@@ -25,7 +25,7 @@ const count = (n: number, one: string, many = one + 's') => `${n.toLocaleString(
 function contents({ plan }: Readonly<DoorSnapshot>) {
  const native = plan.entries.flatMap(entry => entry.effects.map(effect => ({ kind: effect.targetKind, value: (effect.value as any).native })));
  const of = (kind: string) => native.filter(item => item.kind === kind).map(item => item.value);
- const proposals = (kind: string) => of('import-proposal').filter(item => item.kind === kind).map(item => ({ ...JSON.parse(item.payload), id: item.id }));
+ const proposals = (kind: string) => of('import-proposal').filter(item => item.kind === kind).map(item => ({ ...JSON.parse(item.payload), id: item.id, project: item.project }));
  const members = proposals('member'), joining = members.filter(item => item.directory?.state === 'active');
  const projects = [...new Set([...of('project').map(item => item.id), ...[...of('issue'), ...of('event')].map(item => item.project)])].sort() as string[];
  return { of, proposals, members, joining, projects };
@@ -38,13 +38,19 @@ const circle = (owner: string, projects: string[], changed: string[]): D1Sql => 
     WHERE g.member=m.id AND g.project IN (SELECT value FROM json_each(?)))) ORDER BY m.id`,
  params: [owner, JSON.stringify(changed), JSON.stringify(projects)],
 });
+/** Service accounts whose agent keys read one of these projects. */
+const services = (projects: string[]): D1Sql => ({
+ sql: `FROM spool_service_accounts a WHERE a.state='active' AND EXISTS(SELECT 1 FROM spool_service_scopes s WHERE s.service=a.id AND s.kind='agent' AND s.project IN (SELECT value FROM json_each(?))) ORDER BY a.id`,
+ params: [JSON.stringify(projects)],
+});
 /** What the yes is about: the reviewed file, its effects and everyone who can read them. `guard` holds the readers to that until each write. */
 export async function heldImport(db: ImportDatabase, owner: string, snapshot: Readonly<DoorSnapshot>, effects: string): Promise<HeldImport> {
- const { projects, members } = contents(snapshot), readers = circle(owner, projects, members.map(item => item.id));
- const now = `(SELECT json_group_array(id) FROM (SELECT m.id ${readers.sql}))`;
- const ids = (await db.prepare(`SELECT ${now} AS ids`).bind(...readers.params!).first<{ ids: string }>())!.ids;
+ const { projects, members } = contents(snapshot), readers = circle(owner, projects, members.map(item => item.id)), keys = services(projects);
+ const now = `json_array((SELECT json_group_array(id) FROM (SELECT m.id ${readers.sql})),(SELECT json_group_array(id) FROM (SELECT a.id ${keys.sql})))`;
+ const params = [...readers.params!, ...keys.params!];
+ const ids = (await db.prepare(`SELECT ${now} AS ids`).bind(...params).first<{ ids: string }>())!.ids;
  return { args: { import: snapshot.id, fingerprint: snapshot.plan.fingerprint, projects, readers: sha256(canonicalJson([effects, ids])) },
-  guard: { sql: `${now}=?`, params: [...readers.params!, ids] } };
+  guard: { sql: `${now}=?`, params: [...params, ids] } };
 }
 
 async function reviewed(db: D1Database, args: Record<string, unknown>) {
@@ -77,19 +83,24 @@ async function describe(db: D1Database, args: Record<string, unknown>) {
   .bind(JSON.stringify(members.map(item => item.id))).all<{ member: string }>()).results.map(row => row.member));
  const reading = joining.filter(item => item.role !== 'billing'), billing = joining.filter(item => item.role === 'billing');
  const leaving = members.filter(item => item.directory && item.directory.state !== 'active' && waiting.has(item.id));
- const rules = proposals('alert').map(item => scrub(String(item.name)));
+ const rules = proposals('alert').map(item => scrub(String(item.name)) + (names.has(item.project) ? ` (${names.get(item.project)})` : ''));
+ const readable = services(projects);
+ const keys = (await db.prepare(`SELECT a.name ${readable.sql}`).bind(...readable.params!).all<{ name: string }>()).results.map(row => scrub(row.name));
  const kept = plan.entries.filter(entry => entry.source.kind === 'issues' && changedHere(entry.rejection)).length;
  return {
   target: { id: snapshot.id, name: `${trackerOf(plan.mappingVersion)} ${namespace.slice(namespace.indexOf(':') + 1)}` },
   items: [
    `Bring in ${count(of('issue').length, 'error')} with ${count(of('event').length, 'saved occurrence')}${projects.length ? `, in ${count(projects.length, 'project')}: ${listed(projects.map(id => names.get(id) ?? id))}` : ''}`,
    ...kept ? [`${count(kept, 'error')} your team decided about ${kept === 1 ? 'stays' : 'stay'} as edited here`] : [],
+   'Saved errors can hold details of your customers, such as names and addresses',
    `Can be read by ${already.length ? `${owner.display_name} (owner) and ${people(already)}` : `${owner.display_name} (owner)`}`,
-   ...reading.length ? [`These people can sign in and read the projects they had: ${people(reading)}`] : [],
+   ...keys.length ? [`Can be read with the keys of these service accounts: ${listed(keys)}`] : [],
+   ...reading.length ? [`These people can also sign in and read the projects they had: ${people(reading)}. No mail goes to them`] : [],
    ...billing.length ? [`These people can sign in for billing and read no errors: ${people(billing)}`] : [],
    ...leaving.length ? [`These people can no longer sign in: ${people(leaving)}`] : [],
    rules.length ? `No alert rule comes on. ${count(rules.length, 'rule')} ${rules.length === 1 ? 'arrives' : 'arrive'} switched off: ${listed(rules)}. You switch them on in Settings` : 'No alert rule comes on',
-   'This yes covers every step of this one import. Another file, or a change in who can read it, is asked again',
+   'This yes covers every step of this one import, until this request runs out. Another file, a changed policy or a change in who can read it is asked again',
+   'You can undo the import in Settings, Data & archive, Business imports',
   ],
  };
 }
