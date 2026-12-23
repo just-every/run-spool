@@ -780,6 +780,12 @@
       "name": "0136_dry_runs.sql",
       "sha256": "191b8eccc0701bf768775ddc58fc5899f1e6389f61f576b47f4320ce0f6d4dd7",
       "sql": "-- What Spool would have done with another error tracker's history, kept so its\n-- page stays readable. Nothing live reads or counts this table.\nCREATE TABLE dry_runs (\n id TEXT PRIMARY KEY,\n project TEXT NOT NULL REFERENCES projects(id),\n created INTEGER NOT NULL,\n report TEXT NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0137_returning_error_reserve.sql",
+      "sha256": "92e2cef31d53c3937afbb80231f982442feee8aa4059976936061e10bcd3995e",
+      "sql": "-- A resolved error that returns in a burst of another one shares the 20\n-- occurrences kept for errors never seen before.\nDROP TRIGGER minute_capacity;\nCREATE TRIGGER minute_capacity BEFORE INSERT ON events WHEN NEW.historical=0 AND (SELECT COUNT(*) FROM events WHERE project=NEW.project AND historical=0 AND received>=CAST(NEW.received/60000 AS INTEGER)*60000)>=CASE WHEN EXISTS(SELECT 1 FROM issues WHERE id=NEW.issue AND (count=0 OR state='resolved')) THEN 140 ELSE 120 END BEGIN SELECT RAISE(ABORT,'minute_budget'); END;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -220,6 +220,15 @@ migrationFile=resolve(temporary,'all-migrations.sql');await writeFile(migrationF
   const surfaced=await unseen('unseen-first');assert.equal(surfaced.status,201,'an unseen error is kept during a flood of a known one');
   assert.notEqual((await surfaced.json()).issue,budgetGroups[0].id);
   const repeated=await unseen('unseen-again');assert.equal(repeated.status,429);assert.equal((await repeated.json()).reason,'minute_budget');
+  // A resolved error uses the same room to return, and its repeats do not.
+  const fault=(await json('/api/projects/budget/issues')).find(g=>g.id!==budgetGroups[0].id);
+  await json('/api/projects/budget/issues/'+fault.id,'PATCH',{state:'resolved',revision:fault.revision,resolution:'current'});
+  assert.equal((await unseen('returned-same-release')).status,429,'the release it was fixed in does not bring it back');
+  const fixed=(await json('/api/projects/budget/issues')).find(g=>g.id===fault.id);
+  await json('/api/projects/budget/issues/'+fault.id,'PATCH',{state:'resolved',revision:fixed.revision,resolution:'plain'});
+  assert.equal((await unseen('returned')).status,201,'a resolved error that returns is kept during a flood');
+  assert.equal((await json('/api/projects/budget/issues')).find(g=>g.id===fault.id).state,'open');
+  assert.equal((await unseen('returned-again')).status,429);
  }finally{if(!process.argv.includes('--probe-request-path'))await json('/__fixture/clock','POST',{now:null});}
  const older=await json('/api/ingest/web','POST',{...event,eventId:'retention-old',message:'RETENTION_OLD_CONTEXT',frames:[{...event.frames[0],function:'retentionCase'}]},auth);await new Promise(r=>setTimeout(r,20));const retentionCutoff=Date.now();await new Promise(r=>setTimeout(r,20));await json('/api/ingest/web','POST',{...event,eventId:'retention-new',message:'RETAINED_NEW_CONTEXT',frames:[{...event.frames[0],function:'retentionCase'}]},auth);
  await json('/api/ingest/web','POST',{...event,eventId:'long-title',message:'x'.repeat(1000),frames:[{...event.frames[0],function:'longTitle'}]},auth);

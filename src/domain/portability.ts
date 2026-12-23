@@ -1,5 +1,5 @@
 import { beforeDelegation, delegationMigration } from './fixes/archive';
-import { beforeUnseenReserve, unseenReserveMigration } from './capture-reserve';
+import { beforeReserve, returningReserveMigration, unseenReserveMigration } from './capture-reserve';
 import { businessOpenMigrations, beforeBusinessOpenObjects } from './business-open-archive';
 import { alertWorkMigrations,beforeAlertWorkObjects,boundedReadTables } from './alerts/archive-work-compat';
 import { predatesStampIndex, previousStampGroupingObjects, stampGroupingMigration } from './grouping/stamp';
@@ -313,11 +313,11 @@ for(const later of laterTables)later.migrations.push(qualificationMigration);
 laterTables.unshift({tables:[],migrations:[qualificationMigration]});
 // 0136 adds only the excluded dry_runs table.
 const dryRunMigration = '0136_dry_runs.sql';
-for (const migration of [...businessOpenMigrations,delegationMigration,unseenReserveMigration,dryRunMigration]) {
+for (const migration of [...businessOpenMigrations,delegationMigration,unseenReserveMigration,dryRunMigration,returningReserveMigration]) {
  for (const later of laterTables) later.migrations.push(migration);
  laterTables.unshift({tables:[],migrations:[migration]});
 }
-const sameTableMigrations=[...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration,sealMigration,installerGrantMigration,effectHeadMigration,qualificationMigration,...businessOpenMigrations,delegationMigration,unseenReserveMigration,dryRunMigration];
+const sameTableMigrations=[...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration,sealMigration,installerGrantMigration,effectHeadMigration,qualificationMigration,...businessOpenMigrations,delegationMigration,unseenReserveMigration,dryRunMigration,returningReserveMigration];
 // Grant rows stay local. Previous archives also lack the behaviors added to the shared tables.
 const installerGrantObjects=new Set(['spool_installer_native_ended','spool_installer_agent_ended','spool_installer_archive_authority_guard']);
 function beforeInstallerGrantObjects(objects:any[],manifest:any) {
@@ -407,7 +407,7 @@ async function earlierManifest(db: D1Database, manifest: any) {
   beforeInstallerGrantObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
  const previousQualificationInventory=Array.isArray(product.schemaObjects) &&
   beforeReceiverQualificationObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
- const previousReserveInventory=Array.isArray(product.schemaObjects) && beforeUnseenReserve(current.schemaObjects,product)!==current.schemaObjects;
+ const previousReserveInventory=Array.isArray(product.schemaObjects) && beforeReserve(current.schemaObjects,product)!==current.schemaObjects;
  const previousFixInventory=Array.isArray(product.schemaObjects) && beforeDelegation(current.schemaObjects,product).length!==current.schemaObjects.length;
  const previousOpenInventory=Array.isArray(product.schemaObjects) &&
   beforeBusinessOpenObjects(current.schemaObjects,product).length!==current.schemaObjects.length;
@@ -439,7 +439,7 @@ async function earlierManifest(db: D1Database, manifest: any) {
   const previousObjects = reviewOnly || sameTables ? current.schemaObjects : beforeSentryRosterObjects(beforeProjectMetricObjects(previousRelayPrivacyObjects(previousNativeSymbolObjects(current.schemaObjects,manifest),manifest),manifest),manifest);
   const installerObjects=beforeInstallerGrantObjects(beforeImportLineageObjects(beforeOwnerMailboxObjects(beforeAlertWorkObjects(previousStampGroupingObjects(previousKeyMetadataObjects(
    previousMemberIdentityObjects(previousObjects,manifest),manifest),manifest),manifest),manifest),manifest),manifest);
-  const earlierObjects=beforeUnseenReserve(beforeDelegation(beforeBusinessOpenObjects(beforeReceiverQualificationObjects(installerObjects,manifest),manifest),manifest),manifest);
+  const earlierObjects=beforeReserve(beforeDelegation(beforeBusinessOpenObjects(beforeReceiverQualificationObjects(installerObjects,manifest),manifest),manifest),manifest);
   const earlierSchema = await schemaIdentityOf(earlier, earlierObjects);
   // The CLI and native test runtime can preserve different SQL comments.
   // Compare complete object identities with Base's SQLite token normalization.

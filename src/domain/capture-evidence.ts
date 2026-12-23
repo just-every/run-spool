@@ -1,6 +1,7 @@
 import { diagnose } from './artifacts';
 import { captureGrouping } from './bundle-grouping';
 import { prepareRelease } from './releases/admission';
+import { regressionSql } from './releases/order';
 import { readGroupingPolicy } from './grouping/policy';
 import { hash, normalize, scrub, type Envelope } from './privacy';
 
@@ -16,10 +17,19 @@ async function captureEvidence(db: D1Database, project: string, input: Envelope,
  const identity=await captureIdentity(db,project,input,clean);
  return {...identity,diagnosis:JSON.stringify(await diagnose(db,project,identity.event))};
 }
-/** Whether this capture would be the first occurrence of its issue. */
-export async function unseenError(db:D1Database,project:string,input:Envelope,clean=scrub) {
+/** Whether this capture may use the places a flood leaves: the first occurrence of its
+ * issue, or one that reopens a resolved issue. The next one finds the issue open. */
+export async function reservedCapture(db:D1Database,project:string,input:Envelope,sentryIntake:boolean,clean=scrub) {
  const {issue}=await captureIdentity(db,project,input,clean);
- return !await db.prepare('SELECT 1 FROM issues WHERE id=? AND count>0').bind(issue).first();
+ const held=await db.prepare('SELECT count,state FROM issues WHERE id=?').bind(issue).first<{count:number;state:string}>();
+ if(!held?.count)return true;
+ if(held.state!=='resolved')return false;
+ const release=await prepareRelease(db,project,input,sentryIntake,false);
+ if(release.refusal)return false;
+ // The event is not stored yet, and it may name a release that admission has still to create.
+ return !!await db.prepare(`WITH incoming AS (SELECT ?2 project,?3 "release",(SELECT seq FROM releases WHERE project=?2 AND name=?3) release_seq,?4 payload)
+  SELECT 1 FROM issues i,incoming WHERE i.id=?1 AND (incoming.release<>'' AND incoming.release_seq IS NULL OR ${regressionSql()})`)
+  .bind(issue,project,release.event!.release,sentryIntake&&input.sentry?'{"sentry":{}}':'{}').first();
 }
 type CaptureReady = {
  evidence:Awaited<ReturnType<typeof captureEvidence>>;

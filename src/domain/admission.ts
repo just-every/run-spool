@@ -13,8 +13,8 @@ import { inboundDomainFences, type DomainDecision } from './filters/domains';
 import type { InboundPolicy } from './filters/types';
 import { policyMatch, matchArgs } from './suppression/policy-match';
 import { normalize, scrub, type Envelope } from './privacy';
-import { prepareCapture, unseenError, type CapturePlan } from './capture-evidence';
-import { minuteBudget, unseenReserve } from './capture-reserve';
+import { prepareCapture, reservedCapture, type CapturePlan } from './capture-evidence';
+import { minuteBudget, minuteReserve } from './capture-reserve';
 import type { AlertEnvironment } from './alerts/types';
 import { ingestOrigin } from './origins';
 import { admissionAlerts, receivedAtSql } from './alerts/admission';
@@ -107,7 +107,7 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
      LEFT JOIN events e ON e.project=?1 AND e.id=?2`,project,event.eventId,Math.floor((scope.at??Date.now())/60000)*60000)
      .first<{digest:string|null;issue:string|null;total:number;spent:number}>())!;
     if(precheck.digest!==null)return await duplicate(precheck);
-    if(precheck.total>=minuteBudget&&(precheck.spent>=minuteBudget+unseenReserve||!await unseenError(db,project,event,clean))){await record('rate_limited');c.header('Retry-After','60');return c.json({outcome:'dropped',reason:'minute_budget',retryAfter:60},429)}
+    if(precheck.total>=minuteBudget&&(precheck.spent>=minuteBudget+minuteReserve||!await reservedCapture(db,project,event,sentryIntake,clean))){await record('rate_limited');c.header('Retry-After','60');return c.json({outcome:'dropped',reason:'minute_budget',retryAfter:60},429)}
     const planned=preScrubbed?.planCapture;
     const prepared=planned ? await planned(project,event).then(plan=>'refusal' in plan?plan:{...plan,jobs:[releasePolicyFence(db,project,plan.policyRevision)]})
       : await prepareCapture(db,project,event,sentryIntake,clean,scope.at);
