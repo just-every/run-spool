@@ -58,9 +58,9 @@ try {
     await app.close();app=await alertRuntime(inbox,{mail:'rer'});
     const page=await browser.newPage({viewport:{width,height:900},extraHTTPHeaders:{'CF-Connecting-IP':width===1440?'192.0.2.50':'192.0.2.51'}});
     await page.goto(app.origin+'/signin?login_hint='+encodeURIComponent('james@spool.example'));
-    assert.equal(await page.getByRole('textbox',{name:'Owner email'}).inputValue(),'james@spool.example');
+    assert.equal(await page.getByRole('textbox',{name:'Email address'}).inputValue(),'james@spool.example');
     await page.screenshot({path:resolve(process.env.SPOOL_SHOTS,`login-hint-${width}.png`),fullPage:true});
-    await page.getByRole('textbox',{name:'Owner email'}).fill(testOwner);
+    await page.getByRole('textbox',{name:'Email address'}).fill(testOwner);
     await page.getByRole('button',{name:'Send sign-in link',exact:true}).click();await page.getByRole('status').waitFor();
     await page.screenshot({path:resolve(process.env.SPOOL_SHOTS,`signin-requested-${width}.png`),fullPage:true});
     await page.goto(app.origin+'/signin?login_hint='+encodeURIComponent(testOwner));inbox.mailStatuses.push(401);

@@ -41,7 +41,7 @@ try {
    });
    assert.equal(unauthenticated.status(), 401, 'a signed-out project upload is refused');
    assert.equal((await page.goto(entry.href)).status(), 200);
-   const email = page.getByRole('textbox', {name:'Owner email', exact:true});
+   const email = page.getByRole('textbox', {name:'Email address', exact:true});
    assert.equal(await email.inputValue(), testOwner, 'the declared sign-in page prefills the owner');
    assert.equal(await email.isEditable(), true);
    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
