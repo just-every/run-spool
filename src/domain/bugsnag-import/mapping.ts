@@ -6,7 +6,8 @@ import type { Held } from '../sentry-import/release-order';
 import { mappingVersion } from './source';
 import { nativeFrames, nativeStackReason } from './native';
 import { bugsnagKeys, groupingHashKeys, snoozeDetails } from './known';
-const states:Record<string,string>={open:'unresolved',fixed:'resolved',ignored:'ignored',snoozed:'ignored'};
+// Bugsnag's workflow states between open and fixed are still open work here.
+const states:Record<string,string>={open:'unresolved','in progress':'unresolved',for_review:'unresolved',fixed:'resolved',ignored:'ignored',snoozed:'ignored'};
 /** Vendor fields in the shape the shared inert native graph reads. */
 export function translateRecords(bundle:SourceBundle):Map<string,SourceRecord> {
  const translated=new Map<string,SourceRecord>();

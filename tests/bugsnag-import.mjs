@@ -192,7 +192,7 @@ export async function bugsnagKnownErrors(){
    rows('errors').push({...error,id,error_class:id+'Error',status,...extra});
    rows('events').push({...event,id:id+'-event',error_id:id,exceptions:[{errorClass:id+'Error',message:'Failed',stacktrace:[{file:`src/${id}.ts`,method:'run',line_number:7,column_number:'2',in_project:true,code:{6:'before()',7:'  '+source[id],8:'after()'}}]}]});
   };
-  add('cart','open');add('ads','ignored');add('sync','fixed');add('login','open');
+  add('cart','open');add('ads','ignored');add('sync','fixed');add('login','in progress');
   add('push','snoozed',{reopen_rules:{reopen_if:'n_additional_occurrences',occurrence_threshold:152,additional_occurrences:40}});
   rows('releases').push({...release,id:'web-next',app_version:'1.1.0',release_time:'2026-06-01T18:00:00Z'});
   const file=join(scratch,'known.json'),cli=(action,...args)=>bugsnagImportCli([action,'--endpoint',origin,'--session-env','SPOOL_BUGSNAG_KNOWN_SESSION',...args]);
