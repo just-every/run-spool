@@ -62,7 +62,12 @@ export async function repairRecurrence(inbox) {
   assert.equal(timeline.delivery.code,'mail_development','accepted local mail is labelled as development suppression');
   assert.equal((await app.db.prepare('SELECT receipt FROM alert_mail_jobs WHERE id=?').bind(delivery.id).first()).receipt,null,'suppressed local mail has no provider receipt');
 
-  const attention=async()=>(await app.json(followUp)).rows.filter(row=>row.source==='alert'&&row.source_id===delivery.id);
+  // The item stays recorded and tells the alternate, but an alert that arrived is not listed as an open matter.
+  const listed=async()=>(await app.json(followUp)).rows.filter(row=>row.source==='alert'&&row.source_id===delivery.id);
+  const all=async(sql,...values)=>(await app.db.prepare(sql).bind(...values).all()).results;
+  const attention=()=>all("SELECT * FROM follow_up_attention WHERE project='web' AND source='alert' AND source_id=?",delivery.id)
+   .then(rows=>Promise.all(rows.map(async row=>({...row,notices:await Promise.all((await all('SELECT id,destination,channel,state,attempts,code FROM follow_up_notices WHERE attention=?',row.id))
+    .map(async notice=>({...notice,log:await all('SELECT number,state,code FROM follow_up_attempts WHERE notice=? ORDER BY number',notice.id)})))}))));
   const audit=async()=>(await app.json('/api/audit/export')).rows.filter(row=>row.action==='automation.follow_up');
   const due=delivery.created+24*60*60*1000;
   await app.json(followUp+'/alternate','PUT',{destination:'mail-v1',channel:'mail'});
@@ -82,6 +87,10 @@ export async function repairRecurrence(inbox) {
   assert.equal(notice.attempts,1);
   assert.equal(notice.log.length,1);
   assert.deepEqual([notice.log[0].state,notice.log[0].code],['completed','suppressed_locally']);
+  assert.deepEqual(await listed(),[]);
+  await app.db.prepare("INSERT INTO alert_provider_events(event_id,project,delivery_id,type,state,occurred_at,provenance) VALUES('bounced-later','web',?,'bounce','bounced',?,'fixture')").bind(delivery.id,due).run();
+  assert.equal((await listed()).length,1,'a mail that bounced after all is listed');
+  await app.db.prepare("DELETE FROM alert_provider_events WHERE event_id='bounced-later'").run();
   const created=(await audit()).filter(fact=>!before.some(previous=>previous.id===fact.id));
   assert.equal(created.length,1,'the due recurrence commits exactly one creation fact');
   assert.deepEqual([created[0].source,created[0].actor_kind,created[0].subject_kind,created[0].outcome],['transaction','service','run','succeeded']);

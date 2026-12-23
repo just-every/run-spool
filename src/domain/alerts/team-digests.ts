@@ -1,5 +1,6 @@
 import branding from '../../branding.json';
 import { listedIssueSql } from '../issue-attention';
+import { openMatter } from '../follow-up/types';
 import { captureFact } from './capture-history';
 import { activeTeamRecipient } from '../members/notifications';
 import { scrub } from '../privacy';
@@ -32,7 +33,7 @@ export async function queueTeamDigests(env:AlertEnvironment,time:number) {
      SELECT *,COUNT(*) OVER() total,SUM(new_work) OVER() new_total,SUM(regressed) OVER() regressed_total,SUM(unowned) OVER() unowned_total
      FROM work WHERE new_work OR regressed OR state='open' ORDER BY id LIMIT 50`,period.start,period.end,period.start,period.end,project).all<any>(),
     s(env.DB,'SELECT reason,SUM(count) count FROM outcomes WHERE project=? AND window>=? AND window<? GROUP BY reason ORDER BY reason',project,period.start,period.end).all<any>(),
-    s(env.DB,"SELECT state,COUNT(*) count FROM follow_up_attention WHERE project=? AND state NOT IN ('completed','canceled') GROUP BY state ORDER BY state",project).all<any>(),
+    s(env.DB,"SELECT state,COUNT(*) count FROM follow_up_attention a WHERE project=? AND state NOT IN ('completed','canceled') AND "+openMatter('a')+" GROUP BY state ORDER BY state",project).all<any>(),
     s(env.DB,'SELECT COUNT(*) n FROM alert_suppressed WHERE project=? AND released_at IS NULL',project).first<any>(),
    ]);
    const totals=issues.results[0];
