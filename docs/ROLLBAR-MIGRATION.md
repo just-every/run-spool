@@ -149,6 +149,10 @@ Spool accepts the official Sentry SDKs, so an app without a Spool package uses i
 
 Report each error to both services from one place in your app, and switch Spool on with its key alone. Keep Rollbar's token, project and rules until Spool's mails have reached the right people. To go back, remove the Spool key and release again. Rollbar then holds every error it received meanwhile, but nothing changed in Spool (resolved, muted, assigned) is copied to it. If Rollbar was already off, it stays without the errors of that time.
 
+To come back to Spool, set the same key and release again. The project, its rules, its members and every error's state are still there, so a muted error stays muted. Spool does not have the errors of the time between. Read in Rollbar what was closed, muted or assigned meanwhile and do the same in Spool; an error closed in Spool that came back meanwhile is still shown as closed until it happens again.
+
+Before you switch the old service off, compare one day's count of errors per server in both. As they come, the Ruby and Node libraries of both services drop an error the service refuses, and do not send it later. What must not be missed, such as a failed payroll, needs a second way of its own.
+
 Aggregate items with `group_status: 2` are rejected: their public occurrence listing can omit constituent items. Export those constituents independently and record any unavailable membership. A current active item is not proof of reactivation by itself; preserve its prior resolution, later activation timestamps and item history.
 
 The API envelopes also follow the official [Rollbar MCP interfaces](https://github.com/rollbar/rollbar-mcp-server/blob/main/src/types/index.ts), [Terraform project fixture](https://github.com/rollbar/terraform-provider-rollbar/blob/master/client/fixtures/project/read.json) and [notification client](https://github.com/rollbar/terraform-provider-rollbar/blob/master/client/notification.go).
