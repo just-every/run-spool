@@ -53,7 +53,9 @@ An owner/admin, or a maintainer of every project in the team, manages these
 team-wide settings. Project `PUT /follow-up/alternate-member` accepts an active
 accountable project member's `member` id, or `null`. The existing follow-up
 view shows overdue work, a broken alternate and deduplicated notice outcomes;
-a failed alternate notice never recursively notifies itself.
+a failed alternate notice never recursively notifies itself. Until a project
+names an alternate, a failed alert goes to the installation owner's mailbox and
+to another webhook or Slack channel the project already alerts through.
 
 ## Archives and erasure
 
