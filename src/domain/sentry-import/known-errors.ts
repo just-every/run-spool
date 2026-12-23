@@ -3,6 +3,7 @@ import { auditedBatch } from '../audit/context';
 import { auditSubject, projectAuditLabel, serviceActor } from '../audit/identity';
 import type { Envelope } from '../privacy';
 import { sourceMapFile } from '../source-map-path';
+import { readMap } from '../source-map-payload';
 import { liveKeys, vendored } from './known-keys';
 import { keepsKnownErrors } from './native-identity';
 
@@ -35,7 +36,7 @@ async function mappedPlace(db: D1Database, project: string, event: Envelope, dia
   const frames = app.filter(row => row.status === 'mapped');
   const { original, artifactDigest } = frames[0];
   const artifact = await s(db, 'SELECT payload FROM artifacts WHERE project=? AND release=? AND build=? AND digest=? LIMIT 1', project, event.release, event.build, artifactDigest).first<{ payload: string }>();
-  const map = artifact && new AnyMap(JSON.parse(artifact.payload)), source = map ? map.resolvedSources.findIndex(name => sourceMapFile(name ?? '') === original.file) : -1;
+  const map = artifact && new AnyMap(await readMap(artifact.payload)), source = map ? map.resolvedSources.findIndex(name => sourceMapFile(name ?? '') === original.file) : -1;
   const text = map?.sourcesContent?.[source]?.split('\n') ?? [];
   return { files: frames.map(row => row.original.file), lines: [-2, -1, 0].map(at => text[original.line + at] ?? '') };
 }

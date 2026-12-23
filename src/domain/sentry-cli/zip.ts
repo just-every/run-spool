@@ -58,7 +58,6 @@ export function listZip(bytes: Uint8Array, limits: { entries: number; entryBytes
   if (method !== 0 && method !== 8) throw new ZipError(`entry compression method ${method} is not supported`);
   inflated += size;
   if (inflated > limits.entryBytes) throw new ZipError(`archive expands beyond ${limits.entryBytes} bytes`);
-  let cached: Promise<Uint8Array> | undefined;
   const read = async () => {
    if (local + 30 > bytes.byteLength || u32(view, local) !== 0x04034b50) throw new ZipError('local header is damaged');
    const start = local + 30 + u16(view, local + 26) + u16(view, local + 28);
@@ -75,7 +74,7 @@ export function listZip(bytes: Uint8Array, limits: { entries: number; entryBytes
   };
   // Directories are also data-bearing ZIP entries and must pass validation. Retain them
   // here even though ordinary manifests only refer to files.
-  entries.push({ name, size, read: () => cached ??= read() });
+  entries.push({ name, size, read });
  }
  if (at !== end) throw new ZipError('central directory entry count does not match');
  return entries;

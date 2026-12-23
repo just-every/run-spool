@@ -1,5 +1,6 @@
 import { canonical, hash, scrub } from '../privacy';
 import { validateMap } from '../artifacts';
+import { packMap, packedMapPrefix, readMap } from '../source-map-payload';
 import { repairLink } from '../repairs/input';
 
 // Only content columns are rewritten. Keys, grouping inputs and immutable
@@ -63,14 +64,33 @@ function replace(value: any, needles: string[]): any {
  }));
  return value;
 }
+// Maps are read a few megabytes at a time: one D1 result cannot carry them all.
+async function* captureRows(db: D1Database, table: string): AsyncGenerator<any> {
+ if (table !== 'artifacts') { yield* (await db.prepare(`SELECT * FROM ${quote(table)}`).all<any>()).results; return; }
+ const sizes = (await db.prepare('SELECT rowid AS at,length(CAST(payload AS BLOB)) AS size FROM artifacts ORDER BY rowid').all<{at:number;size:number}>()).results;
+ for (let from = 0, to = 0; from < sizes.length; from = to) {
+  for (let size = 0; to < sizes.length && (to === from || size + sizes[to]!.size <= 8_000_000); to++) size += sizes[to]!.size;
+  yield* (await db.prepare('SELECT * FROM artifacts WHERE rowid BETWEEN ? AND ? ORDER BY rowid').bind(sizes[from]!.at, sizes[to-1]!.at).all<any>()).results;
+ }
+}
+const redactMap = (map: any, needles: string[]) => validateMap(JSON.parse(canonical(replace(map, needles))));
+/** SQL cannot look inside a packed map. The final batch, which may itself rewrite one, admits only the digests
+ * these maps have once redacted. */
+export async function packedMapGuard(db: D1Database, needles: string[]) {
+ const clean: string[] = [];
+ for await (const row of captureRows(db,'artifacts')) try {
+  const map = await readMap(row.payload);
+  if (row.payload.startsWith(packedMapPrefix) || containsValue(map,needles)) clean.push(await hash(redactMap(map,needles)));
+ } catch { /* Not listed, so the batch refuses it. */ }
+ return {sql:'NOT EXISTS(SELECT 1 FROM artifacts WHERE substr(payload,1,?)=? AND digest NOT IN (SELECT value FROM json_each(?)))',values:[packedMapPrefix.length,packedMapPrefix,JSON.stringify(clean)]};
+}
 export async function capturePlan(db: D1Database, needles: string[]) {
- const changes: CaptureChange[] = [], counts: Record<string,number> = {};
+ const changes: CaptureChange[] = [], counts: Record<string,number> = {}, found = new Set<unknown>();
  let hold: string | null = needles.some(needle=>'[erased]'.includes(needle))?'identifier_collides_with_redaction_marker':null;
  const schema = await tableColumns(db, Object.keys(ownerCaptureColumns));
  for (const [table, columns] of Object.entries(ownerCaptureColumns)) {
   const keys = schema(table).filter(row => row.pk).sort((a,b) => a.pk-b.pk).map(row => row.name);
-  const rows = (await db.prepare(`SELECT * FROM ${quote(table)}`).all<any>()).results;
-  for (const row of rows) {
+  for await (const row of captureRows(db,table)) {
    // Authored judgments and sponsored services leave through the owner graph.
    // Only retained records need content redaction here.
    if ((table === 'suspect_decisions' && row.operator_id === needles[0]) || (table === 'spool_service_accounts' && row.sponsor === needles[0])) continue;
@@ -82,20 +102,23 @@ export async function capturePlan(db: D1Database, needles: string[]) {
     if (table==='spool_reporting_items' && column==='author' && row.author===needles[0]) continue;
     if (typeof row[column] !== 'string') continue;
     let value: any;
-    try { value = jsonColumn(table,column) ? JSON.parse(row[column]) : row[column]; } catch { hold = 'unreadable_captured_content'; continue; }
+    try { value = table === 'artifacts' ? await readMap(row[column]) : jsonColumn(table,column) ? JSON.parse(row[column]) : row[column]; } catch { hold = 'unreadable_captured_content'; continue; }
     if (!containsValue(value, needles)) continue;
+    const held = needles.filter(needle => containsValue(value, [needle]));
     try {
      if (table === 'events' && column === 'payload') {
       const {message, breadcrumbs, ...structural} = value;
       if (containsValue(structural, needles)) throw new Error('identifier_in_event_grouping_or_identity');
       value = {...value, message: replace(message,needles), breadcrumbs: replace(breadcrumbs,needles)};
-     } else value = replace(value, needles);
-     let encoded = jsonColumn(table,column) ? JSON.stringify(value) : value;
+     } else if (table !== 'artifacts') value = replace(value, needles);
+     let encoded = table === 'artifacts' ? redactMap(value, needles) : jsonColumn(table,column) ? JSON.stringify(value) : value;
      if (table === 'feedback') encoded = scrub(encoded);
-     if (table === 'artifacts') encoded = validateMap(value);
      if (table === 'repairs' && column === 'link') encoded = repairLink(encoded);
-     before[column] = row[column]; after[column] = encoded;
+     // The digest covers a map's payload, which is too long to bind twice.
+     if (table === 'artifacts') after[column] = await packMap(encoded);
+     else { before[column] = row[column]; after[column] = encoded; }
      if (table === 'artifacts' || table === 'events' && column === 'payload') { before.digest = row.digest; after.digest = await hash(encoded); }
+     for (const needle of held) found.add(needle);
     } catch (error) { hold = error instanceof Error ? error.message : 'unsupported_captured_content'; }
    }
    if (Object.keys(after).length) {
@@ -104,7 +127,7 @@ export async function capturePlan(db: D1Database, needles: string[]) {
    }
   }
  }
- return { changes, counts, hold, hash: await hash(canonical(changes)) };
+ return { changes, counts, found, hold, hash: await hash(canonical(changes)) };
 }
 export function captureStatements(db: D1Database, changes: CaptureChange[]) {
  return changes.flatMap(({table,key,before,after}) => {

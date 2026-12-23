@@ -4,18 +4,17 @@ import { canonical, hash } from '../privacy';
 import { validateMap } from '../artifacts';
 import { sourceMapMetadata } from '../sentry/map-metadata';
 import { deployBatch } from '../sentry/deploy';
+import { packMap } from '../source-map-payload';
 import type { CliAuthority } from './auth';
-import { mapByteLimit } from './limits';
 
 export type FileResult = { file: string; status: 'stored' | 'unchanged' | 'refused'; code?: string; reason?: string };
 const s = (db: D1Database, sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
 const refused = (file: string, code: string, reason: string): FileResult => ({ file, status: 'refused', code, reason });
 
-/** The existing flat-map validator and its limits decide what is stored; this names why a map was not. */
+/** The shared map validator and its limits decide what is stored; this names why a map was not. */
 function describe(message: string): { code: string; reason: string } {
- if (/Unsupported.*Map/.test(message)) return { code: 'unsupported_map', reason: 'not a supported Source Map V3 within 1000 sources and 10,000 names' };
- if (/exceeds 1 MiB/.test(message)) return { code: 'too_large', reason: 'larger than the 1 MiB stored-map limit' };
- if (/parser budget/.test(message)) return { code: 'too_large', reason: 'beyond the stored-map parser budget (SRC-004 capacity is not implemented yet)' };
+ if (/Unsupported.*Map/.test(message)) return { code: 'unsupported_map', reason: 'not a supported flat or indexed Source Map V3' };
+ if (/^Map (?:is|has) |parser budget/.test(message)) return { code: 'too_large', reason: message };
  if (/identity mismatch|debug metadata|debug ID|debugId/.test(message)) return { code: 'identity_mismatch', reason: 'its embedded debug ID does not match the debug ID the bundle names' };
  return { code: 'malformed_map', reason: message.replace(/\s+/g, ' ').slice(0, 160) };
 }
@@ -24,18 +23,17 @@ function describe(message: string): { code: string; reason: string } {
  * different bytes for the same identity are refused, never overwritten. */
 export async function storeMap(c: Context, who: CliAuthority, input: { file: string; bytes: Uint8Array; debugId: string; release: string; build: string }): Promise<FileResult> {
  const { file } = input, db = c.env.DB as D1Database;
- if (input.bytes.byteLength > mapByteLimit) return refused(file, 'too_large', `${input.bytes.byteLength} bytes; at most 1 MiB of map is stored`);
- let payload: string;
+ let digest: string, payload: string;
  try {
   const parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input.bytes));
-  const metadata = sourceMapMetadata(parsed, input.debugId);
-  payload = validateMap(JSON.parse(canonical(metadata.map)));
+  const metadata = sourceMapMetadata(parsed, input.debugId), text = validateMap(JSON.parse(canonical(metadata.map)));
+  digest = await hash(text); payload = await packMap(text);
  } catch (error) {
   if (error instanceof SyntaxError || error instanceof TypeError) return refused(file, 'malformed_map', 'not valid UTF-8 JSON');
   const { code, reason } = describe(String((error as Error).message));
   return refused(file, code, reason);
  }
- const digest = await hash(payload), { project, auth } = who, debug = input.debugId;
+ const { project, auth } = who, debug = input.debugId;
  const existing = await s(db, 'SELECT digest FROM artifacts WHERE project=? AND release=? AND build=? AND debug=?', project, input.release, input.build, debug).first<{ digest: string }>();
  if (existing) {
   await deployBatch(c, auth, []);

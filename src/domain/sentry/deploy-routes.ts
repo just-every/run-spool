@@ -9,6 +9,8 @@ import { deploymentInput } from '../operators/validation';
 import type { Bindings } from '../../auth/bindings';
 import { canonical, hash, identity } from '../privacy';
 import { validateMap } from '../artifacts';
+import { mapRequestLimit, mapRequestTooLarge } from '../source-map-limit';
+import { packMap } from '../source-map-payload';
 import { authorizeDeploy, deployBatch } from './deploy.ts';
 import { sourceMapMetadata } from './map-metadata.ts';
 import { commitsInput } from '../commits/input';
@@ -18,9 +20,9 @@ import { ensureShortIds } from '../short-ids/assign';
 const routes=new Hono<{Bindings:Bindings}>();
 routes.route('/:project/artifact-storage',artifactStorageRoutes);
 const stmt=(db:D1Database,sql:string,...args:any[])=>db.prepare(sql).bind(...args);
-async function readBody(request:Request,limit:number){
+async function readBody(request:Request,limit:number,over=(_size:number)=>'Body exceeds limit'){
   const reader=request.body?.getReader();if(!reader)throw new Error('Missing body');let size=0;const parts:Uint8Array[]=[];
-  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();throw new Error('Body exceeds limit')}parts.push(value)}}finally{reader.releaseLock()}
+  try{for(;;){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>limit){await reader.cancel();throw new Error(over(Math.max(size,Number(request.headers.get('content-length'))||0)))}parts.push(value)}}finally{reader.releaseLock()}
   const bytes=new Uint8Array(size);let offset=0;for(const part of parts){bytes.set(part,offset);offset+=part.length}return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
 }
 async function failure(c:any,project:string,error:unknown){
@@ -59,8 +61,8 @@ routes.post('/:project/releases',async c=>{
 });
 routes.post('/:project/artifacts',async c=>{
   const project=c.req.param('project'),auth=await authorizeDeploy(c,project);if('response' in auth)return auth.response;
-  const b=await readBody(c.req.raw,2 * 1024 * 1024),release=releaseIdentity(b.release),build=storedBuild(b.build),metadata=sourceMapMetadata(b.map,b.debugId),debug=metadata.debugId;
-  const payload=validateMap(JSON.parse(canonical(metadata.map))),digest=await hash(payload),db=c.env.DB;
+  const b=await readBody(c.req.raw,mapRequestLimit,mapRequestTooLarge),release=releaseIdentity(b.release),build=storedBuild(b.build),metadata=sourceMapMetadata(b.map,b.debugId),debug=metadata.debugId;
+  const map=validateMap(JSON.parse(canonical(metadata.map))),digest=await hash(map),payload=await packMap(map),db=c.env.DB;
   if(b.checksum!==undefined&&b.checksum!==digest)return c.json({error:`${b.file??debug}: checksum mismatch`},400);
   try{
     const existing=await stmt(db,'SELECT digest FROM artifacts WHERE project=? AND release=? AND build=? AND debug=?',project,release,build,debug).first<{digest:string}>();
