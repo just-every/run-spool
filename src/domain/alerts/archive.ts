@@ -57,7 +57,7 @@ export function validateAlertArchive(data:any) {
    const previous=origin?`${origin}/?project=${encodeURIComponent(a.project)}&issue=${encodeURIComponent(a.issue)}`:null;
    assert(origin&&(p.issueUrl===issueLink(origin,a.project,a.issue)||p.issueUrl===previous));}
   if(a.kind==='spike'){
-   assert(p.release===null);shape(p.window,['start','end','durationMs','count','threshold',...p.window.decision?['decision']:[]]);if(p.window.decision)validateDecision(p.window.decision);shape(p.rule,['id','revision']);
+   assert(p.release===null);shape(p.window,['start','end','durationMs','count','threshold',...p.window.decision?['decision']:[],...'refused' in p.window?['refused']:[]]);if('refused' in p.window)integer(p.window.refused,1);if(p.window.decision)validateDecision(p.window.decision);shape(p.rule,['id','revision']);
    const r=rules.get(p.rule.id);assert(r?.project===a.project);integer(p.rule.revision,1);assert(p.rule.revision<=r.revision);
    integer(p.window.durationMs,60000);assert(p.window.durationMs<=86400000&&p.window.durationMs%60000===0);integer(p.window.threshold,1);integer(p.window.count,p.window.decision?0:p.window.threshold);assert(p.window.count<=10000);
    const start=Date.parse(p.window.start),end=Date.parse(p.window.end);integer(start);assert(start%p.window.durationMs===0&&end-start===p.window.durationMs&&end===a.created&&new Date(start).toISOString()===p.window.start&&new Date(end).toISOString()===p.window.end);
