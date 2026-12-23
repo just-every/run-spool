@@ -1,6 +1,6 @@
 # Move a Rollbar project to Spool
 
-This bounded importer accepts one project's captured Rollbar API responses, reviews a plan without native writes, then applies that exact fingerprint. The company’s Business agent or the owner can run it. It does not fetch Rollbar automatically. The limit is 2 MiB and 500 parsed records, including the manifest and private journal records. This is a bounded project migration, with synthetic fixture evidence; it is not proof of a complete organization migration. Register R-4 real buyer field proof remains unrun.
+This bounded importer accepts one project's captured Rollbar API responses, reviews a plan without native writes, then applies that exact fingerprint. The company’s Business agent or the owner can run it. It does not fetch Rollbar automatically. The limit is 2 MiB and 500 parsed records, including the manifest and private journal records. A bundle holds at most 100 collections of at most 100 pages each, or 500 for occurrences, which take one page each. If a project has more, capture the newest occurrences and name the rest in `unavailable`. The import makes a separate Spool project, `rollbar-<project ID>`. It keeps the history to read; it does not connect a known error to the same error when your app next sends it to Spool, so that arrives as a new issue and can send a new-issue mail. This is a bounded project migration, with synthetic fixture evidence; it is not proof of a complete organization migration. Register R-4 real buyer field proof remains unrun.
 
 ## Capture the source
 

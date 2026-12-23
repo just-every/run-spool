@@ -6,7 +6,8 @@ export function apiResult(value: any): any {
  if (!value || typeof value !== 'object' || value.err !== 0 || !Object.hasOwn(value,'result') || value.result === null) throw new Error('Successful Rollbar API response required');
  return value.result;
 }
-/** A bounded collection of exact authorized API responses, never SDK POST payloads. */
+/** A bounded collection of exact authorized API responses, never SDK POST payloads.
+ * An occurrence takes a page of its own, so its page limit is the record limit. */
 export function parseRollbar(value: Json): ParsedRecord[] {
  const bundle = value as any;
  if (!bundle || bundle.format !== importFormat || bundle.version !== 1 || Object.keys(bundle).some(key=>!['format','version','exportedAt','project','collections','unavailable'].includes(key))) throw new Error('Unsupported Rollbar export');
@@ -18,7 +19,7 @@ export function parseRollbar(value: Json): ParsedRecord[] {
   {kind:'projects',sourceId:id,payload:{vendor:'rollbar',project:id,data:project},pointer:'/project/result'}];
  const seen = new Set<string>();
  for (const [ci,collection] of bundle.collections.entries()) {
-  if (!collection || Object.keys(collection).some(key=>!['kind','item','channel','pages','complete'].includes(key)) || collection.complete !== true || !Array.isArray(collection.pages) || (!collection.pages.length && collection.kind!=='occurrences') || collection.pages.length > 100) throw new Error('Complete bounded Rollbar collection required');
+  if (!collection || Object.keys(collection).some(key=>!['kind','item','channel','pages','complete'].includes(key)) || collection.complete !== true || !Array.isArray(collection.pages) || (!collection.pages.length && collection.kind!=='occurrences') || collection.pages.length > (collection.kind==='occurrences' ? 500 : 100)) throw new Error('Complete bounded Rollbar collection required');
   const kind = collection.kind;
   if (!['items','occurrences','deploys','item_events','notification_rules','artifacts'].includes(kind)) throw new Error('Unsupported Rollbar collection; name unavailable data');
   const item = kind==='item_events' ? sourceId(collection.item) : null;

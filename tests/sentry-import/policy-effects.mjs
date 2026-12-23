@@ -160,7 +160,9 @@ async function rollbarByAgent(app) {
   const door = rollbarDoorClient({ transport: async (action, body, namespace) => app.request('/api/rer/import/' + action, 'POST', body, {
     Cookie: '', Authorization: 'Bearer ' + await app.token({ scope: 'spool:import' }), 'X-Import-Source': namespace,
   }) });
-  const plan = await door.plan(Buffer.from(JSON.stringify(rollbarFixture())));
+  const bundle = rollbarFixture(), { pages } = bundle.collections.find(row => row.kind === 'occurrences');
+  while (pages.length < 130) pages.push({ page: pages.length + 1, response: { err: 0, result: { ...pages[1].response.result, id: 3000 + pages.length } } });
+  const plan = await door.plan(Buffer.from(JSON.stringify(bundle)));
   assert.equal(plan.counts.rejected, 0);
   await app.adopt(policy({ sensitive: false }));
   await assert.rejects(door.apply(plan.planId, plan.fingerprint), error => error.code === 'policy_blocked');
