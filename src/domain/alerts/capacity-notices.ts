@@ -1,6 +1,7 @@
 // The owner hears of refused errors once a day and of a project that is filling up once, never once an error.
 import branding from '../../branding.json';
 import { minuteBudget } from '../capture-reserve';
+import { primaryShortIdSql } from '../short-ids/lookup';
 import { line } from './payload';
 import { alertServiceBatch } from './service-batch';
 import { scrubDigest } from './digest-text';
@@ -25,16 +26,17 @@ export const capacityDue = (minute: string) =>
 
 const number = (value: number) => value.toLocaleString('en-US');
 const remove = 'under Settings, Data & archive, remove errors received before a date you choose or keep errors for fewer days.';
-type Refused = { name: string; period: string; rate_limited: number; key_rate_limited: number; budget: number };
+type Refused = { name: string; period: string; rate_limited: number; key_rate_limited: number; budget: number; common: string | null };
 
 function refusedText(row: Refused) {
  const total = row.rate_limited + row.key_rate_limited + row.budget;
  return [`${branding.name} refused errors${row.key_rate_limited ? ' or traces' : ''} in ${row.name}`,
-  `${number(total)} so far on ${row.period} (UTC). They are not kept.`,
+  `${number(total)} so far on ${row.period} (UTC), and the number can still grow. They are not kept.`,
+  row.common && `Of the errors it kept in these minutes, this one came most often: ${row.common}`,
   row.rate_limited && `${number(row.rate_limited)} came faster than the ${minuteBudget} a minute a project may send. Mend the error that comes most often, or let the SDK send only a part of them (sampleRate).`,
   row.key_rate_limited && `${number(row.key_rate_limited)} errors or traces were over the limit set for their capture key. The limit is under Settings, Projects & keys.`,
   row.budget && `${number(row.budget)} found the project full: it keeps ${number(kept)} errors. To take new ones again, ${remove}`,
-  'Capture shows the count of the last 24 hours. This mail comes at most once a day for a project.'].filter(Boolean).join('\n');
+  'Capture shows the count of the last 24 hours as it is now. This mail comes at most once a day for a project.'].filter(Boolean).join('\n');
 }
 const fillingText = (name: string, n: number) => [`${branding.name} is ${Math.floor(n / kept * 100)} per cent full for ${name}`,
  `It keeps ${number(n)} of at most ${number(kept)} errors. At ${number(kept)} it refuses every new one.`,
@@ -47,14 +49,16 @@ export async function queueCapacityNotices(env: AlertEnvironment, time: number) 
  const [refusals, full, empty] = await db.batch<any>([
   s(db, `WITH due AS (SELECT DISTINCT p.id project,p.name,${day('o.window')} period ${refused('?')} LIMIT 2)
    SELECT due.*,${['rate_limited', 'key_rate_limited', 'budget'].map(reason =>`COALESCE((SELECT SUM(count) FROM outcomes WHERE project=due.project
-    AND window>=unixepoch(due.period)*1000 AND window<unixepoch(due.period)*1000+86400000 AND reason='${reason}'),0) ${reason}`).join(',')} FROM due`, minute),
+    AND window>=unixepoch(due.period)*1000 AND window<unixepoch(due.period)*1000+86400000 AND reason='${reason}'),0) ${reason}`).join(',')},
+   (SELECT i.title||COALESCE(' ('||${primaryShortIdSql('i')}||')','') FROM (SELECT issue FROM events WHERE project=due.project AND historical=0 AND received>=?-600000
+    GROUP BY issue ORDER BY COUNT(*) DESC,issue LIMIT 1) top JOIN issues i ON i.id=top.issue AND i.project=due.project) common FROM due`, minute, minute),
   s(db, `SELECT n.project,(SELECT name FROM projects WHERE id=n.project) name,n.n ${filling} LIMIT 2`),
   s(db, `SELECT id,project FROM alert_scheduled_mail WHERE ${emptied} LIMIT 2`),
  ]);
  const add = (project: string, kind: string, period: string, body: string) => alertServiceBatch(env, project, [
   s(db, `INSERT INTO alert_scheduled_mail(id,project,kind,scope,period,body,created,updated) VALUES(?,?,?,'personal',?,?,?,?)
    ON CONFLICT(project,kind,scope,period) DO NOTHING`, crypto.randomUUID(), project, kind, period, scrubDigest(body), time, time)]);
- for (const row of refusals.results) await add(row.project, 'refused', row.period, refusedText({ ...row, name: line(row.name) }));
+ for (const row of refusals.results) await add(row.project, 'refused', row.period, refusedText({ ...row, name: line(row.name), common: row.common && line(row.common) }));
  for (const row of full.results) await add(row.project, 'nearly_full', 'current', fillingText(line(row.name), row.n));
  for (const row of empty.results) await alertServiceBatch(env, row.project,
   [s(db, `UPDATE alert_scheduled_mail SET period=id WHERE id=? AND period='current'`, row.id)]);

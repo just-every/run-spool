@@ -20,7 +20,7 @@ Snooze an issue or rule, or set project maintenance, with a required expiry with
 
 ## Refused errors and a full project
 
-The installation owner gets a mail when a project refuses its first error of a day (UTC), with the number refused so far and what to do for each cause: more than 120 errors in a minute, the limit set for a capture key, or a full project. It comes at most once a day for a project. Another mail comes when a project holds 8,000 of its 10,000 errors, and again only if it falls below 6,000 and fills up again. **Alerts → Digests and snoozes** lists both; without mail set up they show in Needs attention. Other refusals, such as an unregistered release, stay in the capture receipts and Needs attention.
+The installation owner gets a mail when a project refuses its first error of a day (UTC), with the number refused so far, the error that came most often among those kept in the last minutes, and what to do for each cause: more than 120 errors in a minute, the limit set for a capture key, or a full project. It comes at most once a day for a project. Another mail comes when a project holds 8,000 of its 10,000 errors, and again only if it falls below 6,000 and fills up again. **Alerts → Digests and snoozes** lists both; without mail set up they show in Needs attention. Other refusals, such as an unregistered release, stay in the capture receipts and Needs attention.
 
 A mail about many errors in a short time says how many errors the project refused in the same window beside the accepted ones.
 
