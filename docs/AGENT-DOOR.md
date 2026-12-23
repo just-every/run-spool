@@ -149,7 +149,14 @@ same way. Give `alertTimes` when you know them: a rule about how often an error
 happens sends when its window ends, which can be later than the old service did.
 An alert that the project's quiet hours hold counts as not sent.
 
-One dry run takes up to 500 cases, 2,000 events and 1 MB. For more, use shorter
+An export often holds a few events of an error that happened often. Give its full
+`count`. When you know when the others happened, give one event with `times`, `until`
+and `people`. Do not guess: without them the answer says what a rule about how often
+errors happen would need. Spool accepts 120 events a minute in a project, and 20 more
+of errors it has not seen, so it refuses most of a flood.
+
+One dry run takes up to 500 cases, 2,000 events and 1 MB. Repeats count towards
+the 2,000, except those past Spool's limit in a minute. For more, use shorter
 periods. It cannot show an error that came back after someone fixed it, because
 nobody resolves issues in a dry run. Alert rules on figures for the whole
 project do not run, and source maps are not applied.

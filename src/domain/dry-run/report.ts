@@ -1,4 +1,5 @@
-import type { History, OldCase } from './history';
+import { minuteBudget } from '../capture-reserve';
+import type { Frequency, History, OldCase } from './history';
 import type { Outcome, Rehearsed, RehearsedAlert } from './rehearsal';
 
 export type Better = 'old' | 'new' | 'same' | null;
@@ -39,7 +40,21 @@ function pair(old: number[], sent: RehearsedAlert[], reach: number) {
  });
 }
 
-function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: Map<string, Set<number>>, index: number, history: History): Judged {
+const total = (events: Outcome[]) => events.reduce((sum, event) => sum + event.times, 0);
+const minuteOf = (time: number) => Math.floor(time / 60000);
+const limit = ({ name, metric, threshold, windowMs }: Frequency) => `“${name}” (${metric === 'users' ? `more than ${n(threshold, 'person', 'people')}` : `${threshold.toLocaleString('en')} or more`} in ${minutes(windowMs)})`;
+/** The most events any stretch of this length held, wherever it began. */
+function fullest(events: Outcome[], span: number) {
+ let most = 0;
+ for (let start = 0, end = 0, held = 0; end < events.length; end++) {
+  held += events[end].times;
+  while (events[end].at - events[start].at >= span) held -= events[start++].times;
+  most = Math.max(most, held);
+ }
+ return most;
+}
+
+function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: Map<string, Set<number>>, crowded: Set<number>, index: number, history: History): Judged {
  const { cases, source } = history;
  const seen = outcomes.filter(event => event.outcome === 'accepted'), issues = [...new Set(seen.map(event => event.issue!))];
  // An issue alert names the event that caused it. A frequency alert covers the events in its window.
@@ -51,7 +66,7 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
   ref: item.ref, title: item.title, kind: item.kind, at: iso(item.at), link: item.link, better: null, new: '',
   old: `${counted}, ${told === undefined ? 'alerts unknown' : told ? `told someone ${times(told)}` : 'told nobody'}${item.toldAt?.length ? `${told! > 1 ? ', first' : ''} at ${moment(item.toldAt[0])}` : ''}.`,
  };
- const done = { item, given: outcomes.length, seen, issues, sent, missed: 0, row };
+ const given = total(outcomes), done = { item, given, seen, issues, sent, missed: 0, row };
  if (item.kind === 'performance' && history.metricRules > 0) return Object.assign(done, { row: { ...row, new: 'Not judged. An alert rule here watches figures for the whole project, and a dry run does not run it.' } });
  if (item.kind !== 'error') return Object.assign(done, { row: { ...row, new: unseen[item.kind], better: 'old' as const } });
  if (!outcomes.length) return Object.assign(done, { row: { ...row, new: 'Not judged. None of its events were available to replay.' } });
@@ -75,6 +90,11 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  const missed = matched ? matched.filter(({ alert }) => !alert).length : Math.max(0, (told ?? 0) - sent.length);
  const late = Math.max(0, ...matched?.flatMap(({ at, alert }) => alert ? [alert.at - at] : []) ?? []), waits = sent.some(alert => alert.start !== null);
  const first = seen.reduce((a, b) => b.at < a.at ? b : a), later = seen.find(event => event.environment !== first.environment || event.level !== first.level);
+ // A rule about how often needs every event and its time. A few of them prove only that it could have gone off.
+ const partial = item.count > given, possible = waits ? [] : history.frequency.filter(({ metric, threshold }) => metric === 'count' ? item.count / (item.sampled ?? 1) >= threshold : metric !== 'users' || item.count > threshold);
+ const untold = partial ? possible : item.sampled ? possible.filter(({ metric }) => metric === 'count') : [];
+ const straddled = partial || waits ? undefined : history.frequency.find(({ metric, threshold, windowMs }) => metric === 'count' && fullest(seen, windowMs) >= threshold);
+ const besideFlood = !partial && !lost.length && seen.some(event => crowded.has(minuteOf(event.at)));
 
  const notes: string[] = [];
  if (shared.length) notes.push(`Same issue as ${shared.slice(0, 2).map(other => `“${cases[other].title.slice(0, 50)}”`).join(', ')}${shared.length > 2 ? ` and ${shared.length - 2} more` : ''}.`);
@@ -88,13 +108,17 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  if (sent.length && held.length) notes.push(`Quiet hours held ${n(held.length, 'more alert')}.`);
  if (!sent.length && !held.length && !shared.length && issues.length === 1 && later) notes.push(`Spool decides once whether an issue is new, at its first event (${first.environment}, ${first.level}). The later ones (${later.environment}, ${later.level}) told nobody.`);
  if (!sent.length && earlier && shared.length) notes.push(`Spool had already told someone about that issue at ${moment(earlier.at)}.`);
- if (lost.length) notes.push(`${lost.length} of ${n(outcomes.length, 'event')} not kept${refusals[lost[0].reason ?? ''] ? `: ${refusals[lost[0].reason!]}` : ''}.`);
- if (item.count > outcomes.length) notes.push(`Judged on ${n(outcomes.length, 'event')} of ${item.count.toLocaleString('en')}.`);
+ if (lost.length) notes.push(`${total(lost).toLocaleString('en')} of ${n(given, 'event')} not kept${refusals[lost[0].reason ?? ''] ? `: ${refusals[lost[0].reason!]}` : ''}.`);
+ if (straddled) notes.push(`Spool counts in fixed windows of ${minutes(straddled.windowMs)}. These events fell across two of them, so neither reached ${limit(straddled)}.`);
+ if (item.sampled) notes.push(`The app sent about ${Math.round(item.sampled * 100)}% of its events, so this happened about ${Math.round(item.count / item.sampled).toLocaleString('en')} times. A limit in Spool counts only the events it receives.`);
+ if (partial) notes.push(`Judged on ${n(given, 'event')} of ${item.count.toLocaleString('en')}.`);
+ if (untold.length) notes.push(`Whether ${untold.map(limit).join(' or ')} would have gone off cannot be known ${partial ? 'without the times of the others' : 'from a sample'}.`);
+ if (besideFlood) notes.push('It came in the same minute as a flood of other errors, of which only a few were given. Spool refuses known errors in a minute that is over its limit, so it may have lost this one.');
  if (notes.length) row.note = notes.join(' ');
 
  if (moved || lost.length) row.better = 'old';
- else if (told === undefined) row.better = null;
- else if (missed) row.better = earlier && shared.length ? null : 'old';
+ else if (told === undefined || untold.length || besideFlood) row.better = null;
+ else if (missed) row.better = partial || earlier && shared.length ? null : 'old';
  else if (late > 60000) row.better = 'old';
  // More alerts may be news or noise, and so may a split. Only the owner can say.
  else if (issues.length > 1 || told && sent.length > told || waits && !matched) row.better = null;
@@ -124,7 +148,9 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
   outcomes[outcome.item].push(outcome);
   if (outcome.outcome === 'accepted') members.set(outcome.issue!, (members.get(outcome.issue!) ?? new Set()).add(outcome.item));
  }
- const judged = cases.map((item, index) => judge(item, outcomes[index], result, members, index, history));
+ // A minute that held a flood, of which only a few events came along.
+ const crowded = new Set(cases.flatMap((item, index) => item.count - total(outcomes[index]) >= minuteBudget ? outcomes[index].map(event => minuteOf(event.at)) : []));
+ const judged = cases.map((item, index) => judge(item, outcomes[index], result, members, crowded, index, history));
  rankJoined(judged, source);
  const rank = ({ item, row, issues }: Judged) => row.better === 'old' ? item.alerts ? 0 : 1 : row.better === null ? issues.length ? 2 : 3 : row.better === 'new' ? 4 : row.note || issues.length > 1 ? 5 : 6;
  judged.sort((a, b) => rank(a) - rank(b) || Number(!!a.sent.length) - Number(!!b.sent.length) || (b.item.alerts ?? 0) - (a.item.alerts ?? 0) || b.item.count - a.item.count);
@@ -163,7 +189,7 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
   history.receiving && `Spool was already receiving errors in this period. This replays the history from ${source}. It does not show what Spool really did.`,
   without > 0 && `${n(without, 'problem')} came without events, so Spool could not judge ${without === 1 ? 'it' : 'them'}.`,
   unknown > 0 && `${n(unknown, 'problem')} came without how often ${source} told someone, so ${unknown === 1 ? 'its' : 'their'} alerts are not compared.`,
-  partial > 0 && `${n(partial, 'problem')} came with fewer events than ${source} counted. Alerts about how often an error happens were judged on the events given.`,
+  partial > 0 && `${n(partial, 'problem')} came with fewer events than ${source} counted. What Spool would have done with the others is not known.`,
   history.metricRules > 0 && `${n(history.metricRules, 'alert rule')} on figures for the whole project ${history.metricRules === 1 ? 'was' : 'were'} not run.`,
   history.outside > 0 && `${n(history.outside, 'event or problem', 'events or problems')} outside the period ${history.outside === 1 ? 'was' : 'were'} left out.`,
   result.alerts.length > 0 && 'An alert counts as sent once a rule passes it on. History cannot show whether the mail server or chat service took it that day.',

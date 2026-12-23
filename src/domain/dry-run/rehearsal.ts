@@ -14,15 +14,16 @@ import { SentryWireError, type WireObject } from '../sentry/wire';
 import { scratchDatabase } from './scratch';
 
 export type Rehearsal = { project: string; origin: string; from: number; to: number };
-/** `raw` is what the app would have sent; `stored` is an event an import already keeps. */
-export type RehearsalEvent = { item: number; at: number } & ({ raw: WireObject; stored?: undefined } | { stored: Envelope; raw?: undefined });
+/** `raw` is what the app would have sent; `stored` is an event an import already keeps.
+ * `more` counts repeats in the same minute that meet the same answer. */
+export type RehearsalEvent = { item: number; at: number; more?: number; sampleRate?: number } & ({ raw: WireObject; stored?: undefined } | { stored: Envelope; raw?: undefined });
 export type Seed = {
  schema: { type: string; name: string; sql: string }[];
  rows: { table: string; rows: Record<string, SqlStorageValue>[] }[];
 };
 /** `place` is what the event groups by without its line numbers, and `column` where on its line it was thrown. */
 export type Outcome = {
- item: number; at: number; event: string | null; outcome: string; reason: string | null; issue: string | null;
+ item: number; at: number; times: number; event: string | null; outcome: string; reason: string | null; issue: string | null;
  environment: string | null; level: string | null; place: string | null; column: number | null; framed: number;
 };
 export type RehearsedAlert = { issue: string; kind: string; at: number; event: string | null; start: number | null; held: number; rules: string[] };
@@ -46,7 +47,7 @@ export function openRehearsal(storage: DurableObjectStorage, run: Rehearsal, see
   // Today's rules, as if they had been on when the period began.
   sql.exec('UPDATE alert_rules SET created=?', run.from);
   sql.exec('UPDATE alert_cursors SET next_start=(SELECT CAST(?/r.window_ms AS INTEGER)*r.window_ms FROM alert_rules r WHERE r.id=rule_id)', run.from);
-  sql.exec('CREATE TABLE dry_run_outcomes(item INTEGER,at INTEGER,event TEXT,outcome TEXT,reason TEXT,issue TEXT,environment TEXT,level TEXT,place TEXT,column INTEGER,framed INTEGER)');
+  sql.exec('CREATE TABLE dry_run_outcomes(item INTEGER,at INTEGER,times INTEGER,event TEXT,outcome TEXT,reason TEXT,issue TEXT,environment TEXT,level TEXT,place TEXT,column INTEGER,framed INTEGER)');
   create(['index', 'view', 'trigger']);
  });
 }
@@ -85,10 +86,10 @@ async function closeWindows(storage: DurableObjectStorage, env: { DB: D1Database
 export async function rehearse(storage: DurableObjectStorage, run: Rehearsal, events: RehearsalEvent[]) {
  const { project, origin } = run, db = scratchDatabase(storage), env = { DB: db, AUTH_ORIGIN: origin };
  const { foreign, revision, policy, domain } = await ingestOrigin(db, project, undefined, origin);
- const admit = async ({ at, raw, stored }: RehearsalEvent) => {
+ const admit = async ({ at, raw, stored, sampleRate }: RehearsalEvent) => {
   const scope: IngestScope = { project, keyHash: key, foreign, revision, policy, domain, at };
   const request = new Request(origin, { method: 'POST' });
-  const prepared = raw && await prepareException(request, db, project, raw, {});
+  const prepared = raw && await prepareException(request, db, project, raw, sampleRate === undefined ? {} : { trace: { sample_rate: sampleRate } });
   const privacy = prepared?.privacy ?? await prepareScrubbing(db, project, stored!);
   const event = prepared?.event ?? normalize(privacy.document);
   // An admitted alert stays a row in the scratch copy. Quiet hours may hold it, and nothing here sends it.
@@ -108,7 +109,7 @@ export async function rehearse(storage: DurableObjectStorage, run: Rehearsal, ev
    });
    // A failure of this copy says nothing about what Spool would have done.
    if (answer.outcome === 'unavailable') throw new Error('The dry run could not replay an event');
-   storage.sql.exec('INSERT INTO dry_run_outcomes VALUES(?,?,?,?,?,?,?,?,?,?,?)', event.item, event.at, answer.event, answer.outcome, answer.reason ?? null, answer.issue ?? null,
+   storage.sql.exec('INSERT INTO dry_run_outcomes VALUES(?,?,?,?,?,?,?,?,?,?,?,?)', event.item, event.at, 1 + (event.more ?? 0), answer.event, answer.outcome, answer.reason ?? null, answer.issue ?? null,
     answer.environment, answer.level, answer.place, answer.column, answer.framed);
   }
  });

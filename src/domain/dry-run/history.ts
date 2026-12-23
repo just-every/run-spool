@@ -1,7 +1,8 @@
 import { findDestination, keyBytes } from '../alerts/destinations.server';
 import { mailConfigured } from '../alerts/mail-config';
 import { resolveTarget } from '../alerts/targets';
-import type { AlertEnvironment } from '../alerts/types';
+import { configSql, type AlertEnvironment } from '../alerts/types';
+import { minuteBudget } from '../capture-reserve';
 import { fields } from '../members/input';
 import { hash, scrub, type Envelope } from '../privacy';
 import { policyId } from '../scrubbing/model';
@@ -11,11 +12,14 @@ import type { RehearsalEvent, Seed } from './rehearsal';
 export const caseKinds = ['error', 'check', 'performance', 'other'] as const;
 export type CaseKind = typeof caseKinds[number];
 /** One problem the old service recorded. `alerts` is how many times it told someone, when known, and `toldAt` when that was. */
-export type OldCase = { ref?: string; title: string; kind: CaseKind; at: number; count: number; events: number; alerts?: number; toldAt?: number[]; link?: string };
-type Timed = { item: number; at: number; raw?: WireObject; event?: string };
+export type OldCase = { ref?: string; title: string; kind: CaseKind; at: number; count: number; events: number; alerts?: number; toldAt?: number[]; sampled?: number; link?: string };
+/** A live rule about how often an error happens. Other measures than these two need more than one problem's events. */
+export type Frequency = { name: string; metric: string; threshold: number; windowMs: number };
+type Timed = { item: number; at: number; raw?: WireObject; event?: string; more?: number; sampleRate?: number };
 export type History = {
  source: string; from: number; to: number; cases: OldCase[]; events: Timed[]; outside: number; imported: number;
  connected: boolean; rules: number; unreachable: string[]; metricRules: number; receiving: boolean;
+ frequency: Frequency[];
  /** Where each rule sends, in its owner's words. */
  destinations: Record<string, string>;
  /** How far apart two alerts about one moment can be: Spool answers for a window when it ends. */
@@ -23,7 +27,7 @@ export type History = {
 };
 
 // One request holds this much, and one dry run finishes within its time.
-export const limits = { cases: 500, events: 2000, frames: 100, alerts: 100 };
+export const limits = { cases: 500, events: 2000, frames: 100, alerts: 100, times: 1000000 };
 const fail = (message: string): never => { throw new Error(message); };
 const s = (db: D1Database, sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
 
@@ -68,7 +72,24 @@ async function wireEvent(value: any, name: string, at: number, id: string): Prom
  return JSON.parse(JSON.stringify(wire));
 }
 
-type RuleAddress = { id: string; channel: string; destination: string; window_ms: number };
+type Turn = { at: number; more: number; turn: number };
+/** Each time a repeated event happened, spread evenly from its first to its last. Live admission refuses
+ * every further repeat in a minute that is over its budget, so the last one replayed there speaks for them. */
+function repeats(value: any, name: string, first: number): Turn[] {
+ const times = value.times === undefined ? 1 : count(value.times, `${name}.times`), last = value.until === undefined ? first : instant(value.until, `${name}.until`);
+ if (times < 1 || times > limits.times) fail(`${name}.times needs 1 to ${limits.times}`);
+ if (last < first) fail(`${name}.until is before ${name}.at`);
+ const turns: Turn[] = [];
+ for (let turn = 0, minute = -1, held = 0; turn < times; turn++) {
+  const at = times === 1 ? first : Math.floor(first + (last - first) * turn / (times - 1)), now = Math.floor(at / 60000);
+  if (now !== minute) { minute = now; held = 0; }
+  if (++held > minuteBudget + 1) turns.at(-1)!.more++; else turns.push({ at, more: 0, turn });
+  if (turns.length > limits.events) fail(`${name} repeats too often to replay. One dry run takes up to ${limits.events} events. Choose a shorter period`);
+ }
+ return turns;
+}
+
+type RuleAddress = Omit<Frequency, 'windowMs'> & { id: string; channel: string; destination: string; window_ms: number; spike: number };
 /** Where live delivery could send this rule's alerts today, or null. What throws here blocks the alert there. */
 async function reaches(env: AlertEnvironment, project: string, rule: RuleAddress): Promise<string | null> {
  try {
@@ -92,15 +113,17 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
 
  const [held, status, enabled] = await db.batch([
   s(db, `SELECT i.id,i.title,i.first_seen,json_extract(m.source,'$.shortId') short_id,
+    CASE WHEN i.first_seen>=?2 AND i.last_seen<?3 THEN CAST(json_extract(m.source,'$.count') AS INTEGER) END recorded,
     (SELECT COUNT(*) FROM events e WHERE e.project=i.project AND e.issue=i.id AND e.historical=1 AND e.received>=?2 AND e.received<?3) events,
     (SELECT MIN(e.received) FROM events e WHERE e.project=i.project AND e.issue=i.id AND e.historical=1 AND e.received>=?2 AND e.received<?3) at
    FROM sentry_import_targets m JOIN issues i ON i.id=m.id WHERE m.kind='issue' AND i.project=?1 AND i.first_seen<?3 AND i.last_seen>=?2 ORDER BY i.id LIMIT ?4`, project, from, to, limits.cases + 1),
   s(db, `SELECT EXISTS(SELECT 1 FROM credentials WHERE project=?1 AND kind='ingest' AND revoked IS NULL) connected,
     (SELECT COUNT(*) FROM alert_rules r WHERE r.project=?1 AND r.enabled=1 AND EXISTS(SELECT 1 FROM json_each(r.kinds) WHERE value='metric')) metric_rules,
     EXISTS(SELECT 1 FROM events WHERE project=?1 AND historical=0 AND received>=?2 AND received<?3) receiving`, project, from, to),
-  s(db, 'SELECT id,channel,destination,window_ms FROM alert_rules WHERE project=? AND enabled=1', project),
+  s(db, `SELECT r.id,r.name,r.channel,r.destination,r.window_ms,r.threshold,json_extract(${configSql},'$.metric') metric,EXISTS(SELECT 1 FROM json_each(r.kinds) WHERE value='spike') spike
+   FROM alert_rules r WHERE r.project=? AND r.enabled=1`, project),
  ]);
- const imported = held.results as { id: string; title: string; first_seen: number; short_id: string | null; events: number; at: number | null }[];
+ const imported = held.results as { id: string; title: string; first_seen: number; short_id: string | null; recorded: number | null; events: number; at: number | null }[];
  const cases: OldCase[] = [], events: Timed[] = [], names = new Set<string>(), matched = new Set<string>(), own = new Map<string, number>();
  let outside = 0;
  for (const [index, row] of given.entries()) {
@@ -117,12 +140,19 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   const stated = row.at === undefined ? undefined : instant(row.at, `${name}.at`);
   const kept = imported.find(issue => issue.id === id || issue.short_id?.toUpperCase() === id.toUpperCase());
   const sent: Timed[] = [];
+  let sampled: number | undefined;
   for (const [position, event] of (row.events ?? []).entries()) {
    const place = `${name}.events[${position}]`;
-   fields(event, ['at', 'type', 'message', 'frames', 'platform', 'level', 'release', 'environment', 'user']);
-   const time = instant(event.at, `${place}.at`);
-   if (time < from || time >= to) { outside++; continue; }
-   sent.push({ item: cases.length, at: time, raw: await wireEvent(event, place, time, JSON.stringify([project, id, position])) });
+   fields(event, ['at', 'times', 'until', 'people', 'sampleRate', 'type', 'message', 'frames', 'platform', 'level', 'release', 'environment', 'user']);
+   const time = instant(event.at, `${place}.at`), people = event.people === undefined ? 0 : count(event.people, `${place}.people`), sampleRate = event.sampleRate;
+   if (sampleRate !== undefined && !(typeof sampleRate === 'number' && sampleRate > 0 && sampleRate <= 1)) fail(`${place}.sampleRate needs a share above 0 and up to 1`);
+   if (sampleRate < 1) sampled = Math.min(sampled ?? 1, sampleRate);
+   for (const { at, more, turn } of repeats(event, place, time)) {
+    if (at < from || at >= to) { outside += 1 + more; continue; }
+    const raw = await wireEvent(event, place, at, JSON.stringify([project, id, position, ...turn ? [turn] : []]));
+    // Only how many people there were matters, so they are numbered.
+    sent.push({ item: cases.length, at, more, sampleRate, raw: people ? { ...raw, user: { id: `${place} person ${turn % people}` } } : raw });
+   }
   }
   if (kept) matched.add(kept.id);
   if (stated === undefined && !kept && !row.events?.length) fail(`${name} needs at, or events`);
@@ -132,14 +162,14 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
    : sent.length ? Math.min(...sent.map(event => event.at)) : importedHere && (importedHere.at ?? Math.max(importedHere.first_seen, from));
   if (at === undefined) { if (!row.events?.length) outside++; continue; }
   if (importedHere) own.set(importedHere.id, cases.length);
-  const total = importedHere?.events ?? sent.length;
+  const total = importedHere?.events ?? sent.reduce((sum, { more = 0 }) => sum + 1 + more, 0);
   events.push(...sent);
   cases.push({ ref: scrub(id) === id ? id : undefined, title: scrub(text(row.title ?? kept?.title, `${name}.title`, 1000)), kind, at, events: total,
-   count: row.count === undefined ? total : count(row.count, `${name}.count`), alerts: toldAt ? toldAt.length : row.alerts === undefined ? undefined : count(row.alerts, `${name}.alerts`), toldAt, link: link(row.url, `${name}.url`) });
+   count: row.count === undefined ? Math.max(total, importedHere?.recorded ?? 0) : count(row.count, `${name}.count`), sampled, alerts: toldAt ? toldAt.length : row.alerts === undefined ? undefined : count(row.alerts, `${name}.alerts`), toldAt, link: link(row.url, `${name}.url`) });
  }
  for (const issue of imported) if (!matched.has(issue.id)) {
   own.set(issue.id, cases.length);
-  cases.push({ ref: issue.short_id ?? undefined, title: scrub(issue.title), kind: 'error', at: issue.at ?? Math.max(issue.first_seen, from), count: issue.events, events: issue.events });
+  cases.push({ ref: issue.short_id ?? undefined, title: scrub(issue.title), kind: 'error', at: issue.at ?? Math.max(issue.first_seen, from), count: Math.max(issue.events, issue.recorded ?? 0), events: issue.events });
  }
  if (cases.length > limits.cases) fail(`This period holds more than ${limits.cases} problems. Choose a shorter period`);
  const total = events.length + [...own.keys()].reduce((sum, id) => sum + (imported.find(issue => issue.id === id)?.events ?? 0), 0);
@@ -153,6 +183,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
  const state = status.results[0] as { connected: number; metric_rules: number; receiving: number };
  const rules = enabled.results as RuleAddress[], able = await Promise.all(rules.map(rule => reaches(env, project, rule)));
  return { source, from, to, cases, events, outside, imported: own.size, connected: !!state.connected, rules: rules.length, unreachable: rules.filter((_, index) => !able[index]).map(rule => rule.id), metricRules: state.metric_rules, receiving: !!state.receiving,
+  frequency: rules.filter((rule, index) => rule.spike && able[index]).map(({ name, metric, threshold, window_ms }) => ({ name: scrub(name), metric, threshold, windowMs: window_ms })),
   destinations: Object.fromEntries(rules.flatMap((rule, index) => able[index] ? [[rule.id, able[index]!]] : [])), reach: Math.max(300000, ...rules.map(rule => rule.window_ms)) };
 }
 
@@ -162,8 +193,8 @@ export async function* portions(db: D1Database, project: string, events: Timed[]
   const part = events.slice(start, start + 50), ids = part.flatMap(({ event }) => event ?? []);
   const stored = new Map(ids.length ? (await s(db, 'SELECT id,payload FROM events WHERE project=? AND id IN (SELECT value FROM json_each(?))', project, JSON.stringify(ids))
    .all<{ id: string; payload: string }>()).results.map(row => [row.id, row.payload]) : []);
-  yield part.flatMap(({ item, at, raw, event }): RehearsalEvent[] => {
-   if (raw) return [{ item, at, raw }];
+  yield part.flatMap(({ item, at, raw, event, more, sampleRate }): RehearsalEvent[] => {
+   if (raw) return [{ item, at, raw, more, sampleRate }];
    const payload = stored.get(event!);
    return payload ? [{ item, at, stored: JSON.parse(payload) as Envelope }] : [];
   });
