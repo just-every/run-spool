@@ -12,7 +12,8 @@ export function issueLink(origin:string|null,project:string,issue:string) {
 export function mailMessage(id:string,body:string,from:string,to:string|string[],provider?:string) {
  const alert=JSON.parse(body),resolution=alert.resolution,shared=resolution&&('author' in resolution||'message' in resolution);
  const shortId = alert.shortId ? `${alert.shortId} ` : '';
- const title = String(alert.title).replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 160);
+ // Ruby puts the source line under the message; the first line is the error.
+ const title = String(alert.title).trim().split('\n')[0].replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 160);
  const happened = ({regression:'resolved error is back',spike:'many errors in a short time'} as Record<string,string>)[alert.kind] ?? alert.kind.replaceAll('_', ' ');
  const prefix = `${branding.name} ${happened}: `;
  let subject = `${prefix}${shortId}${title}`;

@@ -161,7 +161,7 @@ async function sentryDsnFromList(app,project,key,done) {
  assert.deepEqual(rows.map(row=>row.count),[2],'The next release folder is the same error');
  assert.match(rows[0].short_id,/^CEDAR-KIOSK-/,'A project created by an agent is named in its short IDs');
  return {issue:rows[0].id,again:()=>send({event_id:randomUUID().replaceAll('-',''),release:'kiosk-sentry-2',exception:later}),
-  another:()=>send({event_id:randomUUID().replaceAll('-',''),release:'kiosk-sentry-2',exception:{values:[{...later.values[0],type:'PrinterError',value:'Kiosk printer is out of paper'}]}})};
+  another:()=>send({event_id:randomUUID().replaceAll('-',''),release:'kiosk-sentry-2',exception:{values:[{...later.values[0],type:'PrinterError',value:'Kiosk printer is out of paper (PrinterError)\n\n  raise PrinterError'}]}})};
 }
 
 // The owner decides whether a noisy error is silenced. It keeps arriving while the request waits.
@@ -186,7 +186,7 @@ async function silenceWhileItRepeats(app,project,{issue,again,another},{call,don
  await app.json(`/api/projects/${project}/alerting/destinations/${rule.destination}/review`,'POST',{testId:tested.id});
  const ready=done(await call('spool.alerts.preview',wanted));
  assert.equal((await approve(await call('spool.alerts.update',{...wanted,previewToken:ready.token}))).state,'executed');
- const alerted=async()=>(await app.mail()).filter(message=>message.subject.includes('Kiosk printer is out of paper')).length;
+ const alerted=async()=>(await app.mail()).filter(message=>message.subject.endsWith('Kiosk printer is out of paper (PrinterError)')).length;
  assert.equal((await another()).status,200);
  for(let tries=0;tries<50&&!await alerted();tries++)await new Promise(resolve=>setTimeout(resolve,100));
  assert.equal(await alerted(),1,'The rule the owner approved sends its mail');
