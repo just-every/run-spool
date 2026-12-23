@@ -1,5 +1,5 @@
 import { classifyFrame,parseStackRules,parseFingerprintRules,fingerprintRule,type StackRule } from '../grouping/rules.ts';
-import { bundleFile } from '../grouping-path.ts';
+import { bundleFile, releaseFolder } from '../grouping-path.ts';
 import type { SentryEvidence, SentryFrame } from './evidence-types.ts';
 export interface FrameContribution { index:number; contributes:boolean; reason:string; inApp:boolean; hidden:boolean; rules:number[] }
 export interface ExceptionContribution { index:number; type?:string; value?:string; valueContributes:boolean; reason:string; frames:FrameContribution[] }
@@ -16,7 +16,7 @@ function stackBasis(frames:SentryFrame[],platform?:string,rules:StackRule[]=[]){
  });
  const basis=frames.flatMap((frame,index)=>{
   if(!contributions[index].contributes)return [];
-  const path=frame.abs_path??frame.filename??'';
+  const path=releaseFolder(frame.abs_path??frame.filename??'');
   return [[platform==='javascript'||platform==='node'||!platform?bundleFile(path):path,frame.module??'',frame.package??'',frame.function??frame.raw_function??frame.symbol??'',frame.lineno??null,...(!path?[frame.instruction_addr??null]:[])]];
  });
  return {basis,frames:contributions};

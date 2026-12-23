@@ -20,6 +20,8 @@ error.type:KeyError tags.tenant:cedar -> checkout-account
 logger:payments level:error -> payments, {{ default }}
 ```
 
+Without a rule, an event from a Sentry SDK groups by its exception types and, for each in-app frame, the file's path, function and line number. The folder a deploy tool makes for each release (`…/releases/<name>/…`) and the content hash in a bundle's name do not count. A code change that moves the failing line starts a new issue. A fingerprint rule, or a fingerprint set in the app, keeps one issue across such changes.
+
 Event grouping information explains the contributing frames and matched rules used for that event. Library frames collapse in the event view while the original evidence remains intact. Later policy edits do not rewrite that explanation.
 
 </details>
