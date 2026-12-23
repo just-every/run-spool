@@ -5879,7 +5879,7 @@
       "executable": false
     },
     "src/domain/agent-door/catalogue.mjs": {
-      "sha256": "72011056ca85007146127d6bd0f0bdaf933460413bf2d3f147a79b963edb0c20",
+      "sha256": "e1f892c4f6f077a3896cf8f156587475dd1ba5f5f2fdec7741dede5708007d96",
       "executable": false
     },
     "src/domain/agent-door/context.ts": {
@@ -6483,7 +6483,7 @@
       "executable": false
     },
     "src/domain/dry-run/history.ts": {
-      "sha256": "71ec35f2fb70403df2528408a53b208032f575586231465715ccb9976673d21a",
+      "sha256": "7c57b2ae5e64591b2116432e3ed9a3635ffb02395daa3c9eb5744a81542abb0d",
       "executable": false
     },
     "src/domain/dry-run/rehearsal.ts": {

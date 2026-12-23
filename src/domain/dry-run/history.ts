@@ -28,7 +28,7 @@ export type History = {
 };
 
 // One request holds this much, and one dry run finishes within its time.
-export const limits = { cases: 500, events: 2000, frames: 100, alerts: 100, decisions: 100, times: 1000000 };
+export const limits = { cases: 500, events: 2000, frames: 100, causes: 10, alerts: 100, decisions: 100, times: 1000000 };
 const fail = (message: string): never => { throw new Error(message); };
 const s = (db: D1Database, sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
 
@@ -49,8 +49,8 @@ function link(value: unknown, name: string): string | undefined {
  return url?.protocol === 'https:' && !url.username && !url.password ? scrub(url.href) : fail(`${name} needs an https address`);
 }
 
-/** The neutral event as the app's own SDK would have sent it, so capture reads it as it does live. */
-async function wireEvent(value: any, name: string, at: number, id: string): Promise<WireObject> {
+/** An error's message and stack in the wire's words. */
+function thrown(value: any, name: string) {
  const type = optional(value.type, `${name}.type`), message = text(value.message, `${name}.message`, 4000);
  const frames = value.frames ?? [];
  if (!Array.isArray(frames) || frames.length > limits.frames) fail(`${name}.frames takes up to ${limits.frames} frames`);
@@ -63,6 +63,14 @@ async function wireEvent(value: any, name: string, at: number, id: string): Prom
    ...frame.column === undefined ? {} : { colno: count(frame.column, `${place}.column`) }, ...typeof frame.inApp === 'boolean' ? { in_app: frame.inApp } : {},
   };
  }).reverse();
+ return { type, value: message, ...stack.length ? { stacktrace: { frames: stack } } : {} };
+}
+
+/** The neutral event as the app's own SDK would have sent it, so capture reads it as it does live. */
+async function wireEvent(value: any, name: string, at: number, id: string): Promise<WireObject> {
+ const { type, value: message, stacktrace } = thrown(value, name), causes = value.causes ?? [];
+ if (!Array.isArray(causes) || causes.length > limits.causes || causes.length && !type) fail(`${name}.causes takes up to ${limits.causes} errors, and the event needs its own type`);
+ const chain = causes.map((cause: any, index: number) => { fields(cause, ['type', 'message', 'frames']); return thrown(cause, `${name}.causes[${index}]`); });
  const page = optional(value.page, `${name}.page`, 2000), agent = optional(value.userAgent, `${name}.userAgent`, 1000);
  if (page && !(URL.canParse(page) && /^https?:$/.test(new URL(page).protocol))) fail(`${name}.page needs a web address`);
  const wire = {
@@ -70,8 +78,8 @@ async function wireEvent(value: any, name: string, at: number, id: string): Prom
   event_id: (await hash(id)).slice(0, 32), timestamp: at / 1000, level: optional(value.level, `${name}.level`), platform: optional(value.platform, `${name}.platform`),
   release: optional(value.release, `${name}.release`), environment: optional(value.environment, `${name}.environment`),
   ...value.user === undefined ? {} : { user: { id: text(value.user, `${name}.user`, 200) } },
-  ...type ? { exception: { values: [{ type, value: message, ...stack.length ? { stacktrace: { frames: stack } } : {} }] } }
-   : { message, ...stack.length ? { stacktrace: { frames: stack } } : {} },
+  // The wire puts the first cause first and the error that was caught last.
+  ...type ? { exception: { values: [...chain.reverse(), { type, value: message, stacktrace }] } } : { message, stacktrace },
  };
  return JSON.parse(JSON.stringify(wire));
 }
@@ -157,7 +165,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   let sampled: number | undefined;
   for (const [position, event] of (row.events ?? []).entries()) {
    const place = `${name}.events[${position}]`;
-   fields(event, ['id', 'at','times', 'until', 'people', 'sampleRate', 'type', 'message', 'frames', 'platform', 'level', 'release', 'environment', 'user', 'page', 'userAgent']);
+   fields(event, ['id', 'at', 'times', 'until', 'people', 'sampleRate', 'type', 'message', 'frames', 'causes', 'platform', 'level', 'release', 'environment', 'user', 'page', 'userAgent']);
    const time = instant(event.at, `${place}.at`), people = event.people === undefined ? 0 : count(event.people, `${place}.people`), sampleRate = event.sampleRate;
    if (sampleRate !== undefined && !(typeof sampleRate === 'number' && sampleRate > 0 && sampleRate <= 1)) fail(`${place}.sampleRate needs a share above 0 and up to 1`);
    const own = optional(event.id, `${place}.id`);
