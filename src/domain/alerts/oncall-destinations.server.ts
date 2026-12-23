@@ -2,7 +2,7 @@ import type { NativeAuthority } from '../agent-door/native-authority';
 import { ownerBatch } from '../owner-authority';
 import { auditCommit } from '../audit/context';
 import { hash, scrub, token } from '../privacy';
-import { oncallConnection, oncallKey, oncallPrefix } from './oncall';
+import { oncallConnection, oncallKey, oncallPrefix, type OncallConnection } from './oncall';
 import { retireSlack } from './slack-destinations.server';
 import { statement as s, type AlertEnvironment } from './types';
 
@@ -16,6 +16,9 @@ export function oncallDestination(row:Row):OncallDestination {
  return {id:row.id,project:row.project,label:row.label,kind:'oncall',channel:'webhook',editable:true,endpoint:`${origin}/api/ingress/${encodeURIComponent(row.source)}`,source:row.source,service,environment,key};
 }
 export const oncallColumns='id,project,label,channel_id source,bot_token connection';
+/** The connection as stored. Up to 0.7.84 every row here is a Slack connection whose `bot_token` goes to Slack in a
+ * header. A header cannot hold a line break, so the lines of this text keep the key from leaving that way after a return. */
+const connectionText=(connection:OncallConnection)=>JSON.stringify({origin:new URL(connection.endpoint).origin,service:connection.service,environment:connection.environment,key:connection.key},null,1);
 export async function savedOncall(env:AlertEnvironment,project:string,id:string) {
  const row=await s(env.DB,`SELECT ${oncallColumns} FROM slack_destinations WHERE project=? AND id=?`,project,id).first<Row>();
  return row?oncallDestination(row):null;
@@ -33,12 +36,12 @@ export async function saveOncall(env:AlertEnvironment,session:NativeAuthority,pr
  const same=!!current&&current.endpoint===connection.endpoint&&current.service===connection.service&&current.environment===connection.environment;
  const key=input.generateKey?token():input.key??(same?current!.key:undefined);
  if(!key)throw new Error('Supply the private key Oncall shows for this source');
- const stored=JSON.stringify({origin:new URL(connection.endpoint).origin,service:connection.service,environment:connection.environment,key});
+ const stored=connectionText({...connection,key});
  if(stored.length>512)throw new Error('This Oncall address, service, environment and key are too long to save together');
  const id=same?previous!:oncallPrefix+crypto.randomUUID(),time=Date.now();
  // The same source, service and environment stay the same place. A new key or name leaves its rules on and its open pages settleable.
  const result=await ownerBatch(env.DB,session,same?[
-  s(env.DB,'UPDATE slack_destinations SET label=?,bot_token=? WHERE project=? AND id=? AND bot_token=? RETURNING id',label,stored,project,id,JSON.stringify({origin:new URL(current!.endpoint).origin,service:current!.service,environment:current!.environment,key:current!.key})),
+  s(env.DB,'UPDATE slack_destinations SET label=?,bot_token=? WHERE project=? AND id=? AND bot_token=? RETURNING id',label,stored,project,id,connectionText(current!)),
   auditCommit(env.DB,'changes()>0'),
  ]:[
   ...previous?[s(env.DB,'DELETE FROM slack_destinations WHERE project=? AND id=? RETURNING id',project,previous)]:[],
