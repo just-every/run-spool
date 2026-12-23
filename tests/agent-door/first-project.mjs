@@ -22,6 +22,13 @@ async function customerCapture(app,key,args) {
  assert.ok((await app.json('/api/projects/'+args.projectId+'/issues')).some(row=>row.id===issue));
  const denied=await app.request('/api/organization','GET',undefined,{Cookie:'',Authorization:'Bearer '+key});assert.equal(denied.status,401);
 }
+async function sentryCapture(app,address,args) {
+ const dsn=new URL(address),id=randomUUID().replaceAll('-','');
+ const event={event_id:id,timestamp:Date.now()/1000,platform:'javascript',release:args.release,dist:args.build,exception:{values:[{type:'TypeError',value:'Basket sample',stacktrace:{frames:[{filename:args.website+'/basket.js',function:'basket',lineno:9,colno:2,in_app:true}]}}]}};
+ const accepted=await fetch(`${app.origin}/api${dsn.pathname}/envelope/?sentry_key=${dsn.username}&sentry_version=7`,{method:'POST',headers:{Origin:args.website,'Content-Type':'text/plain'},body:'{}\n{"type":"event"}\n'+JSON.stringify(event)});
+ assert.equal(accepted.status,200,await accepted.text());
+ assert.ok((await app.json('/api/projects/'+args.projectId+'/issues')).some(row=>row.title.includes('Basket sample')));
+}
 async function ownerLanding(app,args) {
  const publicPage=await app.request('/','GET',undefined,{Cookie:''});assert.match(await publicPage.text(),/>Sign in</);
  const state=await app.json('/setup/state');assert.equal(state.state,'claimed');
@@ -239,7 +246,10 @@ async function agentCreatedProject() {
   const unknown=refusal(await call('spool.projects.connect',args));
   assert.equal(unknown.code,'first_project_already_exists');assert.match(unknown.next,/spool\.projects\.create/);
   const connection={...args,projectId:project};
-  assert.equal(done(await call('spool.projects.connect',connection)).created,false);
+  const connected=done(await call('spool.projects.connect',connection));
+  assert.equal(connected.created,false);
+  // The agent can build the Sentry DSN alone: the address Spool answers with, and the key it made.
+  await sentryCapture(app,connected.sentryDsn.replace('<ingest key>',key),connection);
   await customerCapture(app,key,connection);
   assert.equal(refusal(await call('spool.projects.connect',{...connection,ingestKeySha256:digest('second')})).code,'project_conflict');
   assert.equal((await app.json(`/api/projects/${project}/alerting/rules`)).length,1);

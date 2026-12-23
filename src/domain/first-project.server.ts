@@ -13,6 +13,7 @@ import { s } from './members/model';
 import { browserOrigin } from './origins';
 import { ownerBatch } from './owner-authority';
 import { identity } from './privacy';
+import { projectDsn } from './sentry/dsn';
 import { registrationStatements } from './sentry-cli/release';
 import { releaseIdentity } from './releases/identity';
 import { initialPolicy, initialPolicyStatement } from './first-project-policy.server';
@@ -39,6 +40,12 @@ export function projectAnswers(input: Record<string,unknown>) {
  };
 }
 
+/** What an application still needs: the caller made the ingest key, so only the caller can put it in the DSN. */
+async function connection(env: Bindings, project: string, name: string, created: boolean) {
+ const dsn = new URL(await projectDsn(env.DB,env.AUTH_ORIGIN,project,'key'));
+ return {id:project,name,created,sentryDsn:`${dsn.protocol}//<ingest key>@${dsn.host}${dsn.pathname}`};
+}
+
 export async function connectProject(env: Bindings, answers: ReturnType<typeof projectAnswers>, owner: Owner, agent?: AgentAuthority, policy?: ReturnType<typeof initialPolicy>) {
  const {workspace,project,label,origin,digest,release,build} = answers;
  const ownerName = answers.ownerName ?? owner.displayName;
@@ -63,7 +70,7 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
    AND (? IS NULL OR EXISTS(SELECT 1 FROM browser_origins WHERE project=? AND origin=?))`)
    .bind(project,digest,owner.id,org.id,project,release,build,origin===env.AUTH_ORIGIN?null:origin,project,origin).first();
   if (!same) throw new AuthError('project_conflict',409);
-  return {id:project,name:label,created:false};
+  return connection(env,project,label,false);
  }
  if (!unconnected && await db.prepare('SELECT 1 FROM projects LIMIT 1').first()) throw new AuthError('first_project_already_exists',409);
  const statements = [
@@ -100,7 +107,7 @@ export async function connectProject(env: Bindings, answers: ReturnType<typeof p
   const subject = await auditSubject(db,'installation','installation');
   await auditedBatch(db,[...statements,db.prepare('DELETE FROM spool_authority_guards')],{actor,subject,action:'project.create',projectLabel:null});
  }
- return {id:project,name:label,created:!unconnected};
+ return connection(env,project,label,!unconnected);
 }
 
 export function configuredProject(env: Bindings) {
