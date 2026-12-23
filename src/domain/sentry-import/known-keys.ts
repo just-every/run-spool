@@ -73,9 +73,12 @@ export function exportedKeys(project: string, detail: any): string[] {
   return [nativeKey(project, sent), ...placeKey(exceptionTypes(shown), sentryPlace(shown)), ...shownContext(detail, exceptionTypes(shown)),
     ...(Array.isArray(detail.fingerprints) ? detail.fingerprints : []).filter((value: unknown) => typeof value === 'string' && /^[a-f0-9]{32}$/.test(value)).map((value: string) => 'f:' + value)];
 }
-/** The keys of a live event; `mapped` is where its source map puts it, when one was held. */
-export function liveKeys(event: Envelope, issue: string, mapped?: { files: string[]; lines: string[] }): string[] {
-  const sentry = event.sentry!, info = sentryGroupingInfo(sentry), exact = 'i:' + issue;
-  if (info.variant !== 'custom fingerprint') return [exact, ...mapped ? contextKey(exceptionTypes(sentry), mapped.files, mapped.lines) : placeKey(exceptionTypes(sentry), sentryPlace(sentry))];
-  return [exact, ...info.fingerprint!.some(value => /^\{\{\s*default\s*\}\}$/.test(value)) ? [] : [fingerprintKey(info.fingerprint!)]];
+/** The keys of a live event, the best first; `mapped` is where its source map puts it, when one was held.
+ * A fingerprint the SDK set separates errors on purpose, so its place never speaks for it. A fingerprint rule
+ * of this project is only where people here file the error: the earlier tracker knew it by its place. */
+export function liveKeys(event: Envelope, issue: string, mapped?: { files: string[]; lines: string[] }): { exact: string; others: string[]; ruled: boolean } {
+  const sentry = event.sentry!, info = sentryGroupingInfo(sentry), exact = 'i:' + issue, custom = info.variant === 'custom fingerprint', ruled = custom && info.projectFingerprintRule !== null;
+  const place = () => mapped ? contextKey(exceptionTypes(sentry), mapped.files, mapped.lines) : placeKey(exceptionTypes(sentry), sentryPlace(sentry));
+  const set = custom && !info.fingerprint!.some(value => /^\{\{\s*default\s*\}\}$/.test(value)) ? [fingerprintKey(info.fingerprint!)] : [];
+  return { exact, others: [...set, ...!custom || ruled ? place() : []], ruled };
 }

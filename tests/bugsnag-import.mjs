@@ -215,9 +215,16 @@ export async function bugsnagKnownErrors(){
   assert.equal((await crash('sync','1.1.0')).state,'open','a fixed error seen in a later release comes back');
   // A second export after live capture: what changed in Bugsnag meanwhile joins, and nothing live is lost.
   assert.equal((await crash('cart','1.2.0')).count,2);
-  add('basket','open');source.basket='basket.add(item)';rows('releases').push({...release,id:'web-late',app_version:'1.1.5',release_time:'2026-06-01T20:00:00Z'},{...release,id:'web-both',app_version:'1.2.0',release_time:'2026-06-02T00:00:00Z'});
+  source.basket='basket.add(item)';source.stock='stock.count()';source.banner='banner.show()';add('basket','open');add('stock','fixed');add('banner','ignored');rows('releases').push({...release,id:'web-late',app_version:'1.1.5',release_time:'2026-06-01T20:00:00Z'},{...release,id:'web-both',app_version:'1.2.0',release_time:'2026-06-02T00:00:00Z'});
   await bring(['Release name already belongs to a native release'],'--catchup');
   assert.equal((await crash('cart','1.2.0')).count,3,'live issues keep counting after the second import');
+  // A grouping rule the owner adds after the move files these errors under another key: both stay known by their place.
+  await json(`/api/projects/${web.id}/grouping-rules`,'PUT',{revision:0,policy:{version:1,stack:'',fingerprint:'error.type:stockError -> stock\nerror.type:bannerError -> banner'}});
+  const announced=async()=>(await json(`/api/projects/${web.id}/alerts`)).filter(alert=>alert.kind==='new_issue').length,before=await announced();
+  assert.equal((await crash('stock')).state,'resolved','a fixed error stays fixed under a new grouping rule');
+  assert.equal((await crash('stock','1.3.0')).state,'open','and comes back in a later release');
+  assert.equal(await announced(),before,'as a returned error, not as a new one');
+  assert.equal((await crash('banner','1.3.0')).state,'open','a rule can gather more than the ignored error, so its group is not hidden');
   console.log('PROBE MIG-004 known: ignored, fixed, snoozed and open Bugsnag errors keep their state live; a snooze ends, a later release reopens, and a catch-up import joins live history.');
  }finally{await worker.stop();await rm(scratch,{recursive:true,force:true});delete process.env.SPOOL_BUGSNAG_KNOWN_SESSION}
 }
