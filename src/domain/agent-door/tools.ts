@@ -21,7 +21,7 @@ import { resolutionInput, type Resolution } from '../releases/resolution';
 import { retentionPreview, retentionWindows } from '../retention-policy';
 import { findDestination, destinationChoices } from '../alerts/destinations.server';
 import { requireReviewedTest } from '../alerts/destination-tests.server';
-import { type AlertEnvironment } from '../alerts/types';
+import { configSql, type AlertEnvironment } from '../alerts/types';
 import { internalRecipient } from './people';
 import { websiteOrigin } from '../origins';
 import { missingVariantStack } from '../proposals/input';
@@ -34,6 +34,12 @@ const titles:Record<string,string>={
  'spool.credentials.update':'Switch off a key','spool.issues.update':'Change an issue','spool.alerts.update':'Change an alert rule',
  'spool.alerts.test':'Send a test alert','spool.access.update':'Change what a person may do','spool.retention.update':'Keep information for a shorter time',
 };
+/** The filters a rule keeps, in words, so an approval says what it stays quiet about. */
+async function ruleLimits(db:D1Database,project:string,rule:string){
+ const saved=await db.prepare(`SELECT ${configSql} config FROM alert_rules r WHERE r.project=? AND r.id=?`).bind(project,rule).first<{config:string}>();
+ const filters=JSON.parse(saved?.config??'{}').filters??{},limits=[filters.level&&`severity ${{gte:'at least ',lte:'at most '}[filters.levelMatch as 'gte'|'lte']??''}${filters.level}`,filters.environment&&`environment ${filters.environment}`,filters.release&&`release ${filters.release}`,...Object.keys(filters.tags??{}).map(key=>`tag ${key}`)].filter(Boolean);
+ return limits.length?[`Keeps its filters: only ${scrub(limits.join(', '))}`]:[];
+}
 const alertKinds:Record<string,string>={new_issue:'a new error',regression:'a resolved error that comes back',spike:'many errors in a short time'};
 /** The issue a state change was decided on. Every event raises the revision, so a request that waits
  * for a person names priority_version instead: only a person's or an agent's change moves that. */
@@ -104,7 +110,7 @@ const toolHelp:Record<string,string>={
  'spool.alerts.read':'List alert rules with their conditions, destination, revision and whether they are on. To see the alerts themselves use spool.notifications.read.',
  'spool.alerts.destinations':'List where alerts can be sent: saved email, Slack and webhook destinations. Use an id from here as destination in spool.alerts.preview and spool.alerts.update.',
  'spool.alerts.preview':'See which past events a changed rule would have alerted on. Nothing is saved or sent. To turn the rule on, pass the returned token to spool.alerts.update as previewToken, with exactly the same rule.',
- 'spool.alerts.update':'Change a rule, or turn it on or off. Send the whole rule with its revision from spool.alerts.read, and the token from spool.alerts.preview as previewToken when turning it on. A rule that is on sends real messages, so its destination needs a test (spool.alerts.test) that the owner has reviewed under Alerts, Rules; that also holds for the rule Spool made when the app was connected.',
+ 'spool.alerts.update':'Change a rule, or turn it on or off. Filters that a person set on the rule, such as a severity, stay as they are; only a person can change them, under Alerts, Rules. Send the whole rule with its revision from spool.alerts.read, and the token from spool.alerts.preview as previewToken when turning it on. A rule that is on sends real messages, so its destination needs a test (spool.alerts.test) that the owner has reviewed under Alerts, Rules; that also holds for the rule Spool made when the app was connected.',
  'spool.alerts.test':'Send one real test message to a saved destination, by its id from spool.alerts.destinations. Use it before relying on that destination.',
  'spool.followups.read':'List work that has waited too long, and the backup destination told about it. Look here for overdue issues, failed alerts and stalled fixes.',
  'spool.followups.update':'Set the backup destination told when work waits too long, or clear it with null. Use an id from spool.alerts.destinations.',
@@ -369,7 +375,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='alert'){
     const to=(await destinationChoices(env as Bindings&AlertEnvironment,String(a.project))).find((row:any)=>row.id===a.destination)as any;
     if(to?.channel==='mail'){const {recipient}=await findDestination(env as Bindings&AlertEnvironment,String(a.project),to.id,'mail');if(recipient)summary.recipients=[recipient];}
-    summary.items=[`${a.enabled?'Switch on':'Switch off'} “${scrub(String(a.name))}” for ${await projectName(env,String(a.project))}`,`Goes to ${to?scrub(String(to.label)):a.destination}`,`Tells about ${(a.kinds as string[]).map(kind=>alertKinds[kind]??kind).join(', ')}`];
+    summary.items=[`${a.enabled?'Switch on':'Switch off'} “${scrub(String(a.name))}” for ${await projectName(env,String(a.project))}`,`Goes to ${to?scrub(String(to.label)):a.destination}`,`Tells about ${(a.kinds as string[]).map(kind=>alertKinds[kind]??kind).join(', ')}`,...await ruleLimits(env.DB,String(a.project),String(a.id))];
    }
    else if(route==='followup')summary.items=[a.destination===null?'Remove the alternate follow-up destination':`Use native destination ${a.destination} for follow-up notices`];
    else summary.items=[name.split('.').slice(1).join(' ')];

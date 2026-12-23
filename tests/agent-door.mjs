@@ -115,9 +115,12 @@ try{
  // worker effects must enter the same door under that retained identity.
  const ruleCreated=await app.json(`/api/projects/${project}/alerting/rules`,'POST',{name:'Queued notice',enabled:false,channel:'mail',destination:destination.id,kinds:['new_issue'],windowMs:60000,threshold:2});
  const rule=(await app.json(`/api/projects/${project}/alerting/rules`)).find(row=>row.id===ruleCreated.id);assert.ok(rule);
+ // A person limits the rule; an agent that changes it afterwards does not mention, and must not remove, that limit.
+ const limited=await app.json(`/api/projects/${project}/alerting/rules/${rule.id}`,'PUT',{name:rule.name,enabled:false,channel:'mail',destination:destination.id,kinds:['new_issue'],windowMs:60000,threshold:2,revision:rule.revision,config:{metric:'count',filters:{level:'fatal'},tagKeys:[]}});rule.revision=limited.revision;
  const rulePreview=done(await app.call('spool.alerts.preview',{project,id:rule.id,name:rule.name,enabled:true,channel:'mail',destination:destination.id,kinds:['new_issue'],windowMs:60000,threshold:2,revision:rule.revision,idempotency_key:randomUUID()}));
  const enabled=done(await app.call('spool.alerts.update',{project,id:rule.id,name:rule.name,enabled:true,channel:'mail',destination:destination.id,kinds:['new_issue'],windowMs:60000,threshold:2,revision:rule.revision,previewToken:rulePreview.token,idempotency_key:randomUUID()}));
- assert.equal((await app.json(`/api/projects/${project}/alerting/rules`)).find(row=>row.id===rule.id).enabled,1);
+ const changedRule=(await app.json(`/api/projects/${project}/alerting/rules`)).find(row=>row.id===rule.id);
+ assert.equal(changedRule.enabled,1);assert.deepEqual(JSON.parse(changedRule.config).filters,{level:'fatal'},'The limit a person set survives the change of an agent');
  done(await app.call('spool.followups.update',{project,destination:destination.id,channel:'mail',idempotency_key:randomUUID()}));
  assert.equal((await app.json(`/api/projects/${project}/follow-up`)).alternate.destination,destination.id);
  const preview=done(await app.call('spool.retention.preview',{project,windows:Object.fromEntries(['events','artifacts','feedback','exposures','commits','sessions'].map(type=>[type,90]))}));

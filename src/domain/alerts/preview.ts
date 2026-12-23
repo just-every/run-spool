@@ -7,12 +7,12 @@ import { readIdentityPolicy,identityFields } from '../identities/policy';
 import { identityPolicyFence } from '../identities/policy';
 import { ownerBatch } from '../owner-authority';
 import { configSql, statement as s,type AlertEnvironment } from './types';
-import { ruleInput } from './rules';
+import { keepFilters,ruleInput } from './rules';
 import { eventFilter,eligibleEvent,ruleConfig,userKey } from './filters';
 import { decision } from './measure';
 export async function ruleDigest(b:any,revisions?:unknown){const {previewToken,...value}=b;return hash(canonical({value,...revisions?{scrubbing:revisions}:{}}))}
 export async function previewRule(env:AlertEnvironment,session:NativeAuthority,project:string,raw:any){
- const {ruleId,...value}=raw,b=ruleInput(value,env,project,!!ruleId),config=b.kinds==='["metric"]'?metricConfig(JSON.parse(b.config)):ruleConfig(JSON.parse(b.config)),policy=await readIdentityPolicy(env.DB,project),time=Date.now(),end=Math.floor(time/b.windowMs)*b.windowMs,from=end-90*86400000;
+ const {ruleId,...value}=raw,b=ruleInput(await keepFilters(env,project,ruleId,value),env,project,!!ruleId),config=b.kinds==='["metric"]'?metricConfig(JSON.parse(b.config)):ruleConfig(JSON.parse(b.config)),policy=await readIdentityPolicy(env.DB,project),time=Date.now(),end=Math.floor(time/b.windowMs)*b.windowMs,from=end-90*86400000;
  const cleanup=hasNativeEffect(session,'spool.alerts.preview')?[]:[s(env.DB,'DELETE FROM alert_rule_previews WHERE project=? AND created<?',project,time-86400000)];
  if(config.metric==='aggregate'){
   const metricEnd=Math.floor(time/60000)*60000,measurement=await metricMeasure(env.DB,project,config,metricEnd-b.windowMs,metricEnd);

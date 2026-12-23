@@ -11,7 +11,7 @@ import { runtimeBindings } from '../../auth/bindings';
 import type { Bindings } from '../../auth/bindings';
 import { previewRule,previewGuard } from './preview';
 import { configSql } from './types';
-import { ruleInput } from './rules';
+import { keepFilters, ruleInput } from './rules';
 import { destinationChoices, findDestination } from './destinations.server';
 import { namespace, statement as s } from './types';
 import type { AlertEnvironment } from './types';
@@ -75,7 +75,7 @@ routes.post('/rules',async c=>{
  ]);return c.json({id,revision:1},201);
 });
 routes.put('/rules/:rule',async c=>{
- const p=c.req.param('project')!,id=c.req.param('rule'),b=ruleInput(await input(c),c.env,p,true),time=Date.now(),change=crypto.randomUUID();
+ const p=c.req.param('project')!,id=c.req.param('rule'),b=ruleInput(await keepFilters(c.env,p,id,await input(c)),c.env,p,true),time=Date.now(),change=crypto.randomUUID();
  const previousRevision=await s(c.env.DB,'SELECT revision FROM alert_rules WHERE project=? AND id=?',p,id).first<any>();if(previousRevision?.revision!==b.revision)return c.json({error:'Revision conflict'},409);
  const preview=await previewGuard(c.env,p,id!,b);
  let testGuard:D1PreparedStatement|null=null;

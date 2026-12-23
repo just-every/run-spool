@@ -1,7 +1,13 @@
 import { metricConfig } from './metric-rules';
 import { ruleConfig } from './filters';
 import { scrub } from '../privacy';
-import { alertKinds, type AlertEnvironment } from './types';
+import { alertKinds, configSql, statement as s, type AlertEnvironment } from './types';
+/** A change that does not mention a rule's filters keeps the ones a person saved. */
+export async function keepFilters(env:AlertEnvironment,project:string,rule:string|undefined,input:any) {
+ if(!rule||!input||typeof input!=='object'||Array.isArray(input)||input.config!==undefined)return input;
+ const saved=await s(env.DB,`SELECT ${configSql} config FROM alert_rules r WHERE r.project=? AND r.id=?`,project,rule).first<{config:string}>();
+ return saved?{...input,config:JSON.parse(saved.config)}:input;
+}
 export function ruleInput(input:unknown,env:AlertEnvironment,project:string,editing:boolean) {
  const b=input as any,fields=['name','enabled','channel','destination','kinds','windowMs','threshold',...(editing?['revision']:[])];
  if(!b||typeof b!=='object'||Array.isArray(b)||fields.some(k=>!(k in b))||Object.keys(b).some(k=>![...fields,'config','previewToken'].includes(k)))throw new Error('Invalid alert rule fields');
