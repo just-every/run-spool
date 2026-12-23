@@ -333,14 +333,23 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
   if(!readOnly)tool.summary=async(given,c)=>{
    const a=await named(given);
    const targetId=a.id??a.issue??a.project;
-   const summary:{target:{id?:string;name:string};items:string[];recipients?:string[];role?:string;standing?:true}={target:{...(targetId==null?{}:{id:String(targetId)}),name:String(a.name??a.project??a.id)},items:[name]};
+   const summary:{target:{id?:string;name?:string;email?:string};items:string[];recipients?:string[];role?:string;standing?:true}={target:{...(targetId==null?{}:{id:String(targetId)}),name:String(a.name??a.project??a.id)},items:[name]};
    if(route==='fix-advance'){
     const row=await env.DB.prepare('SELECT grant_spec FROM fix_workflows WHERE project=? AND id=?').bind(a.project,a.id).first<any>();if(!row)throw new ToolRefusal('not_found');
     const grant=JSON.parse(row.grant_spec);summary.target={id:String(a.id),name:grant.repository};summary.items=[grant.branch,'Base '+grant.base,grant.file.path,grant.file.sha256,grant.pullRequest.body,'GitHub draft data PR only; no merge or deploy'];
    }else if(route==='alert-test'){
     const choices=await destinationChoices(env as Bindings&AlertEnvironment,String(a.project));const d=choices.find((d:any)=>d.id===a.id);if(!d)throw new ToolRefusal('not_found');
     summary.recipients=[String(d.channel==='mail'?(await findDestination(env as Bindings&AlertEnvironment,String(a.project),String(a.id),'mail')).recipient:d.label)];
-   }else if(route==='access-member'){summary.role=String(a.role);summary.items=(a.grants as any[]).map(g=>`${g.project}:${g.role}`);}
+   }else if(route==='access-member'){
+    // An approver must see who receives the access, not only an identifier.
+    const person=await env.DB.prepare(`SELECT name,email FROM spool_members WHERE id=? OR operator_id=? OR lower(email)=lower(?) UNION ALL
+     SELECT display_name AS name,email FROM oa_operators WHERE id=? OR lower(email)=lower(?) LIMIT 1`).bind(a.id,a.id,a.id,a.id,a.id).first<{name:string;email:string}>();
+    if(!person)throw new ToolRefusal('not_found');
+    const projects=new Map((await env.DB.prepare('SELECT id,name FROM projects').all<{id:string;name:string}>()).results.map(row=>[row.id,row.name]));
+    summary.target={id:String(a.id),...person.name?{name:scrub(person.name)}:{},email:person.email};
+    summary.role=String(a.role);
+    summary.items=(a.grants as any[]).map(g=>`${scrub(projects.get(g.project)??g.project)}: ${g.role}`);
+   }
    else if(['issue','issue-assignment','issue-priority','issue-comment'].includes(route)){
     const row=await env.DB.prepare('SELECT title FROM issues WHERE project=? AND id=?').bind(a.project,a.issue).first<{title:string}>();
     if(!row)throw new ToolRefusal('not_found');
