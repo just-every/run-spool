@@ -358,6 +358,16 @@ async function directBugsnag(app,original) {
   const state=await snapshot(app);
   assert.equal(state.issues.length-original.issues.length,2);
   assert.equal(state.events.length-original.events.length,2);
+  // The request for a newer file says how many errors are new and how many are only brought up to date.
+  bundle.collections.find(part=>part.kind==='errors'&&part.project==='web').pages[0].response[0].message='Checkout failed three times';
+  await writeFile(file,JSON.stringify(bundle),{mode:0o600});
+  const newer=await cli('dry-run','--file',file,'--catchup'),imported=args[3];
+  args[3]=newer.planId;
+  await app.adopt(asking);
+  assert.match((await held(newer)).summary.items[1],/^0 errors are new\. 1 error already here gets the newer state/);
+  await app.adopt(allowed);
+  await cli('undo',...args);
+  args[3]=imported;
   await cli('undo',...args);
   assert.deepEqual(await snapshot(app),original);
   assert.equal(app.relay.length,0);
