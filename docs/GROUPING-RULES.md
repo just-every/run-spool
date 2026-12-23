@@ -19,7 +19,7 @@ stack.function:report_wrapper -group
 family:python stack.abs_path:/app/checkout/* +app
 ```
 
-Fingerprint rules match any exception in the chain, message, level, logger, SDK name, platform family or tag. The first match takes precedence over the SDK fingerprint. Values after `->` are comma-separated. `{{ default }}` includes the normal chain/stack/message grouping basis; `{{ error.type }}`, `{{ error.value }}`, `{{ message }}`, `{{ level }}` and `{{ logger }}` substitute the first nonempty matching field. Unknown matchers, actions and substitutions are refused rather than ignored. Each kind allows 50 rules and 16 KiB of sanitized text.
+Fingerprint rules match any exception in the chain, message, level, logger, SDK name, platform family or tag. The first match takes precedence over the SDK fingerprint. Values after `->` are comma-separated. `{{ default }}` includes the normal chain/stack/message grouping basis; `{{ error.type }}`, `{{ error.value }}`, `{{ message }}`, `{{ level }}` and `{{ logger }}` substitute the first nonempty matching field. Unknown matchers, actions and substitutions are refused rather than ignored. Each kind allows 50 rules and 1,000 characters of sanitized text, so spend them on the errors that split most.
 
 ```
 error.type:KeyError tags.tenant:cedar -> checkout-account

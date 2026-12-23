@@ -34,9 +34,12 @@ export function parseFingerprintRules(text:string):FingerprintRule[]{return line
  if(!values.length||values.length>10||values.some(v=>!v||v.length>200||v.includes('{{')&&!/^\{\{\s*(default|error.type|error.value|message|level|logger)\s*\}\}$/.test(v)))throw new Error(`Fingerprint rule ${line}: invalid fingerprint value or substitution`);
  return {matchers:matchers(text.slice(0,at),false),values,line};
 });}
+export const groupingRuleLimit=1000;
 export function validateGroupingPolicy(value:any):GroupingPolicy{
  if(!value||Object.keys(value).sort().join()!=='fingerprint,stack,version'||value.version!==1||typeof value.stack!=='string'||typeof value.fingerprint!=='string')throw new Error('Expected version 1, stack and fingerprint rules');
- for(const text of [value.stack,value.fingerprint])if(text.length>16000||lines(text).length>50||/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text)||scrub(text)!==text)throw new Error('Rules must be sanitized text, at most 50 lines and 16 KiB per kind');
+ // Every release checks a saved set on each capture, so a longer one could only be saved once all of them can read it.
+ for(const text of [value.stack,value.fingerprint])if(text.length>groupingRuleLimit)throw new Error(`Stack rules and fingerprint rules take up to ${groupingRuleLimit.toLocaleString('en')} characters each`);
+ for(const text of [value.stack,value.fingerprint])if(lines(text).length>50||/[\u0000-\u0008\u000b-\u001f\u007f]/.test(text)||scrub(text)!==text)throw new Error('Rules must be sanitized text, at most 50 lines per kind');
  parseStackRules(value.stack);parseFingerprintRules(value.fingerprint);
  return {version:1,stack:value.stack,fingerprint:value.fingerprint};
 }
