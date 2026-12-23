@@ -19,9 +19,10 @@ Ask the people who triage what they rely on that nobody wrote down, such as whic
 2. Prepare the privacy rules. **The owner saves them before any app sends here.** Data that arrives earlier is stored as it was sent.
 3. Copy the notes with `spool.issues.comment`. Start each one with its Sentry author and date, and use the Sentry note ID in `idempotency_key` so a second run adds nothing. Do this after reconciling: an issue somebody has worked on here reads as `mismatched` in a later reconcile, and a catch-up keeps the work.
 4. Register the releases in use and upload their source maps.
-5. The owner makes one ingest key per project. Change the DSN in the next release of each app.
-6. While both products receive events, import a fresh capture with `--catchup` as often as you like. An event both received counts once.
-7. Set up every cron monitor and uptime check in Uptime, as below. Do this before Sentry stops receiving.
+5. If an app sends minified code, the owner sets a [grouping rule](GROUPING-RULES.md) for that project first. Spool groups by the function names the app sends, before it applies a source map. Those names change with every build, so without a rule nearly every known error is announced as new after each release. `error.type:* -> {{ error.type }}, {{ error.value }}` groups by the error's kind and text instead. An error Sentry already held is still known when Spool finds it at the same place in the code; the others are then announced once more. Code that is not minified needs no rule.
+6. The owner makes one ingest key per project. Change the DSN in the next release of each app.
+7. While both products receive events, import a fresh capture with `--catchup` as often as you like. An event both received counts once.
+8. Set up every cron monitor and uptime check in Uptime, as below. Do this before Sentry stops receiving.
 
 To show the owner what will change before the apps switch, call [`spool.projects.dry_run`](AGENT-DOOR.md#dry-run-over-the-old-services-history). It replays the imported errors through this project's rules, sends nothing, and gives a page with every case. Connect the app key and switch on the alert rules first, or it reports that nobody would be told.
 
@@ -63,6 +64,19 @@ An error Sentry already held opens one issue here in the state people left it. I
 Apps already installed keep sending to the old address, and Spool cannot receive that traffic. Keep Sentry open until its projects have received nothing for as long as you support old versions, and until Uptime watches [every scheduled job and check](#scheduled-jobs-and-uptime-checks). Then take a last capture, import it with `--catchup`, reconcile it and close the account.
 
 Cron monitors, uptime checks, session replays, performance data, attachments, the issue activity log, ownership rules and saved searches do not come across. Keep a copy of anything you need from them.
+
+## If you go back to Sentry
+
+Spool cannot send anything to Sentry. Errors captured here after the switch stay here, and so do the states, assignees and notes that people set here. Going back changes where the apps report from then on.
+
+1. Before you change an app, compare the open issues here with Sentry. An error that began after the switch exists only here. Finish it first, or carry it over by hand. `spool.issues.export` lists a project's issues.
+2. Check that Sentry still removes what your privacy rules remove here, and send one test error with the old DSN. Wait until Sentry's mail about it has arrived.
+3. Put the old DSN back and release, one app at a time. Remove the source map upload to Spool, and keep the one to Sentry.
+4. Leave Spool, its alert rules and its ingest keys on while installed versions still use the new DSN. A key you revoke or a server you stop loses their errors without a trace.
+5. Set states again in Sentry for errors people resolved, ignored or assigned here.
+6. Erase the Spool projects last, when nothing has arrived for as long as you support old versions.
+
+You can switch to Spool again later. Capture Sentry again and import it with `--catchup` before the apps move.
 
 ## Get the source
 
