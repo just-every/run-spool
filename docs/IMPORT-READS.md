@@ -10,8 +10,8 @@ All original fields remain. The owner reads add:
 | Response | Additive facts |
 | --- | --- |
 | Business settings | `routeState`, `reasonLabels`; `keys[].name`, `nameReasonCode`, `createdAt`, `createdAtReasonCode` |
-| Each history row | `organization`, `projectIds`, `counts`, `rejected`, `undo`, transition times and unavailable-reason codes |
-| Operator plan | `rejected[].label`, `labelReasonCode`, `reasonCode`; `recordCounts`, `organization`, `projectIds`, `undo`, transition times and unavailable-reason codes |
+| Each history row | `organization`, `projectIds`, `counts`, `rejected`, `kept`, `undo`, transition times and unavailable-reason codes |
+| Operator plan | `rejected[]` and `kept[]` with `label`, `labelReasonCode`, `reasonCode`; `recordCounts`, `organization`, `projectIds`, `undo`, transition times and unavailable-reason codes |
 | Operator status and reconcile | `recordCounts`, `organization`, `projectIds`, `undo`, transition times and unavailable-reason codes |
 | Owner job responses (apply, status, undo) | `job.createdAt`, `job.appliedAt`, `job.undoneAt`, `job.timestampsReasonCode` |
 
@@ -22,8 +22,15 @@ come from project names, release versions, issue titles, and the title of an
 event or its issue, after display scrubbing. No event bodies or stack frames
 are returned. A missing safe label is null with `record_label_unavailable`.
 
+`rejected` lists records Spool cannot import. `kept` lists records a catch-up
+leaves alone because they changed here: `kept_as_edited_here` for a row people
+edited, `event_no_longer_kept` for an event Spool has since removed or whose
+text was erased. Business plan answers name `kept` too. Reconcile gives such a
+record the status `kept_as_edited_here` while its rows are present and counts it
+in `counts.kept`; `ok` is false only for a `mismatched` record.
+
 `counts` / `recordCounts` are the reviewed source plan counts, including
-`byKind` and `effects`. Existing reconcile `counts` still describes native
+`byKind`, `effects`, `rejected` and `kept`. Existing reconcile `counts` still describes native
 reconciliation. `projectIds` lists currently present imported projects
 represented by the snapshot, including inherited projects on catch-up; it is
 empty before apply or when those projects no longer exist. It is not a count
@@ -46,7 +53,7 @@ attachment hashes with validated provenance, using the same strict comparison
 as undo. This read grants no write authority. Undo rechecks its existing guards
 when invoked, and a future edit can change availability.
 
-An erasure-withdrawn snapshot yields null counts, rejected rows, organization
+An erasure-withdrawn snapshot yields null counts, rejected and kept rows, organization
 and project IDs, each with `snapshot_withdrawn`; labels are never recovered
 from another source. Reads recheck the current owner and destination erasure
 epoch before publication. The reviewed fingerprint, original journal,
@@ -70,7 +77,7 @@ creation dates. No trust or credential model is added here.
 
 The owner plan, status, reconcile and history reads add `sentry` for Sentry
 sources. `collections` distinguishes response records, unique records, duplicate
-rows, mapped records and rejected records, with UTF-8 payload bytes. `fields`
+rows, mapped, rejected and kept records, with UTF-8 payload bytes. `fields`
 contains an exact JSON pointer, source location, encoded value byte count,
 disposition and readable reason for every scalar and empty container in every
 unique source record. Numeric array indices are preserved; `arrays` separately

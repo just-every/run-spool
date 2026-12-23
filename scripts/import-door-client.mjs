@@ -102,7 +102,7 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
       if (page.planId !== planId || page.fingerprint !== result.fingerprint) throw new Error('Import reconcile changed plans while paging');
       result.ok &&= page.ok;
       result.sourceIds.push(...page.sourceIds);
-      for (const field of ['sourceRecords','present','explained','nativeTargets']) result.counts[field] += page.counts[field];
+      for (const field of ['sourceRecords','present','explained','kept','nativeTargets']) result.counts[field] = (result.counts[field] ?? 0) + (page.counts[field] ?? 0);
       for (const [kind,count] of Object.entries(page.counts.byKind)) result.counts.byKind[kind] = (result.counts.byKind[kind] ?? 0) + count;
       for (const id of page.projectIds ?? []) projects?.add(id);
       if (result.sentry) result.sentry.nativeBytes += page.nativeBytes ?? 0;

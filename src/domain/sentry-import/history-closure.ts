@@ -56,7 +56,8 @@ function historyEffects(snapshot: Readonly<DoorSnapshot>) {
  return effects;
 }
 
-const issueColumns=['id','project','fingerprint','algorithm','title','state','revision','first_seen','resolved_seq','latest_release_seq'];
+// An issue only commented on or assigned here has a later revision; the targets' own guards compare that one.
+const issueColumns=['id','project','fingerprint','algorithm','title','state','first_seen','resolved_seq','latest_release_seq'];
 const eventColumns=['id','project','issue','release','release_seq','build','environment','payload','digest','diagnostic','received','occurrence','historical'];
 const equals=(columns:string[],row:string,value:string)=>
  `(${columns.map(column=>row+'.'+column).join(',')}) IS (${columns.map(column=>`json_extract(${value},'$.${column}')`).join(',')})`;
@@ -94,6 +95,7 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
    SELECT e.*,o.reversed,coalesce(o.reversed=0,0) AS applied,
     json_extract(o.value,'$.before.value.native') AS original,
     json_extract(o.value,'$.before.value.source') AS original_source,
+    json_extract(o.value,'$.before.here.native.count') AS here_count,
     json_type(o.value,'$.before') AS original_type,
     json_extract(o.value,'$.before.revision') AS original_revision,
     json_extract(o.value,'$.appliedRevision') AS applied_revision
@@ -105,7 +107,7 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
    FROM current WHERE kind='event' GROUP BY json_extract(native,'$.issue')
   ), issue_witness AS MATERIALIZED (
    SELECT x.*,i.count AS now_count,i.last_seen AS now_seen,
-    CASE WHEN x.applied THEN json_extract(x.original,'$.count') ELSE i.count END AS prior_count,
+    CASE WHEN x.applied THEN coalesce(x.here_count,json_extract(x.original,'$.count')) ELSE i.count END AS prior_count,
     CASE WHEN x.applied THEN json_extract(x.original,'$.last_seen') ELSE i.last_seen END AS prior_seen,
     (SELECT count(*) FROM events n WHERE n.project=x.project AND n.issue=x.id)-coalesce(s.applied,0) AS carried,
     coalesce(s.added,0) AS added,s.latest,s.highest,s.published_peak
@@ -139,6 +141,7 @@ export async function historyClosure(request:DoorRequest,row:DoorPlanRow,snapsho
   WHEN EXISTS(SELECT 1 FROM issue_witness w LEFT JOIN issues i ON i.id=w.id WHERE
    (w.prior IS NULL AND NOT w.applied AND i.id IS NOT NULL) OR
    ((w.prior IS NOT NULL OR w.applied) AND NOT coalesce((${equals(issueColumns,'i','w.native')}),0)) OR
+   (w.prior IS NULL AND w.applied AND i.revision<>1) OR
    (w.applied AND (w.now_count IS NOT json_extract(w.native,'$.count') OR w.now_seen IS NOT json_extract(w.native,'$.last_seen'))) OR
    (w.prior IS NULL AND (w.carried<>0 OR json_extract(w.native,'$.count') IS NOT w.added)) OR
    (w.prior IS NOT NULL AND (

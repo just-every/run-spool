@@ -4,7 +4,7 @@ import { alertRulesImport } from './sentry-import/alert-rules.mjs';
 import { schemaPages } from './sentry-import/schema-pages.mjs';
 import { fieldAccounting } from './sentry-import/field-accounting.mjs';
 import { rosterOwnershipFlow } from './sentry-import/roster-ownership.mjs';
-import { partsCatchup } from './sentry-import/parts-catchup.mjs';
+import { editedCatchup, partsCatchup } from './sentry-import/parts-catchup.mjs';
 import { bugsnagMigrationFlow } from './bugsnag-import.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -22,6 +22,7 @@ import { readableImport, unknownTimes, refusedImportReads } from './sentry-impor
 await schemaPages();
 await companyMoveFlow();
 await knownErrorsFlow();
+await editedCatchup();
 const worker=await admissionRuntime({}, {port:15523,hostedMail:true}),{origin}=worker;
 let stopping;
 const stopWorker=()=>stopping??=worker.close();
@@ -122,10 +123,13 @@ try{
   issueRows.push({...issueRows[0],id:'503',title:''});
   const refusedFile=join(scratch,'rejected.json');await writeFile(refusedFile,JSON.stringify(refusedBundle),{mode:0o600});
   const refusedPlan=await cli('dry-run','--file',refusedFile,'--catchup');
-  assert.equal(refusedPlan.rejected.length,3);
-  assert.equal(new Set(refusedPlan.rejected.map(row=>row.reasonCode)).size,3,'different refusal causes have distinct stable codes');
-  for(const row of refusedPlan.rejected){assert.ok(refusedPlan.reasonLabels[row.reasonCode]);if(row.label===null)assert.ok(refusedPlan.reasonLabels[row.labelReasonCode]);else assert.ok(!row.label.includes(row.sourceId));}
-  assert.equal(refusedPlan.rejected.find(row=>row.label===issueRows[0].title).reasonCode,editedFacts.undo.blockers[0].reasonCode,'review and undo use the same native-edit code');
+  assert.equal(refusedPlan.rejected.length,2);assert.equal(refusedPlan.kept.length,1);
+  assert.deepEqual([refusedPlan.counts.rejected,refusedPlan.counts.kept],[2,1]);
+  assert.equal(new Set([...refusedPlan.rejected,...refusedPlan.kept].map(row=>row.reasonCode)).size,3,'different causes have distinct stable codes');
+  for(const row of [...refusedPlan.rejected,...refusedPlan.kept]){assert.ok(refusedPlan.reasonLabels[row.reasonCode]);if(row.label===null)assert.ok(refusedPlan.reasonLabels[row.labelReasonCode]);else assert.ok(!row.label.includes(row.sourceId));}
+  assert.deepEqual(refusedPlan.kept.map(row=>[row.label,row.reasonCode]),[[issueRows[0].title,'kept_as_edited_here']]);
+  assert.deepEqual(refusedPlan.sentry.collections.filter(row=>row.kind==='issues').map(row=>[row.rejected,row.kept]),[[2,1]]);
+  assert.equal(editedFacts.undo.blockers[0].reasonCode,'native_edit_conflict','undo still names the edit that stops it');
   assert.ok(!JSON.stringify(refusedPlan).includes('IMPORT_SECRET'));
   assert.equal((await client.call('undo',{planId:refusedPlan.planId})).state,'cancelled');
   const beforeRefusedUndo=await archiveProjection(await req('/api/archive'));

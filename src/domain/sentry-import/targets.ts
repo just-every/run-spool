@@ -48,17 +48,37 @@ export function removeSentryTarget(destination:string,kind:string,id:string,remo
       // prefix, so undo restores its auxiliary graph as well as its four targets.
       ...kind==='project'?[sql('DELETE FROM short_id_prefixes WHERE project=? AND NOT EXISTS(SELECT 1 FROM projects WHERE id=?)',id,id)]:[]];
 }
+/** Every action here on an imported issue raises its revision above the 1 it was imported with. `here` holds
+ * what the row itself says wherever that differs from the value reported to the import kit, with the revision
+ * a catch-up left it at. Guards and writes use the row's own columns, so nothing done meanwhile is lost. */
+export type HeldRow = TargetRow & {here?:{native:Record<string,unknown>;nativeRevision?:number;resolution?:Resolution}};
+export interface Resolution {mode:string;seen_without_release:number;updated:number;boundary_seq:number|null;observed_seq:number}
+function heldRow(row:TargetRow):HeldRow {
+  const {native,source}=row.value as any;
+  if(row.targetKind!=='issue'||source===null||native.revision===1)return row;
+  const {nativeRevision,...named}=source,left=native.revision===nativeRevision;
+  return {...row,here:{native:left?{revision:nativeRevision}:{},...nativeRevision===undefined?{}:{nativeRevision}},
+    value:{native:left?{...native,revision:1}:native,source:named}};
+}
+export function ownColumns(row:HeldRow):{native:any;source:any} {
+  const {native,source}=row.value as any;
+  if(!row.here)return {native,source};
+  const {nativeRevision}=row.here;
+  return {native:{...native,...row.here.native},source:nativeRevision===undefined?source:{...source,nativeRevision}};
+}
 /** Priority and the archive's end live beside the issue row; deleting the issue removes both. */
 function writeIssueDecision(native:any,source:any):D1Sql[] {
   if(native.algorithm!=='sentry-import-v1'||![undefined,'bugsnag'].includes(source?.vendor))return [];
   const {priority,archived}=(source??{}) as IssueDecision,id=importedSuppression(native.id);
   const value=(mode:string)=>archived?.mode===mode?archived.value:null,deadline=value('until');
+  // An archive that had already ended when the import wrote over it comes back ended.
+  const active=native.state==='suppressed';
   return [
     sql('UPDATE issue_priorities SET manual=? WHERE project=? AND issue=?',priority??null,native.project,native.id),
     sql('DELETE FROM issue_suppressions WHERE id=?',id),
     ...archived?[sql(`INSERT INTO issue_suppressions(id,project,issue,mode,reason,deadline,occurrence_target,user_target,window_ms,forecast,started,state,ended,historical,observed_count)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,'active',NULL,0,0)`,id,native.project,native.id,archived.mode,archiveReason(archived,source.vendor),deadline,value('count'),value('users'),
-      archived.mode==='escalating'?3600000:null,value('escalating'),Math.min(native.last_seen,...deadline===null?[]:[deadline-1]))]:[],
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,0,0)`,id,native.project,native.id,archived.mode,archiveReason(archived,source.vendor),deadline,value('count'),value('users'),
+      archived.mode==='escalating'?3600000:null,value('escalating'),Math.min(native.last_seen,...deadline===null?[]:[deadline-1]),active?'active':'expired',active?null:deadline??Date.now())]:[],
   ];
 }
 function address(destination:string,kind:string,id:string){
@@ -75,7 +95,7 @@ async function read(db:D1Database,destination:string,kind:string,id:string):Prom
   const metadata=await db.prepare('SELECT revision,source FROM sentry_import_targets WHERE kind=? AND id=?').bind(kind,id).first();
   if(!native){if(metadata)throw new Error('Imported native row missing');return undefined}
   const {import_native_edited:edited,...columns}=native;
-  return {destination,targetKind:kind,targetId:id,revision:edited?`native-edited:${metadata?.revision}`:metadata?.revision??`native:${sha256(canonicalJson(native))}`,value:{native:columns,source:metadata?JSON.parse(metadata.source):null}};
+  return heldRow({destination,targetKind:kind,targetId:id,revision:edited?`native-edited:${metadata?.revision}`:metadata?.revision??`native:${sha256(canonicalJson(native))}`,value:{native:columns,source:metadata?JSON.parse(metadata.source):null}});
 }
 type Definition = typeof definitions[string];
 function nativeJoin(d:Definition) {
@@ -83,8 +103,8 @@ function nativeJoin(d:Definition) {
 }
 function nativeTarget(row:any,destination:string,kind:string):TargetRow {
   const {import_target_id,import_revision,import_source,import_native_edited,...native}=row;
-  return {destination,targetKind:kind,targetId:import_target_id,
-    revision:import_native_edited?'native-edited:'+import_revision:import_revision,value:{native,source:JSON.parse(import_source)}};
+  return heldRow({destination,targetKind:kind,targetId:import_target_id,
+    revision:import_native_edited?'native-edited:'+import_revision:import_revision,value:{native,source:JSON.parse(import_source)}});
 }
 /** Measure reviewed native values in D1. The adapter stores source as canonical
  * JSON and its native columns are text, integer or null. Object key order
@@ -94,7 +114,7 @@ export async function sentryNativeFacts(db:D1Database, keys:readonly {kind:strin
   for(const [kind,d] of Object.entries(definitions)) {
     const ids=[...new Set(keys.filter(key=>key.kind===kind).map(key=>key.id))];
     const native=d.columns.flatMap(key=>[`'${key}'`,`n.${key}`]).join(',');
-    const value=`json_object('native',json_object(${native}),'source',json(m.source))`;
+    const value=`json_object('native',json_object(${native}),'source',json_remove(m.source,'$.nativeRevision'))`;
     const from=`FROM json_each(?) k CROSS JOIN sentry_import_targets m JOIN ${d.table} n ON ${nativeJoin(d)}
       WHERE m.kind=? AND m.id=k.value`;
     for(const chunk of jsonChunks(ids)) queries.push(db.prepare(`SELECT coalesce(sum(octet_length(${value})),0) AS bytes${kind==='project'?',json_group_array(m.id) AS projects':''}
@@ -116,8 +136,7 @@ function matchImportedRows(kind:string,d:Definition,rows:TargetRow[]):D1Sql {
   const exact=d.columns.filter(key=>!compact.includes(key));
   const encoder=new TextEncoder();
   const expected=rows.map(row=>{
-    const value=row.value as any;
-    const native=value?.native;
+    const value=ownColumns(row),native=value.native;
     if(!native||value.source===null||Object.keys(native).some(key=>!d.columns.includes(key))||d.columns.some(key=>!(key in native)))throw new Error('Native row schema changed');
     return [row.targetId,row.revision,canonicalJson(value.source),...exact.map(key=>native[key]),
       ...compact.map(key=>typeof native[key]==='string'?encoder.encode(native[key]).length:null)];
@@ -135,7 +154,7 @@ export const sentryTargets:D1TargetAdapter={
   matches(row,destination,kind,id){
     const a=address(destination,kind,id);
     if(!row)return sql(`NOT EXISTS(SELECT 1 FROM ${a.table} WHERE ${a.where}) AND NOT EXISTS(SELECT 1 FROM sentry_import_targets WHERE kind=? AND id=?)`,...a.values,kind,id);
-    const value=row.value as any,native=value.native;
+    const value=ownColumns(row),native=value.native;
     if(!native||Object.keys(native).some(key=>!a.columns.includes(key))||a.columns.some(key=>!(key in native)))throw new Error('Native row schema changed');
     const editGuard=` AND coalesce((${nativeEdit(kind,'n',`(SELECT source FROM sentry_import_targets WHERE kind='project' AND id=n.id)`)}),0)=${Number(row.revision.startsWith('native-edited:'))}`;
     const terms=a.columns.map(key=>`${key} IS ?`).join(' AND ');
@@ -143,16 +162,20 @@ export const sentryTargets:D1TargetAdapter={
     return sql(`EXISTS(SELECT 1 FROM ${a.table} n WHERE ${terms}${editGuard}) AND (${metadata.sql})`,...a.columns.map(key=>native[key]),...metadata.params!);
   },
   write(row){
-    const a=address(row.destination,row.targetKind,row.targetId),value=row.value as any,native=value.native;
+    const a=address(row.destination,row.targetKind,row.targetId),value=ownColumns(row),native=value.native;
     if(!native||a.columns.some(key=>!(key in native))||Object.keys(native).some(key=>!a.columns.includes(key)))throw new Error('Invalid native row');
     if(a.keys.some((key,index)=>native[key]!==a.values[index]))throw new Error('Native identity mismatch');
+    // Undo brings back the resolution a catch-up took the place of.
+    const earlier=(row as HeldRow).here?.resolution;
     const alertFence = row.targetKind==='import-proposal'&&native.kind==='alert' ? [
       sql(`INSERT INTO spool_authority_guards(ok) SELECT CASE WHEN NOT EXISTS(
         SELECT 1 FROM spool_import_proposals p JOIN alert_rules r ON r.id=?||p.id WHERE p.id=? AND p.payload<>?
       ) THEN 1 ELSE 0 END`,importedAlertPrefix,row.targetId,native.payload),
       sql('DELETE FROM spool_authority_guards WHERE rowid=last_insert_rowid()'),
     ] : [];
-    return [...alertFence,...beforeRosterWrite(row),sql(`INSERT INTO ${a.table}(${a.columns.join(',')}) VALUES(${a.columns.map(()=>'?').join(',')}) ON CONFLICT(${a.keys.join(',')}) DO UPDATE SET ${a.columns.filter(key=>!a.keys.includes(key)).map(key=>`${key}=excluded.${key}`).join(',')}`,...a.columns.map(key=>native[key])),...row.targetKind==='issue'?writeIssueDecision(native,value.source):[],...afterRosterWrite(row),
+    return [...alertFence,...beforeRosterWrite(row),sql(`INSERT INTO ${a.table}(${a.columns.join(',')}) VALUES(${a.columns.map(()=>'?').join(',')}) ON CONFLICT(${a.keys.join(',')}) DO UPDATE SET ${a.columns.filter(key=>!a.keys.includes(key)).map(key=>`${key}=excluded.${key}`).join(',')}`,...a.columns.map(key=>native[key])),...row.targetKind==='issue'?writeIssueDecision(native,value.source):[],
+      ...earlier?[sql('INSERT INTO issue_resolutions(project,issue,mode,seen_without_release,updated,boundary_seq,observed_seq) VALUES(?,?,?,?,?,?,?) ON CONFLICT DO NOTHING',
+        native.project,native.id,earlier.mode,earlier.seen_without_release,earlier.updated,earlier.boundary_seq,earlier.observed_seq)]:[],...afterRosterWrite(row),
       value.source===null?sql('DELETE FROM sentry_import_targets WHERE kind=? AND id=?',row.targetKind,row.targetId):sql('INSERT INTO sentry_import_targets(kind,id,revision,source) VALUES(?,?,?,?) ON CONFLICT(kind,id) DO UPDATE SET revision=excluded.revision,source=excluded.source',row.targetKind,row.targetId,row.revision,canonicalJson(value.source))];
   },
   remove:removeSentryTarget,

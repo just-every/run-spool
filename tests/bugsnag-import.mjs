@@ -188,12 +188,13 @@ export async function bugsnagKnownErrors(){
   const json=async(path,method,value,headers)=>{const response=await req(path,method,value,headers);assert.ok(response.ok,`${path}: ${await response.clone().text()}`);return response.json()};
   const rows=kind=>bundle.collections.find(c=>c.kind===kind&&c.project===project).pages[0].response;
   const [error]=rows('errors'),[event]=rows('events'),[release]=rows('releases'),time='2026-06-01T12:00:00Z';
-  const source={cart:'const total = sum(lines)',ads:'player.play(clip)',sync:'store.merge(remote)',push:'token.register()',login:'session.open(user)'};
+  const source={cart:'const total = sum(lines)',ads:'player.play(clip)',sync:'store.merge(remote)',push:'token.register()',login:'session.open(user)'},live=Object.keys(source);
+  Object.assign(source,{chat:'chat.join(room)',search:'search.run(query)'});
   const add=(id,status,extra={})=>{
    rows('errors').push({...error,id,error_class:id+'Error',status,...extra});
    rows('events').push({...event,id:id+'-event',error_id:id,exceptions:[{errorClass:id+'Error',message:'Failed',stacktrace:[{file:`src/${id}.ts`,method:'run',line_number:7,column_number:'2',in_project:true,code:{6:'before()',7:'  '+source[id],8:'after()'}}]}]});
   };
-  add('cart','open');add('ads','ignored');add('sync','fixed');add('login','in progress');
+  add('cart','open');add('ads','ignored');add('sync','fixed');add('login','in progress');add('chat','open');add('search','open');
   add('push','snoozed',{reopen_rules:{reopen_if:'n_additional_occurrences',occurrence_threshold:152,additional_occurrences:40}});
   rows('releases').push({...release,id:'web-next',app_version:'1.1.0',release_time:'2026-06-01T18:00:00Z'});
   const file=join(scratch,'known.json'),cli=(action,...args)=>bugsnagImportCli([action,'--endpoint',origin,'--session-env','SPOOL_BUGSNAG_KNOWN_SESSION',...args]);
@@ -208,7 +209,7 @@ export async function bugsnagKnownErrors(){
    assert.equal(answer.status,200,await answer.clone().text());
    return (await json(`/api/projects/${web.id}/issues`)).find(issue=>issue.algorithm!=='sentry-import-v1'&&issue.title.startsWith(id+'Error'));
   };
-  const states={};for(const id of Object.keys(source))states[id]=(await crash(id)).state;
+  const states={};for(const id of live)states[id]=(await crash(id)).state;
   assert.deepEqual(states,{cart:'open',ads:'suppressed',sync:'resolved',push:'suppressed',login:'open'},'each error keeps what people decided in Bugsnag');
   assert.deepEqual((await json(`/api/projects/${web.id}/alerts`)).filter(alert=>alert.kind==='new_issue'),[],'a known error is not announced as new');
   await crash('push');await worker.scheduled(Date.now()+60000);
@@ -217,7 +218,15 @@ export async function bugsnagKnownErrors(){
   // A second export after live capture: what changed in Bugsnag meanwhile joins, and nothing live is lost.
   assert.equal((await crash('cart','1.2.0')).count,2);
   source.basket='basket.add(item)';source.stock='stock.count()';source.banner='banner.show()';add('basket','open');add('stock','fixed');add('banner','ignored');rows('releases').push({...release,id:'web-late',app_version:'1.1.5',release_time:'2026-06-01T20:00:00Z'},{...release,id:'web-both',app_version:'1.2.0',release_time:'2026-06-02T00:00:00Z'});
-  await bring(['Release name already belongs to a native release'],'--catchup');
+  // Someone here commented on one imported error and decided another; both were fixed in Bugsnag meanwhile.
+  const past=async id=>(await json(`/api/projects/${web.id}/issues`)).find(issue=>issue.algorithm==='sentry-import-v1'&&issue.title.startsWith(id+'Error'));
+  const noted=await past('chat'),decided=await past('search');
+  await json(`/api/projects/${web.id}/issues/${noted.id}/comments`,'POST',{body:'Seen by support',revision:noted.revision});
+  await json(`/api/projects/${web.id}/issues/${decided.id}`,'PATCH',{state:'acknowledged',revision:decided.revision});
+  for(const id of ['chat','search'])rows('errors').find(row=>row.id===id).status='fixed';
+  const caught=await bring(['Release name already belongs to a native release'],'--catchup');
+  assert.deepEqual(caught.kept.map(row=>row.reasonCode),['kept_as_edited_here']);
+  assert.deepEqual([(await past('chat')).state,(await past('search')).state],['resolved','acknowledged'],'a comment lets the newer Bugsnag state in, a decision made here stays');
   assert.equal((await crash('cart','1.2.0')).count,3,'live issues keep counting after the second import');
   // A grouping rule the owner adds after the move files these errors under another key: both stay known by their place.
   await json(`/api/projects/${web.id}/grouping-rules`,'PUT',{revision:0,policy:{version:1,stack:'',fingerprint:'error.type:stockError -> stock\nerror.type:bannerError -> banner'}});

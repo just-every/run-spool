@@ -19,10 +19,11 @@ export async function validateImportedRows(data:any){
       const key=JSON.stringify([row.kind,row.id]);if(metadata.has(key))throw new Error('Archive duplicate import target');metadata.set(key,source);
       continue;
     }
-    const {shortId,count,assignedTo,userCount,preferences,platform,directoryTeam,known,priority,archived,resolution,...named}=source??{},label=Object.fromEntries(Object.entries({shortId,count,assignedTo,userCount}).filter(([,value])=>value!==undefined));
+    const {shortId,count,assignedTo,userCount,preferences,platform,directoryTeam,known,priority,archived,resolution,nativeRevision,...named}=source??{},label=Object.fromEntries(Object.entries({shortId,count,assignedTo,userCount}).filter(([,value])=>value!==undefined));
     if(!source||!['id,organization,project','id,organization,project,vendor'].includes(Object.keys(named).sort().join())||Object.values({...named,...label}).some(value=>typeof value!=='string'||!value||value.length>200))throw new Error('Archive import source');
     // Only a Sentry issue carries Sentry's short ID and total, exactly as the importer keeps them.
     if(Object.keys(label).length&&(row.kind!=='issue'||source.vendor!==undefined||!storedLabel(label)))throw new Error('Archive import source');
+    if(nativeRevision!==undefined&&(row.kind!=='issue'||!Number.isSafeInteger(nativeRevision)||nativeRevision<2))throw new Error('Archive import revision');
     if(platform!==undefined&&(row.kind!=='project'||source.vendor!==undefined||typeof platform!=='string'||!/^[a-z0-9.-]{1,60}$/.test(platform)))throw new Error('Archive project platform');
     if(directoryTeam!==undefined&&(row.kind!=='project'||source.vendor!==undefined||
       !directoryTeam||Object.keys(directoryTeam).sort().join()!=='team,workspace'||

@@ -91,6 +91,9 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
   const knownKeys=new Map<string,Set<string>>();
   const liveEvents=new Map(held.live.map(row=>[JSON.stringify([row.project,row.id]),row.issue]));
   const receivedLive=new Set<string>();
+  // An event removed here since an earlier part brought it stays away, so its issue does not count it. Only
+  // the count written differs: the record itself still compares as unchanged.
+  const removed=new Set(held.gone.map(row=>JSON.stringify([row.project,row.id]))),removedCounts=new Map<string,number>();
   for(const record of bundle.records.filter(r=>r.kind==='events')){
     const p=record.payload as any,decoded=decodedEvents.get(record.sourceId);if(!decoded)continue;
     const group = JSON.stringify([p.project, p.data.groupID]);
@@ -117,7 +120,10 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
     }
     observed.set(group, Math.max(observed.get(group) ?? 0, order.sequences.get(decoded.event.release) ?? 0));
     acceptedEvents.set(record.sourceId,decoded);
-    if(!seenEvents.has(record.sourceId)){seenEvents.add(record.sourceId);counts.set(group,(counts.get(group)??0)+1)}
+    if(!seenEvents.has(record.sourceId)){
+      seenEvents.add(record.sourceId);counts.set(group,(counts.get(group)??0)+1);
+      if(removed.has(JSON.stringify([projectId(organization,p.project),decoded.event.eventId])))removedCounts.set(group,(removedCounts.get(group)??0)+1);
+    }
   }
   // The door compares source hashes before remapping. Include the grouped
   // event count and the resolved references so an unchanged API row is
@@ -290,7 +296,7 @@ export function organizationMapping(bundle:SourceBundle,operationKey:string,vend
         const label=vendor==='sentry'?sentryIssueLabel(data):{};
         const viewer=p.preferences?{preferences:p.preferences}:{};
         const decision=issueDecision(data);
-        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:p.eventCount??counts.get(JSON.stringify([p.project,sourceId]))??0,first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...label,...viewer,...decision,...p.known?{known:p.known}:{}});
+        const result=effects('issue',id,{id,project,fingerprint,algorithm:'sentry-import-v1',title:title.title,state,revision:1,count:(p.eventCount??counts.get(JSON.stringify([p.project,sourceId]))??0)-(removedCounts.get(JSON.stringify([p.project,sourceId]))??0),first_seen:time(data.firstSeen),last_seen:time(data.lastSeen),resolved_seq:state==='resolved'?ceiling:null,latest_release_seq:ceiling},{organization:org,project:p.project,id:sourceId,...label,...viewer,...decision,...p.known?{known:p.known}:{}});
         result.unmapped=omitted(data,['id','title','status','firstSeen','lastSeen',...vendor==='sentry'?['lastRelease','release','firstRelease']:[],...Object.keys(label),...decision.priority?['priority']:[],...decision.archived||decision.resolution?['statusDetails','substatus']:[],...p.viewerMemberId&&typeof data.isSubscribed==='boolean'?['isSubscribed']:[]]);
         if(label.assignedTo)result.unmapped.push({field:'assignedTo',reason:'The source assignee label is shown. The source ID and email confer no native assignment or routing.'});
         if(title.full!==undefined)result.unmapped.push({field:'title',reason:`Title shortened to ${branding.name}'s 200 characters; the full title stays in this import's source record.`});

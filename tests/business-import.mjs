@@ -606,8 +606,9 @@ try {
  const editedLayer=await nativeSnapshot();
  await refusedPlan(nextBundle,'native_or_mapping_conflict');
  const editedReport=await reportClient.reconcile(editedPlan.planId);
- assert.equal(editedReport.ok,false);
- assert.ok(editedReport.sourceIds.some(row=>row.kind==='issues'&&row.status==='mismatched'));
+ assert.equal(editedReport.ok,true);
+ assert.deepEqual(editedReport.sourceIds.filter(row=>row.status==='kept_as_edited_here').map(row=>row.kind),['issues']);
+ assert.equal(editedReport.counts.kept,1);
  assert.deepEqual(await nativeSnapshot(),editedLayer,'reconciliation reports the edit without changing it');
  // Public project erasure cleans up this deliberately edited graph; never reset
  // its revision in SQL merely to make an undo pass.
