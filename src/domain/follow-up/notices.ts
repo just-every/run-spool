@@ -52,9 +52,11 @@ async function prepare(env:Environment,row:any,time:number,attribution?:MailAttr
  const destination:any=memberId?{recipient:(await activeProjectRecipient(env.DB,row.project,memberId))?.email}:await findDestination(env,row.project,row.destination,row.channel);
  if(memberId&&!destination.recipient)throw new Error('member_unavailable');
  if(row.channel==='mail') {
-  const mail=sender(env),body=JSON.parse(row.body),origin=publicOrigin(env.AUTH_ORIGIN);
+  const mail=sender(env),body=JSON.parse(row.body),origin=publicOrigin(env.AUTH_ORIGIN),base=origin&&`${origin}/projects/${encodeURIComponent(row.project)}`;
+  // An alert that arrived is not under Needs attention: its open error is under Issues.
+  const [place,page]=body.reason==='unacknowledged'?['Issues','issues']:['Needs attention','alerts'];
   const message={deliveryId:'follow-up-'+row.id,from:agentMailFrom(env.MAIL_FROM!,attribution),to:[destination.recipient!],subject:`${branding.name} needs attention`,
-   text:`${waiting(body.reason)}${origin?`\n\nSee what is waiting, under Needs attention:\n${origin}/projects/${encodeURIComponent(row.project)}/alerts`:''}\n\nYou get this mail because this address is the project's backup for work that waits too long.\nItem ${body.attentionId} (${body.reason}), due ${new Date(body.due).toISOString()}`};
+   text:`${waiting(body.reason)}${base?`\n\nSee what is waiting, under ${place}:\n${base}/${page}`:''}\n\nYou get this mail because this address is the project's backup for work that waits too long.\nItem ${body.attentionId} (${body.reason}), due ${new Date(body.due).toISOString()}`};
   validateMessage(message,env.MAIL_PROVIDER);
   return {digest:await destinationHash(env,JSON.stringify([destination.recipient,env.MAIL_FROM,env.MAIL_PROVIDER])),send:async()=>{
    const result=await mail.send(message);
