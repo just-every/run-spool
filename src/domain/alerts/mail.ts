@@ -1,13 +1,18 @@
 import type { MailAttribution } from './mail-config';
 import { meterCalls } from '../scheduled/calls';
+import { repeatable } from './mail-retry';
 import { statement as s } from './types';
 import type { AlertEnvironment, MailDeliveryWork, QueuedAlertMail } from './types';
 export const mailOutcome=(status:string)=>status==='development'?'suppressed' as const:status==='accepted'?'accepted' as const:status==='uncertain'?'uncertain' as const:'failed' as const;
 export async function recoverMail(env:AlertEnvironment,time:number) {
  if(!await s(env.DB,"SELECT 1 FROM alert_mail_jobs WHERE state='sending' AND claim_until<=? LIMIT 1",time).first())return;
+ // An interrupted send may have gone out. It waits for its next try where the provider recognizes the repeat.
+ const again=repeatable(env)?"attempts<max_attempts AND json_extract(retry_delays,'$['||(attempts-1)||']') IS NOT NULL":'0';
  await env.DB.batch([
   s(env.DB,`UPDATE alert_mail_attempts SET finished=?,state='uncertain',code='claim_expired' WHERE finished IS NULL AND id IN(SELECT claim FROM alert_mail_jobs WHERE state='sending' AND claim_until<=?)`,time,time),
-  s(env.DB,`UPDATE alert_mail_jobs SET state='uncertain',code='claim_expired',claim=NULL,claim_until=NULL WHERE state='sending' AND claim_until<=?`,time),
+  s(env.DB,`UPDATE alert_mail_jobs SET state=CASE WHEN ${again} THEN 'queued' ELSE 'uncertain' END,
+   next_at=CASE WHEN ${again} THEN ?+json_extract(retry_delays,'$['||(attempts-1)||']') ELSE next_at END,
+   code='claim_expired',claim=NULL,claim_until=NULL WHERE state='sending' AND claim_until<=?`,time,time),
  ]);
 }
 // `only` limits a run to the given jobs; claims keep any concurrent run from sending the same job twice.
@@ -39,8 +44,13 @@ export async function dispatchBoundMail(env:AlertEnvironment,time:number,work:Ma
 // One delivery run claims and records at most this many messages, in queue order, which keeps the minute
 // run's CPU within Workers Free's 10 ms (claiming 20 took it to 11 to 21 ms hosted); the rest wait a minute.
 const mailJobsPerRun=6;
+/** A person authorized this send in Needs attention, so neither time nor a settled issue stops it. */
+export const askedFor=(job:string)=>`EXISTS(SELECT 1 FROM follow_up_attention f WHERE f.project=${job}.project AND f.source='alert' AND f.source_id=${job}.id AND f.state='queued')`;
 function queuedMail(db:D1Database,time:number,only?:string[]) {
  return s(db,`SELECT j.*,i.rule_id,i.rule_revision,i.destination,i.channel,
+  (SELECT min(started) FROM alert_mail_attempts a WHERE a.delivery_id=j.id) AS first_try,
+  EXISTS(SELECT 1 FROM alert_mail_attempts a WHERE a.delivery_id=j.id AND a.state='uncertain') AS unconfirmed,
+  ${askedFor('j')} AS asked,
   EXISTS(SELECT 1 FROM spool_agent_custody c WHERE c.kind='alert' AND c.id=i.rule_id AND c.project=j.project) AS standing
   FROM alert_mail_jobs j JOIN alert_intents i ON i.id=j.id WHERE i.state<>'snoozed' AND j.state='queued' AND j.next_at<=? AND (? IS NULL OR j.id IN (SELECT value FROM json_each(?))) ORDER BY j.next_at,j.id LIMIT ${mailJobsPerRun}`,time,only?JSON.stringify(only):null,only?JSON.stringify(only):null).all<QueuedAlertMail>().then(result=>result.results);
 }

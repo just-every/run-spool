@@ -1,6 +1,7 @@
 import { intentRecipients } from './targets';
 import { authorizedMailDestinations, destinationHash, mailKey } from './destinations.server';
 import { mailConfigured } from './mail-config';
+import { mailPauses, mailTries, repeatable } from './mail-retry';
 import { mailMessage } from './payload';
 import { alertBody } from '../stored-text';
 import { validateMessage } from '../../modules/mail/src/core/validation.mjs';
@@ -25,7 +26,7 @@ type Prepared = {intent: Intent; at: number; mail: boolean};
  * the taken prefix; `trailing` statements for that prefix join the same batch. Every write rechecks the intent's state, so a concurrent
  * expansion of the same intent cannot queue it twice. */
 export async function expandMailIntents(env: AlertEnvironment, intents: Intent[], time: number, allowance = Infinity, trailing?: (taken: number) => D1PreparedStatement[]) {
- const meter = meterCalls(env.DB), db = meter.db, metered = {...env, DB: db};
+ const meter = meterCalls(env.DB), db = meter.db, metered = {...env, DB: db}, repeats = repeatable(env);
  const lookups = await authorizedMailDestinations(metered, intents);
  const prepared: Prepared[] = [], statements: D1PreparedStatement[] = [];
  const fits = (calls: number) => !prepared.length || meter.used() + calls + commitCalls <= allowance;
@@ -44,7 +45,7 @@ export async function expandMailIntents(env: AlertEnvironment, intents: Intent[]
    statements.push(...current);
    prepared.push({intent, at: statements.length, mail: true});
    statements.push(
-    s(db, `INSERT INTO alert_mail_jobs(id,project,message,destination_hash,next_at) SELECT ?,?,?,?,?
+    s(db, `INSERT INTO alert_mail_jobs(id,project,message,destination_hash,next_at${repeats ? ',max_attempts,retry_delays' : ''}) SELECT ?,?,?,?,?${repeats ? `,${mailTries},'${JSON.stringify(mailPauses)}'` : ''}
      WHERE EXISTS(SELECT 1 FROM alert_intents WHERE id=? AND project=? AND state IN ('pending','blocked') AND code IS NOT 'retention_removed')
      ON CONFLICT(id) DO NOTHING`, intent.id, intent.project, encoded, digest, time, intent.id, intent.project),
     s(db, `UPDATE alert_intents SET expanded=1,state='queued',code=NULL

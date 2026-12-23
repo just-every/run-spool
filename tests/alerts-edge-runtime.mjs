@@ -20,7 +20,11 @@ try {
  await app.json('/api/ingest/web','POST',event('mail-rate-limit'),key);await app.schedule(Date.now());
  let logs=await app.json('/api/projects/web/alerting/deliveries');assert.equal(logs[0].state,'retrying');assert.equal(inbox.mailCount,1);
  await app.schedule(Date.now()+2000);logs=await app.json('/api/projects/web/alerting/deliveries');assert.equal(logs[0].state,'accepted');assert.equal(inbox.mailCount,2);
- inbox.mailStatuses.push(503);await app.json('/api/ingest/web','POST',event('mail-uncertain',{frames:[{file:'https://app.example.com/second.js',line:1,column:0,function:'second'}]}),key);await app.schedule(Date.now());assert.ok((await app.json('/api/projects/web/alerting/deliveries')).some(r=>r.state==='uncertain'));const count=inbox.mailCount;await app.schedule(Date.now()+10000);assert.equal(inbox.mailCount,count);
+ inbox.mailStatuses.push(503);await app.json('/api/ingest/web','POST',event('mail-uncertain',{frames:[{file:'https://app.example.com/second.js',line:1,column:0,function:'second'}]}),key);await app.schedule(Date.now());assert.ok((await app.json('/api/projects/web/alerting/deliveries')).some(r=>r.state==='retrying'&&r.code==='unexpected_response'));
+ // The provider's 5xx is tried again under the same key, so a first try it did take cannot become a second mail.
+ await app.schedule(Date.now()+10000);assert.equal((await app.json('/api/projects/web/alerting/deliveries'))[0].state,'accepted');assert.equal(inbox.mailKeys.length,4);assert.equal(inbox.mailKeys[2],inbox.mailKeys[3]);
+ inbox.mailStatuses.push(422);await app.json('/api/ingest/web','POST',event('mail-refused',{frames:[{file:'https://app.example.com/refused.js',line:1,column:0,function:'refused'}]}),key);await app.schedule(Date.now());const count=inbox.mailCount;
+ await app.schedule(Date.now()+10000);assert.equal(inbox.mailCount,count,'a lasting refusal is not tried again');assert.ok((await app.json('/api/projects/web/alerting/deliveries')).some(r=>r.state==='rejected'));
  // Disable after admission but before dispatch: pending work is cancelled without an effect.
  // The dispatch after ingest finds mail unconfigured on this request, so the intent stays undelivered for the cron.
  await app.json('/api/ingest/web','POST',event('revoked-before-send',{frames:[{file:'https://app.example.com/revoked.js',line:1,column:0,function:'revoked'}]}),{...key,'x-fixture-unconfigured':'mail'});
@@ -76,6 +80,6 @@ try {
   } finally {await browser.close()}
  }
  for(const request of inbox.relayRequests){assert.equal(request.url,relayUrl);assert.equal(request.method,'POST');assert.equal(request.redirect,'manual');assert.equal(request.authorization,'Bearer synthetic-key-no-provider-call');assert.equal(request.contentType,'application/json');assert.deepEqual(Object.keys(request.body).sort(),request.body.html?['html','subject','text','to']:['subject','text','to']);assert.equal(typeof request.body.to,'string');assert.ok(request.body.subject&&request.body.text);}
- console.log('Alert edge policy passed: missing enforcing egress blocks without fetch; real Base mail 429 retries, 503 uncertainty never replays, rule revocation cancels pending work.');
+ console.log('Alert edge policy passed: missing enforcing egress blocks without fetch; real Base mail 429 and 503 retry under one key, a lasting refusal does not, rule revocation cancels pending work.');
  console.log('RER relay: native sign-in and alert mail POST the exact relay envelope with Bearer credentials; emitted workerd uses Base redirect:manual; 302 is rejected/provider_redirected with no target fetch or retry; 429 queues then retries per policy; 401 is a rejected delivery and a plain owner-visible sign-in problem, with health intact. Login hints prefill both sign-in paths without sending mail.');
 }finally{await app?.close();await inbox.close();await rm(temp,{recursive:true,force:true});}

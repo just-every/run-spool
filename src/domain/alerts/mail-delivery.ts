@@ -9,6 +9,7 @@ import { validateMessage } from '../../modules/mail/src/core/validation.mjs';
 import { authorizedMailDestinations, destinationHash, mailKey } from './destinations.server';
 import { mailOutcome } from './mail';
 import { mailConfigured, type MailAttribution } from './mail-config';
+import { mailWindow, repeatable } from './mail-retry';
 import type { MailSend, MailSent } from './mail-send';
 import { meterCalls } from '../scheduled/calls';
 import { statement as s } from './types';
@@ -34,9 +35,14 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
  const lookups = await authorizedMailDestinations(metered, jobs);
  let kept: Promise<Map<string, Recipient[]>> | undefined, standing = false;
  const ownerJobs = new Set<string>();
- const ready: QueuedAlertMail[] = [], blocked: D1PreparedStatement[] = [];
+ const repeats = repeatable(env), ready: QueuedAlertMail[] = [], blocked: D1PreparedStatement[] = [];
  const fits = (calls: number) => !(ready.length + blocked.length) || meter.used() + ownerJobs.size + calls + fixedCalls - 1 <= allowance;
  for (const job of jobs) {
+  // A mail that may have gone out is never repeated once the provider may have dropped its key.
+  if (job.unconfirmed && !job.asked && repeats && clock() > job.first_try! + mailWindow) {
+   blocked.push(s(db, `UPDATE alert_mail_jobs SET state='uncertain' WHERE id=? AND state='queued'`, job.id));
+   continue;
+  }
   if (job.standing) {
    // Custody is recorded atomically with a rule revision. A delegated job
    // still goes through the live standing authority check before it can send.
@@ -125,13 +131,17 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
  const sent = sends.length ? await send(sends.map(({claim, row}) => ({id: claim.job.id, message: row.message, attribution: row.agent_attribution, claimUntil: row.claim_until, ...(ownerJobs.has(claim.job.id) ? {ownerClaim:claim.claim} : {})}))) : [];
  for (const [index, {k, claim}] of sends.entries()) {
   const result = sent[index];
-  // A send never starts once its claim has lapsed; recovery records that claim as uncertain.
+  // A send never starts once its claim has lapsed; recovery closes that claim.
   if (result.lapsed) continue;
-  const {status} = result, outcome: AuditFact['outcome'] = status === null ? 'uncertain' : mailOutcome(status);
-  const state = status === null ? 'uncertain' : status === 'development' ? 'accepted' : status === 'rate_limited' ? (claim.job.attempts + 1 < claim.job.max_attempts ? 'queued' : 'rejected') : status;
-  const code = status === null ? 'response_unknown' : result.code ?? `mail_${status}`;
-  const next = state === 'queued' ? result.finished + JSON.parse(claim.job.retry_delays)[claim.job.attempts] : null;
-  finish.push(...finishMail(db, claim, state, code, result.receipt, result.finished, next), fact(k, outcome, result.finished));
+  const status = result.status ?? 'uncertain', {job} = claim, unconfirmed = repeats && (status === 'uncertain' || !!job.unconfirmed);
+  const pause = JSON.parse(job.retry_delays)[job.attempts], next = result.finished + pause;
+  // A refusal for rate always waits for another try. An unclear answer does so only where the provider
+  // recognizes the repeat, and only while it still keeps the first try's key.
+  const again = (status === 'rate_limited' || status === 'uncertain' && repeats) && pause !== undefined && job.attempts + 1 < job.max_attempts
+   && !(unconfirmed && next > (job.first_try ?? claim.claimedAt) + mailWindow);
+  const state = again ? 'queued' : status === 'development' ? 'accepted' : status === 'rate_limited' ? (unconfirmed ? 'uncertain' : 'rejected') : status;
+  const code = result.status === null ? 'response_unknown' : result.code ?? `mail_${status}`;
+  finish.push(...finishMail(db, claim, state, code, result.receipt, result.finished, again ? next : null, status === 'uncertain' ? status : state), fact(k, mailOutcome(status), result.finished));
  }
  if (finish.length) await db.batch(finish);
  return meter.used() + sends.filter(({claim}) => ownerJobs.has(claim.job.id)).length;
@@ -144,9 +154,9 @@ async function keptRecipients(db: D1Database, jobs: QueuedAlertMail[]) {
  return new Map(rows.map(row => [row.intent, JSON.parse(row.recipients) as Recipient[]]));
 }
 
-function finishMail(db: D1Database, {job, claim}: Ready, state: string, code: string, receipt: string | null, time: number, next: number | null) {
+function finishMail(db: D1Database, {job, claim}: Ready, state: string, code: string, receipt: string | null, time: number, next: number | null, attempt = state) {
  return [
-  s(db, `UPDATE alert_mail_attempts SET finished=?,state=?,code=? WHERE id=? AND finished IS NULL AND EXISTS(SELECT 1 FROM alert_mail_jobs WHERE id=? AND claim=? AND state='sending' AND claim_until>?)`, time, state, code, claim, job.id, claim, time),
+  s(db, `UPDATE alert_mail_attempts SET finished=?,state=?,code=? WHERE id=? AND finished IS NULL AND EXISTS(SELECT 1 FROM alert_mail_jobs WHERE id=? AND claim=? AND state='sending' AND claim_until>?)`, time, attempt, code, claim, job.id, claim, time),
   s(db, `UPDATE alert_mail_jobs SET state=?,code=?,receipt=?,next_at=?,claim=NULL,claim_until=NULL WHERE id=? AND claim=? AND state='sending' AND claim_until>?`, state, code, receipt, next ?? time, job.id, claim, time),
  ];
 }
