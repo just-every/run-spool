@@ -13103,7 +13103,7 @@
       "executable": false
     },
     "tests/runtimes/python.mjs": {
-      "sha256": "ac4b6c1cf53db7885840df9f8e2606c7cdf98f64556277d7e024656b4e55cc88",
+      "sha256": "48ffb427c338432ea5f2b273607062ed4866f50f8f825c56f40ce18e1c362a51",
       "executable": false
     },
     "tests/runtimes/python/app.py": {
@@ -13183,7 +13183,7 @@
       "executable": false
     },
     "tests/sdk-runtimes.mjs": {
-      "sha256": "9e736c32dc756843b17c14eed22423e85c52613092abe78b419a8eb1c61a24ab",
+      "sha256": "375b3a5cc091c149077b8ca984d4802e58d2f3ec6f82d5223564c483e20f50bb",
       "executable": false
     },
     "tests/sentry-cli-compat.mjs": {
