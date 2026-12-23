@@ -391,6 +391,31 @@ async function dryRunReachesNobody(app) {
  await app.schedule(Date.now());
  assert.equal(app.relay.length,sent,'Nobody was told');
  assert.equal((await app.json('/api'+new URL(url).pathname)).all.length,4,'Every case stays readable');
+ await splitProblemsJoined(app);
+}
+
+/** An agent takes a dry run that splits to a saved rule set, sees the second one join, and puts the old set back. */
+async function splitProblemsJoined(app) {
+ const scope={scope:'spool:projects spool:evidence spool:grouping'},project='checkout',at=day=>`2026-03-${day}T09:00:00Z`;
+ const thrown=(day,type,message,name)=>({at:at(day),type,message,frames:[{file:'src/berth.js',line:7,function:name}]});
+ const cases=[
+  {id:'OLD-7',title:'Berth taken',events:[thrown(10,'BerthTaken','Berth 7001 was taken by another boat','book'),thrown(11,'BerthTaken','Berth 7002 was taken by another boat','move')]},
+  {id:'OLD-8',title:'Joined by hand',events:[thrown(12,'TypeError','Cannot read properties of undefined','draw'),thrown(13,'TypeError','Cannot read properties of undefined','load')]},
+  {id:'OLD-9',title:'Queue full at sea',events:[thrown(14,'QueueFull','The boat queue is full','send'),thrown(15,'QueueFull','The boat queue is full','retry')]},
+  {id:'OLD-10',title:'Queue full on land',events:[thrown(16,'QueueFull','The boat queue is full','store')]},
+ ];
+ const call=async(tool,args)=>{const answer=await app.call(tool,{project,...args},scope);return {value:answer.structuredContent,error:answer._meta?.['com.runeditrun/error'],failed:answer.isError};};
+ const run=async()=>(await call('spool.projects.dry_run',{from:at('01'),to:at(31),source:'Old tracker',cases,idempotency_key:randomUUID()})).value.grouping_rules;
+ const {policy,revision,not_joined,...counts}=await run();
+ assert.deepEqual(counts,{split:3,joined:1,issues_now:7,issues_after:6});
+ assert.equal(policy.fingerprint,'error.type:BerthTaken error.value:"Berth * was taken by another boat" -> berth-was-taken-by');
+ assert.deepEqual(not_joined.map(row=>[row.case,row.like]),[['OLD-8',undefined],['OLD-9','OLD-10']],'No rule takes in another fault');
+ const {value:{token}}=await call('spool.grouping.preview_rules',{policy});
+ const save=()=>call('spool.grouping.save_rules',{policy,revision,previewToken:token,idempotency_key:randomUUID()});
+ assert.equal((await save()).value.revision,revision+1);
+ const after=await run();assert.deepEqual([after.split,after.joined,after.issues_now],[2,0,6],'The second dry run uses the saved rules');
+ const stale=await save();assert.equal(stale.failed,true);assert.match(JSON.stringify(stale.error),new RegExp(`"current_revision":${revision+1}\\b`));
+ assert.equal((await call('spool.grouping.undo_rules',{revision:revision+1,idempotency_key:randomUUID()})).value.policy.fingerprint,'');
 }
 
 export async function firstProject() {

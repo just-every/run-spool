@@ -80,6 +80,14 @@ One yes is enough. The rule then sends by itself, also when the policy says “a
 
 A message that waited more than 25 hours is not sent late. It stays in the delivery log with the reason. Do not ask for it again: once the rule may send, the next alert goes out.
 
+### When a dry run splits what your old service kept together
+
+`spool.projects.dry_run` replays the old service's history. If Spool made several issues of one old problem, its answer has `grouping_rules`: a proposed rule set, and the problems no honest rule can join. With the `spool:grouping` scope:
+
+1. Give its `policy` to `spool.grouping.preview_rules` and read what would join and split.
+2. Save it with `spool.grouping.save_rules`, the same `revision` and the preview's `token`. Your company's policy decides whether one person must approve the set first.
+3. Run the dry run again to see the difference. `spool.grouping.undo_rules` puts the earlier set back.
+
 [The agent door](AGENT-DOOR.md) describes each task in full. For a command line or a stdio server instead, see [the CLI and MCP guide](WITH-YOUR-AGENT.md).
 
 <details>

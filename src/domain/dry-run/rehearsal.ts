@@ -14,6 +14,7 @@ import { prepareException } from '../sentry/routes';
 import { SentryWireError, type WireObject } from '../sentry/wire';
 import { browserError } from '../scrubbing/browser';
 import { decide, endArchives, type Decided, type Decision } from './decisions';
+import { joinSplit, type Joinings } from './joining';
 import { scratchDatabase } from './scratch';
 
 export type Rehearsal = { project: string; origin: string; from: number; to: number };
@@ -33,7 +34,7 @@ export type Outcome = {
 /** `at` is when the alert was raised. `held` is when quiet hours ended, for one they held until then. */
 export type RehearsedAlert = { issue: string; kind: string; at: number; event: string | null; start: number | null; held: number | null; rules: string[] };
 /** `reopened` is each archive that ended by itself, and `unrouted` each alert no rule passed on. */
-export type Rehearsed = { outcomes: Outcome[]; alerts: RehearsedAlert[]; unrouted: { kind: string; at: number; event: string | null }[]; decisions: Decided[]; reopened: { issue: string; at: number }[] };
+export type Rehearsed = { outcomes: Outcome[]; alerts: RehearsedAlert[]; unrouted: { kind: string; at: number; event: string | null }[]; decisions: Decided[]; reopened: { issue: string; at: number }[]; joinings: Joinings | null };
 
 // The scratch copy admits one invented key, which no real app has.
 const key = 'dry-run';
@@ -160,6 +161,7 @@ export async function finishRehearsal(storage: DurableObjectStorage, run: Rehear
  // An alert held as the period ends is still sent the next morning.
  await endQuietHours(storage, env, run.to + quietRelease);
  return {
+  joinings: await joinSplit(storage, env.DB, run.project),
   decisions: storage.sql.exec<Decided>('SELECT * FROM dry_run_decisions ORDER BY rowid').toArray(),
   unrouted: storage.sql.exec<{ kind: string; at: number; event: string | null }>(`SELECT kind,created at,json_extract(payload,'$.trigger.event') event FROM alerts a
    WHERE NOT EXISTS(SELECT 1 FROM alert_intents i WHERE i.alert_id=a.id) ORDER BY created`).toArray(),

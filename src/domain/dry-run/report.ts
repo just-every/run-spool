@@ -124,6 +124,8 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
  if (shared.length) notes.push(`Same issue as ${shared.slice(0, 2).map(other => `“${cases[other].title.slice(0, 50)}”`).join(', ')}${shared.length > 2 ? ` and ${shared.length - 2} more` : ''}.`);
  if (moved) notes.push(`Only a line number moved, in code without a function name. Spool takes that for a new error${sent.length > 1 ? ' and announces it again' : ''}.`);
  else if (issues.length > 1) notes.push(`${source} kept these events as one problem. Spool groups by where in the code it happened.`);
+ const joined = result.joinings?.cases.find(found => found.item === index);
+ if (joined) notes.push(joined.rule ? 'A grouping rule can join them.' : `No grouping rule is proposed: ${joined.why}${joined.like === undefined ? '' : ` (“${cases[joined.like].title.slice(0, 50)}”)`}.`);
  if (seen.every(event => !event.framed)) notes.push('No stack came with it, so Spool groups it by its message alone. Two faults with the same message look like one.');
  if (told && missed) notes.push(`${source} told someone ${n(missed, 'time')} when Spool would not have.`);
  else if (told && sent.length > told) notes.push(`Spool would have told someone ${n(sent.length - told, 'more time')} than ${source}.`);
@@ -201,6 +203,7 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
   ...seen.length ? [
    measure('Issues those errors became', seen.length, separate, regrouped ? null : 'same'),
    ...regrouped ? [{ label: 'Issues Spool would join or split', old: null, new: regrouped.toLocaleString('en'), better: null }] : [],
+   ...result.joinings?.cases.some(({ rule }) => rule) ? [{ label: 'Issues with the proposed grouping rules', old: null, new: result.joinings.after.toLocaleString('en'), better: null }] : [],
   ] : [],
   ...known.length ? [
    measure('Problems someone was told about', oldTold.length, told.length, silent.length ? 'old' : told.length >= oldTold.length ? order(oldTold.length, told.length) : null),

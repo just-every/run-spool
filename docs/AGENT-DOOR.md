@@ -174,11 +174,20 @@ alert rules. This happens in a temporary store that is emptied afterwards.
 It sends nothing, and changes no issue, event, count or alert in the project.
 
 The answer has `basis` (always `replay`), `period`, `ran_at`, `cases`,
-`headline`, up to five `measures`, up to 12 `examples` with the worst first, up to 100
+`headline`, up to six `measures`, up to 12 `examples` with the worst first, up to 100
 `others` in short, `not_compared` and `url`. Each case has its `alerts`: when, why and
 where to. The page at `url` shows every case to anyone who can open the project.
 Spool keeps the ten newest dry runs of a project. Backups leave them out, and
 erasing the project removes them.
+
+When Spool split problems the old service kept whole, the answer also has
+`grouping_rules`: how many it `split`, how many of those a rule would have
+`joined`, `issues_now` and `issues_after` for this history, and a `policy` with
+its `revision`. The policy is the project's own rules with the new ones after them.
+A rule is proposed only when it takes in every event of its problem and none of
+another problem here. The rest are in `not_joined` with the reason (`why`). For
+example, a `TypeError` gets no rule on its message, because the language raises it
+for faults all over the code. To use the rules, [set them](#set-a-projects-grouping-rules).
 
 `better` compares what the two services did:
 
@@ -247,6 +256,29 @@ error that came back after a fix. In a Sentry export, read them from the issue's
 An issue that a script or agent resolves in Spool without a `mode` is resolved in
 its current release. If it returns in that release, nobody is told. Use
 `resolve_in_current_release` to see that.
+
+## Set a project's grouping rules
+
+With `spool:grouping`, an agent can change which errors count as one problem. The
+[rules](GROUPING-RULES.md) are the ones the owner sees in **Settings**.
+
+1. Take `policy` and `revision` from a dry run's `grouping_rules`, or read the
+   present ones with `spool.grouping.read_rules` and add to them.
+2. Call `spool.grouping.preview_rules` with the whole `policy`. It says how many
+   problems the stored errors make now and would make, what joins, what splits, and
+   gives examples. Look for different faults that would become one. It changes nothing.
+3. Call `spool.grouping.save_rules` with the same `policy`, its `revision` and the
+   preview's `token` as `previewToken`. Company policy treats this as a live change:
+   it is allowed, or one person approves the whole set after reading the preview.
+4. Run `spool.projects.dry_run` again with the same history. It uses the saved rules.
+
+`spool.grouping.undo_rules` puts the set before the present one back. If someone
+changed the rules since your preview, saving and undoing are refused with
+`revision_conflict` and `current_revision`: read and preview again. Rules decide
+about errors that arrive after them. Issues that exist stay as they are.
+
+An agent that may not save can still suggest a rule with `spool.proposals.create`.
+A person decides about that one in **Settings**.
 
 ## Find an error from a reported reference
 
