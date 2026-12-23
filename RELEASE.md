@@ -1,44 +1,53 @@
-# Spool 0.7.83
+# Spool 0.7.84
 
-Before a company leaves its old error tracker, it can now see what Spool would have done with the same errors. And Spool now speaks up about errors that used to come back unheard.
+A company can now move to Spool from Rollbar and from Bugsnag, with its own agent doing the work. Alert mail arrives without a second yes, and says what happened and in which app.
 
-**See the switch before you make it**
+**Move in from Rollbar or Bugsnag**
 
-- **An agent replays the old service's history.** `spool.projects.dry_run` takes up to 500 problems with 2,000 events, and uses the errors a Sentry import already brought in. Spool runs them through its live grouping, filters, release rules and alert rules in a temporary copy. It sends nothing, and changes no issue, count or alert.
-- **The answer goes problem by problem:** what each service did, whom it told and when, which did better, and what cannot be compared. It comes with a page the team can open. Spool keeps the ten newest dry runs of a project.
-- [The guide](docs/AGENT-DOOR.md#dry-run-over-the-old-services-history) says what to send. Connect the app key and switch on the alert rules first, or the answer says that nobody would be told.
+- **Your agent brings the history.** It saves the old service's data as the guide describes, shows you what would come in, imports it under your Business policy, checks the result, and can take it all back. An undo is refused whole if live errors have arrived or people have changed something since. The guides for [Rollbar](docs/ROLLBAR-MIGRATION.md) and [Bugsnag](docs/BUGSNAG-SWITCHING.md) cover running both services for a while and going back.
+- **What your team decided in Bugsnag stays decided.** An ignored, snoozed or fixed error keeps that state when it next happens, and does not count as new.
+- **Your agent knows the Sentry DSN.** Apps that keep their Sentry SDK need only that address and the key the agent made.
+- **Moving in from Sentry got easier too.** Spool now reads issue alerts in the form Sentry writes them today, and projects with several client keys. You review each import once, not once per step.
 
-**Errors that return are heard**
+**Alerts that arrive and are understood**
 
-- **An ignored error that comes back on its own raises an alert.** When the time, count or other condition you ignored it with has ended, its next event alerts once, as it already did when a person reopened it.
-- **A rule for one environment hears of a known error there.** An open error first seen in staging now reaches a new-issue rule for production with its first event in production.
-- **Resolving says what will reopen the error.** The answer names the release it was resolved in and which events bring it back. An app that sends no release needs `{"mode":"plain"}`, or the error never reopens.
-- **A resolved error that returns during a flood of another is kept.** It shares the 20 extra places a minute that Spool keeps for errors it has never seen. Its repeats in that minute are refused like any others.
-- **Quiet hours end.** Alerts they held are sent within minutes of their end. Until now they waited until someone released them. Snoozes and maintenance still hold what they cover.
+- **One yes covers a rule.** When you approve an agent's change to an alert rule, its messages go out without asking again. The approval page says so, and shows who gets them and how many errors count as many. A policy block, a pause or a later change of the rule still stops them.
+- **Mail names the app and the event.** It gives the project's name, and says “resolved error is back” when a fixed error returns.
+- **Fixed errors that come back reach you.** A first project's rule and the one-click email rule now cover returns. For an older rule, **Alerts → Rules** offers **Add returning errors**.
+- **Spool says whether a mail was sent.** It shows accepted, waiting, refused, stopped or unknown, for you and for your agent.
+- **An agent's change to a rule keeps the filters a person set.**
+- **A new release folder no longer makes a known error new.** This is for apps with a Sentry SDK whose deploys put each release in its own folder. A dry run counts such errors the same way.
 
-**Check your rules.** A rule only for new errors still says nothing when an error returns. The rule of a first project and the one-click email rule are of that kind. To hear of returns, tick **Regression** and **Reactivation** on a rule in **Alerts → Rules**. A dry run shows which returns no rule passes on.
+**A better first start**
 
-**Scheduled jobs are watched by Uptime, not by Spool.** Spool tells nobody that a job failed or did not run. The move-in guide, the check-in settings and the dry run now say so. Before you switch Sentry off, [set up each job and website check in Uptime](docs/SENTRY-MOVE-IN.md#scheduled-jobs-and-uptime-checks), with whom it tells.
+- The guide names what a first start downloads, and what a copy on your own computer cannot do. Such a copy sends no email, and **Alerts** says so.
+- Resolving an error says beside each choice when it will reopen.
+- Members who sign in land on their work, and the sign-in page asks each person for their own address.
+- Agents read every time as a date with its zone, beside the number.
 
-**Not tried yet:** a dry run with a real Sentry export, with another service's history, or close to 2,000 events; and this update and the way back on a hosted copy.
+**Not tried yet:** a real Rollbar, Bugsnag or Sentry account, real mail delivery, and this update and the way back on a hosted copy. Spool does not try again by itself when the mail service refuses an alert.
 
-### Updating from 0.7.82
+### Updating from 0.7.83
 
-**Alerts will go out.** If quiet hours are over, alerts they held in the last 25 hours are sent within minutes of the update, to the company's own alert places: the email addresses, channels and webhooks in its rules. Look at the held alerts in **Alerts** first, and tell the people who will get them. If quiet hours are still running, the alerts go when they end. Older ones stay listed until someone releases them. An active snooze or maintenance still holds what it covers. The update sends nothing else and changes no rule or setting.
+**Ask again for some waiting approvals.** If an agent's request to connect an app, add a key, change an alert rule, set a backup destination or change a person's access is still waiting, it can no longer be approved after the update. Decide it before, or let the agent ask again. Alert mails that wait for a yes ask again by themselves within minutes. Other waiting requests stay valid.
 
-Make an archive first and keep it for the way back. Preserve the Worker and bindings, apply `0136_dry_runs.sql` and `0137_returning_error_reserve.sql`, and deploy 0.7.83 over the same stores. The first migration adds one table, the second changes one trigger; no rows change. Refresh tool discovery with `tools/list`. If agent grants name single tools, approve `spool.projects.dry_run` for the agents that should have it. An archive made by 0.7.82 loads into 0.7.83.
+Make an archive first and keep it for the way back. Preserve the Worker and bindings, and deploy 0.7.84 over the same stores. There is no migration, and the update itself sends nothing and changes no rule or setting. Refresh tool discovery with `tools/list`. An archive made by 0.7.83 loads into 0.7.84.
 
-### Returning to 0.7.82
+- **Rules approved before the update still ask for each message** where your policy asks about sending outside the company. Let the agent save the rule once more and approve it, and they stop asking.
+- **Release folders:** a known error from an app that deploys into release folders can be announced as new once more, in its next release. After that it stays one issue. If you had silenced it, silence the new issue too.
+- **Older alert rules stay as they are.** Press **Add returning errors** if you want to hear of returns.
 
-Let a running erasure finish first. Then restore the 0.7.82 Worker and bindings over the same stores, keep the migrated database and leave migrations 0136 and 0137 in place. Issues, events, rules and settings stay. We checked this way back by reading the code, not on a hosted copy.
+### Returning to 0.7.83
 
-While 0.7.82 runs on the migrated database:
+Decide the alert mails that wait for a yes first; 0.7.83 cannot ask for them again. Then restore the 0.7.83 Worker and bindings over the same stores. Issues, events, rules, imports and settings stay. We checked the update and the way back on a local store with its rows counted, not on a hosted copy.
 
-- It refuses to erase a project, because it does not know the new table. Update to 0.7.83 again to erase one.
-- Quiet hours hold alerts until someone releases them, as before.
-- A resolved error that returns in a full minute is refused again, and dry-run pages do not open. They are kept and open again after the next update.
+While 0.7.83 runs again:
 
-An archive made after the update loads only into 0.7.83 or later, never into 0.7.82. To load an archive into 0.7.82, use one made before the update.
+- Each release folder makes its errors new again.
+- Every message of a rule that an agent changed asks for its own approval again, where your policy asks.
+- An agent cannot continue or undo a Rollbar or Bugsnag import, and a Bugsnag undo can stop half way. Take back an import you do not want to keep before you return.
+
+An archive made after the update may not load into 0.7.83. To load an archive there, use one made before the update.
 
 ### Known limits
 

@@ -1,3 +1,54 @@
+## 0.7.84 — 2026-12-23
+
+A company can now move to Spool from Rollbar and from Bugsnag, with its own agent doing the work. Alert mail arrives without a second yes, and says what happened and in which app.
+
+**Move in from Rollbar or Bugsnag**
+
+- **Your agent brings the history.** It saves the old service's data as the guide describes, shows you what would come in, imports it under your Business policy, checks the result, and can take it all back. An undo is refused whole if live errors have arrived or people have changed something since. The guides for [Rollbar](docs/ROLLBAR-MIGRATION.md) and [Bugsnag](docs/BUGSNAG-SWITCHING.md) cover running both services for a while and going back.
+- **What your team decided in Bugsnag stays decided.** An ignored, snoozed or fixed error keeps that state when it next happens, and does not count as new.
+- **Your agent knows the Sentry DSN.** Apps that keep their Sentry SDK need only that address and the key the agent made.
+- **Moving in from Sentry got easier too.** Spool now reads issue alerts in the form Sentry writes them today, and projects with several client keys. You review each import once, not once per step.
+
+**Alerts that arrive and are understood**
+
+- **One yes covers a rule.** When you approve an agent's change to an alert rule, its messages go out without asking again. The approval page says so, and shows who gets them and how many errors count as many. A policy block, a pause or a later change of the rule still stops them.
+- **Mail names the app and the event.** It gives the project's name, and says “resolved error is back” when a fixed error returns.
+- **Fixed errors that come back reach you.** A first project's rule and the one-click email rule now cover returns. For an older rule, **Alerts → Rules** offers **Add returning errors**.
+- **Spool says whether a mail was sent.** It shows accepted, waiting, refused, stopped or unknown, for you and for your agent.
+- **An agent's change to a rule keeps the filters a person set.**
+- **A new release folder no longer makes a known error new.** This is for apps with a Sentry SDK whose deploys put each release in its own folder. A dry run counts such errors the same way.
+
+**A better first start**
+
+- The guide names what a first start downloads, and what a copy on your own computer cannot do. Such a copy sends no email, and **Alerts** says so.
+- Resolving an error says beside each choice when it will reopen.
+- Members who sign in land on their work, and the sign-in page asks each person for their own address.
+- Agents read every time as a date with its zone, beside the number.
+
+**Not tried yet:** a real Rollbar, Bugsnag or Sentry account, real mail delivery, and this update and the way back on a hosted copy. Spool does not try again by itself when the mail service refuses an alert.
+
+### Updating from 0.7.83
+
+**Ask again for some waiting approvals.** If an agent's request to connect an app, add a key, change an alert rule, set a backup destination or change a person's access is still waiting, it can no longer be approved after the update. Decide it before, or let the agent ask again. Alert mails that wait for a yes ask again by themselves within minutes. Other waiting requests stay valid.
+
+Make an archive first and keep it for the way back. Preserve the Worker and bindings, and deploy 0.7.84 over the same stores. There is no migration, and the update itself sends nothing and changes no rule or setting. Refresh tool discovery with `tools/list`. An archive made by 0.7.83 loads into 0.7.84.
+
+- **Rules approved before the update still ask for each message** where your policy asks about sending outside the company. Let the agent save the rule once more and approve it, and they stop asking.
+- **Release folders:** a known error from an app that deploys into release folders can be announced as new once more, in its next release. After that it stays one issue. If you had silenced it, silence the new issue too.
+- **Older alert rules stay as they are.** Press **Add returning errors** if you want to hear of returns.
+
+### Returning to 0.7.83
+
+Decide the alert mails that wait for a yes first; 0.7.83 cannot ask for them again. Then restore the 0.7.83 Worker and bindings over the same stores. Issues, events, rules, imports and settings stay. We checked the update and the way back on a local store with its rows counted, not on a hosted copy.
+
+While 0.7.83 runs again:
+
+- Each release folder makes its errors new again.
+- Every message of a rule that an agent changed asks for its own approval again, where your policy asks.
+- An agent cannot continue or undo a Rollbar or Bugsnag import, and a Bugsnag undo can stop half way. Take back an import you do not want to keep before you return.
+
+An archive made after the update may not load into 0.7.83. To load an archive there, use one made before the update.
+
 ## 0.7.83 — 2026-12-23
 
 Before a company leaves its old error tracker, it can now see what Spool would have done with the same errors. And Spool now speaks up about errors that used to come back unheard.
