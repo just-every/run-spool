@@ -29,10 +29,14 @@ To tick off a mended error, choose **Resolve**, then when it should reopen:
 
 - **Resolved · reopens on the next event**, already chosen, reopens it the next time
   the error happens, in any release. Keep this one if you are unsure.
-- **In current release** ignores reports from the release you have now and older ones,
-  for example from pages still open, and reopens on a later release.
-- **In next release** does the same when the repair is not out yet.
+- **In current release** ignores repeats from the newest release this error has happened
+  in and older ones, for example from pages still open, and reopens on a later release.
+- **In next release** ignores repeats from every release you have registered so far, for a
+  repair that is not out yet, and reopens on the release after them.
 - **In a named release** reopens when the error happens in that release or a later one.
+
+With the last three, a repeat that names no release is counted but does not reopen the
+issue.
 
 A resolved issue that reopens this way is a regression: it shows **Reopened** and,
 when the event names a release, **Regressed in** that release. The

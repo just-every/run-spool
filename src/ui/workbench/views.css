@@ -209,6 +209,7 @@ span.frame-function{font-family:var(--font-text)}
 .issue-secondary-actions>summary{width:48px}
 .resolve-issue{padding:16px 0;display:flex;align-items:end;gap:12px;flex-wrap:wrap}
 .resolution-note{font-size:14px;margin:12px 0 4px}
+.resolution-choice{flex-basis:100%;margin:0}
 @media(max-width:600px){
  .issue-count-line{font-size:13px;margin-bottom:8px}
  .issue-search-bar{gap:8px;margin-bottom:12px}

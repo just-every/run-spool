@@ -50,6 +50,12 @@ function hiddenSourceRows(event: any) {
   }
   return hidden;
 }
+const resolutionNotes: Record<string, string> = {
+  plain: 'Reopens the next time this error happens, in any release. Keep this one if you are unsure.',
+  current: 'Ignores repeats from the newest release this error has happened in and older ones. Reopens in a later release.',
+  next: 'Ignores repeats from every release you have now. Reopens in the release after them. For a repair that is not out yet.',
+  named: 'Reopens when this error happens in the release you choose or a later one.',
+};
 // Browsers report script URLs. A path on disk or a Node.js module ran on a server, usually as it was written, so without
 // a debug ID it is not evidence of a missing source map.
 const ranOnServer = (frame: any, sentry?: any) => frame.status === 'missing_debug_id' &&
@@ -99,6 +105,7 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
         </details></div>
         {resolving ? <form className="resolve-issue" onSubmit={e=>{e.preventDefault();void run(async()=>{const saved=await request(`/api/projects/${project}/issues/${group.id}`,'PATCH',{state:'resolved',revision:group.revision,resolution,...resolution==='named'?{release:resolutionRelease}:{}});setLocalRevision({issue:group.id,revision:saved.revision});setResolving(false);refresh()})}}>
           <ResolutionPicker project={project} value={resolution} release={resolutionRelease} disabled={busy} onChange={(mode,release)=>{setResolution(mode);setResolutionRelease(release)}}/>
+          <p className="resolution-note resolution-choice" aria-live="polite">{resolutionNotes[resolution]}</p>
           <button className="primary-button" disabled={busy||resolution==='named'&&!resolutionRelease}>Confirm resolve</button><button type="button" className="text-button" onClick={()=>setResolving(false)}>Cancel</button>
         </form> : group.state!=='resolved'&&<p className="resolution-note">When resolved: reopen if it happens again.</p>}
         <Details title="Issue controls"><Priority {...{project,request,run,busy,refresh,readOnly}} issue={group}/><p>New means you have not acknowledged the issue. Open means you have acknowledged it. Resolved follows your chosen reopening rule. Ignored keeps collecting events under its archive condition.</p></Details>
