@@ -332,9 +332,18 @@ async function directBugsnag(app,original) {
   await app.adopt(asking);
   const third=await held(again);
   assert.notEqual(third.id,second.id);
+  assert.deepEqual(JSON.parse(await app.DB.prepare("SELECT json_extract(saved,'$.args.projects') FROM agent_door_approvals WHERE id=?").bind(third.id).first("json_extract(saved,'$.args.projects')")).length,2,'The request names its projects by their identifiers');
   await answer(third);
+  // Someone who can read these errors since the yes is a new question, and it names them.
+  await app.DB.prepare("INSERT INTO spool_members(id,organization,operator_id,email,name,role,state,version,created) SELECT 'late-reader',id,NULL,'mira.lund@harbour.example','Mira Lund','admin','active',1,? FROM spool_organizations LIMIT 1").bind(Date.now()).run();
+  const wider=await held(again);
+  assert.notEqual(wider.id,third.id);
+  assert.equal(wider.summary.items[1],'Can be read by Dana Engineer (owner) and Mira Lund (mira.lund@harbour.example)');
+  assert.deepEqual((await snapshot(app)).issues,original.issues);
+  await app.DB.prepare("DELETE FROM spool_members WHERE id='late-reader'").run();
+  assert.equal((await answer(wider)).approval.state,'refused','A request about other readers allows nothing');
   assert.equal((await cli('apply',...args,'--fingerprint',again.fingerprint)).job.state,'completed');
-  assert.equal((await app.DB.prepare("SELECT count(*) n FROM agent_door_approvals WHERE json_extract(saved,'$.tool')='spool.import.allow'").first()).n,3);
+  assert.equal((await app.DB.prepare("SELECT count(*) n FROM agent_door_approvals WHERE json_extract(saved,'$.tool')='spool.import.allow'").first()).n,4);
   const step=JSON.parse(await app.DB.prepare("SELECT row FROM agent_door_audit WHERE json_extract(row,'$.tool')='spool.import.apply' ORDER BY sequence DESC LIMIT 1").first('row'));
   assert.deepEqual([step.decision,step.outcome,step.approval.id],['approval','done',third.id],'Each step names the yes it runs under');
   await assert.rejects(cli('undo',...args),error=>error.code==='approval_required'&&!error.approval&&/Deleting information/.test(error.message));
