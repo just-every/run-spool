@@ -38,6 +38,35 @@ export async function nativeWorker(app,{project,ingestKey,destination}){
  assert.match(notice.from,/^Agent door conformance for Dana Engineer <[^<>]+>$/,'Follow-up sender retains the configuring agent and sponsor');
  done(await app.call('spool.followups.update',{project,destination:null,idempotency_key:randomUUID()}));
  console.log('PROBE BASE-AGENT-008 acceptance-7-followup: authorized invalid intake -> native attention and one completed alternate notice with agent and sponsor sender');
+ // Where the company asks first, the yes to a rule is the yes to its messages.
+ const asked=async()=>(await app.DB.prepare("SELECT count(*) n FROM agent_door_approvals WHERE json_extract(saved,'$.tool') LIKE 'spool.workers.%'").first()).n;
+ const askFirst={schema:'rer-agent-policy/1',catalogue:'rer-agent-classes/1',rules:[{id:'standard',class:'standard',do:'autonomous'},{id:'rest',class:'*',do:'approval',approver:['sponsor'],wait:'PT8H'}],spend:{none:true}};
+ const ruleMail=async name=>(await app.mail()).filter(message=>message.subject.startsWith('Spool new issue')&&message.subject.includes(name)).length;
+ const saved=async()=>(await app.json(`/api/projects/${project}/alerting/rules`)).find(row=>row.id===created.id);
+ const save=async(over)=>{const next={...args,threshold:1,revision:(await saved()).revision,...over},shown=done(await app.call('spool.alerts.preview',{...next,idempotency_key:randomUUID()}));
+  const answer=await app.call('spool.alerts.update',{...next,previewToken:shown.token,idempotency_key:randomUUID()}),reference=answer._meta['com.runeditrun/approval']??answer._meta['com.runeditrun/error']?.approval;
+  assert.ok(reference?.id,'Saving the rule asks a person');return (await app.json('/agents/api/approvals/'+reference.id)).approval;};
+ const approve=async({id,revision,summary_sha256})=>{await app.json(`/agents/api/approvals/${id}/approve`,'POST',{revision,summary_sha256});assert.equal((await app.json('/agents/api/approvals/'+id)).approval.state,'executed');};
+ await app.adopt(askFirst);
+ const before2=await asked(),approval=await save({});
+ assert.ok(approval.summary.recipients.length,'The approval names who hears of the alerts');
+ for(const words of [/^Sends when an error is seen for the first time$/,/^By email, to the recipient/,/^At most, for each error: once when it is new/,/sends by itself from then on/])assert.ok(approval.summary.items.some(item=>words.test(item)),`The approval says ${words}`);
+ await approve(approval);
+ await capture('StandingYesFirst');await app.schedule(Date.now()+240000);
+ assert.equal(await ruleMail('StandingYesFirst'),1,'An approved rule sends without another question');
+ assert.match(await (await app.request('/agents')).text(),/Sends by itself\. Dana Engineer said yes on/);
+ // A wider rule asks again, and the approved one keeps sending meanwhile.
+ const wider=await save({kinds:['new_issue','regression']});
+ await capture('StandingYesSecond');await app.schedule(Date.now()+300000);
+ assert.equal(await ruleMail('StandingYesSecond'),1,'The approved version keeps sending while a wider one waits');
+ assert.equal(JSON.parse((await saved()).kinds).length,1);
+ await app.json(`/agents/api/approvals/${wider.id}/reject`,'POST',{revision:wider.revision,summary_sha256:wider.summary_sha256});
+ // The company can still choose to answer for each message.
+ await app.json(`/api/projects/${project}/alerting/sending/each`,'POST',{});
+ await capture('StandingYesEach');for(const later of [360000,420000,480000])await app.schedule(Date.now()+later);
+ assert.equal(await ruleMail('StandingYesEach'),0);assert.equal(await asked(),before2+1,'One question for one message, however often the schedule runs');
+ await app.json(`/api/projects/${project}/alerting/sending/by-rule`,'POST',{});
+ console.log('PROBE BASE-AGENT-008 standing yes: one approval names recipients, moments and rate -> the rule sends unasked; a wider rule asks again; asking for each message stays possible');
  await app.adopt(autonomousPolicy(),{paused:true});await capture('StandingNativeStopped');
  return {async stopped(){const count=(await app.mail()).length;await app.schedule(Date.now()+240000);assert.equal((await app.mail()).length,count,'Detached Business authority cannot execute queued standing mail');assert.ok(!(await app.mail()).some(message=>message.text?.includes('StandingNativeStopped')));console.log('Native standing worker: durable real jobs; Pause no-send; resumed attributed delivery; detached Business no-send.');}};
 }
