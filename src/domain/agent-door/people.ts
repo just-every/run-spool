@@ -2,6 +2,7 @@ import { operatorAuthPeople, type PeopleAdapter } from '../../modules/agent-door
 import { createBusinessSettings, type TeamAdapter, type ManagedMember } from '../../modules/business-settings/index.ts';
 import { operatorAuth } from '../../auth/session.server';
 import type { Bindings } from '../../auth/bindings';
+import { signInTrust } from './trust';
 
 /** Only current native identities bound by signed Business settings establish
  * an internal recipient. An address domain or display text proves nothing. */
@@ -49,7 +50,10 @@ export function businessSettings(env: Bindings) {
 }
 
 export function spoolPeople(env: Bindings): PeopleAdapter {
- const base=operatorAuthPeople({db:env.DB,session:request=>request.headers.has('authorization')?Promise.resolve(null):operatorAuth(env).getSession(request)});
+ const base=operatorAuthPeople({db:env.DB,session:request=>request.headers.has('authorization')?Promise.resolve(null):operatorAuth(env).getSession(request),
+  provenNow:request=>operatorAuth(env).provenWhereMailReaches!(request),
+  // Linked to a Business: who came in by the installation claim or `rer signin` reads and pauses, and decides after proving who they are.
+  ...signInTrust(env)?{provesPerson:(request:Request)=>operatorAuth(env).provesPerson!(request)}:{}});
  const person: PeopleAdapter['person']=async id=>{
   const p=await base.person(id); if(!p) return null;
   const membership=p.role==='owner'?null:await env.DB.prepare("SELECT role FROM spool_members WHERE operator_id=? AND state='active'").bind(id).first<{role:string}>();

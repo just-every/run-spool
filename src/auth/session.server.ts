@@ -14,6 +14,9 @@ import type { TeamSession } from '../domain/members/model';
 import { budgetedClientIp } from './sign-in-budget.server';
 import { checkpointOwnerMailbox, mailRestoreGenerationSql, proofGenerationSql } from './mail-restore-state.mjs';
 import { savedInstallationName } from '../installation-name.ts';
+import { businessOpenProof } from '../modules/owner-claim/business-open.mjs';
+import { signInTrust } from '../domain/agent-door/trust.ts';
+import { doorKey } from '../domain/sentry-import/door-key.ts';
 import branding from '../branding.json' with { type: 'json' };
 export function authConfig(env: Bindings) {
  return { origin: env.AUTH_ORIGIN, OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET,
@@ -23,8 +26,18 @@ export function authConfig(env: Bindings) {
   branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/sign-in' } };
 }
 type WaitUntil = (work: Promise<unknown>) => void;
+/** The linked Business's signed statement that its owner just opened this installation. Only a linked one has it. */
+function businessOpen(env: Bindings) {
+ const trust = signInTrust(env);
+ if (!trust) return undefined;
+ const proof = async () => businessOpenProof({ db: env.DB, trust, doorKey: await doorKey(env) });
+ return {
+  available: async () => (await proof()).available(),
+  verify: async (token: unknown, input: { openId: string; at: number }) => (await proof()).verify(token, input),
+ };
+}
 export function operatorAuth(env: Bindings, teamInvites = false, mailSender: MailSender | undefined = operatorMail(env), waitUntil?: WaitUntil) {
- const auth = createOperatorAuth({ db: env.DB, config: authConfig(env), waitUntil,
+ const auth = createOperatorAuth({ db: env.DB, config: authConfig(env), waitUntil, businessOpenProof: businessOpen(env),
   rolePolicy: async ({ actor, action, role }) => {
    if (actor.role==='owner' && ['operators:list','sessions:list','sessions:revoke'].includes(action)) return true;
    if (!teamInvites || action!=='operators:invite' || role!=='member') return false;
