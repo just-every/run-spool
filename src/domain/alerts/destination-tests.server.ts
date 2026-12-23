@@ -34,7 +34,8 @@ export async function testDestination(env:AlertEnvironment,session:NativeAuthori
  try {
   if(channel==='mail'){
    await ownerBatch(env.DB,session,[]);
-   const result=await sender(env).send({deliveryId:testId,from:agentMailFrom(env.MAIL_FROM!,attribution),to:destination.kind==='target'?await resolveTarget(env,project,destination).then(rows=>{if(!rows.length)throw new Error('no_recipients');return rows.map(r=>r.email)}):[destination.recipient!],subject:`${branding.name} TEST — destination check`,text:`This is a TEST of your ${branding.name} destination for project ${project}. No issue, alert, assignment or usage counter was changed.${label}`});
+   const name=await s(env.DB,'SELECT name FROM projects WHERE id=?',project).first<string>('name');
+   const result=await sender(env).send({deliveryId:testId,from:agentMailFrom(env.MAIL_FROM!,attribution),to:destination.kind==='target'?await resolveTarget(env,project,destination).then(rows=>{if(!rows.length)throw new Error('no_recipients');return rows.map(r=>r.email)}):[destination.recipient!],subject:`${branding.name} TEST — destination check`,text:`This is a TEST of your ${branding.name} destination for project ${name}. No issue, alert, assignment or usage counter was changed.${label}`});
    state=['accepted','development'].includes(result.status)?'passing':'failing';
    detail=result.status==='development'?'Local development suppresses mail; this passing local test sent no email.':result.status==='accepted'?'Provider accepted this TEST. Check the mailbox; acceptance does not confirm recipient receipt.':`TEST result: ${result.status}. Recipient receipt is unconfirmed.`;
   }else if(destination.kind==='slack'){

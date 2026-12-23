@@ -57,16 +57,16 @@ export const mailKey=(k:MailKey)=>JSON.stringify([k.project,k.destination,k.rule
 /** Resolves the destinations of many mail deliveries, each authorized by its rule revision, in one D1 call.
  * A refused key maps to its error. */
 export async function authorizedMailDestinations(env:AlertEnvironment,deliveries:MailKey[]) {
- const keys=[...new Set(deliveries.map(mailKey))],found=new Map<string,Destination|Error>();
+ const keys=[...new Set(deliveries.map(mailKey))],found=new Map<string,(Destination&{projectName:string})|Error>();
  if(!keys.length)return found;
  const rows=(await s(env.DB,`WITH scope AS (SELECT value key,json_extract(value,'$[0]') project,json_extract(value,'$[1]') destination,
    json_extract(value,'$[2]') rule,json_extract(value,'$[3]') revision FROM json_each(?))
-  SELECT scope.key,${ruleAllows} allowed,${mailLookup.slice('SELECT '.length)}`,JSON.stringify(keys.map(key=>JSON.parse(key)))).all<MailDestinationLookup&{key:string;allowed:number}>()).results;
+  SELECT scope.key,${ruleAllows} allowed,(SELECT p.name FROM projects p WHERE p.id=scope.project) project_name,${mailLookup.slice('SELECT '.length)}`,JSON.stringify(keys.map(key=>JSON.parse(key)))).all<MailDestinationLookup&{key:string;allowed:number;project_name:string}>()).results;
  for(const row of rows){
   const [project,id]=JSON.parse(row.key),key=JSON.stringify([project,id,...JSON.parse(row.key).slice(2)]);
   try{
    if(!row.allowed)throw new Error('rule_revoked');
-   found.set(key,mailDestination(env,project,id,row));
+   found.set(key,{...mailDestination(env,project,id,row),projectName:row.project_name});
   }catch(error){found.set(key,error as Error)}
  }
  return found;

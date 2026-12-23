@@ -9,7 +9,7 @@ export function publicOrigin(value?:string):string|null {
 export function issueLink(origin:string|null,project:string,issue:string) {
  return origin ? `${origin}/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(issue)}` : null;
 }
-export function mailMessage(id:string,body:string,from:string,to:string|string[],provider?:string) {
+export function mailMessage(id:string,body:string,projectName:string,from:string,to:string|string[],provider?:string) {
  const alert=JSON.parse(body),resolution=alert.resolution,shared=resolution&&('author' in resolution||'message' in resolution);
  const shortId = alert.shortId ? `${alert.shortId} ` : '';
  // Ruby puts the source line under the message; the first line is the error.
@@ -23,5 +23,5 @@ export function mailMessage(id:string,body:string,from:string,to:string|string[]
   subject = `${prefix}${subjectId}${title}`.slice(0, 200).replace(/[\uD800-\uDBFF]$/, '');
  }
  return {deliveryId:id,from,to:Array.isArray(to)?to:[to],subject,
-  text:`${alert.title}\n${alert.shortId?`Short ID: ${alert.shortId}\n`:''}Project: ${alert.projectId}\nIssue: ${alert.issueId}\nObserved: ${alert.occurredAt}\n${alert.metric ? `${alert.metric.reason}; ${alert.metric.from} → ${alert.metric.to}; window: ${alert.window.start} – ${alert.window.end}\n` : alert.window ? `Accepted occurrences: ${alert.window.count}; threshold: ${alert.window.threshold}; window: ${alert.window.start} – ${alert.window.end}\n` : `Release: ${alert.release.name}\n`}${resolution?`Resolved in release ${resolution.release} by commit ${resolution.commit}\n${resolution.citation?`Citation: ${resolution.citation}\n`:''}`:''}${alert.issueUrl ?? ''}\n\nSpool removes the private details it recognizes before it keeps an error.${shared?`${SHARED_COMMIT_MARK}Author: ${resolution.author?[resolution.author.name,resolution.author.email&&`<${resolution.author.email}>`].filter(Boolean).join(' '):'not recorded'}\nMessage: ${String(resolution.message??'not recorded').split('\n')[0].slice(0,300)}`:''}`};
+  text:`${alert.title}\n${alert.shortId?`Short ID: ${alert.shortId}\n`:''}Project: ${projectName}\nIssue: ${alert.issueId}\nObserved: ${alert.occurredAt}\n${alert.metric ? `${alert.metric.reason}; ${alert.metric.from} → ${alert.metric.to}; window: ${alert.window.start} – ${alert.window.end}\n` : alert.window ? `Accepted occurrences: ${alert.window.count}; threshold: ${alert.window.threshold}; window: ${alert.window.start} – ${alert.window.end}\n` : `Release: ${alert.release.name}\n`}${resolution?`Resolved in release ${resolution.release} by commit ${resolution.commit}\n${resolution.citation?`Citation: ${resolution.citation}\n`:''}`:''}${alert.issueUrl ?? ''}\n\nSpool removes the private details it recognizes before it keeps an error.${shared?`${SHARED_COMMIT_MARK}Author: ${resolution.author?[resolution.author.name,resolution.author.email&&`<${resolution.author.email}>`].filter(Boolean).join(' '):'not recorded'}\nMessage: ${String(resolution.message??'not recorded').split('\n')[0].slice(0,300)}`:''}`};
 }
