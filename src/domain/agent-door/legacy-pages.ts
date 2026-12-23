@@ -8,6 +8,7 @@ import { businessRole } from '../../modules/agent-door/people.ts'
 import { policyState, publicState, unanswered, declaredClasses, setupUrl } from '../../modules/agent-door/policy-store.ts'
 import { CATALOGUE, classDefinition, type ClassId } from '../../modules/agent-door/policy/catalogue.ts'
 import { SCHEMA, scopeFields, type PolicyDocument } from '../../modules/agent-door/policy/document.ts'
+import { savedTool } from '../../modules/agent-door/resource-tool.ts'
 import type { reviewView } from '../../modules/agent-door/reviews.ts'
 import type { Person, PolicyState, Runtime } from '../../modules/agent-door/types.ts'
 import { action, actionSummary, attribution, empty, escape, pretty, segment, shell, time, uriOf, zone } from './legacy-view'
@@ -27,7 +28,7 @@ function displayedAnswer(document: PolicyDocument, cls: ClassId, adopted: boolea
   return policyAnswer({...document, rules}, cls)
 }
 
-function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
+function setup(rt: Runtime, state: PolicyState, owner: boolean, waiting: number): string {
   const missing = unanswered(rt, state), current = publicState(rt, state)
   const classes = state.effectAdoption && state.document
     ? [...new Set(state.document.rules.flatMap(rule => rule.class === '*' ? [] : [rule.class]))]
@@ -40,11 +41,11 @@ function setup(rt: Runtime, state: PolicyState, owner: boolean): string {
     if (missing.length) content += '<p>Agents wait on anything not answered.</p>'
   }
   if (current.policy.spend_caps === 'not_enforced') content += '<p class="notice" data-spend-caps="not-enforced">Paid AI spend caps are not enforced by this app. A saved cap does not limit provider charges.</p>'
-  if (rt.options.trust) content += `<p>Managed in Business.${state.expires !== null ? ` Valid until ${time(state.expires)}.` : ''}</p><a href="${escape(setupUrl(rt, state))}">Manage policy in Business</a>`
+  if (rt.options.trust) content += `<p>Managed in Business.${state.expires !== null ? ` Valid until ${time(state.expires)}.` : ''}</p>${policyWarning(waiting, 'Changing the policy in Business')}<a href="${escape(setupUrl(rt, state))}">Manage policy in Business</a>`
   else if (owner) {
     const draft = state.document ?? { schema: SCHEMA, catalogue: CATALOGUE, rules: [], reviewers: ['role:owner'], spend: { none: true } }
     if (quick) content += `<form action="/agents/api/policy" method="post" data-json-action data-create-policy data-method="PUT" novalidate>${classes.map(choice).join('')}${paidAI}<p><button type="submit">Save policy</button></p></form>`
-    content += `<details data-policy-editor><summary>Edit policy document</summary><form action="/agents/api/policy" method="post" data-json-action data-method="PUT"><label for="policy-document">Policy document</label><p id="policy-help" class="meta">Each declared class needs an unscoped rule: autonomous, review, approval or blocked. Review rules need reviewers; approval rules need approvers and a wait such as P1D. For paid AI, set spend caps; they are not enforced here. Saving applies the policy at once.</p><textarea id="policy-document" name="document" rows="16" spellcheck="false" aria-describedby="policy-help" required>${pretty(draft)}</textarea><p class="meta">Example rules</p><pre>${pretty([
+    content += policyWarning(waiting, 'Saving the policy') + `<details data-policy-editor><summary>Edit policy document</summary><form action="/agents/api/policy" method="post" data-json-action data-method="PUT"><label for="policy-document">Policy document</label><p id="policy-help" class="meta">Each declared class needs an unscoped rule: autonomous, review, approval or blocked. Review rules need reviewers; approval rules need approvers and a wait such as P1D. For paid AI, set spend caps; they are not enforced here. Saving applies the policy at once.</p><textarea id="policy-document" name="document" rows="16" spellcheck="false" aria-describedby="policy-help" required>${pretty(draft)}</textarea><p class="meta">Example rules</p><pre>${pretty([
       { id: 'internal-work', class: 'standard', do: 'review' },
       { id: 'external-approval', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' },
       { id: 'no-deletion', class: 'destructive', do: 'blocked' },
@@ -59,10 +60,26 @@ function reviewFeed(rt: Runtime, items: Review[]): string {
   return `<section aria-labelledby="reviews-title"><h2 id="reviews-title">To review</h2><ul class="stack">${visible.map(item => `<li data-review-id="${escape(item.id)}" data-review-state="${escape(item.state)}"><p class="row-title">${escape(actionName(rt, item.tool, uriOf(item.summary)))}${item.state === 'flagged' ? ' <span class="tag">Flagged</span>' : ''}</p><p class="meta">${escape(attribution(item))} · ${escape(item.classes.map(factsSentence).join('; '))}</p>${actionSummary(item.summary)}<div class="actions">${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/reviewed`, 'Mark reviewed', 'data-review-action="reviewed"')}${action(`/agents/api/reviews/${encodeURIComponent(item.id)}/flag`, 'Flag', 'class="secondary" data-review-action="flag"')}${item.undo.available ? action(`/agents/api/reviews/${encodeURIComponent(item.id)}/undo`, 'Undo', 'class="secondary" data-review-action="undo"') : ''}</div></li>`).join('')}</ul></section>`
 }
 
-function approvalFeed(rt: Runtime, items: Approval[]): string {
-  const pending = items.filter(item => item.state === 'pending')
-  if (!pending.length) return ''
-  return `<section aria-labelledby="approvals-title"><h2 id="approvals-title">Waiting for approval</h2><ul class="stack">${pending.map(item => `<li><a class="row-title" href="/agents/approvals/${segment(item.id)}" data-approval-id="${escape(item.id)}">${escape(actionName(rt, item.tool, uriOf(item.summary)))}</a><p class="meta">${escape(attribution(item))} · expires ${time(item.expires_at)}</p>${actionSummary(item.summary)}</li>`).join('')}</ul></section>`
+// An approval counts under the policy it was asked under. Items are newest first: one asked for again replaces the old one.
+// Standing work, such as an alarm mail, asks again by itself.
+function pendingApprovals(rt: Runtime, items: Approval[], state: PolicyState) {
+  const pending = items.filter(item => item.state === 'pending'), standing = (item: Approval) => !!savedTool(rt, item.tool, { uri: '' })?.continuationItem
+  const waiting = pending.filter(item => item.revision === state.revision)
+  return {
+    waiting, cancelled: waiting.filter(item => !standing(item)).length,
+    voided: pending.filter(item => item.revision !== state.revision && !standing(item) &&!items.slice(0, items.indexOf(item)).some(later => later.tool === item.tool && later.summary_sha256 === item.summary_sha256)),
+  }
+}
+
+function approvalFeed(rt: Runtime, { waiting, voided }: { waiting: Approval[]; voided: Approval[] }): string {
+  const list = (items: Approval[]) => `<ul class="stack">${items.map(item => `<li><a class="row-title" href="/agents/approvals/${segment(item.id)}" data-approval-id="${escape(item.id)}">${escape(actionName(rt, item.tool, uriOf(item.summary)))}</a><p class="meta">${escape(attribution(item))} · expires ${time(item.expires_at)}</p>${actionSummary(item.summary)}</li>`).join('')}</ul>`
+  return (waiting.length ? `<section aria-labelledby="approvals-title"><h2 id="approvals-title">Waiting for approval</h2>${list(waiting)}</section>` : '')
+    + (voided.length ? `<section aria-labelledby="voided-title"><h2 id="voided-title">To be asked for again</h2><p>The policy changed after these requests, so approving them no longer runs them. Tell the agent to ask again for what you still want.</p>${list(voided)}</section>` : '')
+}
+
+function policyWarning(waiting: number, how: string): string {
+  if (!waiting) return ''
+  return `<p class="notice" data-waiting-approvals="${waiting}">${waiting === 1 ? '1 request is' : `${waiting} requests are`} waiting for approval. ${how} cancels ${waiting === 1 ? 'it: the agent must ask' : 'them: the agent must ask for each'} again.</p>`
 }
 
 function activity(rt: Runtime, rows: AuditRow[], url: URL, agents: Array<{ id: string; name: string }>, classes: readonly ClassId[]): string {
@@ -99,11 +116,11 @@ async function dashboard(rt: Runtime, request: Request, person: Person, sending?
   const approvals = await approvalResponse.json() as { approvals: Approval[] }
   const reviews = await reviewResponse.json() as { reviews: Review[]; cursor: string | null }
   const paused = state.paused || state.localPaused, complete = publicState(rt, state).policy.complete
-  const policy = canAudit ? setup(rt, state, role === 'owner') : ''
+  const pending = pendingApprovals(rt, approvals.approvals, state), policy = canAudit ? setup(rt, state, role === 'owner', pending.cancelled) : ''
   const rules = sending ? await sending(rt, person, canAudit) : { urgent: false, html: '', pause: '' }
   let content = `<div class="heading"><div><h1>Agents</h1><p data-agents-state>${paused ? 'Agents are paused.' : 'Agents are on.'}</p>${state.paused ? '<p>Paused in Business.</p>' : ''}${rules.pause}</div>${role === 'owner' ? `<div class="actions">${action('/agents/api/pause', state.localPaused ? 'Resume agents' : 'Pause agents', 'data-agents-pause', `<input type="hidden" name="paused" value="${!state.localPaused}">`)}</div>` : ''}</div>`
   if (!complete) content += policy
-  content += (rules.urgent ? rules.html : '') + approvalFeed(rt, approvals.approvals) + reviewFeed(rt, reviews.reviews) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
+  content += (rules.urgent ? rules.html : '') + approvalFeed(rt, pending) + reviewFeed(rt, reviews.reviews) || '<section aria-label="Waiting for you"><p>Nothing is waiting for you.</p></section>'
   if (reviews.cursor) {
     const next = new URLSearchParams(url.searchParams); next.set('reviews_after', reviews.cursor)
     content += `<p><a href="/agents?${escape(next.toString())}">Earlier reviews</a></p>`
