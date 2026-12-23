@@ -55,7 +55,8 @@ An error Sentry already held opens one issue here in the state people left it. I
 - Make the ingest keys, and release the apps with the new DSN.
 - Tell people to sign in once. The Business import already added the eligible ones, without sending an invitation, but an issue can only be assigned to someone who has signed in. Who held it in Sentry stays visible on the issue.
 - Choose whom Uptime tells about scheduled jobs and checks.
-- Approve the alert rules, choose where they go and switch them on. They arrive disabled. Spool's own rule that emails the owner about new errors, and about fixed errors that come back, is on from the start.
+- Approve the alert rules under **Settings → Data → Business imports**. A rule that was on in Sentry and whose team or member can already receive mail here is on as soon as it is created; the others wait, switched off, until the owner chooses where they go. A team here is everyone who can work in the project, the owner included. To mail fewer people, choose a project member as the destination.
+- Test a destination and review its passing test under **Alerts → Rules** before an agent asks to switch on a rule that uses it. Spool's own rule that emails the owner about new errors, and about fixed errors that come back, is on from the start.
 
 ## When Sentry can be switched off
 
