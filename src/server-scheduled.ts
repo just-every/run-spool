@@ -36,7 +36,8 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
     else await closeFollowUp(env,time);
    }
    if (due.digests) await (await import('./domain/alerts/digests')).queueDigests(env,time);
-   if (due.scheduledMail || due.digests || due.snoozes) await (await import('./domain/alerts/scheduled-mail')).scheduledMail(env,time);
+   if (due.capacity) await (await import('./domain/alerts/capacity-notices')).queueCapacityNotices(env,time);
+   if (due.scheduledMail || due.digests || due.snoozes || due.capacity) await (await import('./domain/alerts/scheduled-mail')).scheduledMail(env,time);
    const queueFollowUp = followUp.notices || followUp.followUp;
    if (due.sendNotices || queueFollowUp) {
     const {queueNotices, dispatchNotices} = await import('./domain/follow-up/notices');

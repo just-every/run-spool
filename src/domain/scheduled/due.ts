@@ -2,6 +2,7 @@ import { holdable, quietRelease } from '../alerts/types';
 import { waitingForSession, waitingForUser } from '../alerts/import-state';
 import { suppressionEligible } from '../suppression/eligible';
 import { staleExportSql } from '../archive-sweep';
+import { capacityDue } from '../alerts/capacity-notices';
 
 // One statement records the tick and identifies which stages have work.
 // ?1 the scheduled time, ?2 the wall clock (never before the schedule), ?3 the scheduled minute,
@@ -109,6 +110,7 @@ const stages = {
  notices: `${gate('follow_up_notices')} AND (
   EXISTS(SELECT 1 FROM follow_up_settings WHERE destination IS NOT NULL)
   OR EXISTS(SELECT 1 FROM spool_follow_up_alternates))`,
+ capacity: capacityDue('?3'),
  digests: `?6 AND (EXISTS(SELECT 1 FROM alert_digest_settings WHERE daily=1 OR weekly=1 OR personal_daily=1 OR personal_weekly=1)
   OR EXISTS(SELECT 1 FROM spool_team_digest_settings WHERE daily=1 OR weekly=1))`,
 };
