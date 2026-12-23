@@ -98,6 +98,7 @@ export async function bugsnagMigrationFlow(){
   // Guarded undo refuses a live edited imported issue, then restores safe history only.
   const issue=importedIssues[0].issue;await json(`/api/projects/${web.id}/issues/${issue.id}`,'PATCH',{state:'open',revision:issue.revision});
   await assert.rejects(cli('undo','--organization',bundle.organization.id,'--plan',plan.planId),error=>error.status===409);
+  assert.equal((await cli('status','--organization',bundle.organization.id,'--plan',plan.planId)).job.state,'completed','a refused undo leaves no import half undone');
   // The list shows its live successor, so the imported issue is read by its own address.
   assert.equal((await json(`/api/projects/${web.id}/issues/${issue.id}/packet`)).issue.state,'open');
   // Erasing one project withdraws the complete shared raw bundle, and fences its replay.

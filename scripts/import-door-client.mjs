@@ -8,6 +8,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 const nextSteps = {
   namespace_has_pending_import: 'an earlier preview of this source is not applied yet; apply it, or cancel it with undo --plan and that preview\'s planId, then preview again',
   approval_required: 'your Business policy asks for a person here, and an import cannot wait for an answer: the owner can allow "Sensitive information" (to apply) or "Deleting information" (to undo an applied import) for you in Business, or run this step from their own session with --session-env',
+  native_edit_conflict: 'errors have arrived or people have changed something in the imported projects since; an undo would lose that, so it does not run',
   import_superseded: 'a later import of this source holds these records; use its planId, and undo newest first',
 };
 // A remote body is not a safe diagnostic: expose only bounded error codes.
