@@ -33,7 +33,7 @@ The Sentry plugins read the same variables (and take `url`, `org`, `project`, `a
 
 ## Limits today
 
-Spool stores flat or indexed Source Map V3 maps of at most 1 MiB, 1,000 sources and 10,000 names, without a lifetime artifact count; an owner-set project byte cap limits new uploads. The options endpoint advertises 512 KiB chunks, four chunks per request, a 16 MiB bundle and concurrency four. Indexed section offsets and `sourceRoot` resolve locally. SRC-004's 190 MiB maps, 2 GiB debug files and streaming storage remain gaps; files beyond the bounded storage are refused by name. See [SOURCE-MAPS.md](SOURCE-MAPS.md) for parser bounds and custody.
+Spool stores flat or indexed Source Map V3 maps of at most 4 MiB, 5,000 sources and 50,000 names, without a lifetime artifact count; an owner-set project byte cap limits new uploads. The options endpoint advertises 512 KiB chunks, four chunks per request, a 16 MiB bundle and concurrency four. Indexed section offsets and `sourceRoot` resolve locally. SRC-004's 190 MiB maps, 2 GiB debug files and streaming storage remain gaps; files beyond the bounded storage are refused by name. See [SOURCE-MAPS.md](SOURCE-MAPS.md) for parser bounds and custody.
 
 Before storing files, Spool validates every ZIP entry, including entries not named by the manifest, within a total expanded-data limit of 64 MiB. Structurally valid maps over the stored-map capacity still receive the per-file refusals above while maps that fit are stored.
 
