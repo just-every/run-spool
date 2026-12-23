@@ -1,5 +1,6 @@
 import { TagFilters } from './TagFilters';
-import { MetricFields,initialMetric,type MetricDraft } from './MetricFields';
+import { MetricFields } from './MetricFields';
+import { initialMetric,metricConfigOf,metricDraftOf,type MetricDraft } from './metricDraft';
 import {destinationLabel,ruleConfig,ruleSummary} from './RuleSummary';
 import {RuleDecisions} from './RuleDecisions';
 import { useRef, useState } from 'react';
@@ -25,8 +26,10 @@ const metrics: Record<Metric, string> = {
 };
 const keys = (value: string) => [...new Set(value.split(/[\n,]/).map(key => key.trim()).filter(Boolean))];
 function configFor(draft: Draft) {
- const tagKeys=keys(draft.tagKeys),tags=Object.fromEntries(tagKeys.filter(key=>{const v=draft.tags[key];return typeof v==='object'?['is_set','not_set'].includes(v.op)||v.value:!!v}).map(key=>[key,typeof draft.tags[key]==='object'&&draft.tags[key].op==='eq'?draft.tags[key].value:draft.tags[key]]));
- if(draft.kinds.includes('metric')){const m=draft.metricDraft;return {metric:'aggregate',dataset:m.dataset,aggregate:{errors:'count',transactions:'p95_duration',sessions:'crash_free_rate'}[m.dataset],filters:draft.environment?{environment:draft.environment}:{},query:m.dataset==='errors'?{tags}:m.dataset==='transactions'&&m.transaction?{transaction:{op:'glob',value:m.transaction}}:{},thresholdType:m.thresholdType,triggers:[{label:'critical',alertThreshold:Number(m.critical)},...(m.warning?[{label:'warning',alertThreshold:Number(m.warning)}]:[])],resolveThreshold:m.resolve?Number(m.resolve):null,tagKeys};}
+ const tagKeys=keys(draft.tagKeys),chosen=tagKeys.filter(key=>{const v=draft.tags[key];return typeof v==='object'?['is_set','not_set'].includes(v.op)||v.value:!!v});
+ if(draft.kinds.includes('metric'))return metricConfigOf(draft.metricDraft,draft.environment,tagKeys,Object.fromEntries(chosen.map(key=>[key,draft.tags[key]])));
+ // A rule for issue events keeps an equal tag as its bare value.
+ const tags=Object.fromEntries(chosen.map(key=>[key,draft.tags[key].op==='eq'?draft.tags[key].value:draft.tags[key]]));
  return {
   metric: draft.metric,...draft.actionInterval?{actionIntervalMinutes:Number(draft.actionInterval)}:{},
   filters: {
@@ -49,7 +52,7 @@ export function AlertRules({ project, rules, destinations, refresh }: Props) {
  const allowedKeys = keys(tagKeys), config = configFor(draft);
  const filterLabels = [environment && `Environment: ${environment}`, level && `Severity: ${draft.levelMatch==='gte'?'at least ':draft.levelMatch==='lte'?'at most ':''}${level}`,
   releaseMode !== 'any' && `Release: ${releaseMode === 'none' ? 'No release' : release}`,
-  ...Object.entries((config.filters as any).tags ?? {}).map(([key, value]) => `${key}: ${typeof value==='object'&&value?(value as any).op+' '+((value as any).value??''):value}`)].filter(Boolean);
+  ...Object.entries((config as any).query?.tags ?? (config.filters as any).tags ?? {}).map(([key, value]) => `${key}: ${typeof value==='object'&&value?(value as any).op+' '+((value as any).value??''):value}`)].filter(Boolean);
  function change(update: Partial<Draft>) {
   version.current++; setPreview(null); setError(''); setDraft(previous => ({ ...initial, ...previous, ...update }));
  }
@@ -57,8 +60,8 @@ export function AlertRules({ project, rules, destinations, refresh }: Props) {
   const config = ruleConfig(rule), filters = config.filters ?? {};
   change({
    editing: rule, name: rule.name, destination: rule.destination, kinds: JSON.parse(rule.kinds), enabled: !!rule.enabled,
-   windowMinutes: rule.window_ms / 60000, threshold: rule.threshold, metric: config.metric,
-   metricDraft:config.metric==='aggregate'?{dataset:config.dataset,thresholdType:config.thresholdType,critical:String(config.triggers.find((t:any)=>t.label==='critical')?.alertThreshold??''),warning:String(config.triggers.find((t:any)=>t.label==='warning')?.alertThreshold??''),resolve:config.resolveThreshold===null?'':String(config.resolveThreshold),transaction:config.query.transaction?.value??''}:initialMetric,levelMatch:filters.levelMatch??'eq',actionInterval:config.actionIntervalMinutes?String(config.actionIntervalMinutes):'',
+   windowMinutes: rule.window_ms / 60000, threshold: rule.threshold, metric: config.metric==='aggregate'?initial.metric:config.metric,
+   metricDraft:config.metric==='aggregate'?metricDraftOf(config):initialMetric,levelMatch:filters.levelMatch??'eq',actionInterval:config.actionIntervalMinutes?String(config.actionIntervalMinutes):'',
    environment: filters.environment ?? '', level: filters.level ?? '',
    releaseMode: filters.release === undefined ? 'any' : filters.release === '' ? 'none' : 'named',
    release: filters.release ?? '', tagKeys: (config.tagKeys ?? []).join(', '), tags: config.metric==='aggregate'?config.query.tags??{}:filters.tags ?? {},

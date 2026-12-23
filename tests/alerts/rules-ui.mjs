@@ -1,4 +1,5 @@
 import {openAlertDetails} from '../navigation.mjs';
+import {metricRuleUI} from './metric-rule-ui.mjs';
 import assert from 'node:assert/strict';
 import { mkdir } from 'node:fs/promises';
 
@@ -100,4 +101,5 @@ export async function rulesUI(page, app, width) {
  assert.ok(!Object.hasOwn(disabled.request().postDataJSON(), 'previewToken'));
  rule = (await app.json(base + '/rules')).find(row => row.id === rule.id);
  assert.equal(rule.enabled, 0);
+ await metricRuleUI(page, app, width);
 }
