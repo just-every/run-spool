@@ -1,4 +1,5 @@
 import branding from '../../branding.json' with { type: 'json' };
+import { heldBack } from '../agent-door/held-words';
 import { text } from '../agent-projection';
 import { statement as s } from './types';
 
@@ -7,6 +8,8 @@ type Delivery = {channel: string; state: string; code: string | null; issue: str
 export function undeliveredReason({channel, state, code, issue}: Delivery) {
  const mail = channel === 'mail', service = mail ? 'mail service' : 'receiver', message = mail ? 'mail' : 'message';
  const settle = issue ? 'Open the issue and acknowledge it' : 'Look at this alert now';
+ const held = heldBack(code);
+ if (held) return {why: `${held.why}${held.waiting ? '' : ` ${branding.name} does not send it.`}`, next: `${settle}. Then open Agents, where you decide how this rule sends.`};
  if (state === 'uncertain') return {why: `The ${service} gave no clear answer, so the ${message} may not have arrived. ${branding.name} has stopped trying.`,
   next: `${settle}. Then check the ${service}. In Alerts, under Needs attention, confirm the ${message} or send it again.`};
  if (state === 'rejected') return {why: code?.endsWith('rate_limited') ? `The ${service} kept refusing because of its sending limit. ${branding.name} has stopped trying.` : `The ${service} refused the ${message}.`,

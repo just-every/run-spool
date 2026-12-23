@@ -39,7 +39,10 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
     else await closeFollowUp(metered,time);
    }
    if (due.digests) await (await import('./domain/alerts/digests')).queueDigests(metered,time);
-   if (due.scheduledMail || due.digests || due.snoozes || due.oncall) await (await import('./domain/alerts/scheduled-mail')).scheduledMail(metered,time);
+   if (due.scheduledMail || due.digests || due.snoozes || due.oncall) {
+    const {scheduledMail,scheduledMailCalls} = await import('./domain/alerts/scheduled-mail');
+    await scheduledMail(metered,time,() => alertsUsed+meter.used()+scheduledMailCalls <= runCalls);
+   }
    const queueFollowUp = followUp.notices || followUp.followUp;
    if (due.sendNotices || queueFollowUp) {
     const {queueNotices, dispatchNotices} = await import('./domain/follow-up/notices');

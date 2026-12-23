@@ -1,14 +1,21 @@
 import branding from '../../branding.json';
 import { alertServiceBatch } from './service-batch';
+import { mailWindow,repeatable } from './mail-retry';
 import { sender } from './mail-sender';
 import { statement as s,type AlertEnvironment } from './types';
 import { scheduledTeamMail } from './team-mail';
-export async function scheduledMail(env:AlertEnvironment,time:number){
+/** What one mail takes: its recipient, and a claim and an outcome that each name their project and actor. */
+export const scheduledMailCalls=12;
+/** `fits` says whether the run has room for one more mail; those left wait for the next run. */
+export async function scheduledMail(env:AlertEnvironment,time:number,fits=()=>true){
  await scheduledTeamMail(env,time);
  const rows=(await s(env.DB,"SELECT * FROM alert_scheduled_mail WHERE historical=0 AND state IN ('queued','running') ORDER BY created,id LIMIT 30").all<any>()).results;
+ // Its text is fixed, so where the provider recognizes a repeat an unclear answer waits for the next minute.
+ const repeats=(row:any)=>repeatable(env)&&time<row.created+mailWindow;
  for(const row of rows){
+  if(!fits())break;
   if(row.state==='running'){
-   if(row.updated+60000<=time)await alertServiceBatch(env,row.project,[s(env.DB,"UPDATE alert_scheduled_mail SET state='uncertain',code='claim_expired',updated=? WHERE id=? AND state='running' AND updated+60000<=?",time,row.id,time)]);
+   if(row.updated+60000<=time)await alertServiceBatch(env,row.project,[s(env.DB,"UPDATE alert_scheduled_mail SET state=?,code='claim_expired',updated=? WHERE id=? AND state='running' AND updated+60000<=?",repeats(row)?'queued':'uncertain',time,row.id,time)]);
    continue;
   }
   let recipient:string|undefined;
@@ -23,6 +30,7 @@ export async function scheduledMail(env:AlertEnvironment,time:number){
   if(!claim[0].results.length)continue;
   let state='uncertain',code='response_unknown';
   try{const result=await mail.send({deliveryId:row.id,from:env.MAIL_FROM!,to:[recipient!],subject:row.kind==='oncall'?(row.period.endsWith('.open')?`${branding.name}: close a page in Oncall by hand`:`${branding.name}: Oncall has not taken a page`):row.kind==='resumption'?`${branding.name} snooze expired — held alerts need attention`:`${branding.name} ${row.kind} ${row.scope} error digest`,text:row.body});state=result.status==='development'?'accepted':result.status==='rate_limited'?'queued':result.status;code='mail_'+result.status}catch{}
+  if(state==='uncertain'&&repeats(row))state='queued';
   await alertServiceBatch(env,row.project,[s(env.DB,"UPDATE alert_scheduled_mail SET state=?,code=?,updated=? WHERE id=? AND state='running' AND updated=?",state,code,time,row.id,time)]);
  }
 }

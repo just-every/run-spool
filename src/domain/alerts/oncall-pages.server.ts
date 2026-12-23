@@ -8,6 +8,7 @@ import { oncallAnswer, oncallIssueUrl, oncallPage, oncallSettle, type OncallEven
 import { savedOncall, type OncallDestination } from './oncall-destinations.server';
 import { attempted, closing, hitPeople, overSql, peopleCandidates, untoldSql, watchedSql } from './oncall-watch';
 import { sendOncall } from './oncall-send.server';
+import { heldBack } from '../agent-door/held-words';
 import { alertServiceBatch } from './service-batch';
 import { statement as s, type AlertEnvironment, type Intent } from './types';
 
@@ -58,9 +59,9 @@ export async function withdrawPages(env:AlertEnvironment,time:number) {
 
 type Watched={id:string;project:string;destination:string;body:string;name:string;short_id:string|null};
 const watchedFacts=`i.id,i.project,i.destination,i.body,p.name,(SELECT ${primaryShortIdSql('issue')} FROM issues issue WHERE issue.project=i.project AND issue.id=json_extract(i.body,'$.key')) short_id`;
-const mailOwner=(env:AlertEnvironment,row:Watched,period:string,lines:string[],time:number)=>alertServiceBatch(env,row.project,[
+const ownerMail=(env:AlertEnvironment,row:Watched,period:string,lines:string[],time:number)=>
  s(env.DB,`INSERT INTO alert_scheduled_mail(id,project,kind,scope,period,body,created,updated) VALUES(?,?,'oncall','personal',?,?,?,?) ON CONFLICT(project,kind,scope,period) DO NOTHING`,
-  'oncall-'+crypto.randomUUID(),row.project,period,scrubDigest(lines.join('\n')),time,time)]);
+  'oncall-'+crypto.randomUUID(),row.project,period,scrubDigest(lines.join('\n')),time,time);
 
 /** Settles one closed error in Oncall. A failed offer repeats every minute for an hour and then every ten; its fixed
  * event identity makes a repeat harmless, so it needs no claim. */
@@ -77,20 +78,28 @@ export async function settlePage(env:AlertEnvironment,time:number) {
  await recordAudit(env.DB,{...fact,outcome:outcome.kind==='accepted'?'accepted':'failed'});
  const ended=outcome.kind!=='accepted'&&(outcome.kind==='rejected'||row.closed<time-week);
  if(outcome.kind!=='accepted'&&!ended)return;
- if(ended)await mailOwner(env,row,`${page.key}.${page.generation}.open`,[
-  `${row.short_id??'An error'} in ${row.name} is closed in ${branding.name}, but Oncall may still show its page as open: ${oncallAnswer(outcome.code)}.`,'',`Close it there by hand. ${branding.name} has stopped trying.`],time);
+ if(ended)await alertServiceBatch(env,row.project,[ownerMail(env,row,`${page.key}.${page.generation}.open`,[
+  `${row.short_id??'An error'} in ${row.name} is closed in ${branding.name}, but Oncall may still show its page as open: ${oncallAnswer(outcome.code)}.`,'',`Close it there by hand. ${branding.name} has stopped trying.`],time)]);
  await s(env.DB,`UPDATE alert_intents SET expanded=1 WHERE project=? AND expanded=2 AND destination=? AND json_extract(body,'$.key')=? AND json_extract(body,'$.generation')=?`,row.project,row.destination,page.key,page.generation).run();
 }
 
-/** Tells the owner by mail, once for each time an error opens, that nobody has been paged for it yet. */
+type Untold=Watched&{label:string;state:string;held:string|null;answer:string|null};
+/** What the owner reads about a page that Oncall has not taken, or that was held back before it was offered. */
+function untoldLines(env:AlertEnvironment,row:Untold,page:OncallEvent) {
+ const held=heldBack(row.held),name=branding.name;
+ return [held?`${name} has not sent a page, so nobody on call may know about this error.`:`Oncall has not taken a page from ${name}, so nobody on call may know about this error.`,'',page.title,
+  `Project: ${row.name}`,...row.short_id?[`Short ID: ${row.short_id}`]:[],oncallIssueUrl(env.AUTH_ORIGIN,row.project,page.key)??'','',`Oncall destination: ${row.label}`,
+  ...held?[`What happened: ${held.why}`,held.waiting?'Open Agents to decide how this rule sends.':`${name} will not send this page.`]
+   :[`What happened: ${oncallAnswer(row.answer)}.`,row.state==='rejected'?`${name} will not offer this page again. Check the destination in Alerts, then test it.`:`${name} keeps offering it until Oncall takes it or the error is closed.`]];
+}
+/** Tells the owner by mail, once for each time an error opens, that nobody has been paged for it yet. One project a run. */
 export async function tellOwner(env:AlertEnvironment,time:number) {
- const rows=(await s(env.DB,`SELECT ${watchedFacts},o.label,d.state,(SELECT json_extract(t.outcome,'$.code') FROM integration_attempts t WHERE t.namespace=d.namespace AND t.delivery_id=d.id ORDER BY t.number DESC LIMIT 1) answer
-  FROM ${watchedSql} JOIN projects p ON p.id=i.project JOIN integration_deliveries d ON d.namespace='spool.'||i.project AND d.id=i.id WHERE ${untoldSql('?1')} ORDER BY i.created LIMIT 2`,time).all<Watched&{label:string;state:string;answer:string|null}>()).results;
- for(const row of rows){
-  const page=JSON.parse(row.body) as OncallEvent;
-  await mailOwner(env,row,`${page.key}.${page.generation}`,[`Oncall has not taken a page from ${branding.name}, so nobody on call may know about this error.`,'',page.title,
-   `Project: ${row.name}`,...row.short_id?[`Short ID: ${row.short_id}`]:[],oncallIssueUrl(env.AUTH_ORIGIN,row.project,page.key)??'','',
-   `Oncall destination: ${row.label}`,`What happened: ${oncallAnswer(row.answer)}.`,
-   row.state==='rejected'?`${branding.name} will not offer this page again. Check the destination in Alerts, then test it.`:`${branding.name} keeps offering it until Oncall takes it or the error is closed.`],time);
+ const rows=(await s(env.DB,`SELECT ${watchedFacts},o.label,d.state,i.code held,(SELECT json_extract(t.outcome,'$.code') FROM integration_attempts t WHERE t.namespace=d.namespace AND t.delivery_id=d.id ORDER BY t.number DESC LIMIT 1) answer
+  FROM ${watchedSql} JOIN projects p ON p.id=i.project JOIN integration_deliveries d ON d.namespace='spool.'||i.project AND d.id=i.id WHERE ${untoldSql('?1')} ORDER BY i.created LIMIT 10`,time).all<Untold>()).results;
+ const told=new Map<string,D1PreparedStatement>();
+ for(const row of rows.filter(row=>row.project===rows[0].project)){
+  const page=JSON.parse(row.body) as OncallEvent,period=`${page.key}.${page.generation}`;
+  if(!told.has(period))told.set(period,ownerMail(env,row,period,untoldLines(env,row,page),time));
  }
+ if(told.size)await alertServiceBatch(env,rows[0].project,[...told.values()]);
 }
