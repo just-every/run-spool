@@ -74,9 +74,11 @@ async function prepare(env:Environment,row:any,time:number,attribution?:MailAttr
  if(toPerson(row)&&!destination.recipient)throw new Error('member_unavailable');
  const body=await noticeBody(env,row);
  if(row.channel==='mail') {
-  const mail=sender(env),{alert}=body,origin=publicOrigin(env.AUTH_ORIGIN),owner=row.destination===ownerMailbox;
+  const mail=sender(env),{alert}=body,origin=publicOrigin(env.AUTH_ORIGIN),base=origin&&`${origin}/projects/${encodeURIComponent(row.project)}`,owner=row.destination===ownerMailbox;
+  // An alert that arrived is not under Needs attention: its open error is under Issues.
+  const [place,page]=body.reason==='unacknowledged'&&!alert?['Issues','issues']:['Needs attention','alerts'];
   const message={deliveryId:'follow-up-'+row.id,from:agentMailFrom(env.MAIL_FROM!,attribution),to:[destination.recipient!],subject:alert?`${alert.project}: an alert may not have reached anybody`:`${branding.name} needs attention`,
-   text:`${alert?`${branding.name} raised an alert that may not have reached anybody.\n\nAlert: ${alert.title}\nProject: ${alert.project}\nSince: ${alert.since}\nWhy: ${alert.why}\nWhat to do: ${alert.next}${alert.url?`\n${alert.url}`:''}`:waiting(body.reason)}${origin?`\n\nSee what is waiting, under Needs attention:\n${origin}/projects/${encodeURIComponent(row.project)}/alerts`:''}\n\n${owner?'You get this mail because you own this installation and the project names no backup for work that waits too long.':"You get this mail because this address is the project's backup for work that waits too long."}\nItem ${body.attentionId} (${body.reason}), due ${new Date(body.due).toISOString()}`};
+   text:`${alert?`${branding.name} raised an alert that may not have reached anybody.\n\nAlert: ${alert.title}\nProject: ${alert.project}\nSince: ${alert.since}\nWhy: ${alert.why}\nWhat to do: ${alert.next}${alert.url?`\n${alert.url}`:''}`:waiting(body.reason)}${base?`\n\nSee what is waiting, under ${place}:\n${base}/${page}`:''}\n\n${owner?'You get this mail because you own this installation and the project names no backup for work that waits too long.':"You get this mail because this address is the project's backup for work that waits too long."}\nItem ${body.attentionId} (${body.reason}), due ${new Date(body.due).toISOString()}`};
   validateMessage(message,env.MAIL_PROVIDER);
   return {recipient:destination.recipient,digest:await destinationHash(env,JSON.stringify([destination.recipient,env.MAIL_FROM,env.MAIL_PROVIDER])),send:async()=>{
    const result=await mail.send(message);
