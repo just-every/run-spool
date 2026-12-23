@@ -80,7 +80,8 @@ export async function packedMapGuard(db: D1Database, needles: string[]) {
  const clean: string[] = [];
  for await (const row of captureRows(db,'artifacts')) try {
   const map = await readMap(row.payload);
-  if (row.payload.startsWith(packedMapPrefix) || containsValue(map,needles)) clean.push(await hash(redactMap(map,needles)));
+  if (containsValue(map,needles)) clean.push(await hash(redactMap(map,needles)));
+  else if (row.payload.startsWith(packedMapPrefix)) clean.push(await hash(canonical(map)));
  } catch { /* Not listed, so the batch refuses it. */ }
  return {sql:'NOT EXISTS(SELECT 1 FROM artifacts WHERE substr(payload,1,?)=? AND digest NOT IN (SELECT value FROM json_each(?)))',values:[packedMapPrefix.length,packedMapPrefix,JSON.stringify(clean)]};
 }

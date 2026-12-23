@@ -1,5 +1,6 @@
 import { decodedMappings, originalPositionFor, TraceMap } from '@jridgewell/trace-mapping';
 import type { Envelope } from '../privacy';
+import { readMap } from '../source-map-payload';
 import { nativeGroupingInfo } from './native';
 
 export const stampGroupingMigration = '0116_stamp_grouping.sql';
@@ -50,7 +51,7 @@ export async function matchesStamp(db: D1Database, project: string, event: Envel
   const artifact = await db.prepare('SELECT payload FROM artifacts WHERE project=? AND release=? AND build=? AND debug=?')
     .bind(project, event.release, event.build, frame.debugId).first<{ payload: string }>();
   if (!artifact) return false;
-  const map = JSON.parse(artifact.payload);
+  const map = await readMap(artifact.payload);
   if (typeof map.mappings !== 'string') return false;
   const traced = new TraceMap(map);
   if (originalPositionFor(traced, { line: frame.line, column: frame.column! }).line === null) return false;
