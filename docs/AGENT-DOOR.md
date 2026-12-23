@@ -84,6 +84,63 @@ Send a JSON-RPC `tools/call` with these parameters, using a fresh `idempotency_k
 
 Record `structuredContent.outcome: "verified"` with its project, release, build, `sampleId` and `checkedAt`. The server checks the active project key, native normalization, intake filters and registered release/build against its own synthetic envelope. No issue, occurrence or alert is created. Use the signed-in **Verify intake quietly** action for the same receipt in the workbench. An application posting to `/api/ingest/{project}` always enters ordinary capture and alert admission, including when its payload resembles a setup sample.
 
+### Dry run over the old service's history
+
+Before a company switches, call `spool.projects.dry_run` to see what Spool would
+have done with its old error tracker's history. It needs `spool:projects` and a
+sponsor who can manage the project.
+
+```json
+{
+  "name": "spool.projects.dry_run",
+  "arguments": {
+    "project": "checkout",
+    "from": "2026-03-01T00:00:00Z",
+    "to": "2026-03-31T00:00:00Z",
+    "source": "Sentry",
+    "cases": [{
+      "id": "CHECKOUT-1A",
+      "title": "TypeError: total is undefined",
+      "count": 3,
+      "alerts": 1,
+      "events": [{
+        "at": "2026-03-04T19:00:00+10:00",
+        "type": "TypeError",
+        "message": "total is undefined",
+        "frames": [{"file": "src/cart.js", "line": 12, "function": "cartTotal"}]
+      }]
+    }],
+    "idempotency_key": "<unique request ID>"
+  }
+}
+```
+
+Errors in the period that a Sentry import brought into the project are used
+without being sent. To add the old service's alert count to one of them, give a
+case with its Sentry short id and no events. Send everything else in `cases`,
+including checks and slow pages the old service caught (`kind`). Every time
+needs its zone. List frames with the throwing line first.
+
+The call replays the events, oldest first, through the same code that receives
+live errors, with the project's current grouping, filters, release rules and
+alert rules. This happens in a temporary store that is emptied afterwards.
+It sends nothing, and changes no issue, event, count or alert in the project.
+
+The answer has `basis` (always `replay`), `period`, `ran_at`, `cases`,
+`headline`, up to five `measures`, up to 12 `examples` with the worst first, `not_compared`
+and `url`. In `better`, `old` means the old service did better, `new` means Spool
+did, and `null` means the two cannot be ranked. The page at `url` shows every
+case to anyone who can open the project. Spool keeps the ten newest dry runs of
+a project. Backups leave them out, and erasing the project removes them.
+
+An alert counts when a rule that has a working place to send to picks it up.
+One that the project's quiet hours hold counts as not sent.
+
+One dry run takes up to 500 cases, 2,000 events and 1 MB. For more, use shorter
+periods. It cannot show an error that came back after someone fixed it, because
+nobody resolves issues in a dry run. Alert rules on figures for the whole
+project do not run, and source maps are not applied.
+
 ## Find an error from a reported reference
 
 Use the application's project and the [reference shown after capture](capture.md#show-an-error-reference).

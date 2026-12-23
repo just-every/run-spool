@@ -89,6 +89,7 @@ import { ownerBatch, ownerDatabase, custodian, custodyDatabase, type OwnerSessio
 import { apiAccess, apiError } from './api-middleware';
 import { ingestRoutes } from './ingest-api';
 import { intakeProofRoutes } from './intake-proof';
+import { dryRunRoutes } from './dry-run/routes';
 
 const api = new Hono<{Bindings:Bindings;Variables:{owner:boolean;dev:boolean;project:string|null;minter:{id:string;version:number}|null;session:NativeAuthority}}>();
 api.route('/api/organization',memberRoutes);
@@ -163,6 +164,7 @@ api.route('/api/projects',policyRoutes);
 api.route('/api/projects',bulkTriageRoutes);
 api.route('/api/projects/:project/alerting',alertRoutes);
 api.route('/api/projects/:project/follow-up',followUpRoutes);
+api.route('/api/projects/:project/dry-runs',dryRunRoutes);
 api.route('/api/projects/:project/repairs',repairRoutes);
 api.route('/api/projects/:project/reproducers',reproducerRoutes);
 api.route('/api/projects/:project/fixes',fixRoutes);

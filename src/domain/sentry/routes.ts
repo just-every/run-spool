@@ -28,7 +28,7 @@ async function sentryAuthority(c:Context<{Bindings:Bindings}>,envelope:WireObjec
   return authorizeIngest(c,row.project,key);
 }
 type ScrubbingKey=Awaited<ReturnType<typeof prepareScrubbing>>['key'];
-async function prepareException(request:Request,db:D1Database,project:string,raw:WireObject,header:WireObject,key?:ScrubbingKey){
+export async function prepareException(request:Request,db:D1Database,project:string,raw:WireObject,header:WireObject,key?:ScrubbingKey){
   const privacy=await prepareScrubbing(db,project,raw,key,browserError(request,raw,header));
   const identity=await prepareEventIdentity(db,project,privacy.document.user,privacy);
   const sample=Number(header.trace?.sample_rate),sampleRate=header.trace?.sample_rate!==undefined&&Number.isFinite(sample)&&sample>0&&sample<=1?sample:undefined;

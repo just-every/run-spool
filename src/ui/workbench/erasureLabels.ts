@@ -11,7 +11,7 @@ export const erasureLabels: Record<string, string> = {
   alert_decisions: 'Alert decisions', alert_destination_tests: 'Alert destination tests', alert_destinations: 'Alert destinations', alert_digest_settings: 'Alert digest settings',
   alert_provider_events: 'Alert provider events', alert_reactivation_markers: 'Alert reactivation markers', alert_rule_configs: 'Alert rule settings', alert_rule_previews: 'Alert rule previews',
   alert_scheduled_mail: 'Scheduled alert mail', alert_snoozes: 'Alert snoozes', alert_suppressed: 'Suppressed alerts',
-  key_rate_limits: 'Key rate limits', key_rate_usage: 'Key rate usage',
+  dry_runs: 'Dry runs', key_rate_limits: 'Key rate limits', key_rate_usage: 'Key rate usage',
   artifact_storage_settings: 'Source map storage cap', audit_actor_links: 'Audit links', checkin_links: 'Check-in links', checkin_routes: 'Check-in routes',
   commit_links: 'Commit links', commit_sharing: 'Commit sharing setting', commits: 'Commits',
   deployment_actors: 'Deployment actors', deployment_manifests: 'Deployment manifests', deployment_notices: 'Deployment notices', deployment_path_mappings: 'Deployment path mappings', deployment_runs: 'Deployment runs', deployment_steps: 'Deployment steps',

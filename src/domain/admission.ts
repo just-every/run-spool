@@ -27,7 +27,8 @@ const observeReleaseSql = `UPDATE issue_resolutions SET observed_seq=(SELECT CAS
 const advanceIssueSql = `UPDATE issues AS i SET count=count+1,last_seen=?,revision=revision+1,state=CASE WHEN state='resolved' AND EXISTS(SELECT 1 FROM events incoming WHERE incoming.project=i.project AND incoming.id=? AND incoming.occurrence=? AND ${regressionSql()} AND NOT EXISTS(SELECT 1 FROM event_suppressions receipt WHERE receipt.project=incoming.project AND receipt.event=incoming.id AND receipt.occurrence=incoming.occurrence)) THEN 'open' ELSE state END WHERE id=?`;
 
 export const stmt=(db:D1Database,sql:string,...args:any[])=>db.prepare(sql).bind(...args);
-export interface IngestScope { project:string; keyHash:string; foreign:string|null; revision:number; policy:InboundPolicy; domain:DomainDecision }
+/** `at` is the time a dry run gives a past event. Live capture leaves it out and reads the clock. */
+export interface IngestScope { project:string; keyHash:string; foreign:string|null; revision:number; policy:InboundPolicy; domain:DomainDecision; at?:number }
 export function authorizeIngest(c:any,project:string,key:string|undefined){
   return authorizeIngestDigest(c,project,async()=>key?credentialDigest(c.req.raw,key):'');
 }
@@ -55,8 +56,8 @@ function authority(c:any,scope:IngestScope){
 export async function ingestBatch(c:any,scope:IngestScope,jobs:D1PreparedStatement[]){
   return auditedBatch(c.env.DB,[authority(c,scope),inboundPolicyFence(c.env.DB,scope.project,scope.revision),...inboundDomainFences(c.env.DB,scope.project,scope.domain),...jobs,authority(c,scope),stmt(c.env.DB,'DELETE FROM spool_authority_guards')]);
 }
-export function outcomeStatement(db:D1Database,project:string,reason:string,count=1){return stmt(db,'INSERT INTO outcomes VALUES(?,?,?,?) ON CONFLICT(project,window,reason) DO UPDATE SET count=count+excluded.count',project,Math.floor(Date.now()/60000)*60000,reason,count)}
-export async function recordIngest(c:any,scope:IngestScope,reason:string,count=1){await ingestBatch(c,scope,[outcomeStatement(c.env.DB,scope.project,reason,count)])}
+export function outcomeStatement(db:D1Database,project:string,reason:string,count=1,time=Date.now()){return stmt(db,'INSERT INTO outcomes VALUES(?,?,?,?) ON CONFLICT(project,window,reason) DO UPDATE SET count=count+excluded.count',project,Math.floor(time/60000)*60000,reason,count)}
+export async function recordIngest(c:any,scope:IngestScope,reason:string,count=1){await ingestBatch(c,scope,[outcomeStatement(c.env.DB,scope.project,reason,count,scope.at)])}
 export async function ingestFailure(c:any,scope:IngestScope,error:unknown){
   const message=String((error as Error).message);
   const policy=await ingestOrigin(c.env.DB,scope.project,c.req.header('origin'),c.env.AUTH_ORIGIN,c.req.header('referer'));
@@ -72,9 +73,9 @@ export async function ingestFailure(c:any,scope:IngestScope,error:unknown){
   }
   return c.json({outcome:'unavailable',reason:'transaction_not_confirmed'},503);
 }
-function sentryTrimming(db:D1Database,project:string,event:Envelope){
+function sentryTrimming(db:D1Database,project:string,event:Envelope,time?:number){
  const notes=event.sentry?.truncation??[],frames=notes.filter(n=>['middle_frames','invalid_frames'].includes(n.reason)).reduce((sum,n)=>sum+(n.omitted??0),0),values=notes.filter(n=>['value_bytes','value_depth'].includes(n.reason)).length;
- return [...(frames?[outcomeStatement(db,project,'sentry_trimmed_frames',frames)]:[]),...(values?[outcomeStatement(db,project,'sentry_trimmed_values',values)]:[])];
+ return [...(frames?[outcomeStatement(db,project,'sentry_trimmed_frames',frames,time)]:[]),...(values?[outcomeStatement(db,project,'sentry_trimmed_values',values,time)]:[])];
 }
 /** The sole native/Sentry admission transaction. Import history never calls this. */
 export function dispatchAfterCapture(env: AlertEnvironment, id: string) {
@@ -99,17 +100,17 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
   try{
     const scrubbed=preScrubbed?null:await prepareScrubbing(db,project,event,identity?.scrubbingKey),privacy=preScrubbed??scrubbed!;if(scrubbed)event=normalize(scrubbed.document);
     const matches=captureFilterMatches(c,scope,event);
-    if(matches.length){await ingestBatch(c,scope,[outcomeStatement(db,project,'filtered'),...matches.map(id=>outcomeStatement(db,project,'filtered:'+id))]);return c.json({outcome:'filtered',reason:'inbound_filter',filters:matches},202)}
+    if(matches.length){await ingestBatch(c,scope,[outcomeStatement(db,project,'filtered',1,scope.at),...matches.map(id=>outcomeStatement(db,project,'filtered:'+id,1,scope.at))]);return c.json({outcome:'filtered',reason:'inbound_filter',filters:matches},202)}
     const precheck=(await stmt(db,`SELECT e.digest,e.issue,o.total,o.total-o.limited AS spent
      FROM (SELECT COALESCE(SUM(count),0) total,COALESCE(SUM(CASE WHEN reason='rate_limited' THEN count END),0) limited FROM outcomes WHERE project=?1 AND window>=?3
       AND reason IN ('accepted','rejected','invalid','oversized','rate_limited','budget','unregistered_release_or_build','missing_release_register_required')) o
-     LEFT JOIN events e ON e.project=?1 AND e.id=?2`,project,event.eventId,Math.floor(Date.now()/60000)*60000)
+     LEFT JOIN events e ON e.project=?1 AND e.id=?2`,project,event.eventId,Math.floor((scope.at??Date.now())/60000)*60000)
      .first<{digest:string|null;issue:string|null;total:number;spent:number}>())!;
     if(precheck.digest!==null)return await duplicate(precheck);
     if(precheck.total>=minuteBudget&&(precheck.spent>=minuteBudget+unseenReserve||!await unseenError(db,project,event,clean))){await record('rate_limited');c.header('Retry-After','60');return c.json({outcome:'dropped',reason:'minute_budget',retryAfter:60},429)}
     const planned=preScrubbed?.planCapture;
     const prepared=planned ? await planned(project,event).then(plan=>'refusal' in plan?plan:{...plan,jobs:[releasePolicyFence(db,project,plan.policyRevision)]})
-      : await prepareCapture(db,project,event,sentryIntake,clean);
+      : await prepareCapture(db,project,event,sentryIntake,clean,scope.at);
     if('refusal' in prepared){
      if(prepared.refusal==='retained_event_budget'){await record('budget');c.header('Retry-After','60');return c.json({outcome:'dropped',reason:'retained_event_budget',retryAfter:60},429)}
      await record(prepared.refusal);return c.json({outcome:'rejected',reason:prepared.refusal,register:`/projects/${encodeURIComponent(project)}/releases`},422);
@@ -121,7 +122,7 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
     const {algorithm,basis,fingerprint,route,issue,diagnosis,groupingRevision}=evidence;
     // An error the project's Sentry import already holds continues it, in the state people left it.
     const known=await knownError(db,project,event,issue,diagnosis);
-    const time=Date.now(),originGuard=scope.foreign?crypto.randomUUID():null,alertId=crypto.randomUUID(),occurrence=crypto.randomUUID();
+    const time=scope.at??Date.now(),originGuard=scope.foreign?crypto.randomUUID():null,alertId=crypto.randomUUID(),occurrence=crypto.randomUUID();
     const {statements:alertStatements,routing}=admissionAlerts(db,{alertId,project,issue,eventId:event.eventId,occurrence,release:event.release,build:event.build,sequence:0,time,origin:c.env.ALERT_PUBLIC_ORIGIN??c.env.AUTH_ORIGIN});
     const jobs=[spendKeyEvent(db,project,scope.keyHash),...privacy.jobs,...prepared.jobs,groupingPolicyFence(db,project,groupingRevision),
       ...(originGuard?[stmt(db,'INSERT INTO browser_origin_guards VALUES(?,?,?)',originGuard,project,scope.foreign)]:[]),
@@ -133,7 +134,7 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
       ]:[]),
       // Its history began in Sentry, so this installation claims no complete record of it.
       ...known?continueKnownError(db,project,issue,known,time):[startCaptureHistory(db,project,issue,time)],
-      stmt(db,`INSERT INTO events(id,project,issue,release,release_seq,build,environment,payload,digest,diagnostic,received,occurrence,historical) VALUES(?,?,?,?,${releaseSequence},?,?,?,?,?,${receivedAtSql},?,0)`,event.eventId,project,issue,event.release,...releaseArgs,event.build,event.environment,JSON.stringify(event),digest,diagnosis,occurrence),
+      stmt(db,`INSERT INTO events(id,project,issue,release,release_seq,build,environment,payload,digest,diagnostic,received,occurrence,historical) VALUES(?,?,?,?,${releaseSequence},?,?,?,?,?,${scope.at??receivedAtSql},?,0)`,event.eventId,project,issue,event.release,...releaseArgs,event.build,event.environment,JSON.stringify(event),digest,diagnosis,occurrence),
       ...identity?eventIdentityStatements(db,identity,event.eventId,occurrence):[],
       stmt(db,`INSERT INTO event_suppressions SELECT e.project,e.id,e.occurrence,(SELECT json_group_array(json_object('id',p.id,'revision',p.revision,'field',p.field,'mode',p.mode,'value',p.value)) FROM suppression_policies p WHERE ${policyMatch}) FROM events e WHERE e.project=? AND e.id=? AND EXISTS(SELECT 1 FROM suppression_policies p WHERE ${policyMatch})`,...matchArgs(project,fingerprint,event.release,event.message),project,event.eventId,...matchArgs(project,fingerprint,event.release,event.message)),
       stmt(db,"INSERT INTO issue_resolutions(project,issue,mode,seen_without_release,updated,boundary_seq,observed_seq) VALUES(?,?,'current',0,?,NULL,0) ON CONFLICT(project,issue) DO NOTHING",project,issue,time),
@@ -142,10 +143,10 @@ export async function admitEvent(c:any,scope:IngestScope,input:Envelope,digest:s
       rememberUnsuppressedCapture(db,project,issue,event.eventId,occurrence,time),
       stmt(db,advanceIssueSql,time,event.eventId,occurrence,issue),
       stmt(db,"UPDATE issue_resolutions SET seen_without_release=seen_without_release+1 WHERE project=? AND issue=? AND mode IN ('current','next','named') AND EXISTS(SELECT 1 FROM issues WHERE id=? AND state='resolved') AND ?=''",project,issue,issue,event.release),
-      ...prepared.notes!.map(note=>outcomeStatement(db,project,'sentry_release_'+note)),
-      outcomeStatement(db,project,'accepted'),
+      ...prepared.notes!.map(note=>outcomeStatement(db,project,'sentry_release_'+note,1,scope.at)),
+      outcomeStatement(db,project,'accepted',1,scope.at),
       ...rememberCaptureSource(db,project,c.req.header('origin'),time),
-      ...sentryTrimming(db,project,event),
+      ...sentryTrimming(db,project,event,scope.at),
       ...(originGuard?[stmt(db,'DELETE FROM browser_origin_guards WHERE id=?',originGuard)]:[]),
     ];
     let results;

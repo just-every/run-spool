@@ -7,6 +7,7 @@ import type { AlertEnvironment } from './domain/alerts/types';
 import { AuthError } from './modules/operator-auth/errors.mjs';
 import { consoleInstanceMatches } from './console-placement';
 import { staticAssetResponse } from './base/static-assets';
+import type { Rehearsal, RehearsalEvent, Seed } from './domain/dry-run/rehearsal';
 
 export type WorkerBindings = Bindings & AlertEnvironment & { CONSOLE: DurableObjectNamespace };
 
@@ -36,7 +37,25 @@ export async function forwardConsoleRequest(request: Request, stub: DurableObjec
 
 // Each installation has its own namespace. D1 remains authoritative for every
 // request; the objects retain no sessions, membership, or application data.
+// A dry run opens an unnamed object of its own, whose storage is emptied when it
+// ends, or ten minutes after it began if its caller went away.
 export class SpoolConsole extends DurableObject<WorkerBindings> {
+ async openRehearsal(run: Rehearsal, seed: Seed) {
+  if (this.ctx.id.name) throw new Error('A dry run needs its own object');
+  await this.ctx.storage.setAlarm(Date.now() + 600000);
+  (await import('./domain/dry-run/rehearsal')).openRehearsal(this.ctx.storage, run, seed);
+ }
+ async rehearse(run: Rehearsal, events: RehearsalEvent[]) {
+  await (await import('./domain/dry-run/rehearsal')).rehearse(this.ctx.storage, run, events);
+ }
+ async finishRehearsal(run: Rehearsal) {
+  return (await import('./domain/dry-run/rehearsal')).finishRehearsal(this.ctx.storage, run);
+ }
+ async discardRehearsal() {
+  await this.ctx.storage.deleteAlarm();
+  await this.ctx.storage.deleteAll();
+ }
+ async alarm() { await this.discardRehearsal(); }
  async fetch(request: Request): Promise<Response> {
   try {
    const path = new URL(request.url).pathname;

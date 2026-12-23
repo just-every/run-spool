@@ -34,6 +34,7 @@ const toolHelp:Record<string,string>={
  'spool.projects.origins':'List the other websites whose browser code may send errors to a project. Look here when a browser app gets origin_not_allowed, or spool.outcomes.read names an origin you expected to work.',
  'spool.projects.allow_origin':'Let browser code on one more website send errors to a project, such as a staging address or a second domain. It allows sending only, never reading. Server code needs no entry. Repeating it changes nothing.',
  'spool.projects.verify_intake':'Check that an ingest key and a registered release and build would be accepted. Creates no issue or alert. It does not test the app, its origin or its source maps.',
+ 'spool.projects.dry_run':'Before a company switches, replay its old error tracker\'s history and see what Spool would have done: how it would have grouped the errors, who would have been told, and what the old service caught that Spool would miss. Errors a Sentry import already brought in are used by themselves. Send others in cases, with their events. It uses the project\'s current rules, sends nothing and changes no issue, count or alert. Give the owner the headline and url: that page shows every case. Up to 500 cases and 2,000 events; for more, use shorter periods.',
  'spool.credentials.list':'List live keys of a project by hash, kind, name and last use. Key values are never stored or returned.',
  'spool.credentials.create':'Add an ingest or deploy key to a project. Generate the key yourself and send only its SHA-256. The build uses a deploy key to upload source maps with spool-sourcemaps or the bundler plugin. An agent key needs a person.',
  'spool.credentials.update':'Permanently revoke one project key by its id, the hash from spool.credentials.list. This cannot be undone.',
@@ -170,7 +171,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
       throw new ToolRefusal('not_found');
      return standard();
     }
-    if(route==='intake-proof')return standard();
+    if(route==='intake-proof'||route==='dry-run')return standard();
     if(route==='connect'){
      if(!c.consent || c.person.role!=='owner'||localCredentialId(c.clientId))throw new ToolRefusal('not_found');
      let project;
@@ -330,6 +331,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     summary.target={id:project,name:label};
     summary.items=[`Connect application to ${workspace}`,...ownerName?[`Owner display name: ${ownerName}`]:[],`Register ${release} build ${build}`,`Install one ingest-only key for ${project}`,...origin?[`Allow website ${origin}`]:[],...needsOwnerAlert(env,project)?['Route new-issue alerts to the installation owner']:[]];
    }
+   else if(route==='dry-run')summary.items=[`Replay the old service's history in ${a.project} and save the comparison`,'Sends nothing and changes no issue, count or alert'];
    else if(route==='project-origins')summary.items=[`Accept browser errors from ${websiteOrigin(a.website)}`,'Sending only; no one can read the project from there'];
    else if(route==='projects')summary.items=[`Create private project “${scrub(String(a.name))}”`];
    else if(route==='fixes')summary.items=[`Prepare a data-PR request for ${a.repository}`,`Reproducer ${a.reproducer}; confirmed run ${a.run}`,'No provider write until native repository consent and company policy allow it'];

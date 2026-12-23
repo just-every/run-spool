@@ -89,7 +89,7 @@ function stagedValidation(later: string[] = []) {
 const tombstoneTables=Object.keys(tombstoneArchiveTables);
 const custodyExcluded=[...new Set([...projectAgentArtifacts.artifacts.map(item=>item.table),...rosterArtifacts.map(item=>item.table),...installerGrantTables,qualificationTable])].filter(table=>!tombstoneTables.includes(table));
 export const portabilityPolicy = {
- product: 'runeditrun/errors-workbench', excludeTables: ['capture_sources',...keyRateTables,...custodyExcluded,'spool_agent_operations','spool_agent_custody','spool_native_approvals','spool_erasure_agents','spool_native_audit_actors','restored_work','scrubbing_previews','spool_follow_up_alternates','spool_service_credentials','spool_local_owner_passkeys','spool_local_invite_links','spool_pending_roster_members','spool_pending_roster_scopes','spool_roster_sign_in_links','retention_runs','credentials', 'sessions', 'login_budget', 'browser_origin_guards','spool_authority_guards','operator_guards',...safeAuditExcludedTables,...followUpExcludedTables,'deployment_actors','release_order_keys','checkin_routes','checkin_links','ik_%', ...alertExcludedTables, ...erasureExcludedTables, ...executionExcludedTables, ...sentryCliExcludedTables, ...boundedReadTables],
+ product: 'runeditrun/errors-workbench', excludeTables: ['capture_sources','dry_runs',...keyRateTables,...custodyExcluded,'spool_agent_operations','spool_agent_custody','spool_native_approvals','spool_erasure_agents','spool_native_audit_actors','restored_work','scrubbing_previews','spool_follow_up_alternates','spool_service_credentials','spool_local_owner_passkeys','spool_local_invite_links','spool_pending_roster_members','spool_pending_roster_scopes','spool_roster_sign_in_links','retention_runs','credentials', 'sessions', 'login_budget', 'browser_origin_guards','spool_authority_guards','operator_guards',...safeAuditExcludedTables,...followUpExcludedTables,'deployment_actors','release_order_keys','checkin_routes','checkin_links','ik_%', ...alertExcludedTables, ...erasureExcludedTables, ...executionExcludedTables, ...sentryCliExcludedTables, ...boundedReadTables],
  exportRow: (table: string, row: any) => scrubExportRow(table, notificationPreferenceExportRow(table, reportingExportRow(table, suppressionExportRow(table, discussionExportRow(table, memberExportRow(table, proposalExportRow(table, deploymentExportRow(table, alertExportRow(table, row))))))))),
  requiredConfiguration: ['OWNER_EMAIL', 'SESSION_SECRET', 'AUTH_ORIGIN', 'AUTH_LOCAL', 'MAIL_PROVIDER', 'MAIL_FROM', 'ALERT_DESTINATIONS', 'ALERT_DESTINATION_HASH_KEY', 'ALERT_PUBLIC_ORIGIN', 'INTEGRATION_EGRESS'],
  validateStaged: stagedValidation(),
@@ -311,11 +311,13 @@ laterTables.unshift({tables:[],migrations:[effectHeadMigration]});
 const qualificationMigration='0131_agent_door_receiver_qualification.sql';
 for(const later of laterTables)later.migrations.push(qualificationMigration);
 laterTables.unshift({tables:[],migrations:[qualificationMigration]});
-for (const migration of [...businessOpenMigrations,delegationMigration,unseenReserveMigration]) {
+// 0136 adds only the excluded dry_runs table.
+const dryRunMigration = '0136_dry_runs.sql';
+for (const migration of [...businessOpenMigrations,delegationMigration,unseenReserveMigration,dryRunMigration]) {
  for (const later of laterTables) later.migrations.push(migration);
  laterTables.unshift({tables:[],migrations:[migration]});
 }
-const sameTableMigrations=[...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration,sealMigration,installerGrantMigration,effectHeadMigration,qualificationMigration,...businessOpenMigrations,delegationMigration,unseenReserveMigration];
+const sameTableMigrations=[...alertWorkMigrations,sealedKeysMigration,ownerMailboxMigration,importLineageMigration,sealMigration,installerGrantMigration,effectHeadMigration,qualificationMigration,...businessOpenMigrations,delegationMigration,unseenReserveMigration,dryRunMigration];
 // Grant rows stay local. Previous archives also lack the behaviors added to the shared tables.
 const installerGrantObjects=new Set(['spool_installer_native_ended','spool_installer_agent_ended','spool_installer_archive_authority_guard']);
 function beforeInstallerGrantObjects(objects:any[],manifest:any) {

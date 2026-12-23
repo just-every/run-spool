@@ -12,6 +12,7 @@ import { CaptureView } from './CaptureView';
 import { ReleasesView, type UploadTarget } from './ReleasesView';
 import { SettingsView } from './SettingsView';
 import { ReportsView } from './ReportsView';
+import { DryRunView } from './DryRunView';
 import { AgentHandoff } from './AgentHandoff';
 import { SentryIntake, CodeBlock } from './SdkSetup';
 import { MissingContent } from './NotFound';
@@ -19,7 +20,7 @@ import { ErasureReceipt } from './ErasureReceipt';
 import { useDraft } from './shared';
 import type { useWorkspace } from './useWorkspace';
 
-const titles = { issues: 'Issues', releases: 'Releases and source maps', capture: 'Connect your application', settings: 'Settings', alerts: 'Alerts', reports: 'Reports' };
+const titles = { issues: 'Issues', releases: 'Releases and source maps', capture: 'Connect your application', settings: 'Settings', alerts: 'Alerts', reports: 'Reports', 'dry-runs': 'Dry run' };
 const descriptions = { settings: 'Manage projects, access and stored evidence.', alerts: 'Review alerts, delivery rules and their outcomes.' };
 export function WorkspaceView({ workspace, data, renderAlerts }: { workspace: ReturnType<typeof useWorkspace>; data: ReturnType<typeof useProjectData>; renderAlerts: (project: string, onIssue: (id: string) => void) => ReactNode }) {
   const { projects, ownerName, access, installationName, revision, notice, readFailure, busy, run, refresh } = workspace;
@@ -60,13 +61,15 @@ export function WorkspaceView({ workspace, data, renderAlerts }: { workspace: Re
     content = <ReleasesView key={`releases-${project}`} {...controls} readOnly={readOnly} manageOrganization={manageOrganization} selectedRelease={route.release} sourceMapSetup={route.section === 'source-maps'} loading={data.loading} releases={data.releases} target={target?.project === project ? target : undefined} onUploaded={onIssue} />;
   } else if (route.view === 'reports') {
     content = <ReportsView key={`reports-${project}`} project={project} projects={projects} configure={manageProject && !readOnly} />;
+  } else if (route.view === 'dry-runs') {
+    content = <DryRunView key={route.pathname} project={project} id={route.dryRun!} />;
   } else if (route.view === 'capture') {
     content = <CaptureView projectName={currentProject?.name??project} key={`capture-${project}`} onKeyDismiss={() => setFreshKey(null)} initialDsn={freshKey && freshKey.project === project && freshKey.kind === 'ingest' ? freshKey.dsn : undefined} initialKey={freshKey && freshKey.project === project && freshKey.kind === 'ingest' ? freshKey.value : ''} {...controls} readOnly={readOnly} manageProject={manageProject} manageOrganization={manageOrganization} onIssue={onIssue} releases={data.releases} issues={data.issues} outcomes={data.outcomes} onReleases={() => route.go(project, 'releases')} />;
   } else {
     content = manageProject ? renderAlerts(project, onIssue) : <section className="evidence"><h2>Alerts</h2><p>Ask a project maintainer or administrator to manage alert rules and delivery.</p></section>;
   }
   return <div className={`app workbench-shell${issueView ? ' has-issue' : ''}`}><a className="skip-link" href="#content">Skip to work</a>
-    <Navigation {...{ project, projects, ownerName, installationName, billing, manageProject }} busy={busy || route.pathname === '/' && projects.length > 0} view={route.view} onProject={id => route.go(id, route.view)} onSignOut={() => void run(async () => { window.dispatchEvent(new Event('spool:auth-lost')); const response = await fetch('/auth/signout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error('Sign out failed.'); window.dispatchEvent(new Event('spool:auth-changed')); location.assign('/sign-in'); })} />
+    <Navigation {...{ project, projects, ownerName, installationName, billing, manageProject }} busy={busy || route.pathname === '/' && projects.length > 0} view={route.view} onProject={id => route.go(id, route.view === 'dry-runs' ? 'issues' : route.view)} onSignOut={() => void run(async () => { window.dispatchEvent(new Event('spool:auth-lost')); const response = await fetch('/auth/signout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }); if (!response.ok) throw new Error('Sign out failed.'); window.dispatchEvent(new Event('spool:auth-changed')); location.assign('/sign-in'); })} />
     <main id="content" className="main" tabIndex={-1}>
       {!known ? <MissingContent project={!!route.project} /> : <>
         <header className="hero"><div className="crumb">{currentProject?.name ?? 'Your installation'} / {billing ? 'Settings' : titles[route.view]}</div><h1>{billing || (!projects.length && access?.role !== 'owner' && access?.role !== 'admin') ? 'Settings' : !projects.length ? 'Create your first project' : issueView ? data.packet?.issue?.title ?? 'Issue' : titles[route.view]}</h1>{!issueView && (billing || route.view === 'settings' || route.view === 'alerts') && <p className="description">{billing || route.view === 'settings' ? descriptions.settings : descriptions.alerts}</p>}</header>

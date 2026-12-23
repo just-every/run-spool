@@ -22,6 +22,7 @@ const nativeRecords = new Set([
  'spool.reproducers.create', 'spool.fixes.create',
  'spool.repairs.record', 'spool.repairs.check', 'spool.repairs.record_fact', 'spool.issues.comment',
  'spool.issues.assign', 'spool.issues.set_priority',
+ 'spool.projects.dry_run',
 ]);
 
 // Setting up the company's own projects. Only a key's digest arrives, and a

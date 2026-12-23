@@ -224,6 +224,30 @@ async function agentCreatedProject() {
  } finally {await app.close();}
 }
 
+/** A dry run reaches nobody. The live rule that mails the owner decides the
+ * replay, and only the saved comparison and the door's own records change. */
+async function dryRunReachesNobody(app) {
+ const names=(await app.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*'").all()).results.map(row=>row.name)
+  .filter(name=>!name.startsWith('agent_door_')&&!['dry_runs','audit_actor_links'].includes(name));
+ const live=async()=>{const rows=await app.DB.batch(names.map(name=>app.DB.prepare(`SELECT * FROM "${name}"`)));return Object.fromEntries(names.map((name,index)=>[name,rows[index].results]));};
+ const before=await live(),sent=app.relay.length;
+ const event=(at,line)=>({at,type:'RangeError',message:'Invalid tide date',frames:[{file:'src/tide.js',line,function:'nextTide'}]});
+ const answer=await app.call('spool.projects.dry_run',{project:'checkout',from:'2026-03-01T00:00:00Z',to:'2026-03-31T00:00:00Z',source:'Old tracker',idempotency_key:randomUUID(),cases:[
+  {id:'OLD-1',title:'RangeError: Invalid tide date',alerts:1,events:[event('2026-03-31T09:30:00+10:00',7)]},
+  {id:'OLD-2',title:'RangeError: Invalid tide date again',alerts:0,events:[event('2026-03-31T09:40:00+10:00',7),event('2026-03-31T10:30:00+10:00',7)]},
+  {id:'OLD-3',title:'Home page is down',kind:'check',at:'2026-03-04T00:00:00Z',count:9,alerts:9},
+ ]},{scope:'spool:projects'});
+ assert.equal(answer.isError,false,JSON.stringify(answer._meta?.['com.runeditrun/error']));
+ const {basis,cases,examples,url}=answer.structuredContent;
+ assert.deepEqual([basis,cases,examples.map(row=>[row.title,row.better])],['replay',3,
+  [['Home page is down','old'],['RangeError: Invalid tide date','same'],['RangeError: Invalid tide date again','same']]]);
+ assert.match(examples[1].new,/^One issue, shared with 1 other problem here\. Told someone once at 2026-03-30 23:30 UTC\.$/,'The live rule decided');
+ assert.deepEqual(await live(),before,'No live row changed');
+ await app.schedule(Date.now());
+ assert.equal(app.relay.length,sent,'Nobody was told');
+ assert.equal((await app.json('/api'+new URL(url).pathname)).all.length,3,'Every case stays readable');
+}
+
 export async function firstProject() {
  await agentCreatedProject();
  await previewConnectedIntake();
@@ -292,6 +316,7 @@ export async function firstProject() {
   const [alert]=await claimed.json('/api/projects/checkout/alerts');
   assert.equal(alert.kind,'new_issue');
   console.log(JSON.stringify({ordinaryCapture:alert.kind,relayPosts:claimed.relay.length,mailJobs:jobs.length}));
+  await dryRunReachesNobody(claimed);
   const replay=await claimed.request('/auth/bootstrap','POST',{token:testSetupToken,displayName:'Different owner'});assert.equal(replay.status,409);
   assert.equal((await claimed.json('/api/projects/checkout/keys')).length,1);
   assert.deepEqual((await claimed.json('/api/projects/checkout/alerting/rules')).map(rule=>rule.id),[route.id]);

@@ -1,6 +1,6 @@
 import { useRouter, useRouterState } from '@tanstack/react-router';
-export type View = 'issues' | 'releases' | 'capture' | 'settings' | 'alerts' | 'reports';
-export type Destination = { project: string; view: View; issue?: string; release?: string; section?: string; redirect?: boolean; unknown?: boolean };
+export type View = 'issues' | 'releases' | 'capture' | 'settings' | 'alerts' | 'reports' | 'dry-runs';
+export type Destination = { project: string; view: View; issue?: string; release?: string; dryRun?: string; section?: string; redirect?: boolean; unknown?: boolean };
 const views: string[] = ['issues', 'releases', 'capture', 'settings', 'alerts', 'reports'];
 export function destination(path: string): Destination {
   if (path === '/') return { project: '', view: 'issues' };
@@ -9,6 +9,7 @@ export function destination(path: string): Destination {
     if (parts[0] !== 'projects') return { project: '', view: 'issues', unknown: true };
     if (parts.length <= 2) return { project: parts[1] ? decodeURIComponent(parts[1]) : '', view: 'issues', redirect: true };
     const project = decodeURIComponent(parts[1]), view = parts[2] as View;
+    if (parts[2] === 'dry-runs' && parts.length === 4) return { project, view, dryRun: decodeURIComponent(parts[3]) };
     if (!views.includes(view)) return { project, view: 'issues', unknown: true };
     if (view === 'releases' && parts.length === 5 && parts[3] === 'setup' && parts[4] === 'source-maps') return { project, view, section: 'source-maps' };
     if (parts.length > (view === 'issues' || view === 'releases' ? 4 : 3)) return { project, view, unknown: true };

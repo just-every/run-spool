@@ -50,7 +50,9 @@ export async function spoolTarget(env: Bindings, route: string, method: string, 
    if(!issue||!await env.DB.prepare('SELECT 1 FROM issues WHERE project=? AND id=?').bind(args.project,issue.issue).first())throw new ToolRefusal('not_found');
    return {kind:'issue',id:issue.issue};
   }
- }else await nativeCall(env,'issues','GET',{project:args.project},ctx,'target');
+ // Listing issues also refreshes their ordering. A dry run changes nothing, so it only checks authority.
+ }else if(route==='dry-run')await authorizeNative(env,route,method,args,ctx);
+ else await nativeCall(env,'issues','GET',{project:args.project},ctx,'target');
  if(args.issue||(route==='grouping-preview'&&args.source)){
   const packet=await nativeCall(env,'packet','GET',{project:args.project,issue:args.issue??args.source},ctx,'target');
   return {kind:'issue',id:packet.issue.id};

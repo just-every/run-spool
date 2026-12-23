@@ -30,8 +30,8 @@ type CaptureReady = {
 type CaptureRefusal = {refusal:string};
 export type CapturePlan = CaptureRefusal | CaptureReady;
 
-export async function prepareCapture(db:D1Database,project:string,input:Envelope,sentryIntake:boolean,clean=scrub):Promise<CaptureRefusal | CaptureReady & {jobs:D1PreparedStatement[]}> {
- const release=await prepareRelease(db,project,input,sentryIntake);
+export async function prepareCapture(db:D1Database,project:string,input:Envelope,sentryIntake:boolean,clean=scrub,time?:number):Promise<CaptureRefusal | CaptureReady & {jobs:D1PreparedStatement[]}> {
+ const release=await prepareRelease(db,project,input,sentryIntake,true,time);
  if(release.refusal)return {refusal:release.refusal};
  const capacity=await db.prepare("SELECT COALESCE((SELECT n FROM spool_capacity_counts WHERE project=? AND kind='events'),0) total").bind(project).first<{total:number}>();
  if(capacity!.total>=10000)return {refusal:'retained_event_budget'};

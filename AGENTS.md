@@ -59,6 +59,8 @@ Then run `node src/base/contract-docs.mjs check` and `pnpm source:check`.
 
 For [release impact](docs/AGENT-DOOR.md#rank-issues-in-a-release-window), call `spool.affected.read` with project, exact release and a receipt window in Unix milliseconds. Keep the same window when drilling into an issue. Report unattributed events and coverage gaps. Search counts cover whole issues and delayed receipts can change the latest release.
 
+Before a company switches from its old error tracker, call `spool.projects.dry_run` to [replay that history](docs/AGENT-DOOR.md#dry-run-over-the-old-services-history). It sends nothing and returns a page for the owner.
+
 Use [HTTP MCP queue triage](docs/AGENT-DOOR.md#work-the-queue-through-http-mcp) for assignment, priority and resolution. Read current project assignee IDs and issue revisions through that door. Keep exact occurrence UUIDs, capture builds, regression builds and write receipts separate. Project evidence keys confer no assignment authority.
 
 Application-agent work enters `src/domain/agent-door/index.server.ts`. Native

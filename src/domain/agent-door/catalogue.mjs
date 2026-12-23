@@ -68,6 +68,11 @@ export const affectedResult={type:'object',oneOf:[
  }),
 ]};
 const keyDigest={type:'string',pattern:'^[0-9a-f]{64}$',description:'SHA-256 of a random 32-byte key written as lowercase hex text. Keep the key itself in private configuration.'};
+// The rules live in readHistory (src/domain/dry-run/history.ts).
+const moment={type:['string','integer'],description:'ISO 8601 with its zone, such as 2026-03-01T00:00:00+10:00, or Unix milliseconds.'};
+const oldFrame=object({file:{...text,description:'Path or address of the source file.'},line:num,column:num,function:str,inApp:{...bool,description:'false for library code.'}},['file','line']);
+const oldEvent=object({at:moment,type:{...str,description:'Error type, such as TypeError. Leave it out for a plain message.'},message:text,frames:{type:'array',items:oldFrame,maxItems:100,description:'Throwing line first.'},platform:{...str,description:'Such as javascript, node or python.'},level:str,release:str,environment:str,user:{...str,description:'An opaque id, never a name or email address.'}},['at','message']);
+const oldCase=object({id:{...str,description:'Its id in the old service. The Sentry short id or Spool issue id of an imported issue adds to that issue.'},title:text,kind:{enum:['error','check','performance','other'],description:'Defaults to error. Only errors take events.'},at:moment,count:{...num,description:'Times the old service recorded it in the period.'},alerts:{...num,description:'Times the old service told someone. Leave it out when unknown; 0 means nobody was told.'},url:text,events:{type:'array',items:oldEvent,maxItems:2000}},['id']);
 const definitions=[
  ['projects.list','GET','projects',object({}),true,['standard'],['TEAM-001']],
  ['projects.connect','POST','connect',object({workspace:{...str,description:'Company name. Must match organization.name in spool.access.read once one exists.'},ownerName:str,projectId:{...str,description:'The id returned by spool.projects.create, or a new short id for the first project.'},name:{...str,description:'Exact current name when the project already exists.'},release:str,build:str,ingestKeySha256:keyDigest,website:{type:'string',maxLength:1024,description:'Exact origin of the browser app, such as https://shop.example. Browser events from other origins are refused.'}},['workspace','projectId','name','ingestKeySha256']),false,['access','security','live'],['TEAM-001','ERR-004','ALERT-001']],
@@ -75,6 +80,7 @@ const definitions=[
  ['projects.origins','GET','project-origins',fields({}),true,['standard'],['ERR-004']],
  ['projects.allow_origin','POST','project-origins',fields({website:{type:'string',minLength:1,maxLength:1024,description:'Address of the browser app, such as https://shop.example. Any path is dropped.'}}),false,['security'],['ERR-004']],
  ['projects.verify_intake','POST','intake-proof',fields({release:str,build:str,ingestKeySha256:keyDigest}),false,['standard'],['ERR-004']],
+ ['projects.dry_run','POST','dry-run',fields({from:moment,to:{...moment,description:'End of the period, not included. Same form as from.'},source:{type:'string',minLength:1,maxLength:60,description:'Name of the old service, as the owner knows it.'},cases:{type:'array',items:oldCase,maxItems:500}},['project','from','to']),false,['standard'],['ERR-007','ALERT-001']],
  ['issues.list','GET','issues',fields({state:{enum:['open','all']},limit:{type:'integer',minimum:1,maximum:100}},['project']),true,['standard'],['ERR-007']],
  ['issues.read','GET','issue',fields({issue:str}),true,['standard'],['ERR-007']],
  ['packets.read','GET','packet',fields({issue:issueName,detail:{enum:['summary','full'],description:'Defaults to summary, or to full for a project agent key.'}},['project','issue']),true,['standard'],['ERR-007','AI-001']],

@@ -48,7 +48,7 @@ export async function resolveMembership<T extends Pick<Session, 'operator'>>(req
   const feedbackReply=request.method==='POST' && /^feedback\/[^/]+\/(?:replies|review)$/.test(tail);
   const triage=/^(?:issues\/[^/]+(?:\/(?:assignment|priority|suppression|discussion|comments(?:\/[^/]+)?|subscription))?|bulk-triage|review\/views(?:\/[^/]+)?|suspects\/issues\/[^/]+)$/.test(tail);
   const deployment=/^(?:releases|artifacts|artifact-builds\/verify|deployments(?:\/[^/]+\/callbacks)?|keys(?:\/[^/]+)?|intake-proof)$/.test(tail);
-  const maintain=role==='maintainer' && /^(?:inbound-filters|grouping-rules|identity-policy|end-user-erasure|scrubbing|recurrence-policy|release-policy|browser-origins|check-in-routes|retention-policy|retention|commits\/sharing|grouping-proposals|corrections|suppression-policies|alerting|follow-up|keys)(?:\/|$)/.test(tail);
+  const maintain=role==='maintainer' && /^(?:inbound-filters|grouping-rules|identity-policy|end-user-erasure|scrubbing|recurrence-policy|release-policy|browser-origins|check-in-routes|retention-policy|retention|commits\/sharing|grouping-proposals|corrections|suppression-policies|alerting|follow-up|keys|dry-runs)(?:\/|$)/.test(tail);
   if (!feedbackReply&&!triage&&!deployment&&!maintain) return missing();
  }
  if (document && !isRead) return missing();

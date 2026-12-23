@@ -22,6 +22,8 @@ Ask the people who triage what they rely on that nobody wrote down, such as whic
 5. The owner makes one ingest key per project. Change the DSN in the next release of each app.
 6. While both products receive events, import a fresh capture with `--catchup` as often as you like. An event both received counts once.
 
+To show the owner what will change before the apps switch, call [`spool.projects.dry_run`](AGENT-DOOR.md#dry-run-over-the-old-services-history). It replays the imported errors through this project's rules, sends nothing, and gives a page with every case. Connect the app key and switch on the alert rules first, or it reports that nobody would be told.
+
 ```sh
 node scripts/sentry-privacy.mjs draft --organization "$ORG" --file project-settings.json > privacy.json
 # The owner reads privacy.json, including every "review" line, then saves it:

@@ -3,7 +3,7 @@ import { normalize,scrub,type Envelope } from '../privacy';
 import { sentryRelease,releaseVersionKey } from './identity';
 import { decodeReleasePolicy,releasePolicyStatement,autoReleaseAllowed,releasePolicyFence } from './policy';
 import { shaReleaseStatement } from '../commits/register';
-export async function prepareRelease(db:D1Database,project:string,input:Envelope,sentryIntake:boolean,updateOrder=true){
+export async function prepareRelease(db:D1Database,project:string,input:Envelope,sentryIntake:boolean,updateOrder=true,time=Date.now()){
  if(updateOrder)await ensureReleaseOrderKeys(db,project);
  const sentry=sentryIntake&&!!input.sentry,jobs:D1PreparedStatement[]=[],notes:string[]=input.sentry?.truncation.some(n=>n.path==='release'&&n.reason==='invalid_release_name')?['invalid_release_name']:[];let event=input;
  const reads=[releasePolicyStatement(db,project)];
@@ -24,7 +24,7 @@ export async function prepareRelease(db:D1Database,project:string,input:Envelope
   if(identity.name&&!existing&&!autoReleaseAllowed(identity.name,snapshot.policy)){identity.name='';notes.push('automatic_release_pattern')}
   if(identity.name!==event.release)event=normalize({...event,release:identity.name,sentry:{...event.sentry!,release:identity.name||undefined,truncation:[...event.sentry!.truncation,...notes.map(reason=>({path:'release',reason}))],tags:Object.fromEntries(Object.entries(event.sentry?.tags??{}).filter(([key])=>key!=='release'))}});
   if(event.release){
-   const time=Date.now(),sdk=scrub(JSON.stringify(event.sentry?.sdk??{}));
+   const sdk=scrub(JSON.stringify(event.sentry?.sdk??{}));
    jobs.push(db.prepare('INSERT INTO releases(project,name,seq,build,created) SELECT ?,?,COALESCE(MAX(seq),0)+1,?,? FROM releases WHERE project=? HAVING NOT EXISTS(SELECT 1 FROM releases WHERE project=? AND name=?)').bind(project,event.release,event.build,time,project,project,event.release));
    jobs.push(db.prepare('INSERT INTO release_metadata(project,release,first_seen,environment,sdk,auto_created,version_key) SELECT ?,?,?,?,?,?,? ON CONFLICT(project,release) DO NOTHING').bind(project,event.release,existing?.created??time,event.environment,sdk,existing?0:1,releaseVersionKey(event.release)));
    jobs.push(releaseOrderKeyStatement(db,project,event.release));

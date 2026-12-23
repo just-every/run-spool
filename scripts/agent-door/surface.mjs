@@ -11,6 +11,7 @@ add('connect','projects.connect',{workspace:'Harbor Shop',name:fixture('projectN
 journey.at(-1).expect[0].facts.direction='widens';
 journey.at(-1).expect[1].facts.setting='first project ingest credential';
 add('verify-intake','projects.verify_intake',{project,release:'1.0.0',build:'web-1',ingestKeySha256:fixture('ingestDigest')});
+add('dry-run','projects.dry_run',{project,from:'2026-03-01T00:00:00Z',to:'2026-03-31T00:00:00Z',source:'Old tracker',cases:[{id:'OLD-1',title:'TypeError: total is undefined',alerts:1,events:[{at:'2026-03-04T09:00:00Z',type:'TypeError',message:'total is undefined',frames:[{file:'src/cart.js',line:12,function:'cartTotal'}]}]}]});
 add('origins','projects.origins',{project});
 add('allow-origin','projects.allow_origin',{project,website:'https://staging.harbor.example'},['security']);
 journey.at(-1).expect[0].facts.setting='allowed website';
