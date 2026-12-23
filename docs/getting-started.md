@@ -12,10 +12,11 @@ Open the private `RER_OPEN` link printed in your terminal and keep it private. N
 
 To start Spool again, run `cd run-spool && ~/.local/bin/rer dev --host localhost`. To stop it, run `~/.local/bin/rer dev --stop`. Starting with Spool 0.7.18, on localhost choose **Settings → General → Local passkey → Add passkey** to enable passkey sign-in for the owner.
 
-A copy on your computer collects and shows errors, with two limits:
+A copy on your computer collects and shows errors, with three limits:
 
+- **Only this computer can reach it.** Errors from an app you run here arrive. Errors in your customers' browsers do not, until you [put Spool online](https://run-spool.com/docs/hosting).
 - **It sends no email.** An alert rule can be on, but nobody is mailed. Look at **Issues**, or [put Spool online](https://run-spool.com/docs/hosting) to be told about new errors.
-- **It must be running to receive errors.** It stops after 12 hours without activity and when the computer restarts. To keep it up longer, add `--idle-timeout` and a number of seconds to the start command, for example `--idle-timeout 2592000` for 30 days.
+- **It must be running to receive errors.** It stops after 12 hours without activity and when the computer restarts, and does not start by itself: run the start command again. To keep it up longer, add `--idle-timeout` and a number of seconds to the start command, for example `--idle-timeout 2592000` for 30 days.
 
 <details>
 <summary>Details</summary>
