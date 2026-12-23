@@ -39,7 +39,8 @@ export async function installerTriage() {
   const duplicate=await issueGrant(request);
   assert.equal(duplicate.status,409);await duplicate.body.cancel();
   const first=await app.mcpWithToken(previous.token,'tools/call',{name:'spool.credentials.list',arguments:{project}});
-  assert.deepEqual(first.structuredContent.items,[previous.credential]);
+  const dated=credential=>({...credential,createdAt_iso:new Date(credential.createdAt).toISOString(),expiresAt_iso:new Date(credential.expiresAt).toISOString()});
+  assert.deepEqual(first.structuredContent.items,[dated(previous.credential)]);
   const rotated=await issueGrant(await sign(7*86400));
   assert.equal(rotated.status,201);
   const {grant}=await rotated.json();
@@ -48,7 +49,7 @@ export async function installerTriage() {
   assert.equal((await app.mcpWithToken(previous.token,'tools/list',{},'2025-11-25',401)).httpStatus,401);
   const call = (name,args,status=200) => app.mcpWithToken(grant.token,'tools/call',{name,arguments:args},'2025-11-25',status);
   const listing = await call('spool.credentials.list',{project});
-  assert.deepEqual(listing.structuredContent.items,[grant.credential]);
+  assert.deepEqual(listing.structuredContent.items,[dated(grant.credential)]);
   assert.equal(grant.credential.projectId,project);
   assert.equal(grant.credential.issuerId,grant.sponsor.id);
   assert.deepEqual(grant.credential.scopes,scopes);

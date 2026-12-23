@@ -24,14 +24,16 @@ const eventSearch={...text,description:'Space-separated terms that must all matc
 // An issue named by its full id or by the short id people quote, such as CHECKOUT-1A.
 const issueName={...str,description:'Full id or short id.'};
 const receiptTime=hint=>({...num,maximum:Number.MAX_SAFE_INTEGER,description:hint+' receipt time in Unix milliseconds.'});
+// The door writes these beside each time it can date (readable-times.ts), so none is required.
+const dated=(properties,...times)=>object({...properties,...Object.fromEntries(times.map(name=>[name+'_iso',{type:'string',description:`ISO time of ${name}, in UTC.`}]))},Object.keys(properties));
 const issueState={enum:['open','acknowledged','resolved','suppressed']};
 const regression={anyOf:[object({release:label,build:label}),{type:'null'}]};
-export const occurrenceResult=object({
+export const occurrenceResult=dated({
  eventId,occurrence:{anyOf:[uuid,{const:'legacy'}]},received:num,release:label,build:label,
  issue:object({id:issueId,url:text,state:issueState,
   resolution_mode:{enum:['plain','current','next','named',null]},resolution_release:label,
   regression}),
-});
+},'received');
 // Keep the original single-issue read. A window covers one release, optionally
 // one issue in it, or every release at once when neither is supplied.
 const impactSort={enum:['affectedUsers','occurrences']};
@@ -56,15 +58,15 @@ const impactCounts={...affectedCounts,historicalEvents:num};
 export const affectedResult={type:'object',oneOf:[
  object({version:{const:1},...affectedCounts,reason:text,definition:text}),
  object({
-  version:{const:2},scope:object({project:str,release:label,from:num,to:num,issue:{anyOf:[issueId,{type:'null'}]},status:issueStatus}),
+  version:{const:2},scope:dated({project:str,release:label,from:num,to:num,issue:{anyOf:[issueId,{type:'null'}]},status:issueStatus},'from','to'),
   sort:impactSort,limit:impactLimit,next:{anyOf:[cursor,{type:'null'}]},
   totals:object({issues:num,...impactCounts}),
-  issues:{type:'array',maxItems:25,items:object({
+  issues:{type:'array',maxItems:25,items:dated({
    id:issueId,url:text,state:issueState,priority:{enum:['low','medium','high']},activeRegression:regression,
    ...impactCounts,firstReceived:num,lastReceived:num,
-  })},
-  coverage:object({releaseRegistered:{type:['boolean','null']},projectEventsWithoutRelease:num,projectRemovalCutoff:{anyOf:[num,{type:'null'}]},
-   retentionMayOverlap:bool,events:text,affectedUsers:text,current:text}),
+  },'firstReceived','lastReceived')},
+  coverage:dated({releaseRegistered:{type:['boolean','null']},projectEventsWithoutRelease:num,projectRemovalCutoff:{anyOf:[num,{type:'null'}]},
+   retentionMayOverlap:bool,events:text,affectedUsers:text,current:text},'projectRemovalCutoff'),
  }),
 ]};
 const keyDigest={type:'string',pattern:'^[0-9a-f]{64}$',description:'SHA-256 of a random 32-byte key written as lowercase hex text. Keep the key itself in private configuration.'};

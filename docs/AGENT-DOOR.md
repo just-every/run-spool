@@ -34,6 +34,30 @@ project roles, current grants, revisions, recipient controls and repository
 consent still apply. Approvals bind `revision` and `summary_sha256`; concurrent
 native changes can make an otherwise approved action stale.
 
+## Read and report times
+
+Every time that a tool returns as a number is in Unix milliseconds and has its
+ISO form in UTC beside it, under the same name with `_iso` added:
+
+```json
+{"received": 1797768000000, "received_iso": "2026-12-20T12:00:00.000Z"}
+```
+
+Give people the `_iso` value, converted to their time zone if needed. Do not work
+a time out from the number. Use the number for arguments such as `from`, `to`
+and `at`. An answer that repeats your window in `filters` or `scope` dates it
+too. A time that is absent or `null` has no `_iso` field. Times that are text,
+such as those in `spool.events.list`, refusals and approvals, are already ISO.
+
+* A grouping proposal returns `input` exactly as it was submitted. Its window
+  is repeated with ISO times in `input_window`.
+* The CSV of `spool.issues.export` ends with the columns `first_seen_iso` and
+  `last_seen_iso`.
+* Numbers inside captured evidence, such as an event's contexts and tags, stay
+  as the app sent them.
+* Repeating a change with its idempotency key returns the saved answer
+  unchanged. One saved by an earlier Spool version has no `_iso` fields.
+
 ## Connect a company application
 
 After the designated owner has been claimed and Business has bound its sponsor and adopted the company policy, call `spool.projects.connect` through `/mcp` with the `spool:projects` scope and an idempotency key. The installation owner sponsors the access and security changes that issue the first project credential. When setup adds the default new-issue email route to the installation owner, the company's policy for live changes also applies. A company that allows the operation autonomously needs no owner session or per-project confirmation. A company's review, pause and revocation settings also apply.
@@ -219,8 +243,8 @@ lowercase `eventId`. No issue ID is needed.
 
 Read `structuredContent` as follows.
 
-* `eventId`, `occurrence` and `received` (Unix milliseconds) identify the retained
-  receipt. Top-level `release` and `build` belong to that capture. A duplicate
+* `eventId`, `occurrence` and `received` (Unix milliseconds, with `received_iso`
+  beside it) identify the retained receipt. Top-level `release` and `build` belong to that capture. A duplicate
   delivery of the same envelope points to the same occurrence.
 * `issue.id` is its current group, including any grouping correction.
   `issue.state` is current. `issue.resolution_mode` describes the reopening

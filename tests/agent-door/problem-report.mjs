@@ -30,7 +30,7 @@ export async function problemReport(){
 
   const at=(await read('occurrences.read',{eventId:met.eventId})).received;
   const near=await read('occurrences.list',{from:at,to:at+600000,release:'2.4.0',order:'oldest'});
-  assert.deepEqual(near.filters,{issue:null,q:'',release:'2.4.0',from:at,to:at+600000});
+  assert.deepEqual(near.filters,{issue:null,q:'',release:'2.4.0',from:at,from_iso:new Date(at).toISOString(),to:at+600000,to_iso:new Date(at+600000).toISOString()});
   assert.equal(near.total,13);
   const row=near.rows.find(item=>item.id===met.eventId);
   assert.equal(row.function,'confirmSeat');

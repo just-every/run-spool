@@ -76,14 +76,15 @@ export async function releaseImpact(){
   await capture(10,undefined,older);
   const window={project,release,from,to},query={...window,limit:1};
   const page=await read(query);
-  assert.deepEqual(page.scope,{...window,issue:null,status:'all'});
+  assert.deepEqual(page.scope,{...window,from_iso:new Date(from).toISOString(),to_iso:new Date(to).toISOString(),issue:null,status:'all'});
   assert.deepEqual(page.totals,{issues:3,events:11,affectedUsers:2,unattributed:3,historicalEvents:0});
   assert.equal(page.coverage.releaseRegistered,true);
   assert.equal(page.coverage.retentionMayOverlap,false);
   assert.equal(page.issues.length,1);
   const [top]=page.issues;
   assert.deepEqual(top,{id:issue,url:`https://spool.example/projects/${project}/issues/${issue}`,state:'open',priority:'high',activeRegression:{release,build:'web-1.1.0'},
-   events:4,affectedUsers:2,unattributed:1,historicalEvents:0,firstReceived:from,lastReceived:await receipt(fourth.eventId)});
+   events:4,affectedUsers:2,unattributed:1,historicalEvents:0,firstReceived:from,firstReceived_iso:new Date(from).toISOString(),
+   lastReceived:await receipt(fourth.eventId),lastReceived_iso:new Date(await receipt(fourth.eventId)).toISOString()});
   const second=await read({...query,cursor:page.next}),third=await read({...query,cursor:second.next});
   assert.deepEqual(second.totals,page.totals);
   assert.deepEqual([second.issues[0].id,third.issues[0].id,third.next],[noisy.issue,unknown.issue,null]);

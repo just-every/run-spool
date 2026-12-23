@@ -34,7 +34,7 @@ export async function legacyAgentResponse(request:Request,env:Bindings):Promise<
  const value=message.result?.structuredContent;
  if(name==='issues.export'&&value?.format==='csv'&&typeof value.content==='string')return new Response(value.content,{headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="spool-issues.csv"','Cache-Control':'no-store'}});
  // These routes keep the owner API's row shape. The extra evidence and links belong to the MCP tools.
- if(name==='occurrences.list')value.rows=value.rows.map(({function:_function,file,steps,issue_url,...row}:any)=>row);
- if(name==='feedback.read')value.rows=value.rows.map(({issue_url,...row}:any)=>row);
+ if(name==='occurrences.list')value.rows=value.rows.map(({function:_function,file,steps,issue_url,received_iso,...row}:any)=>row);
+ if(name==='feedback.read')value.rows=value.rows.map(({issue_url,received_iso,...row}:any)=>row);
  return Response.json(Array.isArray(value?.items)?value.items:value??{code:'agent_pending'},{status:request.method==='POST'?201:200});
 }

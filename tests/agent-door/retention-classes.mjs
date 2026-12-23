@@ -15,8 +15,9 @@ export async function retentionClasses(app,screens){
  const preview=async(project,windows)=>{
   const native=await app.json(`/api/projects/${project}/retention-policy/preview`,'POST',{windows});
   const viaMcp=done(await app.call('spool.retention.preview',{project,windows}));
-  const inventory=rows=>rows.map(({cutoff,...row})=>row);
-  assert.deepEqual(inventory(viaMcp.rows),inventory(native.rows),'MCP preview agrees with native retained counts, ranges and bytes');
+  const inventory=rows=>rows.map(({cutoff,cutoff_iso,...row})=>row);
+  const dated=rows=>rows.map(row=>({...row,...row.oldest===null?{}:{oldest_iso:new Date(row.oldest).toISOString()},...row.newest===null?{}:{newest_iso:new Date(row.newest).toISOString()}}));
+  assert.deepEqual(inventory(viaMcp.rows),dated(inventory(native.rows)),'MCP preview agrees with native retained counts, ranges and bytes');
   assert.equal(viaMcp.shortening,native.shortening);
   return viaMcp;
  };

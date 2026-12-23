@@ -49,7 +49,7 @@ async function groupingProposalHandoff(app,env,agent,mcp,issue,otherIssue){
  const canonicalProposal=mcpValue(await mcp.call('spool.grouping.propose',shortInput));
  assert.notEqual(canonicalProposal.id,mcpProposal.id,'both proposal names submit an operation');
  // Each split has its own proposed destination; it does not create that issue.
- const operation=({id,created,updated,revisions,...value})=>value;
+ const operation=({id,created,created_iso,updated,updated_iso,revisions,...value})=>value;
  assert.deepEqual(operation(canonicalProposal),operation(mcpProposal),'both names submit the same validated inert operation');
  assert.deepEqual(canonicalProposal.input,input);assert.equal(canonicalProposal.state,'proposed');
  const existingRevisions=row=>row.revisions.filter(revision=>issues.some(issue=>issue.id===revision.id));

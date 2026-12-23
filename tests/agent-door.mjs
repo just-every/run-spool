@@ -88,6 +88,11 @@ try{
  const before=await app.json(`/api/projects/${project}/issues`);
  const created=done(await app.call('spool.proposals.create',proposal));assert.equal(created.state,'proposed');assert.match(created.preparedBy,/Agent door conformance for Dana Engineer/);
  assert.deepEqual(done(await app.call('spool.proposals.create',proposal)),created);
+ // An agent quotes a time as it reads it. The number stays for programs, and submitted input stays as submitted.
+ const iso=value=>new Date(value).toISOString();
+ assert.equal(packet.issue.last_seen_iso,iso(packet.issue.last_seen));assert.equal(packet.events[0].received_iso,iso(packet.events[0].received));
+ assert.equal(created.created_iso,iso(created.created));assert.deepEqual(created.input.window,proposal.window);
+ assert.deepEqual(created.input_window,{start:proposal.window.start,start_iso:iso(proposal.window.start),end:proposal.window.end,end_iso:iso(proposal.window.end)});
  assert.equal(code(await app.call('spool.proposals.create',{...proposal,rationale:'different'})),'idempotency_conflict');
  assert.deepEqual(await app.json(`/api/projects/${project}/issues`),before);
  assert.equal((await app.json(`/api/projects/${project}/grouping-proposals`)).length,1);
