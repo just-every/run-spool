@@ -1,7 +1,7 @@
 import { classifyFrame,parseStackRules,parseFingerprintRules,fingerprintRule,type StackRule } from '../grouping/rules.ts';
 import { bundleFile } from '../grouping-path.ts';
 import { frameFunction,frameLine,framePlace,type FramePlace } from './frame-place.ts';
-import { asSent,byRelease,type Reading } from './reading.ts';
+import { asSent,byRelease,lasting,type Reading } from './lasting.ts';
 import type { SentryEvidence, SentryFrame } from './evidence-types.ts';
 export interface FrameContribution { index:number; contributes:boolean; reason:string; inApp:boolean; hidden:boolean; rules:number[] }
 export interface ExceptionContribution { index:number; type?:string; value?:string; valueContributes:boolean; reason:string; frames:FrameContribution[] }
@@ -24,19 +24,19 @@ function stackBasis(frames:SentryFrame[],platform:string|undefined,rules:StackRu
  return {basis,frames:contributions};
 }
 /** Pure grouping explanation for the owner event detail. No stored input is executed. */
-export function sentryGroupingInfo(sentry:SentryEvidence,place:FramePlace=framePlace,reading:Reading=byRelease){
+export function sentryGroupingInfo(sentry:SentryEvidence,place:FramePlace=framePlace,reading:Reading=lasting){
  const stackRules=parseStackRules(sentry.grouping?.policy.stack??'');
  const ids=new Map(sentry.exceptions.map((e,index)=>[e.mechanism?.exception_id,index]));
  const exceptions:ExceptionContribution[]=[],chains:any[]=[];
  for(const [index,e] of sentry.exceptions.entries()){
   const stack=stackBasis(e.stacktrace?.frames??[],sentry.platform,stackRules,place,reading),valueContributes=stack.basis.length===0;
   exceptions.push({index,type:e.type,value:e.value,valueContributes,reason:valueContributes?'no contributing frames; exception value':'exception type and stack; value excluded',frames:stack.frames});
-  chains.push([e.type??'',valueContributes?e.value??'':null,stack.basis,e.mechanism?.is_exception_group===true,e.mechanism?.parent_id===undefined?null:ids.get(e.mechanism.parent_id)??null]);
+  chains.push([e.type??'',valueContributes?reading.words(e.value??''):null,stack.basis,e.mechanism?.is_exception_group===true,e.mechanism?.parent_id===undefined?null:ids.get(e.mechanism.parent_id)??null]);
  }
  const standalone=stackBasis(sentry.stacktrace?.frames??[],sentry.platform,stackRules,place,reading);
  const template=sentry.logentry?.message??sentry.message??sentry.logentry?.formatted??'';
  let variant:'exception chain'|'stack'|'message'|'custom fingerprint'=sentry.exceptions.length?'exception chain':standalone.basis.length?'stack':'message';
- const defaultBasis=JSON.stringify(['sentry-chain-v1',sentry.platform??'javascript',variant,chains,standalone.basis,variant==='message'?template:null]);
+ const defaultBasis=JSON.stringify(['sentry-chain-v1',sentry.platform??'javascript',variant,chains,standalone.basis,variant==='message'?reading.words(template):null]);
  const projectRule=fingerprintRule(sentry,parseFingerprintRules(sentry.grouping?.policy.fingerprint??''));
  const fp=projectRule?.values??sentry.fingerprint?.filter(value=>value.length);
  const isDefault=(value:string)=>/^\{\{\s*default\s*\}\}$/.test(value);
