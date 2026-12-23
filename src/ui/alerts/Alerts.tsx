@@ -9,7 +9,7 @@ import { AlertDeliveries } from './AlertDeliveries';
 import { alertApi, date, status } from './client';
 import { useDraft } from '../workbench/shared';
 
-const noticeWords:Record<string,string>={accepted:'accepted for delivery',posted:'posted',delivered:'delivered',queued:'not sent yet',pending:'not sent yet',uncertain:'may not have arrived (not sent again by itself)'};
+const noticeWords:Record<string,string>={accepted:'accepted for delivery',posted:'posted',delivered:'delivered',queued:'not sent yet',pending:'not sent yet',blocked:'stopped before sending (the Delivery log says why)',uncertain:'may not have arrived (not sent again by itself)'};
 const noticeStates=(states:string)=>Object.entries(JSON.parse(states) as Record<string,number>).map(([state,count])=>`${count} ${plural(count,'notice')} ${noticeWords[state]??status(state).toLowerCase()}`).join(' · ');
 import './alerts.css';
 export function Alerts({project,onIssue}:{project:string;onIssue:(id:string)=>void}) {
