@@ -14,7 +14,7 @@ const remedy = (rule: Sending) => {
   return `<p>To keep it, ${own}.</p>`
 }
 function status(rule: Sending) {
-  if (rule.state === 'itself') return rule.yes ? `Sends by itself since ${time(rule.yes.at)}, approved by ${escape(names(rule.yes.by))}.` : 'Sends by itself, as the agent policy allows.'
+  if (rule.state === 'itself') return rule.yes ? `Sends by itself. ${escape(names(rule.yes.by))} said yes on ${time(rule.yes.at)}.` : 'Sends by itself, as the agent policy allows.'
   return `${rule.state === 'held' ? 'May not send. ' : ''}${escape(sendingReason(rule.code ?? ''))}.`
 }
 function entry(rule: Sending, eligible: boolean) {
@@ -25,7 +25,7 @@ function entry(rule: Sending, eligible: boolean) {
   // The rule is named above; its yes covers the whole summary.
   const terms = rule.summary ? actionSummary({ ...rule.summary, target: undefined, nativeTarget: undefined }) : ''
   const text = !terms || ask ? terms : `<details><summary>What it sends</summary>${terms}</details>`
-  return `<li data-sending="${escape(`${rule.kind}:${rule.id}`)}" data-sending-state="${rule.state}"><p class="row-title">${escape(rule.kind === 'followup' ? 'Overdue work' : rule.name)}</p><p class="meta">${escape(rule.projectName)} · saved by ${escape(rule.preparedBy)}</p><p>${status(rule)}</p>${facts.length ? `<p>${escape(names(facts as string[]))}.</p>` : ''}${rule.newcomers.length ? `<p>Not told yet: ${escape(names(rule.newcomers))}. They joined after the rule was approved.</p>` : ''}${remedy(rule)}${text}${button}${rule.state === 'each' && !eligible && rule.code !== 'asks_for_each' ? '<p class="meta">Someone else has to answer this under the agent policy.</p>' : ''}</li>`
+  return `<li data-sending="${escape(`${rule.kind}:${rule.id}`)}" data-sending-state="${rule.state}"><p class="row-title">${escape(rule.kind === 'followup' ? 'Overdue work' : rule.name)}</p><p class="meta">${escape(rule.projectName)} · saved by ${escape(rule.preparedBy)}</p><p>${status(rule)}</p>${facts.length ? `<p>${escape(names(facts as string[]))}.</p>` : ''}${rule.newcomers.length ? `<p>Not told yet: ${escape(names(rule.newcomers))}. They joined after the rule was approved. With your yes they hear of the next alert too.</p>` : ''}${remedy(rule)}${text}${button}${rule.state === 'each' && !eligible && rule.code !== 'asks_for_each' ? '<p class="meta">Someone else has to answer this under the agent policy.</p>' : ''}</li>`
 }
 /** The alert rules agents saved: which send by themselves, which wait, and one yes for each. */
 export async function sendingSection(rt: Runtime, person: Person, rules: Sending[], manages: boolean): Promise<{ urgent: boolean; html: string }> {
@@ -39,7 +39,8 @@ export async function sendingSection(rt: Runtime, person: Person, rules: Sending
   const choice = ([project, name]: [string, string]) => {
     const each = shown.some(({ rule }) => rule.project === project && rule.code === 'asks_for_each')
     if (!each && !shown.some(({ rule }) => rule.project === project && rule.approvers.length)) return ''
-    return action(`/api/projects/${encodeURIComponent(project)}/alerting/sending/${each ? 'by-rule' : 'each'}`, `${each ? 'Approve by rule again' : 'Ask me for each message'}${projects.length > 1 ? ` in ${name}` : ''}`, 'data-sending-choice')
+    return action(`/api/projects/${encodeURIComponent(project)}/alerting/sending/${each ? 'by-rule' : 'each'}`, `${each ? 'Approve by rule again' : 'Ask me for each message'}${projects.length > 1 ? ` in ${name}` : ''}`, 'data-sending-choice class="secondary"')
   }
-  return { urgent, html: `<section id="sending" aria-labelledby="sending-title"><h2 id="sending-title">Messages agents’ rules send</h2><ul class="stack">${shown.sort((a, b) => Number(needsYes(b.rule)) - Number(needsYes(a.rule))).map(({ rule, eligible }) => entry(rule, eligible)).join('')}</ul>${manages ? `<div class="actions">${projects.map(choice).join('')}</div>` : ''}</section>` }
+  const choices = manages ? projects.map(choice).join('') : '', asked = shown.some(({ rule }) => rule.code === 'asks_for_each')
+  return { urgent, html: `<section id="sending" aria-labelledby="sending-title"><h2 id="sending-title">Messages agents’ rules send</h2><ul class="stack">${shown.sort((a, b) => Number(needsYes(b.rule)) - Number(needsYes(a.rule))).map(({ rule, eligible }) => entry(rule, eligible)).join('')}</ul>${choices ? `<p>${asked ? 'You are asked for each message.' : 'You can also be asked for each message.'} This choice covers every rule of the project.</p><div class="actions">${choices}</div>` : ''}</section>` }
 }

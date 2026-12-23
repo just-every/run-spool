@@ -65,7 +65,7 @@ What a rule fires on:
 | `regression` | An error that was resolved comes back. |
 | `spike` | An error happens at least `threshold` times within `windowMs`, whether it is new, known or back again. `threshold` 1 means every window in which it happens. No kind leaves new errors out. |
 
-Windows follow the clock and start after the rule is on: with `windowMs` 300000 the message leaves a few minutes after the end of the five minutes the error fell into, so up to about ten minutes after the error.
+Windows follow the clock, and the first one counted is the first to begin after the rule is on: with `windowMs` 300000 and a yes at 10:02, errors count from 10:05. Cause the error for your proof after that. The message leaves a few minutes after the end of the five minutes the error fell into, so up to about ten minutes after the error.
 
 One yes is enough. The rule then sends by itself, also when the policy says “ask first” for messages to outside people. It asks again before it writes to someone else, another way, more often or about more errors, and the approved version keeps sending while it waits. Make a rule narrower and the yes to its messages stays, though the policy may still ask about saving the change.
 
