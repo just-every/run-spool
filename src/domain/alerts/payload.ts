@@ -13,7 +13,8 @@ export function mailMessage(id:string,body:string,from:string,to:string|string[]
  const alert=JSON.parse(body),resolution=alert.resolution,shared=resolution&&('author' in resolution||'message' in resolution);
  const shortId = alert.shortId ? `${alert.shortId} ` : '';
  const title = String(alert.title).replace(/[\x00-\x1f\x7f]/g, ' ').slice(0, 160);
- const prefix = `${branding.name} ${alert.kind.replaceAll('_', ' ')}: `;
+ const happened = ({regression:'resolved error is back',spike:'many errors in a short time'} as Record<string,string>)[alert.kind] ?? alert.kind.replaceAll('_', ' ');
+ const prefix = `${branding.name} ${happened}: `;
  let subject = `${prefix}${shortId}${title}`;
  // The managed relay limits the entire subject. A long short ID stays in the body if it cannot fit whole.
  if (provider === 'rer' && subject.length > 200) {
