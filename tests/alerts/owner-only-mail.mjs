@@ -54,7 +54,7 @@ async function refusedErrorsMail(app,inbox,{base,destination,auth}) {
  const total=await counted();
  for(const later of [1,1,2,3])await app.schedule(window+later*minute);
  const told=mails('Spool refused errors in Web app');assert.equal(told.length,1,'one mail a day, not one an error');
- assert.match(told[0].text,new RegExp(`^${total} came faster than the 120 a minute`,'m'));assert.match(told[0].text,/\/projects\/web\/capture$/);
+ assert.match(told[0].text,new RegExp(`^${total} came faster than the 120 a minute`,'m'));assert.match(told[0].text,/^Of the errors it kept in these minutes, this one came most often: \S.* \([A-Z0-9_-]+-[0-9A-Z]+\)$/m);assert.match(told[0].text,/\/projects\/web\/capture$/);
  const onFire=mails('many errors in a short time');assert.equal(onFire.length,1);assert.match(onFire[0].text,/Accepted occurrences: \d+;/);assert.ok(onFire[0].text.includes(`Refused in the same window: ${total} errors`));
  const fill=n=>app.db.prepare("UPDATE spool_capacity_counts SET n=? WHERE project='web' AND kind='events'").bind(n).run(),kept=await app.db.prepare("SELECT n FROM spool_capacity_counts WHERE project='web' AND kind='events'").first('n');
  let at=window+4*minute;const filled=async n=>{await fill(n);await app.schedule(at+=minute);await app.schedule(at+=minute);return mails('per cent full for Web app').length};
