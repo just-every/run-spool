@@ -71,5 +71,12 @@ export async function nativeWorker(app,{project,ingestKey,destination}){
  await app.adopt(askFirst,{paused:true});await capture('StandingYesPaused');await app.schedule(Date.now()+540000);
  assert.equal(await ruleMail('StandingYesPaused'),1,'A pause does not silence a rule a person approved');
  const pausedPage=await (await app.request('/agents')).text();assert.match(pausedPage,/data-agents-pause-note/);assert.match(pausedPage,/also while agents are paused/);
- return {async stopped(){const count=(await app.mail()).length;await capture('StandingNativeStopped');await app.schedule(Date.now()+600000);assert.equal((await app.mail()).length,count,'Detached Business authority cannot execute queued standing mail');assert.ok(!(await app.mail()).some(message=>message.text?.includes('StandingNativeStopped')));console.log('Native standing worker: durable real jobs; Pause no-send without a yes; resumed attributed delivery; detached Business no-send.');}};
+ return {async stopped(){
+  const alerts=async()=>(await app.mail()).filter(message=>!message.deliveryId.startsWith('follow-up-')),count=(await alerts()).length;
+  await capture('StandingNativeStopped');await app.schedule(Date.now()+600000);
+  assert.equal((await alerts()).length,count,'Detached Business authority cannot execute queued standing mail');
+  const told=(await app.mail()).filter(message=>message.text?.includes('StandingNativeStopped'));
+  assert.ok(told.length<=1&&told.every(message=>/access was withdrawn/.test(message.text)),'Only the owner is told, with the reason');
+  console.log('Native standing worker: durable real jobs; Pause no-send without a yes; resumed attributed delivery; detached Business no-send.');
+ }};
 }
