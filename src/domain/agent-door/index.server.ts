@@ -20,6 +20,7 @@ import { spoolAgentHistory } from './legacy-history';
 import { spoolAgentPage } from './legacy-pages';
 import { readAccount } from '../sentry-import/retained-sentry';
 import { historySurfaces } from '../sentry-import/delegated-effects';
+import { importApprovalTools } from '../sentry-import/import-approval';
 import { triageEffects } from './triage-effects';
 import { readableTimes } from './readable-times';
 import { hasInstallerBearer } from './paths';
@@ -57,7 +58,7 @@ export function spoolAgentOptions(env:Bindings,name=branding.name,now?:()=>numbe
    if(kind!=='repository_grant'||tool!=='spool.fixes.advance')return false;
    return !!await repositoryProof(env,String(args.project),String(args.id),principal,reference).read();
   }},
-  tools:[...spoolTools(env).map(tool=>readableTimes(triageEffects(env,tool))),...standingTools(env as Bindings & AlertEnvironment)],resources:spoolResources(env),notTools:notTools as AgentDoorOptions['notTools'],
+  tools:[...spoolTools(env).map(tool=>readableTimes(triageEffects(env,tool))),...standingTools(env as Bindings & AlertEnvironment),...trust?importApprovalTools(env.DB):[]],resources:spoolResources(env),notTools:notTools as AgentDoorOptions['notTools'],
   localCredentials:request=>localAgent(request,env),
   async currentScopes(principal:Principal){
    if(installerGrantId(principal.clientId)) {

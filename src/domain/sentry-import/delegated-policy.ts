@@ -16,13 +16,14 @@ import { DoorError, type DoorAction } from '../../modules/import-kit/src/door/pr
 import { canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts';
 import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 import type { ManagedBindings } from '../../editor/bindings';
-import { agentTrust, spoolAgentOptions } from '../agent-door/index.server';
+import { agentTrust, spoolAgentDoor, spoolAgentOptions } from '../agent-door/index.server';
+import { importAllowed, importApprovalTool, importRequestKey, type HeldImport } from './import-approval';
 import { auditActor } from '../audit/identity';
 import { attributeAuditScope } from '../audit/context';
 import { historySurface, importScope, projectImport, requiredImportClasses, signedImportEnrollment, type EffectPrincipal, type ImportOperation } from './delegated-effects';
 import { openDoorAtBusinessApproval } from './door.server';
 
-export type Authorize = (classes: ClassAndFacts[], operation?:ImportOperation|'source-read'|'legacy-preflight') => Promise<D1Sql>;
+export type Authorize = (classes: ClassAndFacts[], operation?:ImportOperation|'source-read'|'legacy-preflight', held?:HeldImport) => Promise<D1Sql>;
 const deploymentUnavailable=():never=>{throw new DoorError('deployment_authority_unavailable',409);};
 
 async function qualifiedImport(rt:Runtime, state:PolicyState, principal:Principal, key:string, action:DoorAction) {
@@ -95,7 +96,19 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
  let sourceExecution:{row:ReturnType<typeof newAudit>;evidence:Evidence}|undefined;
  let observed=false;
 
- const authorize:Authorize=async (native,operation)=>{
+ /** Under Ask first the owner gets one request for the reviewed import; the agent repeats the same step after the yes. */
+ const authorize:Authorize=async (native,operation,held)=>{
+  try { return await decide(native,operation,held); }
+  catch (error) {
+   if (!held || adopted || !(error instanceof DoorError) || error.code!=='approval_required') throw error;
+   const {revision}=await policyState(rt);
+   const answer=await spoolAgentDoor(env).invoke(importApprovalTool,{import:held.plan,fingerprint:held.fingerprint,
+    idempotency_key:await importRequestKey(rt,principal.agent.id,held,revision)},principal);
+   if (answer.outcome==='pending') throw new DoorError('approval_required',403,{approval:answer.approval!});
+   throw answer.outcome==='refused' && answer.code ? new DoorError(answer.code) : error;
+  }
+ };
+ const decide:Authorize=async (native,operation,held)=>{
   const reading=operation==='source-read';
   const preflight=operation==='legacy-preflight';
   const useLegacyDecision=legacyContinuation && !reading;
@@ -120,7 +133,9 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
    const seed=policySeed(rt);
    const decision=decidePolicy(rt,{document,revision,call:{agent:principal.agent.id,
     specialist:principal.agent.specialist??null,classes},usageToday:usageToday(totals)});
-   if (decision.result!=='autonomous' && (decision.result!=='review' || reading || effectMode)) {
+   const allowed=decision.result==='approval' && held && !adopted ? await importAllowed(rt,principal.agent.id,held,revision,decision.approvers??[]) : null;
+   if (allowed) row.approval=allowed;
+   if (!allowed && decision.result!=='autonomous' && (decision.result!=='review' || reading || effectMode)) {
     throw new DoorError(decision.result==='approval'?'approval_required':decision.result==='unset'?'policy_unset':'policy_blocked');
    }
    // Reject a legacy policy denial before making a precautionary provider

@@ -278,15 +278,45 @@ async function directBugsnag(app,original) {
   await assert.rejects(cli('reconcile',...args),error=>error.code==='import_not_completed');
   const refused=await app.DB.prepare("SELECT row FROM agent_door_audit WHERE json_extract(row,'$.tool')='spool.import.reconcile' AND json_extract(row,'$.outcome')='refused' ORDER BY sequence DESC LIMIT 1").first('row');
   assert.equal(JSON.parse(refused).code,'import_not_completed');
-  // A policy that asks a person first names the way on, and an unused preview can still be given up.
+  // A policy that asks a person first opens one request for the reviewed import. An unused preview can still be given up.
   const allowed=autonomousPolicy(),asking={...allowed,rules:[{id:'standard',class:'standard',do:'autonomous'},{id:'rest',class:'*',do:'approval',approver:['sponsor'],wait:'P2D'}]};
   await app.adopt(asking);
-  await assert.rejects(cli('apply',...args,'--fingerprint',plan.fingerprint),error=>error.code==='approval_required'&&/Sensitive information/.test(error.message));
+  const held=async preview=>{
+   let refused;
+   await assert.rejects(cli('apply',...args,'--fingerprint',preview.fingerprint),error=>{refused=error;return error.code==='approval_required'&&error.message.includes(error.approval);});
+   const id=refused.approval.slice((app.origin+'/agents/approvals/').length);
+   return {id,...(await app.json('/agents/api/approvals/'+id)).approval};
+  };
+  const answer=(request,decision='approve')=>app.json(`/agents/api/approvals/${request.id}/${decision}`,'POST',{revision:request.revision,summary_sha256:request.summary_sha256});
+  const first=await held(plan);
+  assert.equal(first.summary.target.name,'Bugsnag '+bundle.organization.id);
+  assert.match(first.summary.items[0],/^Bring in 2 errors with 2 saved occurrences, in 2 projects: Cedar .* and Cedar /);
+  assert.equal(first.summary.items[1],'Can be read by Dana Engineer (owner)');
+  assert.match(first.summary.items[2],/^No alert rule comes on/);
+  assert.equal((await held(plan)).id,first.id,'Asking twice leaves one request');
+  assert.deepEqual(await snapshot(app),original);
   await cli('undo',...args);
-  await app.adopt(allowed);
+  bundle.collections.find(part=>part.kind==='errors'&&part.project==='web').pages[0].response[0].message='Checkout failed twice';
+  await writeFile(file,JSON.stringify(bundle),{mode:0o600});
   const again=await cli('dry-run','--file',file);
   args[3]=again.planId;
+  const second=await held(again);
+  assert.notEqual(second.id,first.id,'A changed file is asked again');
+  assert.equal((await answer(first)).approval.state,'refused','The request of a preview given up allows nothing');
+  assert.deepEqual(await snapshot(app),original);
+  assert.equal((await answer(second)).approval.state,'executed');
+  assert.deepEqual(await snapshot(app),original,'The yes itself imports nothing');
+  // A changed policy voids the yes; the import is asked again under the new one.
+  await app.adopt(asking);
+  const third=await held(again);
+  assert.notEqual(third.id,second.id);
+  await answer(third);
   assert.equal((await cli('apply',...args,'--fingerprint',again.fingerprint)).job.state,'completed');
+  assert.equal((await app.DB.prepare("SELECT count(*) n FROM agent_door_approvals WHERE json_extract(saved,'$.tool')='spool.import.allow'").first()).n,3);
+  const step=JSON.parse(await app.DB.prepare("SELECT row FROM agent_door_audit WHERE json_extract(row,'$.tool')='spool.import.apply' ORDER BY sequence DESC LIMIT 1").first('row'));
+  assert.deepEqual([step.decision,step.outcome,step.approval.id],['approval','done',third.id],'Each step names the yes it runs under');
+  await assert.rejects(cli('undo',...args),error=>error.code==='approval_required'&&!error.approval&&/Deleting information/.test(error.message));
+  await app.adopt(allowed);
   assert.equal((await cli('reconcile',...args)).ok,true);
   const state=await snapshot(app);
   assert.equal(state.issues.length-original.issues.length,2);

@@ -7,13 +7,20 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 /** What to do about a refusal that waits for another import or for a person. */
 const nextSteps = {
   namespace_has_pending_import: 'an earlier preview of this source is not applied yet; apply it, or cancel it with undo --plan and that preview\'s planId, then preview again',
-  approval_required: 'your Business policy asks for a person here, and an import cannot wait for an answer: the owner can allow "Sensitive information" (to apply) or "Deleting information" (to undo an applied import) for you in Business, or run this step from their own session with --session-env',
+  approval_required: 'your Business policy asks for a person here, and this step has no request of its own: the owner can allow "Everyday work" (to preview) or "Deleting information" (to undo an applied import) for you in Business, or run this step from their own session with --session-env',
+  approval_rejected: 'the owner declined this import; give the preview up with undo --plan and its planId',
   native_edit_conflict: 'errors have arrived or people have changed something in the imported projects since; an undo would lose that, so it does not run',
   import_superseded: 'a later import of this source holds these records; use its planId, and undo newest first',
 };
 // A remote body is not a safe diagnostic: expose only bounded error codes.
 export const refusalCode = body => typeof body?.error === 'string' && /^[a-z0-9_]{1,80}$/i.test(body.error) ? body.error : undefined;
-export const importRefusal = (status, code) => Object.assign(new Error(`Spool import refused (HTTP ${status}${code ? `: ${code}` : ''})${nextSteps[code] ? `: ${nextSteps[code]}` : ''}`), { status, code });
+/** A held apply names its request. Only the request's ID is taken from the answer; the address is this Spool's own. */
+export function importRefusal(status, result, origin) {
+  const code = refusalCode(result), request = result?.details?.approval?.id;
+  const approval = code === 'approval_required' && origin && /^[0-9a-f-]{36}$/.test(request) ? `${origin}/agents/approvals/${request}` : undefined;
+  const next = approval ? `the owner decides on this one import at ${approval}; after the yes, repeat the same command. A changed file is asked again` : nextSteps[code];
+  return Object.assign(new Error(`Spool import refused (HTTP ${status}${code ? `: ${code}` : ''})${next ? `: ${next}` : ''}`), { status, code, ...approval ? { approval } : {} });
+}
 /** An agent's preview that never ran holds no Spool data: giving it up deletes nothing. Null when there is something to undo. */
 export async function cancelUnused(call, planId) {
   if ((await call('status', { planId })).job) return null;
@@ -63,7 +70,7 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
       const code = refusalCode(result);
       if(response.status===409 && code==='import_lineage_verification_pending' && Number.isSafeInteger(result.details?.remaining)
         && result.details.remaining>0 && result.details.remaining<remaining) {remaining=result.details.remaining;continue;}
-      if (!response.ok) throw importRefusal(response.status, code);
+      if (!response.ok) throw importRefusal(response.status, result, endpoint && new URL(endpoint).origin);
       return result;
     }
   }
