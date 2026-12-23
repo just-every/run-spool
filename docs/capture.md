@@ -81,7 +81,22 @@ Names, phone numbers, literal IPs, path segments and arbitrary notes can survive
 
 Browsers can only send to Spool from origins you allow: add your application's exact origin on the **Capture** page.
 
-On a server, import `init` and `captureException` from `@just-every/spool/node`. In a Cloudflare Worker, call `captureException(error, options, ctx)` from `@just-every/spool/worker`; it keeps the Worker alive with `ctx.waitUntil` until Spool answers.
+On a Node server, call `init` from `@just-every/spool/node` once when it starts. That reports errors that would stop the process. Errors your server catches itself, for example to answer with a 500 page, are reported only where you add `captureException`:
+
+```js
+import { init, captureException } from '@just-every/spool/node';
+init({ endpoint: 'http://127.0.0.1:8787', project: 'web-app', ingestKey: process.env.SPOOL_INGEST_KEY,
+  release: 'r42', build: 'b1907' });
+
+try {
+  await answer(request, response);
+} catch (error) {
+  void captureException(error);
+  response.writeHead(500).end('Something went wrong');
+}
+```
+
+The page and its server can share one project and one ingest key. In a Cloudflare Worker, call `captureException(error, options, ctx)` from `@just-every/spool/worker`; it keeps the Worker alive with `ctx.waitUntil` until Spool answers.
 
 If the sending Worker is on the same Cloudflare account as Spool, add `compatibility_flags = ["global_fetch_strictly_public"]` to its wrangler config, otherwise its events get a 404.
 
@@ -89,7 +104,11 @@ If the sending Worker is on the same Cloudflare account as Spool, add `compatibi
 
 Open **Releases** and add the release name and build your application reports, such as `r42` and `b1907`. Register each release in the order you ship them: that order is how Spool knows a resolved issue has come back in a later release. Spool refuses errors from releases it does not know.
 
+The release is the version you ship. If you have no scheme yet, use the `version` in your `package.json` for both the page and its server, and raise it for every change you ship. The build tells two builds of one release apart, such as a CI run number; if you build by hand, `local` will do. The source-map plugin and command below register the release for you.
+
 ## 3. Upload the source maps
+
+Only built files need this, such as the bundle your browser loads. Server files that run as you wrote them need no map: Spool shows their file and line as **Server file**. An evidence packet marks those lines `missing_debug_id`, which is expected.
 
 Spool matches each bundle to its source map using a **bundle debug ID**, a UUID stored in both the JavaScript bundle and its map. Use the plugin or command below to create that matching pair and upload the map. For a manual upload in **Releases**, use the ID from the prepared map's `debug_id` field (also written as `//# debugId=…` in the bundle), and select the same project, release and build your SDK reports. Typing a new ID into the upload form does not stamp your bundle. Spool keeps maps private and never fetches source files from the internet. The prepared-map picker on **Releases** accepts flat V3 maps up to 256 KiB. The project artifact-storage byte cap also applies.
 
