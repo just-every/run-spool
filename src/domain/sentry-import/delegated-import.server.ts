@@ -20,6 +20,7 @@ import { retainedCopy } from './retained-copy';
 import { removeHistoricalRule, writeHistoricalRule } from './history-rules';
 import { reviewedHistory, together } from './delegated-history';
 import { doorRefusal } from './door-refusal';
+import { heldImport } from './import-approval';
 
 const prefix='/api/rer/import/';
 const actions=new Set<DoorAction>(['uploads','plan','apply','status','reconcile','undo','cancel']);
@@ -74,7 +75,7 @@ async function reviewedApply(admitted:DoorRequest,input:Record<string,unknown>,
   if (access && access.facts.direction!=='widens') throw new DoorError('legacy_access_decision_changed',409);
   if (!access) classes.push({class:'access',facts:{measure:1,direction:'widens'}});
  }
- const policy=await authorize(classes,undefined,{plan:row.id,fingerprint:row.fingerprint,binding:effects.binding});
+ const policy=await authorize(classes,undefined,await heldImport(db,admitted.options.ownerPrincipalId,snapshot,effects.binding));
  const {installationId,namespace}=admitted.access;
  const immutable={sql:`EXISTS(SELECT 1 FROM ik_door_plans WHERE id=? AND installation_id=? AND namespace=?
   AND complete=1 AND fingerprint=? AND snapshot_hash=?)`,params:[row.id,installationId,namespace,row.fingerprint,row.snapshot_hash]};
