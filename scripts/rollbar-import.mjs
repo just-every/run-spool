@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { agentTransport, cancelUnused, importEndpoint, importRefusal, refusalCode } from './import-door-client.mjs';
+import { agentTransport, cancelUnused, importEndpoint, importRefusal } from './import-door-client.mjs';
 
 const CHUNK = 65_536, MAX_BYTES = 2 * 1024 * 1024;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -43,7 +43,7 @@ export function rollbarDoorClient({ endpoint, cookie, token, project, transport 
     let response;
     try { response = await transport(action, body, namespace); } catch { throw new Error('Spool import transport failed'); }
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) throw importRefusal(response.status, refusalCode(result));
+    if (!response.ok) throw importRefusal(response.status, result, endpoint && importEndpoint(endpoint));
     return { ...result, project, namespace };
   }
   async function until(action, body, state, once = false) {

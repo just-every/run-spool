@@ -10,6 +10,7 @@ import { destinationEffects, type PolicyMember, type PolicyProject, type Team } 
 
 /** Whose records an approval names. A mapping that is not listed cannot be classified. */
 const trackers = new Map([[mappingVersion,'Sentry'],[bugsnagVersion,'Bugsnag'],[rollbarVersion,'Rollbar']]);
+export const trackerOf = (mapping: string) => trackers.get(mapping) ?? unsupported();
 const unsupported = (): never => { throw new DoorError('unsupported_import_effect',409); };
 // A source row or its retained original can carry text and fields beyond the
 // native projection, including personal data scrubbed from that projection.
