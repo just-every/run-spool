@@ -13,7 +13,7 @@ import { s } from './members/model';
 import { browserOrigin } from './origins';
 import { ownerBatch } from './owner-authority';
 import { identity } from './privacy';
-import { projectDsn } from './sentry/dsn';
+import { keyPlace, projectDsn } from './sentry/dsn';
 import { registrationStatements } from './sentry-cli/release';
 import { releaseIdentity } from './releases/identity';
 import { initialPolicy, initialPolicyStatement } from './first-project-policy.server';
@@ -40,10 +40,9 @@ export function projectAnswers(input: Record<string,unknown>) {
  };
 }
 
-/** What an application still needs: the caller made the ingest key, so only the caller can put it in the DSN. */
+/** What an application still needs, under the name `spool.projects.list` uses. */
 async function connection(env: Bindings, project: string, name: string, created: boolean) {
- const dsn = new URL(await projectDsn(env.DB,env.AUTH_ORIGIN,project,'key'));
- return {id:project,name,created,sentryDsn:`${dsn.protocol}//<ingest key>@${dsn.host}${dsn.pathname}`};
+ return {id:project,name,created,sentry_dsn:await projectDsn(env.DB,env.AUTH_ORIGIN,project,keyPlace)};
 }
 
 export async function connectProject(env: Bindings, answers: ReturnType<typeof projectAnswers>, owner: Owner, agent?: AgentAuthority, policy?: ReturnType<typeof initialPolicy>) {

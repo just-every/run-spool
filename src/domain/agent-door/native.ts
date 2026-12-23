@@ -9,6 +9,7 @@ import { runAuditScope } from '../audit/context';
 import { auditLabelFromLookup, auditLabelStatements, subjectBinding } from '../audit/identity';
 import { classifyRequest } from '../audit/classify';
 import { issueProjection } from '../agent-projection';
+import { dsnOf, keyPlace } from '../sentry/dsn';
 
 type Args=Record<string,any>;
 // Setup refusals name the way forward. None of them is a stale revision.
@@ -70,10 +71,9 @@ export function nativePath(route:string,a:Args) {
  default:throw new ToolRefusal('tool_not_found');
  }
 }
-/** The address a Sentry SDK sends to. Spool never holds the key itself, so its place is named. */
 async function withDsn(env:Bindings,projects:any[]){
  const {results}=await env.DB.prepare('SELECT project,id FROM sentry_project_aliases').all<{project:string;id:number}>(),ids=new Map(results.map(row=>[row.project,row.id]));
- return projects.map(row=>ids.has(row.id)?{...row,sentry_dsn:env.AUTH_ORIGIN.replace('://','://INGEST_KEY@')+'/'+ids.get(row.id)}:row);
+ return projects.map(row=>ids.has(row.id)?{...row,sentry_dsn:dsnOf(env.AUTH_ORIGIN,keyPlace,ids.get(row.id)!)}:row);
 }
 /** Read current native route authority without executing its handler. This
  * also guards retained idempotent results after a sponsor's role narrows. */

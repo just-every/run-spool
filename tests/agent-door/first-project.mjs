@@ -249,7 +249,7 @@ async function agentCreatedProject() {
   const connected=done(await call('spool.projects.connect',connection));
   assert.equal(connected.created,false);
   // The agent can build the Sentry DSN alone: the address Spool answers with, and the key it made.
-  await sentryCapture(app,connected.sentryDsn.replace('<ingest key>',key),connection);
+  await sentryCapture(app,connected.sentry_dsn.replace('INGEST_KEY',key),connection);
   await customerCapture(app,key,connection);
   assert.equal(refusal(await call('spool.projects.connect',{...connection,ingestKeySha256:digest('second')})).code,'project_conflict');
   assert.equal((await app.json(`/api/projects/${project}/alerting/rules`)).length,1);
