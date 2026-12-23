@@ -22,7 +22,7 @@ What to expect:
 - Resolving or ignoring the error in Spool closes its alert in Oncall, normally within a minute or two. Closing the alert in Oncall leaves the error open in Spool, and that error does not page again until it was closed in Spool and has returned.
 - If Oncall does not take a page, Spool offers it again after 1, 1, 2 and 5 minutes, then every 10 minutes for a day and every hour for the rest of a week. It stops when the error is closed. The project's owner gets one mail for that error: about a minute after an unanswered page, or at once when Oncall refuses it.
 - Quiet hours, snoozes and maintenance hold pages like every other alert. Leave quiet hours off if errors must wake someone.
-- A people condition needs events that name their user. The preview refuses the rule if none does. An error that had already hit that many people when the rule was saved pages only after it returns.
+- A people condition needs events that name their user; events from Spool's own SDK count browsers instead. The preview refuses the rule if no event has either. An error that had already hit that many people when the rule was saved pages only after it returns.
 - Project metrics cannot page, and Oncall cannot be the alternate destination under **Needs attention**.
 
 To replace the key, choose **Edit** and enter the new one, then test again. Rules stay on. Changing the address, service or environment turns the rules off until the new connection is tested. Before removing a destination, close its open alerts: Spool can no longer close them afterwards.
