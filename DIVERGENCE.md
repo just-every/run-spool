@@ -103,10 +103,10 @@ it in their evidence. The shared receiver now implements this listing identity. 
 
 ## Native agent writes use the decided policy revision (2026-12-05)
 
-In the same copy, an approval whose page said so also covers the later messages of
-the rule it switched on, standing work asks again when its request no longer
-counts, the approval page says why a request had no effect, and a refused call
-names its missing and unknown arguments.
+In the same copy, standing work asks again when its request no longer counts, the
+approval page says why a request had no effect, and a refused call names its
+missing and unknown arguments. A person's yes to an alert rule is kept and read in
+`src/domain/agent-door`, outside this copy.
 
 The shared agent door passes the policy source and revision from
 each execution decision into the native tool context. The native transaction
