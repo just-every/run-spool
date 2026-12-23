@@ -128,7 +128,7 @@ try {
 
   // 4. A fresh Next.js app. Sentry's own `tunnelRoute` rewrite can only name Sentry's hosted ingest; the Spool route handler
   // and the SDK's standard `tunnel` option replace it. Real `next build` and `next start`, with Sentry's SDK in the page.
-  const nextDir = resolve(temporary, 'next-app'), nextVersion = { next: '16.4.2', react: '19.2.8', 'react-dom': '19.2.8', '@sentry/nextjs': '11.8.0' };
+  const nextDir = resolve(temporary, 'next-app'), nextVersion = { next: '16.4.6', react: '19.2.8', 'react-dom': '19.2.8', '@sentry/nextjs': '11.8.0' };
   await mkdir(resolve(nextDir, 'app/monitoring'), { recursive: true });
   await writeFile(resolve(nextDir, 'package.json'), JSON.stringify({ name: 'fresh-next', private: true, type: 'module', dependencies: nextVersion }));
   execFileSync('npm', ['install', '--no-audit', '--no-fund', packed.tarball], { cwd: nextDir, stdio: 'ignore' });

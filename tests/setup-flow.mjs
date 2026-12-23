@@ -139,7 +139,7 @@ try {
   // Next.js: a fresh app configured by the command, then built and served, with the EasyPrivacy Sentry rules enforced.
   stage('install Next.js');
   const next = resolve(temporary, 'next-app'); await mkdir(resolve(next, 'app'), { recursive: true });
-  await writeFile(resolve(next, 'package.json'), JSON.stringify({ name: 'fresh-next', private: true, type: 'module', dependencies: { next: '16.4.2', react: '19.2.8', 'react-dom': '19.2.8' } }));
+  await writeFile(resolve(next, 'package.json'), JSON.stringify({ name: 'fresh-next', private: true, type: 'module', dependencies: { next: '16.4.6', react: '19.2.8', 'react-dom': '19.2.8' } }));
   await writeFile(resolve(next, 'app/layout.js'), 'export default function Layout({ children }) { return <html lang="en"><body>{children}</body></html>; }\n');
   await writeFile(resolve(next, 'app/page.js'), "'use client';\nexport default function Page() { return <button onClick={() => { throw new Error('next setup failure'); }}>Throw</button>; }\n");
   execFileSync('npm', ['install', '--no-audit', '--no-fund'], { cwd: next, stdio: 'ignore' });
