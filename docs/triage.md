@@ -25,7 +25,17 @@ Each issue response includes its latest new or regression fact, independently of
 the 100-entry alert feed. Later spike alerts cannot remove that issue's badge or
 change whether it has been viewed. Direct issue URLs carry the same fact.
 
-A regression is a resolved issue accepted in a later registered release. The
+To tick off a mended error, choose **Resolve**, then when it should reopen:
+
+- **Resolved · reopens on the next event**, already chosen, reopens it the next time
+  the error happens, in any release. Keep this one if you are unsure.
+- **In current release** ignores reports from the release you have now and older ones,
+  for example from pages still open, and reopens on a later release.
+- **In next release** does the same when the repair is not out yet.
+- **In a named release** reopens when the error happens in that release or a later one.
+
+A resolved issue that reopens this way is a regression: it shows **Reopened** and,
+when the event names a release, **Regressed in** that release. The
 badge names the release saved in that alert, so an older release arriving later
 cannot relabel it. Register releases in the order used for comparison. Registering
 a release does not prove that it was deployed.
