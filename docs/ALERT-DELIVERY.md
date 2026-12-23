@@ -11,7 +11,7 @@ An error at night can wake someone. Spool offers the page to [Oncall](https://gi
 1. In Oncall, open **Integrations** and add an Events API source for the service that should page. Copy its address and private key.
 2. In Spool, open **Alerts → Rules → Manage destinations and rules** and fill in **Connect Oncall**: a name, the event address (`https://your-oncall/api/ingress/SOURCE`), the service ID, the environment and the private key.
 3. Choose **Test**. Oncall receives an event whose title starts with TEST, at the lowest severity, and it closes again at once. Choose **Review passing test**.
-4. Under **Create rule**, choose the Oncall destination. Spool fills in a first proposal: new, returned and reactivated errors, once they have hit 3 different people within 24 hours. Change it as you like, choose **Preview rule**, then **Create rule**.
+4. Under **Create rule**, choose the Oncall destination. Spool fills in a first proposal: new, returned and reactivated errors, once they have hit 3 different people within 24 hours. To leave staging out, open **Filters** and enter the environment your app reports. Change the rest as you like, choose **Preview rule**, then **Create rule**.
 
 Your agent can do the same: see [the agent door](AGENT-DOOR.md#page-the-person-on-call).
 

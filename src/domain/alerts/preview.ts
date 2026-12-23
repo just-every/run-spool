@@ -10,6 +10,7 @@ import { configSql, statement as s,type AlertEnvironment } from './types';
 import { keepFilters,ruleInput } from './rules';
 import { eventFilter,eligibleEvent,ruleConfig,userKey } from './filters';
 import { decision } from './measure';
+import { isOncall } from './oncall';
 import { hitPeople } from './oncall-watch';
 export async function ruleDigest(b:any,revisions?:unknown){const {previewToken,...value}=b;return hash(canonical({value,...revisions?{scrubbing:revisions}:{}}))}
 export async function previewRule(env:AlertEnvironment,session:NativeAuthority,project:string,raw:any){
@@ -45,7 +46,9 @@ export async function previewRule(env:AlertEnvironment,session:NativeAuthority,p
  const scrubbing=await scrubbingSnapshot(env.DB,project),revisions={project:scrubbing.revision,installation:scrubbing.installationRevision};
  const token=refusal?null:crypto.randomUUID();
  await ownerBatch(env.DB,session,[scrubbingFence(env.DB,project,revisions.project),scrubbingFence(env.DB,null,revisions.installation),identityPolicyFence(env.DB,project,policy.revision),...cleanup,...token?[s(env.DB,'INSERT INTO alert_rule_previews VALUES(?,?,?,?,?,?)',token,project,ruleId??null,await ruleDigest(b,revisions),policy.revision,time)]:[]]);
- return {token,refusal,owner:'Installation owner',destination:b.destination,window:{from,to:end,durationMs:b.windowMs},matchedEvents:rows.reduce((n,r)=>n+r.count,0),transitions,decisions,coverage:'Retained complete windows, at most 100 issue/windows; transition history requires its retained trigger occurrence; historical imports never dispatch'};
+ // Quiet hours would hold these pages, so whoever sets the rule up sees them first.
+ const quiet=isOncall(b.destination)?await s(env.DB,'SELECT timezone,quiet_start,quiet_end FROM alert_digest_settings WHERE project=? AND quiet_start IS NOT NULL',project).first<{timezone:string;quiet_start:number;quiet_end:number}>():undefined;
+ return {token,refusal,...quiet===undefined?{}:{quietHours:quiet?{fromHour:quiet.quiet_start,toHour:quiet.quiet_end,timezone:quiet.timezone}:null},owner:'Installation owner',destination:b.destination,window:{from,to:end,durationMs:b.windowMs},matchedEvents:rows.reduce((n,r)=>n+r.count,0),transitions,decisions,coverage:'Retained complete windows, at most 100 issue/windows; transition history requires its retained trigger occurrence; historical imports never dispatch'};
 }
 export async function previewGuard(env:AlertEnvironment,project:string,id:string|null,b:any){
  if(!b.enabled)return [];

@@ -2,6 +2,7 @@ import api from '../api';
 import { installerGrantId } from './installer/authority';
 import { triageListing } from './issue-triage';
 import { standingDatabase } from './standing';
+import { isOncall } from '../alerts/oncall';
 import type { Bindings } from '../../auth/bindings';
 import { ToolRefusal, type ToolContext,type UndoContext } from '../../modules/agent-door/index.ts';
 import { admitsAgentRequest,withAgentAuthority,withReviewerAuthority } from './native-authority';
@@ -148,7 +149,10 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
   auditLabelStatements(env.DB,{kind:actorKind,authority:ctx.agent?.id??ctx.person.id,owner:ctx.person.id,project:a.project}),
   auditLabelStatements(env.DB,binding),
  ])).flat();
- const nativeEnv=ctx.agent&&method!=='GET'&&['alert','alert-create','followup','retention'].includes(route)?{...env,DB:standingDatabase(env.DB,route,a,ctx as ToolContext)}:env;
+ // A person who approved a paging rule approved its pages: they go out as that person's rule, not as new agent calls
+ // that would wait for a yes at night. A rule no person approved stays with its agent, its policy and Pause.
+ const personsRule='approvers' in ctx&&ctx.approvers.length>0&&['alert','alert-create'].includes(route)&&isOncall(String(a.destination));
+ const nativeEnv=ctx.agent&&method!=='GET'&&!personsRule&&['alert','alert-create','followup','retention'].includes(route)?{...env,DB:standingDatabase(env.DB,route,a,ctx as ToolContext)}:env;
  const work=async([,actorLookup,,subjectLookup]:D1Result[])=>runAuditScope({
   actor:{kind:actorKind,label:auditLabelFromLookup(actorLookup)},action:door?.action??'private.action',
   subject:{kind:subjectKind,label:auditLabelFromLookup(subjectLookup)},projectLabel:null,
