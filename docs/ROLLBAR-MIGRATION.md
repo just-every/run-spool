@@ -137,6 +137,18 @@ npx spool-sourcemaps --endpoint https://spool.example --project synthetic-spool-
 Keep each map beside its bundle. The tool registers the release and stamps matching debug IDs into bundle and map, then uploads the map privately. Serve those rewritten bundles. Manual uploads in **Releases** need the actual prepared debug ID and matching project, release and build; entering a fresh ID alone does not rewrite a bundle. See the [SDK source-map instructions](../packages/sdk/README.md#source-maps) for the build plugin and supported map limits.
 5. Trigger a handled exception, an uncaught exception and an unhandled rejection in the actual browser or Node application. Inspect SDK outcomes and the received issue; check the release, build and original mapped stack. Test browser capture from its real allowed origin. The setup test only proves ingestion from Spool itself. Verify one intended breadcrumb and absence of forbidden context, then remove the old Rollbar capture configuration and retire old grants under your existing operational process. Recheck reconciliation before retiring the retained source account or its private capture.
 
+## Cut over Ruby and other languages
+
+Spool accepts the official Sentry SDKs, so an app without a Spool package uses its language's Sentry SDK. Follow [Framework setup](FRAMEWORK-SETUP.md) for Ruby, PHP, Java and others, with the project's `sentry_dsn`. Three things differ from a Rollbar notifier:
+
+- **Repeats.** Some Sentry SDKs drop an error that equals the one just sent. In JavaScript the default `Dedupe` integration does this, so Spool counts fewer events than Rollbar and a spike rule can stay quiet. Remove that integration when you need every repeat.
+- **Grouping.** Rebuild a custom Rollbar grouping rule by setting the SDK's `fingerprint` where the app reports the error, or as a rule in [Grouping rules](GROUPING-RULES.md).
+- **People.** Set the SDK's user to the ID you gave Rollbar's person tracking. Send the ID alone unless you need more.
+
+## Run both services, and go back
+
+Report each error to both services from one place in your app, and switch Spool on with its key alone. Keep Rollbar's token, project and rules until Spool's mails have reached the right people. To go back, remove the Spool key and release again. Rollbar then holds every error it received meanwhile, but nothing changed in Spool (resolved, muted, assigned) is copied to it. If Rollbar was already off, it stays without the errors of that time.
+
 Aggregate items with `group_status: 2` are rejected: their public occurrence listing can omit constituent items. Export those constituents independently and record any unavailable membership. A current active item is not proof of reactivation by itself; preserve its prior resolution, later activation timestamps and item history.
 
 The API envelopes also follow the official [Rollbar MCP interfaces](https://github.com/rollbar/rollbar-mcp-server/blob/main/src/types/index.ts), [Terraform project fixture](https://github.com/rollbar/terraform-provider-rollbar/blob/master/client/fixtures/project/read.json) and [notification client](https://github.com/rollbar/terraform-provider-rollbar/blob/master/client/notification.go).
