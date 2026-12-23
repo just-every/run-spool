@@ -2655,7 +2655,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "d5f20cb43f6a1a46f2dbd33693b2d9e4492e407094ef83c751cfff8298ca7449",
+      "sha256": "242e490274cbfd506809cf44f3752a16414cbf58ee6938ef7db48d51636fda1a",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -2903,7 +2903,7 @@
       "executable": false
     },
     "DIVERGENCE.md": {
-      "sha256": "a9923bd2c4d5be40fd202765314d5ee9ad43adcef65ce7e61c3a7b8c03a65d7c",
+      "sha256": "8ec04ad10acc2e1978a75828c469dbfa50c9ed3a8746608be993ff71d53d6027",
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
