@@ -32,8 +32,8 @@ try {
  const payload=JSON.parse(inbox.requests[0].body);assert.equal(payload.issueId,admitted.issue);assert.equal(payload.release.name,'r1');
  // TEAM-004: the webhook body and the alert email name the issue's short ID.
  const shortId=(await app.json('/api/projects/web/issues')).find(row=>row.id===admitted.issue).short_id;assert.match(shortId,/^WEB-[0-9A-Z]+$/);assert.equal(payload.shortId,shortId);
- const mailText=JSON.parse((await app.db.prepare("SELECT message FROM alert_mail_jobs WHERE project='web' ORDER BY id LIMIT 1").first()).message).text,projectName=await app.db.prepare("SELECT name FROM projects WHERE id='web'").first('name');
- assert.ok(mailText.includes('Short ID: '+shortId));assert.notEqual(projectName,'web');assert.ok(mailText.includes('Project: '+projectName+'\n'),'People are told the project by its name');assert.ok(!inbox.requests[0].body.includes('HIDDEN_ALERT_CANARY'));
+ const {text:mailText,subject}=JSON.parse((await app.db.prepare("SELECT message FROM alert_mail_jobs WHERE project='web' ORDER BY id LIMIT 1").first()).message),projectName=await app.db.prepare("SELECT name FROM projects WHERE id='web'").first('name');
+ assert.ok(mailText.includes('Short ID: '+shortId));assert.notEqual(projectName,'web');assert.ok(mailText.includes('Project: '+projectName+'\n'),'People are told the project by its name');assert.equal(subject,`Spool new issue in ${projectName}: ${payload.title} (${shortId})`);assert.ok(!inbox.requests[0].body.includes('HIDDEN_ALERT_CANARY'));
  for(const secret of ['alert-owner@example.com','synthetic-key-no-provider-call',app.bindings.ALERT_DESTINATION_HASH_KEY])assert.ok(!JSON.stringify(await app.json(deliveryPath+'/destinations')).includes(secret));
  // A forced admission failure rolls back the actual issue/feed/intent transaction.
  await app.db.prepare("CREATE TRIGGER fixture_reject BEFORE INSERT ON events WHEN NEW.id='rollback' BEGIN SELECT RAISE(ABORT,'fixture_failure'); END").run();
