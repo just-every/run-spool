@@ -6,6 +6,9 @@ with the most recently received first within each priority. More groups may exis
 The list has 25 groups per page, status and release filters, search, and a choice
 of priority, latest receipt, or occurrence count. These controls apply only to the
 loaded selection. Occurrence counts include retained events, not people affected.
+When one error repeats quickly, the SDK sends some of it and counts the rest:
+`8 · 28 more not sent` means at least 36 failures. The last few repeats are counted
+only once the error happens there again.
 
 New issues and genuine regressions have visible badges. With **Priority first**
 selected, unseen alerts sort first within the loaded groups, with regressions

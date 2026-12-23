@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { stateLabel } from './shared';
 export type IssuePriority = 'high' | 'medium' | 'low';
-export interface Issue { imported_issue?: string; continued_in?: string; id: string; project: string; title: string; state: string; count: number; first_seen: number; last_seen: number; revision: number; priority: IssuePriority; assignee?: string | null; releases?: string[]; last_release?: string; attention?: Alert | null; short_id?: string | null; sentry_short_id?: string; sentry_count?: number }
+export interface Issue { imported_issue?: string; continued_in?: string; id: string; project: string; title: string; state: string; count: number; first_seen: number; last_seen: number; revision: number; priority: IssuePriority; assignee?: string | null; releases?: string[]; last_release?: string; attention?: Alert | null; short_id?: string | null; sentry_short_id?: string; sentry_count?: number; client_dropped?: number }
 export interface Alert { id: string; issue: string; kind: string; created: number; payload?: { release?: { name: string; build: string; sequence: number } } | null }
 export function issueAlert(issue: Issue) {
   if (issue.state === 'resolved' || issue.state === 'suppressed') return undefined;
@@ -37,6 +37,8 @@ export function useAttention(project: string, issues: Issue[]) {
   const unseen = (alert?: Alert) => !!alert && loaded === project && !seen.has(alert.id);
   return { unseen, markViewed, count: issues.filter(issue => unseen(issueAlert(issue))).length };
 }
+/** Repeats the SDK counted but did not send. They belong beside every count of received events, or a noisy error looks small. */
+export const notSent = (issue: Pick<Issue, 'client_dropped'>) => issue.client_dropped ? `${issue.client_dropped.toLocaleString('en-US')} more not sent` : '';
 /** An imported Sentry issue counts Sentry's total beside the events Spool copied, or received since for the issue that continues it; a native issue its own events. */
-export const occurrences = (issue: Pick<Issue, 'count' | 'sentry_count' | 'imported_issue'>) =>
-  issue.sentry_count === undefined ? issue.count.toLocaleString('en-US') : `${issue.sentry_count.toLocaleString('en-US')} in Sentry · ${issue.count.toLocaleString('en-US')} ${issue.imported_issue ? 'received here' : 'copied'}`;
+export const occurrences = (issue: Pick<Issue, 'count' | 'sentry_count' | 'imported_issue' | 'client_dropped'>) =>
+  issue.sentry_count === undefined ? [issue.count.toLocaleString('en-US'), notSent(issue)].filter(Boolean).join(' · ') : `${issue.sentry_count.toLocaleString('en-US')} in Sentry · ${issue.count.toLocaleString('en-US')} ${issue.imported_issue ? 'received here' : 'copied'}`;

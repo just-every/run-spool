@@ -38,6 +38,7 @@ div.key-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr) aut
 .metadata{font:400 14px/1.5 var(--font-code);overflow-wrap:anywhere}
 .issue-count{text-align:center;font-size:var(--font-small)}
 .issue-count strong{display:block;font:700 40px/1 var(--font-display)}
+.issue-count .not-sent{display:block}
 .triage{padding-left:24px;border-left:var(--rule)}
 .triage select{min-width:170px}
 .stack-heading{margin-bottom:12px;font-size:20px}
