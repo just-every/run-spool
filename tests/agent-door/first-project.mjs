@@ -190,6 +190,9 @@ async function silenceWhileItRepeats(app,project,{issue,again,another},{call,don
  assert.equal((await another()).status,200);
  for(let tries=0;tries<50&&!await alerted();tries++)await new Promise(resolve=>setTimeout(resolve,100));
  assert.equal(await alerted(),1,'The rule the owner approved sends its mail');
+ const told=async()=>JSON.parse(done(await app.call('spool.notifications.read',{project})).items.find(row=>row.payload.includes('out of paper')).delivery_states);
+ for(let tries=0;tries<50&&!(await told()).accepted;tries++)await new Promise(resolve=>setTimeout(resolve,100));
+ assert.deepEqual(await told(),{accepted:1},'The agent reads what became of a notice, not only that there is one');
  await app.adopt();
 }
 

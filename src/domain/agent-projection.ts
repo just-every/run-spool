@@ -68,7 +68,7 @@ export function issueProjection(row: any) {
 export function alertProjection(row: any) {
  return { id: text(row.id), project: text(row.project), issue: text(row.issue), kind: text(row.kind), created: number(row.created),
   payload: row.payload === null ? null : JSON.stringify(alertPayload(row.payload, row.commit_sharing === 1)),
-  delivery_count: number(row.delivery_count), routing_state: text(row.routing_state) };
+  delivery_count: number(row.delivery_count), delivery_states: text(row.delivery_states), routing_state: text(row.routing_state) };
 }
 export function outcomeProjection(row: any) {
  return { reason: isClientReportOutcome(row.reason)?row.reason:text(row.reason, 120), count: number(row.count) };
