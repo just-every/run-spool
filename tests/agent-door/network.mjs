@@ -2,6 +2,8 @@
 // custody stay in the application. No request is forwarded to a real provider.
 export default {async fetch(request,{fixture}){
  const u=new URL(request.url),repo=fixture?.repository??'just-every/run-spool',root=`/repos/${repo}`;
+ // Oncall's receipt for one event (just-every/run-oncall, src/monitoring/types.ts).
+ if(u.origin==='https://oncall.harbor.example'&&request.method==='POST'&&u.pathname==='/api/ingress/spool-shop'){const event=await request.json();return Response.json({id:crypto.randomUUID(),eventId:event.eventId,service:event.service,observedAt:event.observedAt,acceptedAt:new Date().toISOString(),duplicate:false},{status:201});}
  if(u.origin!=='https://api.github.com')return new Response('Undeclared edge',{status:502});
  if(request.method==='POST'&&/^\/app\/installations\/\d+\/access_tokens$/.test(u.pathname))return Response.json({token:'synthetic-test-token',expires_at:new Date(Date.now()+300000).toISOString(),permissions:{contents:'write',pull_requests:'write',checks:'read'},repositories:[{full_name:repo}]},{status:201});
  if(request.method==='DELETE'&&u.pathname==='/installation/token')return new Response(null,{status:204});

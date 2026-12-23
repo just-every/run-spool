@@ -10,6 +10,7 @@ import { configSql, statement as s,type AlertEnvironment } from './types';
 import { keepFilters,ruleInput } from './rules';
 import { eventFilter,eligibleEvent,ruleConfig,userKey } from './filters';
 import { decision } from './measure';
+import { hitPeople } from './oncall-watch';
 export async function ruleDigest(b:any,revisions?:unknown){const {previewToken,...value}=b;return hash(canonical({value,...revisions?{scrubbing:revisions}:{}}))}
 export async function previewRule(env:AlertEnvironment,session:NativeAuthority,project:string,raw:any){
  const {ruleId,...value}=raw,b=ruleInput(await keepFilters(env,project,ruleId,value),env,project,!!ruleId),config=b.kinds==='["metric"]'?metricConfig(JSON.parse(b.config)):ruleConfig(JSON.parse(b.config)),policy=await readIdentityPolicy(env.DB,project),time=Date.now(),end=Math.floor(time/b.windowMs)*b.windowMs,from=end-90*86400000;
@@ -26,7 +27,7 @@ export async function previewRule(env:AlertEnvironment,session:NativeAuthority,p
  }
  const f=eventFilter(config),rows=(await s(env.DB,`SELECT e.issue,CAST(e.received/? AS INTEGER)*? start,COUNT(*) count FROM events e WHERE e.project=? AND e.received>=? AND e.received<? AND ${eligibleEvent()} AND ${f.sql} GROUP BY e.issue,start ORDER BY start DESC,e.issue LIMIT 100`,b.windowMs,b.windowMs,project,from,end,...f.args).all<any>()).results;
  let refusal:string|null=null;
- if(config.metric==='users'){
+ if(config.metric==='users'||config.minUsers!==undefined){
   if(identityFields.every(k=>policy.policy[k]==='drop'))refusal='User condition unavailable: identity policy drops every user key';
   else if(!(await s(env.DB,`SELECT 1 FROM events e LEFT JOIN event_identities x ON x.project=e.project AND x.event=e.id AND x.occurrence=e.occurrence WHERE e.project=? AND ${userKey} IS NOT NULL LIMIT 1`,project).first()))refusal='User condition unavailable: retained events have no user key';
  }
@@ -35,7 +36,8 @@ export async function previewRule(env:AlertEnvironment,session:NativeAuthority,p
  if(b.kinds.includes('spike'))for(const row of rows)decisions.push(await decision(env.DB,project,config,row.issue,row.start,row.start+b.windowMs,b.threshold));
  const transitions=decisions.filter(d=>d.fired);
  if(JSON.parse(b.kinds).some((k:string)=>k!=='spike')){
-  const facts=(await s(env.DB,`SELECT a.issue,a.kind,e.received,e.payload FROM alerts a JOIN events e ON e.project=a.project AND e.id=json_extract(a.payload,'$.trigger.event') AND e.occurrence=json_extract(a.payload,'$.trigger.occurrence') WHERE a.project=? AND a.kind IN (SELECT value FROM json_each(?)) AND e.received>=? AND e.received<? AND ${eligibleEvent()} AND ${f.sql} GROUP BY a.id ORDER BY a.created DESC LIMIT 100`,project,b.kinds,from,end,...f.args).all<any>()).results;
+  const facts=(await s(env.DB,`SELECT a.issue,a.kind,e.received,e.payload FROM alerts a JOIN events e ON e.project=a.project AND e.id=json_extract(a.payload,'$.trigger.event') AND e.occurrence=json_extract(a.payload,'$.trigger.occurrence') WHERE a.project=? AND a.kind IN (SELECT value FROM json_each(?)) AND e.received>=? AND e.received<? AND ${eligibleEvent()} AND ${f.sql}
+   ${config.minUsers?`AND (${hitPeople('a.project','a.issue','a.created-60000','a.created+86400000',f.sql)})>=?`:''} GROUP BY a.id ORDER BY a.created DESC LIMIT 100`,project,b.kinds,from,end,...f.args,...config.minUsers?[...f.args,config.minUsers]:[]).all<any>()).results;
   for(const fact of facts)transitions.push({start:Math.floor(fact.received/b.windowMs)*b.windowMs,end:Math.floor(fact.received/b.windowMs)*b.windowMs+b.windowMs,issue:fact.issue,count:1,reason:fact.kind,fired:true} as any);
  }
  const named=(await s(env.DB,`SELECT i.id,i.title,${primaryShortIdSql('i')} short_id FROM issues i WHERE i.project=? AND i.id IN (SELECT value FROM json_each(?))`,project,JSON.stringify([...new Set([...transitions,...decisions].map(row=>row.issue))])).all<any>()).results;

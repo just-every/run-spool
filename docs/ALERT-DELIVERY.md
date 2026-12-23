@@ -4,6 +4,29 @@ Open **Alerts → Rules** to test any configured email or signed-webhook destina
 
 **Delivery log** keeps transport acceptance separate from recipient state. Email says accepted by provider and, until a signed recipient event arrives, no recipient delivery event yet. The timeline preserves processed, delivered, deferred, bounce, dropped and spamreport; the visible states include delivered, deferred, bounced, dropped and complained. A signed fixture is labelled fixture. A webhook records its observed HTTP status and that the signature header was sent. It never claims that the receiver verified that signature. Slack/Teams message identifiers and PagerDuty/Oncall incident lifecycle inherit ALERT-003 through ALERT-002 before those adapters ship.
 
+## Page the person on call
+
+An error at night can wake someone. Spool offers the page to [Oncall](https://github.com/just-every/run-oncall), and Oncall decides whom it reaches.
+
+1. In Oncall, open **Integrations** and add an Events API source for the service that should page. Copy its address and private key.
+2. In Spool, open **Alerts → Rules → Manage destinations and rules** and fill in **Connect Oncall**: a name, the event address (`https://your-oncall/api/ingress/SOURCE`), the service ID, the environment and the private key.
+3. Choose **Test**. Oncall receives an event whose title starts with TEST, at the lowest severity, and it closes again at once. Choose **Review passing test**.
+4. Under **Create rule**, choose the Oncall destination. Spool fills in a first proposal: new, returned and reactivated errors, once they have hit 3 different people within 24 hours. Change it as you like, choose **Preview rule**, then **Create rule**.
+
+Your agent can do the same: see [the agent door](AGENT-DOOR.md#page-the-person-on-call).
+
+What to expect:
+
+- The page names the error, the project and how many people it has hit, and links to the issue. It is sent as critical. The link needs an installation with an HTTPS address.
+- One open error is one page, however often it happens and however many rules match. Once it was resolved or ignored, a return is a new page.
+- Resolving or ignoring the error in Spool closes its alert in Oncall, normally within a minute or two. Closing the alert in Oncall leaves the error open in Spool, and that error does not page again until it was closed in Spool and has returned.
+- If Oncall does not take a page, Spool offers it again after 1, 1, 2 and 5 minutes, then every 10 minutes for a day and every hour for the rest of a week. It stops when the error is closed. The project's owner gets one mail for that error: about a minute after an unanswered page, or at once when Oncall refuses it.
+- Quiet hours, snoozes and maintenance hold pages like every other alert. Leave quiet hours off if errors must wake someone.
+- A people condition needs events that name their user. The preview refuses the rule if none does. An error that had already hit that many people when the rule was saved pages only after it returns.
+- Project metrics cannot page, and Oncall cannot be the alternate destination under **Needs attention**.
+
+To replace the key, choose **Edit** and enter the new one, then test again. Rules stay on. Changing the address, service or environment turns the rules off until the new connection is tested. Before removing a destination, close its open alerts: Spool can no longer close them afterwards.
+
 ## Connect SendGrid delivery events
 
 Create a separate Event Webhook using [SendGrid's multiple-webhooks API](https://www.twilio.com/docs/sendgrid/api-reference/webhooks/create-an-event-webhook), targeting `https://<your-origin>/api/alert-events/sendgrid/<project-id>`. Select processed, delivered, deferred, bounce, dropped and spam_report. Enable signature verification for that webhook ID through [the signed-webhook endpoint](https://www.twilio.com/docs/sendgrid/api-reference/webhooks/toggle-signature-verification-for-an-event-webhook). Keep other account webhooks unchanged. Install its returned public key as `SENDGRID_EVENT_PUBLIC_KEY`, an optional server binding (with `rer deploy --set-secret SENDGRID_EVENT_PUBLIC_KEY --environment <environment>` and the value in a private env file/environment). Use a separate webhook for each project path. Multiple projects may use the same public key if their provider configuration shares it.

@@ -12,6 +12,8 @@ import type { AlertEnvironment, ImmediateAlertWork, Intent, MailExpansionIntent,
 // Webhook delivery loads its service, the agent door and Slack only when a project has webhook work.
 type WebhookService=ReturnType<typeof webhookService>;
 const webhookServiceFor=(env:AlertEnvironment,project:string,now:()=>number)=>{let service:Promise<WebhookService>|undefined;return ()=>service??=import('./webhook.server').then(m=>m.webhookService(env,project,now));};
+const oncallPages=()=>import('./oncall-pages.server');
+const webhookEnvelope=(intent:Intent)=>({id:intent.id,tenant:namespace(intent.project),destinationId:intent.destination,event:intent.event,protocol:'webhook',body:intent.body});
 // Expansion is idempotent: mail jobs and webhook deliveries are keyed by the intent id, and every send first takes a
 // durable claim, so the scheduled run and the dispatch after ingest can both reach the same intent without a second send.
 async function expandWebhook(env:AlertEnvironment,service:()=>Promise<WebhookService>,intent:Intent) {
@@ -20,8 +22,17 @@ async function expandWebhook(env:AlertEnvironment,service:()=>Promise<WebhookSer
   // An intent routed before a scrubber change is delivered with today's scrub.
   const body=alertBody(intent.body)!;
   if(body!==intent.body){await s(env.DB,'UPDATE alert_intents SET body=? WHERE id=? AND body=?',body,intent.id,intent.body).run();intent.body=body;}
-  if((await findDestination(env,intent.project,intent.destination,'webhook')).kind==='slack')await s(env.DB,'INSERT INTO slack_delivery_meta(project,delivery_id,message_id) VALUES(?,?,NULL) ON CONFLICT(delivery_id) DO NOTHING',intent.project,intent.id).run();
-  await (await service()).enqueue({id:intent.id,tenant:namespace(intent.project),destinationId:intent.destination,event:intent.event,protocol:'webhook',body:intent.body});
+  const destination=await findDestination(env,intent.project,intent.destination,'webhook');
+  if(destination.kind==='oncall'){
+   const {pageBody,watchPage}=await oncallPages(),page=await pageBody(env,intent,destination);
+   if(!page){await s(env.DB,"UPDATE alert_intents SET state='cancelled',code='issue_closed' WHERE id=? AND expanded=0 AND state IN ('pending','blocked')",intent.id).run();return 'cancelled';}
+   if(page!==intent.body){await s(env.DB,"UPDATE alert_intents SET body=? WHERE id=? AND expanded=0 AND state IN ('pending','blocked') AND body=?",page,intent.id,intent.body).run();intent.body=page;}
+   await (await service()).enqueue(webhookEnvelope(intent));
+   await env.DB.batch(watchPage(env.DB,intent));
+   return 'queued';
+  }
+  if(destination.kind==='slack')await s(env.DB,'INSERT INTO slack_delivery_meta(project,delivery_id,message_id) VALUES(?,?,NULL) ON CONFLICT(delivery_id) DO NOTHING',intent.project,intent.id).run();
+  await (await service()).enqueue(webhookEnvelope(intent));
   await s(env.DB,`UPDATE alert_intents SET expanded=1,state='queued',code=NULL WHERE id=? AND state IN ('pending','blocked')`,intent.id).run();
   return 'queued';
  } catch(error) {
@@ -160,13 +171,14 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
  if(due.transactions)await s(metered.DB,'DELETE FROM sentry_transactions WHERE received<?',Math.floor(scheduledTime/60000)*60000-30*86400000).run();
  // A newly activated metric has no state and is evaluated in this minute.
  const metricsChanged=(due.metrics||due.importedRules)&&await (await import('./metrics')).evaluateMetrics(metered,scheduledTime);
- const newAlerts=spikesChanged||metricsChanged;
+ const peopleRouted=due.people&&await (await oncallPages()).routePeople(metered,now(),()=>fits('people',1));
+ const newAlerts=spikesChanged||metricsChanged||peopleRouted;
  // What this releases is sent by the next minute's run.
  const released=due.releaseQuiet&&await releaseQuietHours(metered,scheduledTime,()=>fits('release',releaseCalls));
  if(due.hold||newAlerts&&due.holdsConfigured)await holdAlerts(metered,scheduledTime);
  const dispatch=due.expand||due.webhooks||newAlerts;
  const projects=dispatch?(await s(metered.DB,`SELECT project FROM (SELECT DISTINCT project FROM alert_intents INDEXED BY alert_intents_unexpanded WHERE expanded=0 AND state IN ('pending','blocked') UNION SELECT DISTINCT project FROM alert_mail_jobs INDEXED BY alert_mail_jobs_active WHERE state IN ('queued','sending') UNION SELECT DISTINCT substr(namespace,7) project FROM integration_deliveries WHERE state IN ('queued','sending')) ORDER BY CASE WHEN project>? THEN 0 ELSE 1 END,project LIMIT 20`,due.last_project).all<{project:string}>()).results:[];
- let expandedMail=false,deliveryChanged=false;
+ let expandedMail=false,deliveryChanged=!!due.oncall&&await (await oncallPages()).withdrawPages(metered,now()),webhooksSent=0;
  // A project left unvisited keeps its place: the scheduler's project cursor moves only past finished projects.
  for(const {project} of projects) {
   if(!fits('project',projectCalls))break;
@@ -189,8 +201,15 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
    await (await service()).dispatch(delivery.id);sent++;
   }
   if(sent)deliveryChanged=true;
+  webhooksSent+=sent;
   if(sent<webhooks.length)break;
   if(!mailOnly||due.webhooks)await advanceProject(metered.DB,project).run();
+ }
+ if(due.oncall){
+  const pages=await oncallPages();
+  // A page that is waiting goes first. One webhook and one settlement together would pass the free plan's calls.
+  if(!webhooksSent)await pages.settlePage(metered,now());
+  await pages.tellOwner(metered,now());
  }
  if(due.mail||expandedMail)remote+=await work.deliverMail(now(),Math.max(deliveryCalls-1,left()-1));
  const changed=!!(due.history||due.recoverMail||due.providerEvents||due.hold||due.mail||deliveryChanged||released||newAlerts);

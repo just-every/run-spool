@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { AlertRules } from './AlertRules';
 import { MissedReturns } from './MissedReturns';
 import { AlertDestinations } from './AlertDestinations';
+import { OncallDestinations } from './OncallDestinations';
 import { AlertDeliveries } from './AlertDeliveries';
 import { alertApi, date, status } from './client';
 import { useDraft } from '../workbench/shared';
@@ -35,12 +36,13 @@ export function Alerts({project,onIssue,mailSuppressed=false}:{project:string;on
  <details className="alert-rule-management">
   <summary>Manage destinations and rules</summary>
   <AlertDestinations key={project+'-destinations'} project={project} rows={data.destinations.rows} configuration={data.destinations.configuration} refresh={refresh} onReviewed={destinationReviewed}/>
+  <OncallDestinations key={project+'-oncall'} project={project} rows={data.destinations.rows} refresh={refresh} onReviewed={destinationReviewed}/>
   <AlertRules key={project} project={project} rules={data.rules} destinations={data.destinations.rows} refresh={refresh}/>
  </details>
  <EmailAlert key={project+'-email'} project={project} refresh={refresh} tested={data.destinations.rows.find((row:any)=>row.channel==='mail'&&row.recipient&&row.test?.state==='passing'&&!row.test.reviewed_at&&!data.rules.some((rule:any)=>rule.destination===row.id))}/>
  </>}
  {tab==='controls'&&<AlertControls key={project} project={project} feed={data.feed} rules={data.rules} destinations={data.destinations.rows.filter((d:any)=>d.kind!=='target')}/>}
- {tab==='attention'&&<NeedsAttention onControls={()=>setTab('controls')} key={project} project={project} destinations={data.destinations.rows.filter((d:any)=>d.kind!=='target')}/>}
+ {tab==='attention'&&<NeedsAttention onControls={()=>setTab('controls')} key={project} project={project} destinations={data.destinations.rows.filter((d:any)=>d.kind!=='target'&&d.kind!=='oncall')}/>}
  {tab==='deliveries'&&<AlertDeliveries key={project} project={project} rows={data.deliveries} refresh={refresh}/>}
  </>}
  </div>;

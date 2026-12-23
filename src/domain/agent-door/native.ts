@@ -21,6 +21,16 @@ const setupHelp:Record<string,string>={
  key_conflict:'This key is already on record for another use or has been retired. Generate a new random key.',
 };
 const e=(value:unknown)=>encodeURIComponent(String(value));
+/** An agent names the conditions it means to change. What a rule already filters on stays, so turning
+ * one off and on again cannot make it alert on more. */
+async function ruleConditions(env:Bindings,a:Args) {
+ const row=a.id?await env.DB.prepare('SELECT config FROM alert_rule_configs WHERE project=? AND rule_id=?').bind(a.project,a.id).first<{config:string}>():null;
+ const saved=row?JSON.parse(row.config):undefined;
+ if(!a.conditions||saved?.metric==='aggregate')return saved;
+ const {minUsers,environment,level}=a.conditions,{minUsers:_minUsers,...kept}=saved??{metric:'count',filters:{},tagKeys:[]};
+ const {environment:_environment,level:_level,levelMatch:_levelMatch,...filters}=kept.filters;
+ return {...kept,filters:{...filters,...environment===undefined?{}:{environment},...level===undefined?{}:{level,levelMatch:'gte'}},...minUsers===undefined?{}:{minUsers}};
+}
 export function nativePath(route:string,a:Args) {
  const p=`/api/projects/${e(a.project)}`;
  switch(route){
@@ -54,8 +64,9 @@ export function nativePath(route:string,a:Args) {
  case 'issue-search':case 'issue-export':case 'occurrence-export':case 'occurrences':case 'feedback-reports':case 'release-health':return `${p}/${route}`;
  case 'affected-users':return a.from===undefined?`${p}/issues/${e(a.issue)}/affected-users`:`${p}/issue-search`;
  case 'notifications':return `${p}/alerts`;
- case 'destinations':return `${p}/alerting/destinations`;
- case 'alerts':return `${p}/alerting/rules`;
+ case 'destinations':case 'oncall-destination':return `${p}/alerting/destinations`;
+ case 'alert-review':return `${p}/alerting/destinations/${e(a.id)}/review`;
+ case 'alerts':case 'alert-create':return `${p}/alerting/rules`;
  case 'alert-preview':return `${p}/alerting/rules/preview`;
  case 'alert':return `${p}/alerting/rules/${e(a.id)}`;
  case 'alert-test':return `${p}/alerting/destinations/${e(a.id)}/test`;
@@ -116,7 +127,9 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
   body.resolution=a.resolution.mode;
   body.release=a.resolution.release;
  }
- if(route==='alert-preview')body.ruleId=a.id;
+ if(route==='alert-preview'&&a.id)body.ruleId=a.id;
+ if(['alert-preview','alert-create','alert'].includes(route)){const config=await ruleConditions(env,a);delete body.conditions;if(config)body.config=config;}
+ if(route==='oncall-destination')Object.assign(body,{kind:'oncall',generateKey:true});
  if(route==='fix-advance'){const row=await env.DB.prepare('SELECT revision FROM fix_workflows WHERE project=? AND id=?').bind(a.project,a.id).first<{revision:number}>();if(!row)throw new ToolRefusal('not_found');body.revision=row.revision;}
  if(route==='project-origins'&&method!=='GET'){body.origin=a.website;delete body.website;}
  if(route==='projects'&&method==='POST')body.id=crypto.randomUUID();
@@ -135,7 +148,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
   auditLabelStatements(env.DB,{kind:actorKind,authority:ctx.agent?.id??ctx.person.id,owner:ctx.person.id,project:a.project}),
   auditLabelStatements(env.DB,binding),
  ])).flat();
- const nativeEnv=ctx.agent&&method!=='GET'&&['alert','followup','retention'].includes(route)?{...env,DB:standingDatabase(env.DB,route,a,ctx as ToolContext)}:env;
+ const nativeEnv=ctx.agent&&method!=='GET'&&['alert','alert-create','followup','retention'].includes(route)?{...env,DB:standingDatabase(env.DB,route,a,ctx as ToolContext)}:env;
  const work=async([,actorLookup,,subjectLookup]:D1Result[])=>runAuditScope({
   actor:{kind:actorKind,label:auditLabelFromLookup(actorLookup)},action:door?.action??'private.action',
   subject:{kind:subjectKind,label:auditLabelFromLookup(subjectLookup)},projectLabel:null,

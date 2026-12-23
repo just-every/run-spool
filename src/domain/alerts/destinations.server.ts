@@ -7,8 +7,10 @@ import { identity, scrub } from '../privacy';
 import { validateDestination } from '../../modules/integrations/core/destination';
 import { hmac } from '../../modules/integrations/core/crypto';
 import type { AlertEnvironment, Intent } from './types';
+import type { OncallDestination } from './oncall-destinations.server';
+import { isOncall } from './oncall';
 import { statement as s } from './types';
-export type Destination = TargetDestination | {id:string;project:string;label:string;channel:'mail'|'webhook';kind?:'slack';token?:string;channelId?:string;url?:string;key?:string;recipient?:string;editable?:boolean; followsOwner?:boolean};
+export type Destination = TargetDestination | OncallDestination | {id:string;project:string;label:string;channel:'mail'|'webhook';kind?:'slack';token?:string;channelId?:string;url?:string;key?:string;recipient?:string;editable?:boolean; followsOwner?:boolean};
 const label=/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$/;
 export function keyBytes(value?:string) {
  if(!value || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value))throw new Error('destination_configuration');
@@ -74,7 +76,8 @@ export async function authorizedMailDestinations(env:AlertEnvironment,deliveries
 
 export async function findDestination(env:AlertEnvironment,project:string,id:string,channel:string) {
  if(channel==='mail')return findMailDestination(env,project,id);
- // Slack destinations load their owner-authority graph only for a webhook lookup.
+ // Slack and Oncall destinations load their owner-authority graph only for a webhook lookup.
+ if(channel==='webhook'&&isOncall(id)){const oncall=await (await import('./oncall-destinations.server')).savedOncall(env,project,id);if(!oncall)throw new Error('destination_unconfigured');return oncall;}
  const slack=channel==='webhook'?await (await import('./slack-destinations.server')).savedSlack(env,project,id):null;
  return slack??configuredDestination(env,project,id,channel);
 }
@@ -101,27 +104,27 @@ export async function destinationChoices(env:AlertEnvironment,project:string) {
   if(env.MAIL_PROVIDER==='development')mailConfigured=env.RER_DEMO==='1'||localDevelopmentEnabled(env);
   else {validateConfig(productionMailConfig(env));mailConfigured=true;}
  }catch{}
- const db=env.DB;
+ const db=env.DB,{oncallColumns,oncallDestination}=await import('./oncall-destinations.server');
  const [saved,slack,targets,testResults]=await db.batch([
   s(db,`SELECT id,label,${savedRecipient} recipient FROM alert_destinations d WHERE project=? ORDER BY created,id`,project),
-  s(db,'SELECT id,label,channel_id channelId FROM slack_destinations WHERE project=? ORDER BY created,id',project),
+  s(db,`SELECT ${oncallColumns} FROM slack_destinations WHERE project=? ORDER BY created,id`,project),
   targetChoicesStatement(db,project),
   s(db,'SELECT * FROM alert_destination_tests WHERE project=?',project),
  ]) as [
   D1Result<{id:string;label:string;recipient:string}>,
-  D1Result<{id:string;label:string;channelId:string}>,
+  D1Result<Parameters<typeof oncallDestination>[0]>,
   D1Result<TargetDestinationRow>,
   D1Result<DestinationTest>,
  ];
  const rows:Destination[]=[
   ...targets.results.map(targetDestination),
-  ...slack.results.map(d=>({...d,project,kind:'slack' as const,channel:'webhook' as const,editable:true})),
+  ...slack.results.map((d):Destination=>isOncall(d.id)?oncallDestination(d):{id:d.id,label:d.label,channelId:d.source,project,kind:'slack',channel:'webhook',editable:true}),
   ...destinations(env).filter(d=>d.project===project),
   ...saved.results.map(d=>({...d,project,channel:'mail' as const,editable:true})),
  ];
  const tests=testResults.results;
  const {savedSlack}=await import('./slack-destinations.server');
- return Promise.all(rows.map(async d=>{const privateDestination=d.kind==='slack'?await savedSlack(env,project,d.id):d;const fingerprint=hashConfigured?await destinationFingerprint(env,privateDestination!):null;return ({id:d.id,label:d.label,channel:d.channel,editable:!!d.editable,...(d.kind==='target'?{kind:'target',targetType:d.targetType,target:d.target,fallthrough:d.fallthrough}:d.kind==='slack'?{kind:'slack',channelId:d.channelId,tokenSaved:true}:d.editable?{recipient:d.recipient}:{}),test:tests.find(t=>t.destination===d.id&&t.fingerprint===fingerprint)??null,configured:hashConfigured&&(d.channel==='webhook'?!!env.INTEGRATION_EGRESS:mailConfigured)}); }));
+ return Promise.all(rows.map(async d=>{const privateDestination=d.kind==='slack'?await savedSlack(env,project,d.id):d;const fingerprint=hashConfigured?await destinationFingerprint(env,privateDestination!):null;return ({id:d.id,label:d.label,channel:d.channel,editable:!!d.editable,...(d.kind==='target'?{kind:'target',targetType:d.targetType,target:d.target,fallthrough:d.fallthrough}:d.kind==='oncall'?{kind:'oncall',endpoint:d.endpoint,service:d.service,environment:d.environment,tokenSaved:true}:d.kind==='slack'?{kind:'slack',channelId:d.channelId,tokenSaved:true}:d.editable?{recipient:d.recipient}:{}),test:tests.find(t=>t.destination===d.id&&t.fingerprint===fingerprint)??null,configured:hashConfigured&&(d.kind==='oncall'||(d.channel==='webhook'?!!env.INTEGRATION_EGRESS:mailConfigured))}); }));
 }
 
-export const destinationFingerprint = (env:AlertEnvironment,d:Destination) => destinationHash(env,JSON.stringify(d.kind==='target'?['target',d.targetType,d.target,d.fallthrough,env.MAIL_PROVIDER??null,env.MAIL_FROM??null]:d.kind==='slack'?['slack',d.channelId,d.token]:[d.channel,d.recipient??d.url,d.key??null,env.MAIL_PROVIDER??null,env.MAIL_FROM??null]));
+export const destinationFingerprint = (env:AlertEnvironment,d:Destination) => destinationHash(env,JSON.stringify(d.kind==='target'?['target',d.targetType,d.target,d.fallthrough,env.MAIL_PROVIDER??null,env.MAIL_FROM??null]:d.kind==='slack'?['slack',d.channelId,d.token]:d.kind==='oncall'?['oncall',d.endpoint,d.service,d.environment,d.key]:[d.channel,d.recipient??d.url,d.key??null,env.MAIL_PROVIDER??null,env.MAIL_FROM??null]));

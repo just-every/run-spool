@@ -4,7 +4,7 @@ import { Field } from '../workbench/shared';
 import { alertApi } from './client';
 
 export function AlertDestinations({project,rows,configuration,refresh,onReviewed}:{project:string;rows:any[];configuration:string;refresh:()=>void;onReviewed:(destination:string,testId:string,reviewedAt:number)=>void}) {
- rows=rows.filter(row=>row.kind!=='slack');
+ rows=rows.filter(row=>row.kind!=='slack'&&row.kind!=='oncall');
  const [editing,setEditing]=useState<string|null>(null),[label,setLabel]=useState(''),[recipient,setRecipient]=useState('');
  const [target,setTarget]=useState<NotifyDraft>(initialTarget);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');

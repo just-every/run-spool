@@ -79,6 +79,20 @@ Under a company policy that decides by effect, creating and connecting a project
 
 Call `spool.credentials.create` with `project`, `kind` (`ingest` or `deploy`), `keySha256` and an optional `name`. Generate a random 32-byte key in private configuration and send only the SHA-256 of its lowercase hex text. Spool never sees or returns the key. The tool uses the `spool:projects` scope and the company's policy for access and security changes. The sponsor must be able to manage that project's keys. Repeating the call with the same key changes nothing. A revoked key cannot be added again. Agent keys still need a person in Settings.
 
+### Page the person on call
+
+An error can wake the person on call through the company's Oncall. You need the `oncall` tools of that installation too, a service there with someone on its rota, and the company's policy or a person's yes for the security and access changes below. No key passes through you: Spool makes it, keeps it and gives you only its fingerprint.
+
+1. Choose a source ID for Oncall, such as `spool-web-app`. Its event address is `https://YOUR-ONCALL/api/ingress/spool-web-app`.
+2. Call `spool.alerts.connect_oncall` with `project`, `label`, that address as `endpoint`, and Oncall's `service` ID and `environment`. The answer has the destination's `id` and `keySha256`.
+3. Call `oncall.integrations.create_source` with the same `id`, `service` and environment, `credential: {"sha256": keySha256}` and `revision: 0`. Its answer repeats the event address: check that it is the one you gave Spool.
+4. Call `spool.alerts.test` with the destination's `id`. Oncall receives a TEST event that pages nobody and closes at once. When it passes, call `spool.alerts.review_test` with that `id` and the test's `id` as `testId`.
+5. Propose a rule to the owner before you turn it on. A good first one is `kinds: ["new_issue", "regression", "reactivation"]` with `conditions: {"minUsers": 3}`: new and returning errors, once they hit three people. Send it to `spool.alerts.preview` with `channel: "webhook"`, `windowMs: 300000` and `threshold: 2`, then to `spool.alerts.create` with the returned `token` as `previewToken`.
+
+One open error is one page. Resolving or ignoring it in Spool closes the alert in Oncall. If Oncall does not take a page, Spool keeps offering it and mails the owner. The project's quiet hours hold pages too, so ask the owner whether to keep them. If the preview refuses because no event names a user, send user IDs from the app first or leave `minUsers` out. [What to expect](ALERT-DELIVERY.md#page-the-person-on-call) has the details.
+
+To turn a rule off, read it with `spool.alerts.read` and send it whole to `spool.alerts.update` with `enabled: false`. Conditions you leave out stay as they are.
+
 ### From a new project to a checked fix
 
 1. Create or connect the project as above. In the app, use the installation's origin as `endpoint` with the project ID, ingest key, release and build. See [Connect your app](capture.md). An app with a Sentry SDK (Ruby, PHP, Java and others) takes a DSN instead: `spool.projects.list` gives it as `sentry_dsn`, and your ingest key goes in place of `INGEST_KEY`.

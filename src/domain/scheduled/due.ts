@@ -1,5 +1,6 @@
 import { holdable, quietRelease } from '../alerts/types';
 import { waitingForSession, waitingForUser } from '../alerts/import-state';
+import { pagesDue, peopleDue } from '../alerts/oncall-watch';
 import { suppressionEligible } from '../suppression/eligible';
 import { staleExportSql } from '../archive-sweep';
 
@@ -81,6 +82,8 @@ const stages = {
  webhooks: `EXISTS(SELECT 1 FROM integration_deliveries WHERE state='sending' AND claim_until<=?2) OR
   EXISTS(SELECT 1 FROM integration_deliveries d JOIN alert_intents i ON i.id=d.id AND d.namespace='spool.'||i.project
   WHERE i.state<>'snoozed' AND d.state='queued' AND d.next_at<=?2 AND d.attempts<d.max_attempts)`,
+ people: peopleDue('?1'),
+ oncall: pagesDue('?2'),
  mail: `EXISTS(SELECT 1 FROM alert_mail_jobs j JOIN alert_intents i ON i.id=j.id WHERE i.state<>'snoozed' AND j.state='queued' AND j.next_at<=?2)`,
  history: `EXISTS(SELECT 1 FROM alert_history_dirty)`,
  replay: `EXISTS(SELECT 1 FROM agent_door_calls WHERE expires_at<=?1)`,

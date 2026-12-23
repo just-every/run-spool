@@ -2,14 +2,15 @@ import { scrub } from '../privacy';
 // Sentry issue-rule operators: TaggedEventFilter eq/ne/co/nc/sw/ew/is/ns and LevelFilter eq/gte/lte.
 export const tagOps=['eq','ne','contains','not_contains','starts_with','ends_with','is_set','not_set'] as const;
 export type TagMatch=string|{op:typeof tagOps[number];value?:string};
-export type RuleConfig={metric:'count'|'users'|'session_percent'|'baseline';filters:{environment?:string;level?:string;levelMatch?:'eq'|'gte'|'lte';release?:string;tags?:Record<string,TagMatch>};tagKeys:string[];actionIntervalMinutes?:number};
+export type RuleConfig={metric:'count'|'users'|'session_percent'|'baseline';filters:{environment?:string;level?:string;levelMatch?:'eq'|'gte'|'lte';release?:string;tags?:Record<string,TagMatch>};tagKeys:string[];actionIntervalMinutes?:number;/** New, returning and reactivated issues wait until this many people are hit. */minUsers?:number};
 export const defaultConfig=():RuleConfig=>({metric:'count',filters:{},tagKeys:[]});
 // Spool stores the derived `handled` tag as "true"/"false"; Sentry rules say yes/no.
 const handledValue=(key:string,v:string)=>key==='handled'&&(v==='yes'||v==='no')?String(v==='yes'):v;
 export function ruleConfig(value:any):RuleConfig {
  if(value===undefined)return defaultConfig();
- if(!value||typeof value!=='object'||Object.keys(value).filter(k=>k!=='actionIntervalMinutes').sort().join()!=='filters,metric,tagKeys'||!['count','users','session_percent','baseline'].includes(value.metric)||!Array.isArray(value.tagKeys)||value.tagKeys.length>20)throw new Error('Invalid rule configuration');
+ if(!value||typeof value!=='object'||Object.keys(value).filter(k=>!['actionIntervalMinutes','minUsers'].includes(k)).sort().join()!=='filters,metric,tagKeys'||!['count','users','session_percent','baseline'].includes(value.metric)||!Array.isArray(value.tagKeys)||value.tagKeys.length>20)throw new Error('Invalid rule configuration');
  const interval=value.actionIntervalMinutes;if(interval!==undefined&&(!Number.isSafeInteger(interval)||interval<1||interval>43200))throw new Error('Action interval must be 1 to 43200 minutes');
+ const minUsers=value.minUsers;if(minUsers!==undefined&&(!Number.isSafeInteger(minUsers)||minUsers<2||minUsers>1000))throw new Error('Wait for 2 to 1000 people');
  const safe=(v:any,max=200)=>typeof v==='string'&&v.length<=max&&!/[\x00-\x1f\x7f]/.test(v)&&scrub(v)===v;
  if(value.tagKeys.some((k:any)=>!safe(k,100)||!k)||new Set(value.tagKeys).size!==value.tagKeys.length)throw new Error('Choose at most twenty approved tag keys');
  const f=value.filters;if(!f||typeof f!=='object'||Array.isArray(f)||Object.keys(f).some(k=>!['environment','level','levelMatch','release','tags'].includes(k)))throw new Error('Invalid rule filters');
@@ -25,7 +26,7 @@ export function ruleConfig(value:any):RuleConfig {
  if(f.tags!==undefined&&(!f.tags||typeof f.tags!=='object'||Array.isArray(f.tags)||Object.keys(f.tags).some(k=>!value.tagKeys.includes(k))))throw new Error('Tag filters require an owner-approved key');
  const tags=f.tags===undefined?undefined:Object.fromEntries(Object.entries(f.tags).map(([k,v])=>[k,match(k,v)]));
  if(value.metric==='session_percent'&&(f.level!==undefined||Object.keys(f.tags??{}).length))throw new Error('Sessions have no event severity or tag attribution; choose environment and release filters');
- return {metric:value.metric,filters:tags?{...f,tags}:f,tagKeys:[...value.tagKeys].sort(),...interval!==undefined?{actionIntervalMinutes:interval}:{}};
+ return {metric:value.metric,filters:tags?{...f,tags}:f,tagKeys:[...value.tagKeys].sort(),...interval!==undefined?{actionIntervalMinutes:interval}:{},...minUsers!==undefined?{minUsers}:{}};
 }
 // Sentry's exported numeric levels also drive the native severity comparison.
 const infoLevel = 20;

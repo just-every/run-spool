@@ -27,7 +27,7 @@ const firstUnsuppressedAlert = `NOT EXISTS(SELECT 1 FROM alerts previous WHERE p
  AND (${captureFact('capture_history_started', 'i.id')} OR NOT ${retentionGap('gap.created')})
 ${noOtherCapture('e.id=? AND e.occurrence=?', 'e.historical=0')}`;
 const environmentFilter = `json_extract(${configSql},'$.filters.environment')`;
-const ruleMatches = (event: string) => `(${environmentFilter} IS NULL OR ${event}.environment=${environmentFilter}) AND (json_extract(${configSql},'$.filters.release') IS NULL OR ${event}.release=json_extract(${configSql},'$.filters.release')) AND ${levelTagSql(configSql, event)}`;
+export const ruleMatches = (event: string) => `(${environmentFilter} IS NULL OR ${event}.environment=${environmentFilter}) AND (json_extract(${configSql},'$.filters.release') IS NULL OR ${event}.release=json_extract(${configSql},'$.filters.release')) AND ${levelTagSql(configSql, event)}`;
 // A known issue's first capture in the environment a rule names is new to that rule.
 // Only retained captures prove it: once retention has reached the issue's lifetime,
 // or an import already held the error, it is never called new again.
@@ -49,6 +49,8 @@ export function routeStatements(db:D1Database,alertId:string,time:number,onlyRul
  FROM alerts a JOIN alert_rules r ON r.project=a.project
  WHERE a.id=? AND r.enabled=1 AND NOT (r.revision=1 AND substr(r.id,1,?)=? AND r.destination=?) AND a.payload IS NOT NULL AND (a.kind NOT IN ('spike','metric') OR json_extract(a.payload,'$.rule.revision')=r.revision) AND EXISTS(SELECT 1 FROM json_each(r.kinds) WHERE value=a.kind)
  ${onlyRule?'AND r.id=?':''} ${trigger?`AND EXISTS(SELECT 1 FROM events e WHERE e.project=a.project AND e.id=? AND e.occurrence=? AND ${ruleMatches('e')})
+ -- One capture never settles how many people an error hits; the minute run routes these rules.
+ AND json_extract(${configSql},'$.minUsers') IS NULL
  AND (a.kind<>'new_issue' OR ${environmentFilter} IS NOT NULL OR NOT EXISTS(SELECT 1 FROM issues i WHERE i.id=a.issue AND ${captureFact('capture_unsuppressed', 'i.id')}))`:''}
  AND (a.kind='metric' OR COALESCE(json_extract(${configSql},'$.actionIntervalMinutes'),0)=0 OR NOT EXISTS(SELECT 1 FROM alert_intents previous JOIN alerts prior ON prior.id=previous.alert_id WHERE previous.project=a.project AND previous.rule_id=r.id AND prior.issue=a.issue AND previous.created>? - COALESCE(json_extract(${configSql},'$.actionIntervalMinutes'),0)*60000 AND previous.created<=? AND previous.alert_id<>a.id))
  ON CONFLICT(id) DO NOTHING`,time,alertId,importedAlertPrefix.length,importedAlertPrefix,localImportDestination,...(onlyRule?[onlyRule]:[]),...(trigger?[trigger.eventId,trigger.occurrence]:[]),time,time),

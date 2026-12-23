@@ -26,6 +26,7 @@ import { agentAddsReturns } from '../alerts/rules';
 import { configSql, type AlertEnvironment } from '../alerts/types';
 import { internalRecipient } from './people';
 import { websiteOrigin } from '../origins';
+import { isOncall, oncallConnection } from '../alerts/oncall';
 import { missingVariantStack } from '../proposals/input';
 import { needsOwnerAlert, projectAnswers } from '../first-project.server';
 
@@ -121,8 +122,11 @@ const toolHelp:Record<string,string>={
  'spool.deployments.read':'List which release and commit each environment has been recorded as running, and when. Use it to see whether a fix has gone out.',
  'spool.deployments.record':'Record that a registered release went live in an environment, with its commit and time. It deploys nothing. Register the release with spool.releases.record first.',
  'spool.alerts.read':'List alert rules with their conditions, destination, revision and whether they are on. misses_returns is true for a rule that tells of new errors but not of a fixed error that comes back: tell the owner, and offer to add it with spool.alerts.update. To see the alerts themselves use spool.notifications.read.',
- 'spool.alerts.destinations':'List where alerts can be sent: saved email, Slack and webhook destinations. Use an id from here as destination in spool.alerts.preview and spool.alerts.update.',
- 'spool.alerts.preview':'See which past events a changed rule would have alerted on. Nothing is saved or sent. To turn the rule on, pass the returned token to spool.alerts.update as previewToken, with exactly the same rule.',
+ 'spool.alerts.destinations':'List where alerts can be sent: saved email, Slack, Oncall and webhook destinations. Use an id from here as destination in spool.alerts.preview, spool.alerts.create and spool.alerts.update.',
+ 'spool.alerts.preview':'See which past events a new or changed rule would have alerted on. Nothing is saved or sent. To turn the rule on, pass the returned token as previewToken to spool.alerts.create or spool.alerts.update, with exactly the same rule.',
+ 'spool.alerts.create':'Add an alert rule. To have it on from the start, test and review its destination, then pass the token from spool.alerts.preview as previewToken. A rule that is on sends real messages, and one to Oncall can wake a person. For Oncall start with new_issue, regression and reactivation and conditions.minUsers, so one person\'s error wakes nobody.',
+ 'spool.alerts.review_test':'Accept the passing test of an Oncall destination, so rules can use it. Do it once spool.alerts.test says Oncall took the test for the service you meant. Mail and Slack tests need a person to look, in Settings.',
+ 'spool.alerts.connect_oncall':'Save where Spool pages the person on call: one source in the company\'s Oncall. Spool makes the private key, keeps it and returns only keySha256. Pass that as credential.sha256 to oncall.integrations.create_source, with the same source id, service and environment. Then use spool.alerts.test, spool.alerts.review_test, spool.alerts.preview and spool.alerts.create. Saving alone sends nothing.',
  'spool.alerts.update':'Change a rule, or turn it on or off. Filters that a person set on the rule, such as a severity, stay as they are; only a person can change them, under Alerts, Rules. Send the whole rule with its revision from spool.alerts.read, and the token from spool.alerts.preview as previewToken when turning it on. To add returns to a rule with misses_returns, send it unchanged with regression added to kinds: that needs no preview or test. Messages of a rule you change are sent under your connection and stop with it. A rule that is on sends real messages, so its destination needs a test (spool.alerts.test) that the owner has reviewed under Alerts, Rules; that also holds for the rule Spool made when the app was connected.',
  'spool.alerts.test':'Send one real test message to a saved destination, by its id from spool.alerts.destinations. Use it before relying on that destination.',
  'spool.followups.read':'List work that has waited too long, and the backup destination told about it. Look here for overdue issues, failed alerts and stalled fixes.',
@@ -171,6 +175,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    if(route==='connect')return {subject:'project-ingest:'+a.projectId,widens:true};
    if(route==='credential-create')return {subject:`project-${a.kind}:${a.project}`,widens:true};
    if(route==='project-origins')return {subject:'project-origin:'+a.project,widens:true};
+   if(route==='oncall-destination'||route==='alert-review')return {subject:'project-alerts:'+a.project,widens:true};
    if(route==='access-member'){
     const target=await member(env,String(a.id));
     const nativeOwner=await env.DB.prepare('SELECT id,email,role FROM oa_operators WHERE id=? OR lower(email)=lower(?)').bind(a.id,a.id).first<any>();
@@ -226,6 +231,16 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      try{websiteOrigin(a.website);}catch(error){throw new ToolRefusal('invalid_arguments',(error as Error).message,{field:'website',reason:(error as Error).message});}
      return [{class:'security',facts:{measure:1,setting:'allowed website'}}];
     }
+    if(route==='oncall-destination'){
+     if(!c.consent||localCredentialId(c.clientId))throw new ToolRefusal('not_found');
+     try{oncallConnection(a as any);}catch(error){throw new ToolRefusal('invalid_arguments',(error as Error).message,{field:'endpoint',reason:(error as Error).message});}
+     return [{class:'security',facts:{measure:1,setting:'Oncall destination'}}];
+    }
+    if(route==='alert-review'){
+     if(!c.consent||localCredentialId(c.clientId))throw new ToolRefusal('not_found');
+     if(!isOncall(String(a.id)))throw new ToolRefusal('invalid_arguments','A person reviews this test in Settings.',{field:'id',reason:'A person reviews this test in Settings.'});
+     return [{class:'security',facts:{measure:1,setting:'alert destination in use'}}];
+    }
     if(route==='proposals'&&!readOnly){
      const field=missingVariantStack(a.variants);
      if(field)throw new ToolRefusal('invalid_arguments','Missing required field',{field});
@@ -259,8 +274,9 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
       const saved=await findDestination(env as Bindings&AlertEnvironment,String(a.project),String(a.id),'mail');
       if(saved.recipient&&await internalRecipient(env,saved.recipient))return standard();
      }
-     return [{class:'external',facts:{measure:1,counterparty:'known',provider:destination.channel==='mail'?'email':('kind' in destination && destination.kind==='slack')?'slack':'signed webhook',step:'destination test'}}];
+     return [{class:'external',facts:{measure:1,counterparty:'known',provider:destination.channel==='mail'?'email':'kind' in destination&&['slack','oncall'].includes(destination.kind!)?destination.kind!:'signed webhook',step:'destination test'}}];
     }
+    if(route==='alert-create')return a.enabled?[{class:'live',facts:{measure:1,service:String(a.project)}}]:standard();
     if(route==='alert'){
      const prior=await env.DB.prepare('SELECT enabled FROM alert_rules WHERE project=? AND id=?').bind(a.project,a.id).first<any>();
      if(!prior)throw new ToolRefusal('not_found');
@@ -310,7 +326,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     const id=String((route==='fixes'||route==='fix-advance')?result.id??a.id??'':route==='issue-comment'?a.issue:result?.reproducer??result?.id??a.issue??a.id??a.name??'');
     const area=route==='proposals'?'grouping-proposals':['reproducer-run','reproducer-claim'].includes(route)?'reproducers':route==='repair-check'||route==='repair-fact'?'repairs':route==='fix-advance'?'fixes':['issue','issue-comment','issue-assignment','issue-priority'].includes(route)?'issues':route;
     const resource=route==='projects'&&!readOnly?`spool://projects/${encodeURIComponent(id)}`:a.project&&id&&(!readOnly||['issue','packet','proposal'].includes(route))&&['issues','repairs','reproducers','fixes','grouping-proposals','releases','deployments'].includes(area)?`spool://projects/${encodeURIComponent(String(a.project))}/${area}/${encodeURIComponent(id)}`:null;
-    if(!readOnly&&route==='alert')c.emit('alerts.changed',`spool://projects/${encodeURIComponent(String(a.project))}/alerts/${encodeURIComponent(String(a.id))}`);
+    if(!readOnly&&['alert','alert-create'].includes(route))c.emit('alerts.changed',`spool://projects/${encodeURIComponent(String(a.project))}/alerts/${encodeURIComponent(String(result.id))}`);
     if(!readOnly&&['retention','followup'].includes(route))c.emit(`${route}.changed`,`spool://projects/${encodeURIComponent(String(a.project))}/${route==='retention'?'retention-policy':'follow-up'}`);
     if(!readOnly&&route==='access-member')c.emit('people.changed',`spool://people/${encodeURIComponent(String(a.id))}`);
     if(route==='credential-create')c.emit('credentials.changed',`spool://credentials/${encodeURIComponent(id)}`);
@@ -388,10 +404,16 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='retention')summary.items=Object.entries(a.windows as object).map(([type,days])=>`${type}: ${days} days`);
    else if(route==='privacy')summary.items=erasureApprovalItems(c)??['Permanently erase the selected project',`Saved native plan ${String(a.planHash).slice(0,16)}`];
    else if(route==='erasure-resume')summary.items=['Continue one bounded step of the accepted native erasure','The scheduled run finishes it by itself; continuing reads its receipt and takes the next step now'];
-   else if(route==='alert'){
+   else if(route==='oncall-destination'){
+    const connection=oncallConnection(a as any);
+    summary.target={name:scrub(String(a.label))};
+    summary.items=[`Let alert rules of ${a.project} page people through Oncall at ${new URL(connection.endpoint).host}`,`Oncall source ${connection.source}, service ${connection.service}, environment ${connection.environment}`,'Spool makes and keeps the key; the agent sees only its fingerprint','Saving sends nothing'];
+   }
+   else if(route==='alert-review')summary.items=['Accept the passing TEST, so alert rules can page through this Oncall destination'];
+   else if(route==='alert'||route==='alert-create'){
     const to=(await destinationChoices(env as Bindings&AlertEnvironment,String(a.project))).find((row:any)=>row.id===a.destination)as any;
     if(to?.channel==='mail'){const {recipient}=await findDestination(env as Bindings&AlertEnvironment,String(a.project),to.id,'mail');if(recipient)summary.recipients=[recipient];}
-    summary.items=[`${a.enabled?'Switch on':'Switch off'} “${scrub(String(a.name))}” for ${await projectName(env,String(a.project))}`,`Goes to ${to?scrub(String(to.label)):a.destination}`,`Tells about ${(a.kinds as string[]).map(kind=>alertKinds[kind]??kind).join(', ')}`,...await ruleThreshold(env.DB,a),...await ruleLimits(env.DB,String(a.project),String(a.id)),...a.enabled?[standing('rule')]:[]];
+    summary.items=[`${a.enabled?'Switch on':route==='alert'?'Switch off':'Add, switched off,'} “${scrub(String(a.name))}” for ${await projectName(env,String(a.project))}`,`Goes to ${to?scrub(String(to.label)):a.destination}${to?.kind==='oncall'?', which pages the person on call':''}`,`Tells about ${(a.kinds as string[]).map(kind=>alertKinds[kind]??kind).join(', ')}`,...await ruleThreshold(env.DB,a),...route==='alert'?await ruleLimits(env.DB,String(a.project),String(a.id)):[],...a.enabled?[standing('rule')]:[]];
     if(a.enabled)summary.standing=true;
    }
    else if(route==='followup'){

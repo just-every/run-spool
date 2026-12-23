@@ -1,5 +1,6 @@
 import { metricConfig } from './metric-rules';
 import { ruleConfig } from './filters';
+import { isOncall } from './oncall';
 import { scrub } from '../privacy';
 import { alertKinds, configSql, statement as s, type AlertEnvironment, type Rule } from './types';
 import { localImportDestination } from './import-state';
@@ -37,6 +38,7 @@ export function ruleInput(input:unknown,env:AlertEnvironment,project:string,edit
  // Destination authority is checked asynchronously by the owner route.
  if(!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}$/.test(b.destination))throw new Error('Invalid destination identity');
  const metric=b.kinds.includes('metric');if(metric&&b.kinds.length!==1)throw new Error('Project metrics cannot be mixed with issue events');
+ if(metric&&isOncall(b.destination))throw new Error('Oncall pages are about errors. Send project metrics to mail or another destination');
  const config=metric?metricConfig(b.config):ruleConfig(b.config);if(config.metric==='session_percent'&&b.threshold>100)throw new Error('Session percent threshold must be at most 100');
  return {...b,config:JSON.stringify(config),kinds:JSON.stringify([...b.kinds].sort())};
 }

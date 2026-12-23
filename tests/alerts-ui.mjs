@@ -142,5 +142,6 @@ try {
  mock.timers.reset();
  await baselineUI(browser);
  await (await import('./slack-ui.mjs')).slackUI(browser,inbox);
+ await (await import('./oncall-ui.mjs')).oncallUI(browser,inbox);
  assert.deepEqual(errors,[]);console.log('ALERT-003 destination tests, delivery states, timezone digests and snoozing never hide loss. Alert browser journeys passed at 1440 and 390: persisted rule create/edit/reload, real feed/delivery/webhook state, project isolation and keyboard navigation.');
 }finally{mock.timers.reset();await browser?.close();await app?.close();await inbox.close();await rm(temp,{recursive:true,force:true});}

@@ -2,9 +2,10 @@ import type { NativeAuthority } from '../agent-door/native-authority';
 import { ownerBatch, type OwnerSession } from '../owner-authority';
 import { auditCommit } from '../audit/context';
 import { scrub } from '../privacy';
+import { isOncall, oncallRange } from './oncall';
 import { statement as s, type AlertEnvironment } from './types';
 export async function savedSlack(env:AlertEnvironment,project:string,id:string) {
- const row=await s(env.DB,'SELECT id,project,label,channel_id channelId,bot_token token FROM slack_destinations WHERE project=? AND id=?',project,id).first<any>();
+ const row=await s(env.DB,`SELECT id,project,label,channel_id channelId,bot_token token FROM slack_destinations WHERE project=? AND id=? AND NOT (${oncallRange('id')})`,project,id).first<any>();
  return row?{...row,kind:'slack' as const,channel:'webhook' as const,editable:true}:null;
 }
 export async function saveSlack(env:AlertEnvironment,session:NativeAuthority,project:string,previous:string|undefined,input:any) {
@@ -19,7 +20,7 @@ export async function saveSlack(env:AlertEnvironment,session:NativeAuthority,pro
  if(!result[previous?2:0].results.length)throw new Error('Slack destination changed; refresh');
  return {id,kind:'slack',tokenSaved:true};
 }
-function retireSlack(env:AlertEnvironment,project:string,previous:string,time:number,replacement?:string) {
+export function retireSlack(env:AlertEnvironment,project:string,previous:string,time:number,replacement?:string) {
  return [
   s(env.DB,"UPDATE alert_intents SET state='cancelled',code='rule_revised' WHERE project=? AND destination=? AND expanded=0 AND code IS NOT 'retention_removed'",project,previous),
   s(env.DB,`UPDATE alert_rules SET ${replacement?'destination=?,':''}enabled=0,revision=revision+1,updated=? WHERE project=? AND destination=?`,...replacement?[replacement]:[],time,project,previous),
@@ -28,8 +29,9 @@ function retireSlack(env:AlertEnvironment,project:string,previous:string,time:nu
   s(env.DB,'DELETE FROM alert_cursors WHERE project=? AND rule_id IN(SELECT id FROM alert_rules WHERE project=? AND destination=?)',project,project,replacement??previous),
  ];
 }
+/** Slack and Oncall credentials share one store, so both are revoked here. */
 export async function revokeSlack(env:AlertEnvironment,session:NativeAuthority,project:string,id:string) {
- if(!await savedSlack(env,project,id))throw new Error('Slack destination not found');
+ if(!await s(env.DB,'SELECT 1 FROM slack_destinations WHERE project=? AND id=?',project,id).first())throw new Error(isOncall(id)?'Oncall destination not found':'Slack destination not found');
  await ownerBatch(env.DB,session,[s(env.DB,"INSERT INTO spool_authority_guards(ok) SELECT CASE WHEN EXISTS(SELECT 1 FROM slack_destinations WHERE project=? AND id=?) THEN 1 ELSE 0 END",project,id),s(env.DB,'DELETE FROM slack_destinations WHERE project=? AND id=?',project,id),...retireSlack(env,project,id,Date.now()),auditCommit(env.DB)]);
  return {revoked:true};
 }

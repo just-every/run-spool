@@ -79,4 +79,4 @@ try{
 
 // [ALERT-002] Native Slack shares the same durable delivery and egress door.
 const slackDir=await mkdtemp(resolve(tmpdir(),'spool-slack-edge-')),slackMail=await mailbox(join(slackDir,'mail.sqlite'));
-try{await (await import('./slack-flow.mjs')).slackFlow(slackMail)}finally{await slackMail.close();await rm(slackDir,{recursive:true,force:true})}
+try{await (await import('./slack-flow.mjs')).slackFlow(slackMail);await (await import('./oncall-flow.mjs')).oncallFlow(slackMail)}finally{await slackMail.close();await rm(slackDir,{recursive:true,force:true})}

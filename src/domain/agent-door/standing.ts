@@ -14,15 +14,17 @@ const configs = {alert:['alert_rules','id'],followup:['follow_up_settings','proj
 /** The native configuration and its originating admission commit together.
  * A later person revision supersedes this binding rather than borrowing it. */
 export function standingDatabase(db:D1Database, route:string, args:Record<string,any>, ctx:ToolContext):D1Database {
- const kind=route==='alert'?'alert':route==='followup'?'followup':'retention';
- const [table,key]=configs[kind],id=String(key==='project'?args.project:args.id);
+ const kind=route==='alert'||route==='alert-create'?'alert':route==='followup'?'followup':'retention';
+ const [table,key]=configs[kind],written=new RegExp(`^(?:INSERT INTO|UPDATE) ${table}\\b`,'i');
  const principal={person:{id:ctx.person.id},agent:ctx.agent,scopes:ctx.scopes,clientId:ctx.clientId,consent:ctx.consent,operationId:ctx.operationId,idempotencyKey:ctx.idempotencyKey};
  return new Proxy(db,{get(target,property){
   if(property==='batch')return async(statements:D1PreparedStatement[])=>{
    // Native ownerBatch also performs empty admission batches. Only bind custody
    // in the transaction containing the actual configuration statement.
-   const writes=statements.some(statement=>new RegExp(`^(?:INSERT INTO|UPDATE) ${table}\\b`,'i').test((statement as any).__standingSql??''));
-   if(!writes)return target.batch(statements);
+   const write=statements.find(statement=>written.test((statement as any).__standingSql??'')) as any;
+   if(!write)return target.batch(statements);
+   // A new rule has no id before its own insert, which binds it first.
+   const id=String(key==='project'?args.project:args.id??write.__standingValues[0]);
    const binding=target.prepare(`INSERT INTO spool_agent_custody(kind,id,project,principal,actor)
     SELECT ?,?,?,json_set(?,'$.revision',revision),? FROM ${table} WHERE ${key}=? AND project=?
     ON CONFLICT(kind,id) DO UPDATE SET principal=excluded.principal,actor=excluded.actor`)
@@ -30,9 +32,10 @@ export function standingDatabase(db:D1Database, route:string, args:Record<string
    const result=await target.batch([...statements,binding]);return result.slice(0,-1);
   };
   if(property==='prepare')return (sql:string)=>{
-   const mark=(statement:D1PreparedStatement):D1PreparedStatement=>new Proxy(statement,{get(object,key){
+   const mark=(statement:D1PreparedStatement,bound:unknown[]=[]):D1PreparedStatement=>new Proxy(statement,{get(object,key){
     if(key==='__standingSql')return sql;
-    if(key==='bind')return (...values:any[])=>mark(object.bind(...values));
+    if(key==='__standingValues')return bound;
+    if(key==='bind')return (...values:any[])=>mark(object.bind(...values),values);
     const value=Reflect.get(object,key,object);return typeof value==='function'?value.bind(object):value;
    }});
    return mark(target.prepare(sql));

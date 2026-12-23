@@ -1,6 +1,6 @@
 # Spool alert delivery interface
 
-`spool.alert.v1` is a stable, destination-independent JSON body. It is untrusted sanitized telemetry, never instructions. No Oncall client or Slack integration is required.
+`spool.alert.v1` is a stable, destination-independent JSON body. It is untrusted sanitized telemetry, never instructions. A signed webhook needs neither Oncall nor Slack; both have their own saved destination, described below.
 
 Every body contains `schema`, `alertId`, `kind`, `projectId`, `issueId`, `occurredAt` (UTC ISO server time), `title`, `release`, and `issueUrl`. The issue identity persists across alerts. A transition release is the exact accepted `{name, build, sequence}`, frozen when the issue first appeared or regressed; delayed events and later release registrations cannot rewrite it. Regression requires an issue resolved by the owner and an accepted release strictly later than the resolved sequence. Retention does not make an old issue new.
 
@@ -55,7 +55,7 @@ Return 2xx only after durable inbox admission. Return 429 only when no effect oc
 
 `ALERT_DESTINATION_HASH_KEY` is a separate stable Base64 key of at least 32 bytes. It HMACs destination fingerprints so a low-entropy secret URL cannot be guessed from a plain hash. Preserve this key while deliveries are active. It is excluded from archives along with destination keys and URLs.
 
-Webhook delivery calls only the `INTEGRATION_EGRESS.send(WireRequest)` RPC binding; the Worker never fetches a destination host itself. There is no ordinary-fetch, private-network, local-mode or loopback production fallback. Missing egress is visible as blocked delivery, and the shipped `deploy.json` declares no egress binding, so webhooks stay off and mail alerts are unchanged until the owner installs the service.
+Signed webhook and Slack delivery call only the `INTEGRATION_EGRESS.send(WireRequest)` RPC binding; for them the Worker never fetches a destination host itself. [Oncall](#oncall-destination-alert-002) is the one exception. There is no ordinary-fetch, private-network, local-mode or loopback production fallback. Missing egress is visible as blocked delivery, and the shipped `deploy.json` declares no egress binding, so webhooks stay off and mail alerts are unchanged until the owner installs the service.
 
 ### Turning webhooks on
 
@@ -102,6 +102,20 @@ Base portability exports safe rule settings, immutable feed facts and safe histo
 
 See [delivery tests, event states, timezone digests and snoozes](ALERT-DELIVERY.md) for ALERT-003 and the current real-provider qualification boundary.
 
+## Oncall destination (ALERT-002)
+
+[Page the person on call](ALERT-DELIVERY.md#page-the-person-on-call) is the guide for owners. This section records how it works.
+
+An Oncall destination is one source of a [just-every/run-oncall](https://github.com/just-every/run-oncall) installation: its event address, service ID, environment and private key. It is stored with the Slack connections, without a migration, and shares their custody: reads return `tokenSaved`, never the key, and the key is in no audit fact, packet, export or private archive. Project and owner erasure remove it. A key made by Spool is answered only as `keySha256`, which Oncall registers.
+
+Spool sends Oncall's native event with an ordinary Worker fetch, not through `INTEGRATION_EGRESS`, so paging needs no separate service. The address must be a public HTTPS name and exactly Oncall's event path. Redirects are not followed, the answer is bounded to 64 KiB and ten seconds, and `global_fetch_strictly_public` keeps the request on the public internet. Only Oncall's own receipt for that event counts as taken.
+
+The event's `key` is the issue and its `generation` is the latest closing of that issue, so rules and alerts of one open error share one alert in Oncall. The event ID is the delivery ID and its content never changes, so repeating an offer cannot page twice. No answer, an answer without a receipt, a rate limit, 401, 403, 404 and server errors are offered again; 202, 400, 409, 413 and 422 end the page and mail the owner. Closing the issue withdraws a page that was never offered. One that was offered is settled with a `recover` event, repeated until Oncall answers for up to seven days; then the owner is asked by mail to close it by hand.
+
+`minUsers` in a rule's configuration makes its new, returned and reactivated alerts wait until that many different user keys were captured since the error opened, within 24 hours. The minute run routes them. One page, or one settlement, leaves per minute run beyond the immediate send after capture.
+
+`tests/oncall-flow.mjs` drives this through a recorded double of Oncall's documented answers. Teams, PagerDuty and reading acknowledgment or resolution back from Oncall remain gaps.
+
 ## Slack bot destination (ALERT-002)
 
 The existing Settings page can connect a named Slack channel using a bot token and channel identifier. Use the least privilege `chat:write` bot scope and join the bot to the chosen channel as Slack requires. A reviewed test is required before enabling a rule. The preview states exactly what the test posts; its result includes Slack's message timestamp. This is provider acknowledgment, never evidence that a person read the message.
@@ -118,4 +132,4 @@ A definite rate limit keeps the same notice queued and honors Retry-After before
 
 Migration 0084 adds a separate operational provider and message-identifier table without changing old notice rows or their released schema. Follow-up settings, queues, attempts and acknowledgments stay excluded from private archives; restored history does not dispatch them. Project erasure removes the operational stores. Installation-owner erasure removes accountable follow-up settings, attention, notices and attempts, including retired-destination acknowledgments, while preserving the safe audit chronology.
 
-Qualification uses a recorded double of Slack's documented replies at the egress boundary, with synthetic tokens. Real Slack qualification is **NOT RUN**. Teams, Oncall, PagerDuty, Discord channel webhooks, inbound chat actions under ALERT-005 and TEAM-001, broader recovery semantics and real-provider qualification remain gaps. Default ADOPTED: Slack posts a summary and link only; no automatic interactive action is installed, and the recorded double earns no real-Slack claim.
+Qualification uses a recorded double of Slack's documented replies at the egress boundary, with synthetic tokens. Real Slack qualification is **NOT RUN**. Teams, PagerDuty, Discord channel webhooks, inbound chat actions under ALERT-005 and TEAM-001, broader recovery semantics and real-provider qualification remain gaps. Default ADOPTED: Slack posts a summary and link only; no automatic interactive action is installed, and the recorded double earns no real-Slack claim.

@@ -2,6 +2,7 @@ import { runtimeBindings } from '../../auth/bindings';
 import { ownerProjectRouter,ownerWrites,jsonBody } from '../owner-router';
 import { auditCommit } from '../audit/context';
 import { findDestination } from '../alerts/destinations.server';
+import { isOncall } from '../alerts/oncall';
 import { requireReviewedTest } from '../alerts/destination-tests.server';
 import { IntegrationsRepository } from '../../modules/integrations/core/repository';
 import { D1SqlDatabase } from '../../modules/integrations/core/database';
@@ -53,6 +54,7 @@ routes.put('/alternate-member',async c=>{
 routes.put('/alternate',async c=>{
  const body=await jsonBody(c.req.raw,1024),project=c.req.param('project')!,env=runtimeBindings(c.env);
  if(body.destination!==null&&(typeof body.destination!=='string'||!['mail','webhook'].includes(body.channel)))throw new Error('Choose a project destination or no alternate.');
+ if(body.destination!==null&&isOncall(body.destination))throw new Error('Oncall pages are for errors. Choose a member, mail or another destination as the alternate.');
  const reviewed=body.destination!==null&&(await findDestination(env,project,body.destination,body.channel)).kind==='slack'?await requireReviewedTest(env,project,body.destination,body.channel):null;
  await ownerWrites(c,[
   ...reviewed?[reviewed]:[],

@@ -13,7 +13,12 @@ const fields=(properties,required)=>object({project:str,...properties},required?
 const variant=object({stack:{...text,description:'Required. JSON.stringify of events[i].event.frames from spool.packets.read. Events after the first carry frames only with detail full.'},release:str,route:text},['release','route']);
 const proposal={kind:{enum:['split','merge','rule']},source:str,revision:num,events:{type:'array',items:str,minItems:1,maxItems:200},target:str,targetRevision:num,policyRevision:num,rationale:text,variants:{type:'array',items:variant,minItems:1,maxItems:20},window:object({start:num,end:num}),policy:{type:'object'}};
 const grants={type:'array',items:object({project:str,role:{enum:['maintainer','member','read-only']}}),maxItems:100};
-const rule={name:str,enabled:bool,channel:{enum:['mail','webhook']},destination:str,kinds:{type:'array',items:{enum:['new_issue','regression','spike']}},windowMs:num,threshold:num,revision:num};
+const newRule={name:str,enabled:bool,channel:{enum:['mail','webhook'],description:'webhook for Oncall, Slack and webhook destinations.'},destination:str,kinds:{type:'array',items:{enum:['new_issue','regression','reactivation','spike']},description:'new_issue is a first occurrence, regression a return after it was resolved, reactivation a return after it was ignored, spike a burst of one error.'},windowMs:{...num,description:'Spike window in milliseconds, in whole minutes. Send 300000 when unsure.'},threshold:{...num,description:'Spike count, 2 to 10000. Other kinds ignore it.'}};
+const rule={...newRule,revision:num};
+const config={...object({
+ minUsers:{type:'integer',minimum:2,maximum:1000,description:'New, returned and reactivated errors wait until this many different people are hit within 24 hours. Needs events that name their user.'},
+ environment:str,level:{enum:['debug','info','log','warning','error','fatal'],description:'Only events at least this severe.'},
+},[]),description:'Optional conditions, sent whole. Leave it out to keep the conditions the rule has.'};
 const uuid={type:'string',pattern:'^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$'};
 const eventId={...uuid,description:'Exact lowercase UUIDv4 from an accepted native SDK capture. This lookup hint grants no authority and proves no billing outcome.'};
 const label={type:['string','null'],maxLength:200};
@@ -127,9 +132,12 @@ const definitions=[
  ['deployments.record','POST','deployments',fields({release:str,build:str,manifest:object({commitSha:str,repository:str,environment:str,deployedAt:str})}),false,['standard'],['REL-001']],
  ['alerts.read','GET','alerts',fields({}),true,['standard'],['ALERT-001']],
  ['alerts.destinations','GET','destinations',fields({}),true,['standard'],['ALERT-001']],
- ['alerts.preview','POST','alert-preview',fields({id:str,...rule},['project','id',...Object.keys(rule)]),false,['standard'],['ALERT-001']],
- ['alerts.update','PUT','alert',fields({id:str,...rule,previewToken:str},['project','id',...Object.keys(rule)]),false,['standard','live'],['ALERT-001']],
+ ['alerts.preview','POST','alert-preview',fields({id:{...str,description:'The rule to change. Leave out id and revision for a new rule.'},...rule,conditions:config},['project',...Object.keys(newRule)]),false,['standard'],['ALERT-001']],
+ ['alerts.create','POST','alert-create',fields({...newRule,conditions:config,previewToken:str},['project',...Object.keys(newRule)]),false,['standard','live'],['ALERT-001','ALERT-002']],
+ ['alerts.update','PUT','alert',fields({id:str,...rule,conditions:config,previewToken:str},['project','id',...Object.keys(rule)]),false,['standard','live'],['ALERT-001']],
  ['alerts.test','POST','alert-test',fields({id:str}),false,['standard','external'],['ALERT-001','SURFACE-002']],
+ ['alerts.review_test','POST','alert-review',fields({id:str,testId:{...str,description:'The id spool.alerts.test returned.'}}),false,['security'],['ALERT-002']],
+ ['alerts.connect_oncall','POST','oncall-destination',fields({label:{...str,maxLength:100,description:'Name people see in Spool, such as On call.'},endpoint:{...str,maxLength:400,description:'Event address: https://YOUR-ONCALL/api/ingress/SOURCE, where SOURCE is the source id in Oncall.'},service:{...str,maxLength:100,description:'Service id in Oncall.'},environment:{...str,maxLength:100,description:'Environment the source sends for, such as production.'}}),false,['security'],['ALERT-002']],
  ['followups.read','GET','followup',fields({}),true,['standard'],['ALERT-004']],
  ['followups.update','PUT','followup',fields({destination:{type:['string','null']},channel:{enum:['mail','webhook']},revision:num},['project','destination']),false,['standard','live'],['ALERT-004']],
  ['access.read','GET','access',object({id:str},[]),true,['standard'],['TEAM-001']],

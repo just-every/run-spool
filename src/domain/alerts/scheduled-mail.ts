@@ -22,7 +22,7 @@ export async function scheduledMail(env:AlertEnvironment,time:number){
   const claim=await alertServiceBatch(env,row.project,[s(env.DB,"UPDATE alert_scheduled_mail SET state='running',updated=? WHERE id=? AND state='queued' AND historical=0 RETURNING id",time,row.id)]);
   if(!claim[0].results.length)continue;
   let state='uncertain',code='response_unknown';
-  try{const result=await mail.send({deliveryId:row.id,from:env.MAIL_FROM!,to:[recipient!],subject:row.kind==='resumption'?`${branding.name} snooze expired — held alerts need attention`:`${branding.name} ${row.kind} ${row.scope} error digest`,text:row.body});state=result.status==='development'?'accepted':result.status==='rate_limited'?'queued':result.status;code='mail_'+result.status}catch{}
+  try{const result=await mail.send({deliveryId:row.id,from:env.MAIL_FROM!,to:[recipient!],subject:row.kind==='oncall'?(row.period.endsWith('.open')?`${branding.name}: close a page in Oncall by hand`:`${branding.name}: Oncall has not taken a page`):row.kind==='resumption'?`${branding.name} snooze expired — held alerts need attention`:`${branding.name} ${row.kind} ${row.scope} error digest`,text:row.body});state=result.status==='development'?'accepted':result.status==='rate_limited'?'queued':result.status;code='mail_'+result.status}catch{}
   await alertServiceBatch(env,row.project,[s(env.DB,"UPDATE alert_scheduled_mail SET state=?,code=?,updated=? WHERE id=? AND state='running' AND updated=?",state,code,time,row.id,time)]);
  }
 }

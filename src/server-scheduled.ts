@@ -5,7 +5,7 @@ import type { AlertEnvironment } from './domain/alerts/types';
 
 const alertStages = [
  'recoverMail', 'snoozes', 'providerEvents', 'importedRules', 'spikes', 'transactions',
- 'metrics', 'releaseQuiet', 'hold', 'expand', 'webhooks', 'mail', 'history',
+ 'metrics', 'people', 'releaseQuiet', 'hold', 'expand', 'webhooks', 'oncall', 'mail', 'history',
 ] as const;
 
 export async function scheduled(event: ScheduledController, bindings: Bindings & AlertEnvironment, execution: ExecutionContext) {
@@ -36,7 +36,7 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
     else await closeFollowUp(env,time);
    }
    if (due.digests) await (await import('./domain/alerts/digests')).queueDigests(env,time);
-   if (due.scheduledMail || due.digests || due.snoozes) await (await import('./domain/alerts/scheduled-mail')).scheduledMail(env,time);
+   if (due.scheduledMail || due.digests || due.snoozes || due.oncall) await (await import('./domain/alerts/scheduled-mail')).scheduledMail(env,time);
    const queueFollowUp = followUp.notices || followUp.followUp;
    if (due.sendNotices || queueFollowUp) {
     const {queueNotices, dispatchNotices} = await import('./domain/follow-up/notices');

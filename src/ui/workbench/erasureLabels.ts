@@ -28,7 +28,7 @@ export const erasureLabels: Record<string, string> = {
   retention_policies: 'Retention settings', retention_runs: 'Retention runs', review_stamps: 'Review stamps', review_views: 'Saved review views',
   scrubbing_changes: 'Scrubbing rule changes', scrubbing_policies: 'Scrubbing rules', scrubbing_previews: 'Scrubbing previews',
   sentry_assemblies: 'Sentry upload assemblies', sentry_deploys: 'Sentry deploy records', sentry_releases: 'Sentry release records', sentry_upload_chunks: 'Sentry upload chunks',
-  short_id_prefixes: 'Issue short IDs', slack_delivery_meta: 'Slack delivery details', slack_destinations: 'Slack destinations',
+  short_id_prefixes: 'Issue short IDs', slack_delivery_meta: 'Slack delivery details', slack_destinations: 'Slack and Oncall destinations',
   source_map_build_files: 'Source map build files', source_map_builds: 'Source map builds',
   spool_follow_up_alternates: 'Follow-up alternates', spool_notification_preferences: 'Notification preferences', spool_project_grants: 'Project access grants', spool_project_teams: 'Project teams',
   spool_reporting_items: 'Report items', spool_reporting_projects: 'Report projects', spool_reporting_shares: 'Report shares', spool_reporting_widgets: 'Report widgets',

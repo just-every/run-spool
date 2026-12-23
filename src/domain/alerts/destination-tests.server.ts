@@ -3,6 +3,8 @@ import { findTarget,resolveTarget } from './targets';
 import type { NativeAuthority } from '../agent-door/native-authority';
 import { savedSlack } from './slack-destinations.server';
 import { sendSlack } from './slack.server';
+import { isOncall, oncallAnswer, oncallTest } from './oncall';
+import { sendOncall } from './oncall-send.server';
 import {auditCommit} from '../audit/context';
 import { ownerBatch, type OwnerSession } from '../owner-authority';
 import { findDestination, destinationHash, destinationFingerprint, keyBytes } from './destinations.server';
@@ -21,7 +23,7 @@ export async function requireReviewedTest(env:AlertEnvironment,project:string,id
 }
 export async function testDestination(env:AlertEnvironment,session:NativeAuthority,project:string,id:string){
  const saved=await s(env.DB,'SELECT 1 FROM alert_destinations WHERE project=? AND id=?',project,id).first();
- const {destinations}=await import('./destinations.server');const channel=saved||await findTarget(env,project,id)?'mail':await savedSlack(env,project,id)?'webhook':destinations(env).find(d=>d.id===id&&d.project===project)?.channel;
+ const {destinations}=await import('./destinations.server');const channel=saved||await findTarget(env,project,id)?'mail':isOncall(id)||await savedSlack(env,project,id)?'webhook':destinations(env).find(d=>d.id===id&&d.project===project)?.channel;
  if(!channel)throw new Error('Destination not found');
  const destination=await findDestination(env,project,id,channel),fingerprint=await destinationFingerprint(env,destination),time=Date.now(),testId=crypto.randomUUID();
  // Claiming the operational send slot is not a second completed owner change.
@@ -38,6 +40,14 @@ export async function testDestination(env:AlertEnvironment,session:NativeAuthori
    const result=await sender(env).send({deliveryId:testId,from:agentMailFrom(env.MAIL_FROM!,attribution),to:destination.kind==='target'?await resolveTarget(env,project,destination).then(rows=>{if(!rows.length)throw new Error('no_recipients');return rows.map(r=>r.email)}):[destination.recipient!],subject:`${branding.name} TEST — destination check`,text:`This is a TEST of your ${branding.name} destination for project ${name}. No issue, alert, assignment or usage counter was changed.${label}`});
    state=['accepted','development'].includes(result.status)?'passing':'failing';
    detail=result.status==='development'?'Local development suppresses mail; this passing local test sent no email.':result.status==='accepted'?'Provider accepted this TEST. Check the mailbox; acceptance does not confirm recipient receipt.':`TEST result: ${result.status}. Recipient receipt is unconfirmed.`;
+  }else if(destination.kind==='oncall'){
+   await ownerBatch(env.DB,session,[]);
+   const name=(await s(env.DB,'SELECT name FROM projects WHERE id=?',project).first<{name:string}>())!.name;
+   const [opened,closed]=oncallTest(destination,testId,name,time),first=(await sendOncall(destination,JSON.stringify(opened),Date.now)).outcome;
+   // Info severity is Oncall's quiet level, and the test closes itself, so nobody is called out by it.
+   const second=first.kind==='accepted'?(await sendOncall(destination,JSON.stringify(closed),Date.now)).outcome:null;
+   state=first.kind==='accepted'?'passing':'failing';
+   detail=first.kind!=='accepted'?`Oncall did not take the TEST: ${oncallAnswer(first.code)}. Nobody was paged.`:`Oncall took this TEST for service ${destination.service} at its lowest severity. `+(second?.kind==='accepted'?'It is already closed there and paged nobody.':'It could not be closed there; close “TEST from '+branding.name+'” in Oncall.');
   }else if(destination.kind==='slack'){
    await ownerBatch(env.DB,session,[]);
    const result=await sendSlack(env,destination,{test:true,...attribution??{}},Date.now);state=result.outcome.kind==='accepted'?'passing':'failing';detail=result.messageId?`Slack posted TEST · message identifier ${result.messageId}. Provider acknowledgment; recipient receipt unconfirmed.`:`Slack TEST failed: ${result.outcome.code}. Recipient receipt unconfirmed.`;

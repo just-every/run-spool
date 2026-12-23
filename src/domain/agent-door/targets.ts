@@ -63,7 +63,7 @@ export async function spoolTarget(env: Bindings, route: string, method: string, 
   if(!row)throw new ToolRefusal('not_found');
   return {kind,id:row.id};
  }
- if(route==='alert-test'){
+ if(route==='alert-test'||route==='alert-review'){
   const rows=await nativeCall(env,'destinations','GET',{project:args.project},ctx,'target');
   const row=rows.rows.find((record:any)=>record.id===args.id);
   if(!row)throw new ToolRefusal('not_found');

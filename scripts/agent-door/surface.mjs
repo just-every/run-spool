@@ -69,6 +69,12 @@ add('alert-preview','alerts.preview',{...alert,revision:from('alerts-current','/
 add('alert-on','alerts.update',{...alert,revision:from('alerts-current','/items/0/revision'),enabled:true,previewToken:from('alert-preview','/token')},['live']);
 add('test','alerts.test',{project,id:from('destinations','/rows/1/id')},['external']);
 add('test-internal','alerts.test',{project,id:fixture('internalDestination')});
+add('connect-oncall','alerts.connect_oncall',{project,label:'On call',endpoint:'https://oncall.harbor.example/api/ingress/spool-shop',service:'shop',environment:'production'},['security']);
+journey.at(-1).expect[0].facts.setting='Oncall destination';
+add('test-oncall','alerts.test',{project,id:from('connect-oncall','/id')},['external']);
+add('review-oncall','alerts.review_test',{project,id:from('connect-oncall','/id'),testId:from('test-oncall','/id')},['security']);
+journey.at(-1).expect[0].facts.setting='alert destination in use';
+add('alert-create','alerts.create',{project,name:'Page for errors that hit several people',enabled:false,channel:'webhook',destination:from('connect-oncall','/id'),kinds:['new_issue','regression','reactivation'],windowMs:300000,threshold:2,conditions:{minUsers:3}});
 add('followup-read','followups.read',{project});
 add('followup-off','followups.update',{project,destination:null});
 add('followup-on','followups.update',{project,destination:from('alerts','/items/0/destination'),channel:'mail'},['live']);
@@ -110,7 +116,7 @@ for(const step of journey){
  else if(['proposal','preview'].includes(step.id))step.target={kind:'issue',id:issue};
  else if(a.project&&!a.id)step.target={kind:'project',id:a.project};
 }
-const tools=catalogue.map(({name,scope,readOnly,classes,clauses,inputSchema,proof,proofKind})=>({name,scope,readOnly,classes,clauses,...proof?{proof,proofKind}:{},...['spool.access.update','spool.projects.connect','spool.projects.allow_origin','spool.credentials.create'].includes(name)?{sponsorEscalation:false}:{},...name==='spool.credentials.update'?{widens:false,narrowing:{effect:'revoke',target:'id'},inputSchema}:{}}));
+const tools=catalogue.map(({name,scope,readOnly,classes,clauses,inputSchema,proof,proofKind})=>({name,scope,readOnly,classes,clauses,...proof?{proof,proofKind}:{},...['spool.access.update','spool.projects.connect','spool.projects.allow_origin','spool.credentials.create','spool.alerts.connect_oncall','spool.alerts.review_test'].includes(name)?{sponsorEscalation:false}:{},...name==='spool.credentials.update'?{widens:false,narrowing:{effect:'revoke',target:'id'},inputSchema}:{}}));
 tools.push({name:'spool.events.list',scope:'events:read',readOnly:true,classes:['standard'],clauses:['BASE-AGENT-010']});
 const resources=resourceTemplates;
 const surface={schema:'rer-agent-surface/1',seed:'spool',specialist:'triage engineer',capabilities:['tools','events','policy','pause','audit','idempotency'],tools:tools.sort((a,b)=>a.name.localeCompare(b.name)),resources,notTools,journey,
@@ -119,7 +125,7 @@ const surface={schema:'rer-agent-surface/1',seed:'spool',specialist:'triage engi
  // actual member ID/email widening refusals remain in peopleFlow.
  escalations:[],
  narrowings:[{tool:'spool.credentials.update',step:'revoke',witness:{tool:'spool.credentials.read',args:{id:from('credentials','/items/0/hash')},pointer:'/grants'}}],
- verification:{fixtures:{module:'tests/agent-door/phase-fixtures.mjs'},reviewers:[{label:'triage-peer',email:'triage-reviewer@synthetic.invalid',initializer:'tests/agent-door/reviewer.mjs'}],replayAdmission:{prepare:['issues','issue','packet','proposal']},owner:{initializer:'tests/agent-door/initialize.mjs',bindings:{RER_MANAGEMENT_ORIGIN:'issuer',RER_INSTALLATION_ID:'installationId',GITHUB_CONNECTION:{module:'tests/agent-door/github-binding.mjs'}}},proof:{module:'tests/agent-door/proof.mjs'},network:{module:'tests/agent-door/network.mjs',origins:['https://api.github.com']},journey:'tests/agent-door/native-journey.mjs'}};
+ verification:{fixtures:{module:'tests/agent-door/phase-fixtures.mjs'},reviewers:[{label:'triage-peer',email:'triage-reviewer@synthetic.invalid',initializer:'tests/agent-door/reviewer.mjs'}],replayAdmission:{prepare:['issues','issue','packet','proposal']},owner:{initializer:'tests/agent-door/initialize.mjs',bindings:{RER_MANAGEMENT_ORIGIN:'issuer',RER_INSTALLATION_ID:'installationId',GITHUB_CONNECTION:{module:'tests/agent-door/github-binding.mjs'}}},proof:{module:'tests/agent-door/proof.mjs'},network:{module:'tests/agent-door/network.mjs',origins:['https://api.github.com','https://oncall.harbor.example']},journey:'tests/agent-door/native-journey.mjs'}};
 const bytes=JSON.stringify(surface,null,2)+'\n';
 if(process.argv.includes('--check')){if(await readFile('agent-surface.json','utf8')!==bytes)throw Error('Run node scripts/agent-door/surface.mjs to regenerate the registry declaration.');}
 else await writeFile('agent-surface.json',bytes);
