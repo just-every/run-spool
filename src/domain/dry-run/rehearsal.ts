@@ -11,6 +11,7 @@ import type { SentryStack } from '../sentry/evidence-types';
 import { sentryGroupingInfo } from '../sentry/grouping';
 import { prepareException } from '../sentry/routes';
 import { SentryWireError, type WireObject } from '../sentry/wire';
+import { browserError } from '../scrubbing/browser';
 import { decide, endArchives, type Decided, type Decision } from './decisions';
 import { scratchDatabase } from './scratch';
 
@@ -86,13 +87,23 @@ async function closeWindows(storage: DurableObjectStorage, env: { DB: D1Database
  }
 }
 
+/** The website a browser would have named as the sender. An app on a server names none. */
+export function website(event: WireObject | Envelope): string | undefined {
+ const wire = event as WireObject, page = wire.sentry?.request?.url ?? wire.request?.url;
+ if (typeof page !== 'string' || !URL.canParse(page) || !/^https?:$/.test(new URL(page).protocol)) return undefined;
+ const { origin } = new URL(page), sent = new Request(origin, { headers: { origin } });
+ return (wire.sentry ? browserError(sent, { language: wire.language, sdk: wire.sentry.sdk }) : browserError(sent, wire, {})) ? origin : undefined;
+}
+
 /** Give events, oldest first, to the live admission code, and between them do what the team did. */
 export async function rehearse(storage: DurableObjectStorage, run: Rehearsal, steps: RehearsalStep[]) {
  const { project, origin } = run, db = scratchDatabase(storage), env = { DB: db, AUTH_ORIGIN: origin };
- const { foreign, revision, policy, domain } = await ingestOrigin(db, project, undefined, origin);
  const admit = async ({ at, raw, stored, sampleRate }: RehearsalEvent) => {
+  const site = website(raw ?? stored!);
+  const { allowed, foreign, revision, policy, domain } = await ingestOrigin(db, project, site, origin, site && `${site}/`);
+  if (!allowed) return { event: null, outcome: 'refused', reason: `${domain.reason} ${site}`, issue: undefined, environment: null, level: null, place: null, column: null, framed: 0 };
   const scope: IngestScope = { project, keyHash: key, foreign, revision, policy, domain, at };
-  const request = new Request(origin, { method: 'POST' });
+  const request = new Request(origin, { method: 'POST', headers: site ? { origin: site, referer: `${site}/` } : {} });
   const prepared = raw && await prepareException(request, db, project, raw, sampleRate === undefined ? {} : { trace: { sample_rate: sampleRate } });
   const privacy = prepared?.privacy ?? await prepareScrubbing(db, project, stored!);
   const event = prepared?.event ?? normalize(privacy.document);
@@ -104,7 +115,8 @@ export async function rehearse(storage: DurableObjectStorage, run: Rehearsal, st
   const response = await admitEvent(new Context(request, { env }), scope, event, await hash(canonical(raw ?? stored)), true, prepared?.identity,
    { jobs: privacy.jobs, onAlertAdmitted() { alerted = true; } });
   if (alerted) await settleAlerts(storage, env, at);
-  return { event: event.eventId, ...await placeOf(event), ...await response.json<{ outcome: string; reason?: string; issue?: string }>() };
+  const { filters, ...answer } = await response.json<{ outcome: string; reason?: string; issue?: string; filters?: string[] }>();
+  return { event: event.eventId, ...await placeOf(event), ...answer, ...filters ? { reason: filters.join(' ') } : {} };
  };
  const label = randomAuditLabel();
  await runAuditScope({ actor: { kind: 'ingest', label }, action: 'capture.sentry', subject: { kind: 'project', label }, projectLabel: null }, async () => {

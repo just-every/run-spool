@@ -1,4 +1,5 @@
 import { minuteBudget } from '../capture-reserve';
+import { defaultOnFilters, filterLabels, type FilterId } from '../filters/types';
 import type { Frequency, History, OldCase } from './history';
 import type { Outcome, Rehearsed, RehearsedAlert } from './rehearsal';
 
@@ -26,6 +27,11 @@ const refusals: Record<string, string> = {
  missing_release_register_required: 'your release rule needs a registered release, and these events name none',
  unregistered_release_or_build: 'your release rule needs a registered release, and theirs is not registered',
 };
+/** Why an event was not kept. A refused website comes with its address. */
+function refusal(reason: string | null) {
+ const [code, site] = (reason ?? '').split(' ');
+ return site ? `it came from ${site}, and this project does not accept errors from that website` : refusals[code];
+}
 const reasons: Record<string, string> = { new_issue: 'new error', regression: 'came back after it was resolved', reactivation: 'came back after it was reopened' };
 
 type Judged = { item: OldCase; given: number; seen: Outcome[]; issues: string[]; sent: RehearsedAlert[]; missed: number; row: Omit<Compared, 'number'> };
@@ -71,9 +77,11 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  if (item.kind !== 'error') return Object.assign(done, { row: { ...row, new: unseen[item.kind], better: 'old' as const } });
  if (!outcomes.length) return Object.assign(done, { row: { ...row, new: 'Not judged. None of its events were available to replay.' } });
  if (!seen.length) {
-  const filtered = outcomes.every(event => event.outcome === 'filtered');
-  return Object.assign(done, { row: { ...row, better: filtered ? null : 'old' as const,
-   new: filtered ? 'Left out by the filters set in this project.' : `Not kept: ${refusals[outcomes[0].reason ?? ''] ?? 'Spool could not read its events'}.` } });
+  const filters = outcomes.every(event => event.outcome === 'filtered') && [...new Set(outcomes.flatMap(event => event.reason!.split(' ') as FilterId[]))];
+  // The filters every project starts with leave out what is not the team's own fault. The others are the owner's choice.
+  const better = !filters ? 'old' : !filters.some(id => defaultOnFilters.includes(id)) || told === undefined ? null : told ? 'new' : 'same';
+  return Object.assign(done, { row: { ...row, better: better as Better,
+   new: filters ? `Left out by this project’s filter “${filters.map(id => filterLabels[id]).join('”, “')}”. No issue and no alert.` : `Not kept: ${refusal(outcomes[0].reason) ?? 'Spool could not read its events'}.` } });
  }
  const shared = [...new Set(issues.flatMap(issue => [...members.get(issue)!]))].filter(other => other !== index);
  const earlier = result.alerts.find(alert => !alert.held && issues.includes(alert.issue));
@@ -115,7 +123,7 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  if (sent.length && held.length) notes.push(`Quiet hours held ${n(held.length, 'more alert')}.`);
  if (!sent.length && !held.length && !shared.length && issues.length === 1 && later) notes.push(`Spool decides once whether an issue is new, at its first event (${first.environment}, ${first.level}). The later ones (${later.environment}, ${later.level}) told nobody.`);
  if (!sent.length && earlier && shared.length) notes.push(`Spool had already told someone about that issue at ${moment(earlier.at)}.`);
- if (lost.length) notes.push(`${total(lost).toLocaleString('en')} of ${n(given, 'event')} not kept${refusals[lost[0].reason ?? ''] ? `: ${refusals[lost[0].reason!]}` : ''}.`);
+ if (lost.length) notes.push(`${total(lost).toLocaleString('en')} of ${n(given, 'event')} not kept${refusal(lost[0].reason) ? `: ${refusal(lost[0].reason)}` : ''}.`);
  if (straddled) notes.push(`Spool counts in fixed windows of ${minutes(straddled.windowMs)}. These events fell across two of them, so neither reached ${limit(straddled)}.`);
  if (item.sampled) notes.push(`The app sent about ${Math.round(item.sampled * 100)}% of its events, so this happened about ${Math.round(item.count / item.sampled).toLocaleString('en')} times. A limit in Spool counts only the events it receives.`);
  if (partial) notes.push(`Judged on ${n(given, 'event')} of ${item.count.toLocaleString('en')}.`);
@@ -187,6 +195,7 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
 
  const without = cases.filter(({ kind, events }) => kind === 'error' && !events).length;
  const partial = cases.filter(({ events, count }) => events && events < count).length, unknown = cases.filter(({ alerts }) => alerts === undefined).length;
+ const pageless = cases.filter(item => item.pageless).length, mapped = cases.filter(item => item.mapped).length;
  const always = result.decisions.length ? 'Where a problem came without what your team decided about it, nobody resolved or archived it here: if it came back after a fix, no second alert shows.'
   : 'What your team resolved or archived did not come with this history. An error that came back after a fix shows no second alert, and one your team had silenced may show an alert.';
  const not_compared = [
@@ -198,6 +207,8 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
   without > 0 && `${n(without, 'problem')} came without events, so Spool could not judge ${without === 1 ? 'it' : 'them'}.`,
   unknown > 0 && `${n(unknown, 'problem')} came without how often ${source} told someone, so ${unknown === 1 ? 'its' : 'their'} alerts are not compared.`,
   partial > 0 && `${n(partial, 'problem')} came with fewer events than ${source} counted. What Spool would have done with the others is not known.`,
+  pageless > 0 && `${n(pageless, 'problem')} came from a browser without saying on which website. Spool refuses errors from a website this project does not list, and leaves out known crawlers. Neither was checked for ${pageless === 1 ? 'it' : 'them'}.`,
+  mapped > 0 && `${n(mapped, 'browser problem')} came with source file names. If your built site sends other names, Spool groups by those: it does not use source maps to group.`,
   history.metricRules > 0 && `${n(history.metricRules, 'alert rule')} on figures for the whole project ${history.metricRules === 1 ? 'was' : 'were'} not run.`,
   history.outside > 0 && `${n(history.outside, 'event or problem', 'events or problems')} outside the period ${history.outside === 1 ? 'was' : 'were'} left out.`,
   result.alerts.length > 0 && 'An alert counts as sent once a rule passes it on. History cannot show whether the mail server or chat service took it that day.',

@@ -13,7 +13,7 @@ import type { RehearsalStep, Seed } from './rehearsal';
 export const caseKinds = ['error', 'check', 'performance', 'other'] as const;
 export type CaseKind = typeof caseKinds[number];
 /** One problem the old service recorded. `alerts` is how many times it told someone, when known, and `toldAt` when that was. */
-export type OldCase = { ref?: string; title: string; kind: CaseKind; at: number; count: number; events: number; alerts?: number; toldAt?: number[]; sampled?: number; link?: string };
+export type OldCase = { ref?: string; title: string; kind: CaseKind; at: number; count: number; events: number; alerts?: number; toldAt?: number[]; sampled?: number; pageless?: boolean; mapped?: boolean; link?: string };
 /** A live rule about how often an error happens. Other measures than these two need more than one problem's events. */
 export type Frequency = { name: string; metric: string; threshold: number; windowMs: number };
 type Timed = { item: number; at: number; raw?: WireObject; event?: string; more?: number; sampleRate?: number; decision?: Decision };
@@ -63,7 +63,10 @@ async function wireEvent(value: any, name: string, at: number, id: string): Prom
    ...frame.column === undefined ? {} : { colno: count(frame.column, `${place}.column`) }, ...typeof frame.inApp === 'boolean' ? { in_app: frame.inApp } : {},
   };
  }).reverse();
+ const page = optional(value.page, `${name}.page`, 2000), agent = optional(value.userAgent, `${name}.userAgent`, 1000);
+ if (page && !(URL.canParse(page) && /^https?:$/.test(new URL(page).protocol))) fail(`${name}.page needs a web address`);
  const wire = {
+  ...page || agent ? { request: { url: page, headers: agent ? { 'User-Agent': agent } : undefined } } : {},
   event_id: (await hash(id)).slice(0, 32), timestamp: at / 1000, level: optional(value.level, `${name}.level`), platform: optional(value.platform, `${name}.platform`),
   release: optional(value.release, `${name}.release`), environment: optional(value.environment, `${name}.environment`),
   ...value.user === undefined ? {} : { user: { id: text(value.user, `${name}.user`, 200) } },
@@ -154,7 +157,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   let sampled: number | undefined;
   for (const [position, event] of (row.events ?? []).entries()) {
    const place = `${name}.events[${position}]`;
-   fields(event, ['at', 'times', 'until', 'people', 'sampleRate', 'type', 'message', 'frames', 'platform', 'level', 'release', 'environment', 'user']);
+   fields(event, ['at', 'times', 'until', 'people', 'sampleRate', 'type', 'message', 'frames', 'platform', 'level', 'release', 'environment', 'user', 'page', 'userAgent']);
    const time = instant(event.at, `${place}.at`), people = event.people === undefined ? 0 : count(event.people, `${place}.people`), sampleRate = event.sampleRate;
    if (sampleRate !== undefined && !(typeof sampleRate === 'number' && sampleRate > 0 && sampleRate <= 1)) fail(`${place}.sampleRate needs a share above 0 and up to 1`);
    if (sampleRate < 1) sampled = Math.min(sampled ?? 1, sampleRate);
@@ -165,6 +168,10 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
     sent.push({ item: cases.length, at, more, sampleRate, raw: people ? { ...raw, user: { id: `${place} person ${turn % people}` } } : raw });
    }
   }
+  const browser = (row.events ?? []).filter((event: any) => event.page && (event.platform ?? 'javascript') === 'javascript' || event.platform === 'javascript');
+  const pageless = browser.some((event: any) => !event.page);
+  // Names a build tool restores. The browser itself sends the built file's.
+  const mapped = browser.some((event: any) => event.frames?.some((frame: any) => /^webpack|\.(?:tsx?|jsx|vue|svelte)$/i.test(frame.file)));
   if (row.decisions !== undefined && (!Array.isArray(row.decisions) || row.decisions.length > limits.decisions)) fail(`${name}.decisions takes up to ${limits.decisions}`);
   if (kind !== 'error' && row.decisions?.length) fail(`${name}.decisions are for errors only`);
   const decided: Timed[] = (row.decisions ?? []).map((value: unknown, position: number) => ({ item: cases.length, ...decision(value, `${name}.decisions[${position}]`) })).filter((step: Timed) => step.at < to);
@@ -179,7 +186,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   const total = importedHere?.events ?? sent.reduce((sum, { more = 0 }) => sum + 1 + more, 0);
   events.push(...sent, ...total ? decided : []);
   cases.push({ ref: scrub(id) === id ? id : undefined, title: scrub(text(row.title ?? kept?.title, `${name}.title`, 1000)), kind, at, events: total,
-   count: row.count === undefined ? Math.max(total, importedHere?.recorded ?? 0) : count(row.count, `${name}.count`), sampled, alerts: toldAt ? toldAt.length : row.alerts === undefined ? undefined : count(row.alerts, `${name}.alerts`), toldAt, link: link(row.url, `${name}.url`) });
+   count: row.count === undefined ? Math.max(total, importedHere?.recorded ?? 0) : count(row.count, `${name}.count`), sampled, pageless, mapped, alerts: toldAt ? toldAt.length : row.alerts === undefined ? undefined : count(row.alerts, `${name}.alerts`), toldAt, link: link(row.url, `${name}.url`) });
  }
  for (const issue of imported) if (!matched.has(issue.id)) {
   own.set(issue.id, cases.length);
@@ -219,7 +226,7 @@ export async function* portions(db: D1Database, project: string, events: Timed[]
 // What decides how the project groups, filters and alerts. Keys, destinations'
 // secrets, people, snoozes and evidence stay behind.
 const settings = ['alert_rule_configs', 'alert_cursors', 'grouping_policies', 'inbound_filter_policies', 'identity_policies', 'suppression_policies',
- 'release_policies', 'recurrence_policies', 'releases', 'release_metadata', 'release_builds', 'short_id_prefixes'];
+ 'browser_origins', 'release_policies', 'recurrence_policies', 'releases', 'release_metadata', 'release_builds', 'short_id_prefixes'];
 export async function readSeed(db: D1Database, project: string, unreachable: string[]): Promise<Seed> {
  const [schema, projects, scrubbing, rules, quiet, ...rows] = await db.batch([
   db.prepare(`SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND tbl_name NOT GLOB '_cf_*'

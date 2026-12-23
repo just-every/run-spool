@@ -160,6 +160,12 @@ the 2,000, except those past Spool's limit in a minute. For more, use shorter
 periods. Alert rules on figures for the whole project do not run, and source maps
 are not applied.
 
+Give browser errors their `page` and `userAgent` (`request` in Sentry). Without them
+the replay cannot say which errors Spool would refuse because the project does not
+list their website, or leave out as a crawler's. Give the stack as the browser sent
+it, which Sentry keeps as `rawStacktrace`: Spool groups by those file names and
+lines, never by column, so two faults on one line of a built file become one issue.
+
 Give what people did with a problem in `decisions`, or the replay cannot show an
 error that came back after a fix. In a Sentry export, read them from the issue's
 `activity`. Only what people did counts: leave out `set_regression` and
