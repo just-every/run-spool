@@ -27,6 +27,10 @@ import type { AlertEnvironment } from '../alerts/types';
 import { internalRecipient } from './people';
 import { websiteOrigin } from '../origins';
 import { isOncall, oncallConnection } from '../alerts/oncall';
+import { readGroupingPolicy } from '../grouping/policy';
+import { validateGroupingPolicy, type GroupingPolicy } from '../grouping/rules';
+import { earlierGroupingPolicy } from '../grouping/routes';
+import { outlookLines, readOutlook } from '../grouping/outlook';
 import { missingVariantStack } from '../proposals/input';
 import { needsOwnerAlert, projectAnswers } from '../first-project.server';
 
@@ -98,11 +102,15 @@ const toolHelp:Record<string,string>={
  'spool.occurrences.read':'Find one occurrence by the exact eventId the native SDK returned, for example an error reference a customer quotes. Gives its release, build, issue and the issue\'s current state. For evidence, pass issue.id to spool.packets.read.',
  'spool.proposals.list':'List suggested grouping changes and their state. Check it before suggesting one, so you do not repeat a suggestion.',
  'spool.proposals.read':'Read one suggested grouping change with its reason and the effect it would have, using an id from spool.proposals.list.',
- 'spool.proposals.create':'Suggest that an issue be split, merged with another or grouped by a new rule, with your reason. Nothing changes until a person accepts it. Use it when one issue mixes different causes, or two issues share one.',
+ 'spool.proposals.create':'Suggest that an issue be split, merged with another or grouped by a new rule, with your reason. Nothing changes until a person accepts it. Use it when one issue mixes different causes, or two issues share one. To set the project\'s grouping rules yourself, use spool.grouping.preview_rules and spool.grouping.save_rules. Suggest a rule here only when you may not save it.',
  'spool.grouping.read':'List grouping corrections: the current preview, and those applied or undone. Take an id from here for spool.grouping.apply or spool.grouping.undo.',
  'spool.grouping.preview':'Work out what a split or merge would move, without moving anything. Take source, target and their revisions from spool.issues.read, then pass the returned id to spool.grouping.apply. A new preview replaces the last one.',
  'spool.grouping.apply':'Move the events in a preview from spool.grouping.preview. Later events still group by the project\'s rules. Refused if the issues have changed since the preview.',
  'spool.grouping.undo':'Put the events of an applied correction back, using its id from spool.grouping.read. Refused once newer work has changed those issues.',
+ 'spool.grouping.read_rules':'Read the project\'s own grouping rules and their revision. Start here before changing them.',
+ 'spool.grouping.preview_rules':'See what a whole new set of grouping rules would do to the errors this project holds, imported history included: how many problems with today\'s rules and with the new ones, what would come together, what would be split, and examples. Nothing is saved. Keep the rules you still want: the set replaces the old one. Check that the examples are really one fault, then pass the returned token to spool.grouping.save_rules.',
+ 'spool.grouping.save_rules':'Save the whole set in one call, with exactly the rules you previewed, the revision that preview returned and its token as previewToken. Company policy decides whether it is saved at once or waits for one yes to the whole set. New rules apply to errors that arrive from then on. After a dry run that splits problems, run it again to see the difference.',
+ 'spool.grouping.undo_rules':'Put the earlier set of grouping rules back in one call, as a new revision. Calling it again brings the undone rules back.',
  'spool.reproducers.read':'List the recorded reproductions of an issue, each run\'s result, and why one is unsupported. Look here for a confirmed run before spool.fixes.create.',
  'spool.reproducers.create':'Record how to reproduce one captured JavaScript event: its event id and the arguments, as a JSON array, for the failing function. It needs a source map that includes the source. Nothing runs yet: use spool.reproducers.run.',
  'spool.reproducers.run':'Queue one isolated run of a reproduction, by the id from spool.reproducers.create. Pass release to try the same call against a fixed release. Queued is not reproduced: read the result with spool.reproducers.read.',
@@ -156,6 +164,28 @@ export async function nativeWitness(env:Bindings,args:Args,ctx:ToolContext) {
  result.credentials=(await env.DB.prepare('SELECT hash AS id,kind,revoked,minted_by,minted_version FROM credentials WHERE project=? ORDER BY hash').bind(args.project).all()).results;
  return result;
 }
+/** What saving or undoing grouping rules would change, in plain words, or why it cannot be done.
+ * It reads the signed preview, so the wording stays the same while an approval waits. */
+async function rulesChange(env:Bindings,route:string,a:Args):Promise<string[]>{
+ const project=String(a.project),current=await readGroupingPolicy(env.DB,project);
+ if(current.revision!==a.revision)throw new ToolRefusal('revision_conflict',undefined,{current_revision:current.revision});
+ const invalid=(field:string,error:unknown)=>new ToolRefusal('invalid_arguments',(error as Error).message,{field,reason:(error as Error).message});
+ let next:GroupingPolicy,counted:string[]=[];
+ if(route==='rules'){
+  try{next=validateGroupingPolicy(a.policy);}catch(error){throw invalid('policy',error);}
+  const outlook=await readOutlook(env.SESSION_SECRET,project,next,a.revision,String(a.previewToken));
+  if(!outlook)throw invalid('previewToken',new Error('Preview exactly these rules at this revision with spool.grouping.preview_rules, and pass the token it returns'));
+  counted=outlookLines(outlook);
+ }else{
+  const restore=a.restore??a.revision-1;
+  if(restore<0||restore>=a.revision)throw invalid('restore',new Error('There is no earlier set of grouping rules to put back'));
+  try{next=await earlierGroupingPolicy(env.DB,project,restore);}catch(error){throw invalid('restore',error);}
+  counted=[`Put back the grouping rules of revision ${restore}`,'Stored problems stay as they are'];
+ }
+ const rows=(policy:GroupingPolicy)=>[policy.fingerprint,policy.stack].flatMap(text=>text.split('\n').map(row=>row.trim()).filter(row=>row&&!row.startsWith('#')));
+ const [before,after]=[rows(current.policy),rows(next)],added=after.filter(row=>!before.includes(row)),removed=before.filter(row=>!after.includes(row));
+ return [...counted,...added.map(row=>`New rule: ${row}`),...removed.map(row=>`Rule taken away: ${row}`),...!added.length&&!removed.length?['The rules themselves do not change']:[]];
+}
 export function spoolTools(env:Bindings):ToolDefinition[] {
  return catalogue.map((entry:any)=>{
   const {name,route,method,readOnly,scope,inputSchema,classes,clauses}=entry;
@@ -202,6 +232,13 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      if(assignment&&a.member!==null&&!await projectAssignee(env.DB,String(a.project),String(a.member)))
       throw new ToolRefusal('not_found');
      return standard();
+    }
+    if(route==='rules-preview'){await authorizeNative(env,route,method,a,c);return standard();}
+    if((route==='rules'||route==='rules-undo')&&!readOnly){
+     if(completed)return [...completed];
+     await rulesChange(env,route,a);
+     // Live errors group by these rules, and a new problem is what people are told about.
+     return [{class:'live',facts:{measure:1,service:String(a.project)}}];
     }
     if(route==='intake-proof'||route==='dry-run')return standard();
     if(route==='connect'){
@@ -325,7 +362,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     if(!readOnly&&route==='credential')c.emit('credentials.changed',`spool://credentials/${encodeURIComponent(String(a.id))}`);
     if(!readOnly&&resource)c.emit(`${area}.changed`,resource,{tool:name});
     if(['grouping-apply','grouping-undo'].includes(route))for(const move of result.moves??[])for(const issue of new Set([move.from,move.to]))c.emit('issues.changed',`spool://projects/${encodeURIComponent(String(a.project))}/issues/${encodeURIComponent(String(issue))}`);
-    return {result:Array.isArray(result)?{items:result}:result,...route==='grouping-apply'?{undo:{project:a.project,id:a.id}}:route==='project-origins'&&!readOnly&&result.changed?{undo:{project:a.project,website:result.origin}}:{},...resource?{resources:[{uri:resource,name:`${area} ${id}`}]}:{}};
+    return {result:Array.isArray(result)?{items:result}:result,...route==='grouping-apply'?{undo:{project:a.project,id:a.id}}:(route==='rules'||route==='rules-undo')&&!readOnly?{undo:{project:a.project,revision:result.revision}}:route==='project-origins'&&!readOnly&&result.changed?{undo:{project:a.project,website:result.origin}}:{},...resource?{resources:[{uri:resource,name:`${area} ${id}`}]}:{}};
    },
   };
   // People quote short ids. The issue and packet reads resolve their own and report the alias.
@@ -339,6 +376,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
   }
   if(route==='privacy')erasureEffectProducer(env,tool);
   if(route==='grouping-apply')tool.undo=async(saved:any,c)=>{const result=await nativeCall(env,'grouping-undo','POST',saved,c,name);for(const move of result.moves??[])for(const issue of new Set([move.from,move.to]))c.emit('issues.changed',`spool://projects/${encodeURIComponent(saved.project)}/issues/${encodeURIComponent(String(issue))}`);};
+  if((route==='rules'||route==='rules-undo')&&!readOnly)tool.undo=async(saved:any,c)=>{await nativeCall(env,'rules-undo','PUT',saved,c,name);};
   if(route==='project-origins'&&!readOnly)tool.undo=async(saved:any,c)=>{await nativeCall(env,route,'DELETE',saved,c,name);};
   if(!readOnly)tool.summary=async(given,c)=>{
    const a=await named(given);
@@ -376,6 +414,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
    else if(route==='repair-check')summary.items=[`Record asserted check “${a.name}”: ${a.outcome}`,boundedText(a.note,'Check note',300),'This does not establish independent repair proof'];
    else if(route==='repair-fact')summary.items=[`Record the ${a.fact} claim`,...a.release?[`Release ${a.release}`]:[]];
    else if(route==='proposals')summary.items=[`Save an inert ${a.kind} proposal`,scrub(String(a.rationale)),'Grouping, capture and alerts remain unchanged on submission'];
+   else if(route==='rules'||route==='rules-undo')summary.items=await rulesChange(env,route,a);
    else if(route.startsWith('grouping-'))summary.items=[`${route==='grouping-undo'?'Undo':route==='grouping-apply'?'Apply':'Preview'} the saved native grouping correction`,...Array.isArray(a.events)?[`${a.events.length} selected retained occurrence(s)`]:[]];
    else if(route==='connect'){
     const {project,label,workspace,ownerName,release,build,origin}=projectAnswers(a);

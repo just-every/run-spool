@@ -32,6 +32,11 @@ add('preview','grouping.preview',{project,kind:'split',source:issue,revision:fro
 add('preview-current','grouping.read',{project});
 add('apply','grouping.apply',{project,id:from('preview-current','/items/0/id')});
 add('undo','grouping.undo',{project,id:from('apply','/id')});
+const groupingRules={version:1,stack:'',fingerprint:'error.type:TideTableError error.value:"No tide for berth *" -> tide-table-missing'};
+add('rules','grouping.read_rules',{project});
+add('rules-preview','grouping.preview_rules',{project,policy:groupingRules});
+add('rules-save','grouping.save_rules',{project,policy:groupingRules,revision:from('rules-preview','/revision'),previewToken:from('rules-preview','/token')},['live']);
+add('rules-undo','grouping.undo_rules',{project,revision:from('rules-save','/revision')},['live']);
 add('assignees','issues.assignees',{project});
 add('unassigned','issues.read',{project,issue});
 add('assign','issues.assign',{project,issue,revision:from('unassigned','/revision'),member:from('assignees','/members/0/id')});

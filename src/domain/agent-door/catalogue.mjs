@@ -12,6 +12,10 @@ const fields=(properties,required)=>object({project:str,...properties},required?
 // The native proposal check reports the exact missing stack before admission.
 const variant=object({stack:{...text,description:'Required. JSON.stringify of events[i].event.frames from spool.packets.read. Events after the first carry frames only with detail full.'},release:str,route:text},['release','route']);
 const proposal={kind:{enum:['split','merge','rule']},source:str,revision:num,events:{type:'array',items:str,minItems:1,maxItems:200},target:str,targetRevision:num,policyRevision:num,rationale:text,variants:{type:'array',items:variant,minItems:1,maxItems:20},window:object({start:num,end:num}),policy:{type:'object'}};
+// The syntax lives in src/domain/grouping/rules.ts.
+const groupingRules=object({version:{const:1},
+ fingerprint:{type:'string',maxLength:16000,description:'One rule per line, first match wins: error.type:PaymentError error.value:"Order * was declined" -> payment-declined. Matchers: error.type, error.value, message, level, logger, sdk.name, family, tags.KEY; only * is a wildcard. Empty for none.'},
+ stack:{type:'string',maxLength:16000,description:'One rule per line, such as stack.abs_path:*/vendor/* -app. Matchers: stack.abs_path, stack.module, stack.package, stack.function, family. Empty for none.'}});
 const grants={type:'array',items:object({project:str,role:{enum:['maintainer','member','read-only']}}),maxItems:100};
 const newRule={name:str,enabled:bool,channel:{enum:['mail','webhook'],description:'webhook for Oncall, Slack and webhook destinations.'},destination:str,kinds:{type:'array',items:{enum:['new_issue','regression','reactivation','spike']},description:'new_issue is a first occurrence, regression a return after it was resolved, reactivation a return after it was ignored, spike a burst of one error.'},windowMs:{...num,description:'Spike window in milliseconds, in whole minutes. Send 300000 when unsure.'},threshold:{...num,description:'Spike count, 2 to 10000. Other kinds ignore it.'}};
 const rule={...newRule,revision:num};
@@ -115,6 +119,10 @@ const definitions=[
  ['grouping.preview','POST','grouping-preview',fields(proposal,['project','kind','source','revision']),false,['standard'],['ERR-006','AI-005']],
  ['grouping.apply','POST','grouping-apply',fields({id:str}),false,['standard'],['ERR-006','AI-005']],
  ['grouping.undo','POST','grouping-undo',fields({id:str}),false,['standard'],['ERR-006']],
+ ['grouping.read_rules','GET','rules',fields({}),true,['standard'],['ERR-006']],
+ ['grouping.preview_rules','POST','rules-preview',fields({policy:groupingRules}),true,['standard'],['ERR-006']],
+ ['grouping.save_rules','PUT','rules',fields({policy:groupingRules,revision:num,previewToken:{...text,maxLength:16000,description:'The token spool.grouping.preview_rules returned for exactly these rules.'}}),false,['live'],['ERR-006']],
+ ['grouping.undo_rules','PUT','rules-undo',fields({revision:{...num,description:'The present revision, from spool.grouping.read_rules.'},restore:{...num,description:'An earlier revision to put back. Defaults to the one before; 0 is no rules at all.'}},['project','revision']),false,['live'],['ERR-006']],
  ['reproducers.read','GET','reproducers',fields({issue:str}),true,['standard'],['AI-002']],
  ['reproducers.create','POST','reproducers',fields({event:str,export:str,input:{type:'array',maxItems:100}},['project','event','input']),false,['standard'],['AI-002']],
  ['reproducers.run','POST','reproducer-run',fields({id:str,release:str},['project','id']),false,['standard'],['AI-002']],

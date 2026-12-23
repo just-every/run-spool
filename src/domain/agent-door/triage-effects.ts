@@ -9,7 +9,7 @@ import { withAgentProjection } from './read-projection';
 // Each of these reads its native store. In particular, fixes.read reads
 // receipts without calling GitHub, and retention.preview only counts rows.
 const nativeReads = new Set([
- 'spool.grouping.read', 'spool.reproducers.read', 'spool.repairs.read', 'spool.fixes.read',
+ 'spool.grouping.read', 'spool.grouping.read_rules', 'spool.grouping.preview_rules', 'spool.reproducers.read', 'spool.repairs.read', 'spool.fixes.read',
  'spool.releases.read', 'spool.deployments.read', 'spool.alerts.read', 'spool.alerts.destinations',
  'spool.followups.read', 'spool.access.read', 'spool.credentials.read',
  'spool.retention.read', 'spool.retention.preview', 'spool.witness.read', 'spool.issues.discussion',

@@ -46,6 +46,8 @@ export function nativePath(route:string,a:Args) {
  case 'proposal':return `${p}/grouping-proposals/${e(a.id)}`;
  case 'grouping-preview':return `${p}/corrections/preview`;
  case 'grouping-apply':case 'grouping-undo':return `${p}/corrections/${e(a.id)}/${route.split('-')[1]}`;
+ case 'rules':case 'rules-undo':return `${p}/grouping-rules`;
+ case 'rules-preview':return `${p}/grouping-rules/preview`;
  case 'reproducers':case 'repairs':case 'fixes':return `${p}/${route}${a.issue?'?issue='+e(a.issue):''}`;
  case 'reproducer-claim':return `${p}/reproducers/${e(a.id)}/claim`;
  case 'reproducer-run':return `${p}/reproducers/${e(a.id)}/runs`;
@@ -128,6 +130,9 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
  if(route==='deployments'&&method==='POST'){for(const key of Object.keys(body))delete body[key];Object.assign(body,{name:a.release,build:a.build,manifest:a.manifest});}
  if(['repairs','fixes'].includes(route)&&method!=='GET'&&a.issue)body.issue=a.issue;
  if(['grouping-apply','grouping-undo'].includes(route))body.confirm=true;
+ if(route==='rules')delete body.previewToken;
+ if(route==='rules-preview')body.outlook=true;
+ if(route==='rules-undo')body.restore=a.restore??a.revision-1;
  if(route==='privacy'&&method==='POST'){body.confirm=a.project;body.planHash=a.planHash;}
  if(route==='retention'&&method==='PUT')body.confirmation='SHORTEN RETENTION';
  const request=new Request(url,{method,headers:{'content-type':'application/json'},...method==='GET'?{}:{body:JSON.stringify(body)}});
@@ -155,7 +160,7 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
   throw new ToolRefusal(value.code,value.error,{reason:value.error});
  if(!response.ok&&typeof value?.error==='string'&&Object.hasOwn(setupHelp,value.error))
   throw new ToolRefusal(value.error,undefined,{status:response.status,reason:value.error,next:setupHelp[value.error]});
- if(!response.ok)throw new ToolRefusal([401,403,404].includes(response.status)?'not_found':response.status===409?'revision_conflict':'native_refused','Native action refused',{status:response.status,reason:typeof value?.error==='string'?value.error:undefined});
+ if(!response.ok)throw new ToolRefusal([401,403,404].includes(response.status)?'not_found':response.status===409?'revision_conflict':'native_refused','Native action refused',{status:response.status,reason:typeof value?.error==='string'?value.error:undefined,...response.status===409&&Number.isSafeInteger(value?.revision)?{current_revision:value.revision}:{}});
  if(route==='issue-assignment')return {issue:value.issue,member:value.member,revision:value.revision};
  if(route==='issues')value=value.map(issueProjection);
  if(['issue-search','issue-export'].includes(route)&&Array.isArray(value.rows))value={...value,rows:value.rows.map(issueProjection)};

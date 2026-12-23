@@ -3,6 +3,7 @@ export function GroupingRulePreview({ preview }: { preview: any }) {
   return <div className="callout grouping-explanation">
     <h3>Retained-event preview</h3>
     <p>Reviewed against active revision {preview.revision}.</p>
+    {preview.summary && <ul>{preview.summary.map((line: string, index: number) => <li key={index}>{line}</li>)}</ul>}
     <p>{rows.length} scanned · {rows.filter((row: any) => row.eligible && row.changed).length} change grouping · {rows.filter((row: any) => !row.eligible).length} imported events keep their source grouping.</p>
     <p>Historical regrouping requires selecting occurrences in the issue’s split or merge correction preview. Saving rules alone never rewrites history, alert rates or repair evidence.</p>
     {preview.behavior && <p>{preview.behavior}</p>}
