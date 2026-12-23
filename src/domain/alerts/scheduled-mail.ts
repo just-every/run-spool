@@ -2,6 +2,8 @@ import branding from '../../branding.json';
 import { alertServiceBatch } from './service-batch';
 import { mailWindow,repeatable } from './mail-retry';
 import { sender } from './mail-sender';
+import { noticePages } from './capacity-notices';
+import { publicOrigin } from './payload';
 import { statement as s,type AlertEnvironment } from './types';
 import { scheduledTeamMail } from './team-mail';
 /** What one mail takes: its recipient, and a claim and an outcome that each name their project and actor. */
@@ -29,7 +31,8 @@ export async function scheduledMail(env:AlertEnvironment,time:number,fits=()=>tr
   const claim=await alertServiceBatch(env,row.project,[s(env.DB,"UPDATE alert_scheduled_mail SET state='running',updated=? WHERE id=? AND state='queued' AND historical=0 RETURNING id",time,row.id)]);
   if(!claim[0].results.length)continue;
   let state='uncertain',code='response_unknown';
-  try{const result=await mail.send({deliveryId:row.id,from:env.MAIL_FROM!,to:[recipient!],subject:row.kind==='oncall'?(row.period.endsWith('.open')?`${branding.name}: close a page in Oncall by hand`:`${branding.name}: Oncall has not taken a page`):row.kind==='resumption'?`${branding.name} snooze expired — held alerts need attention`:`${branding.name} ${row.kind} ${row.scope} error digest`,text:row.body});state=result.status==='development'?'accepted':result.status==='rate_limited'?'queued':result.status;code='mail_'+result.status}catch{}
+  const page=noticePages[row.kind],origin=publicOrigin(env.ALERT_PUBLIC_ORIGIN??env.AUTH_ORIGIN);
+  try{const result=await mail.send({deliveryId:row.id,from:env.MAIL_FROM!,to:[recipient!],subject:page?row.body.split('\n')[0].slice(0,200):row.kind==='oncall'?(row.period.endsWith('.open')?`${branding.name}: close a page in Oncall by hand`:`${branding.name}: Oncall has not taken a page`):row.kind==='resumption'?`${branding.name} snooze expired — held alerts need attention`:`${branding.name} ${row.kind} ${row.scope} error digest`,text:page&&origin?`${row.body}\n${origin}/projects/${encodeURIComponent(row.project)}/${page}`:row.body});state=result.status==='development'?'accepted':result.status==='rate_limited'?'queued':result.status;code='mail_'+result.status}catch{}
   if(state==='uncertain'&&repeats(row))state='queued';
   await alertServiceBatch(env,row.project,[s(env.DB,"UPDATE alert_scheduled_mail SET state=?,code=?,updated=? WHERE id=? AND state='running' AND updated=?",state,code,time,row.id,time)]);
  }

@@ -3,6 +3,7 @@ import type { AlertEnvironment, Rule } from './types';
 import { configSql, statement as s } from './types';
 import { routeStatements } from './admission';
 import { issueLink, publicOrigin } from './payload';
+import { refusedReasons } from './capacity-notices';
 import { hash } from '../privacy';
 import { primaryShortIdSql } from '../short-ids/lookup';
 import { eligibleEvent,eventFilter,ruleConfig,type RuleConfig } from './filters';
@@ -61,9 +62,11 @@ async function windowStatements(env:AlertEnvironment,{rule,config,start,end,from
   const fired=rows.filter(row=>row.payload!==null);
   if(fired.length){
    jobs.push(s(db,`INSERT INTO alerts(id,project,issue,kind,created,payload)
-    SELECT json_extract(value,'$.id'),i.project,i.id,'spike',?,json_set(json_extract(value,'$.payload'),'$.title',i.title,'$.shortId',${primaryShortIdSql('i')})
+    SELECT json_extract(value,'$.id'),i.project,i.id,'spike',?,json_set(CASE WHEN r.refused>0 THEN json_set(json_extract(value,'$.payload'),'$.window.refused',r.refused)
+     ELSE json_extract(value,'$.payload') END,'$.title',i.title,'$.shortId',${primaryShortIdSql('i')})
     FROM json_each(?) JOIN issues i ON i.id=json_extract(value,'$.decision.issue') AND i.project=?
-    WHERE i.state<>'suppressed' AND ${authority} ON CONFLICT(id) DO NOTHING`,end,JSON.stringify(fired),rule.project,...cursor));
+    JOIN (SELECT COALESCE(SUM(count),0) refused FROM outcomes WHERE project=? AND window>=? AND window<? AND reason IN ${refusedReasons}) r
+    WHERE i.state<>'suppressed' AND ${authority} ON CONFLICT(id) DO NOTHING`,end,JSON.stringify(fired),rule.project,rule.project,start,end,...cursor));
    for(const {id} of fired)jobs.push(...routeStatements(db,id,time,rule.id));
   }
  }

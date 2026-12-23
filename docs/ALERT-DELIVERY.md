@@ -45,6 +45,12 @@ Open **Alerts → Digests and snoozes**. The project timezone defaults to UTC; e
 
 Snooze an issue or rule, or set project maintenance, with a required expiry within one year. Quiet hours use the project timezone. They hold alerts in the same backlog and send them on within a few minutes of their end, or of being turned off. An alert that a snooze or maintenance also covers stays held. Capture, event-loss receipts, digest totals and Needs attention continue. Every suppressed delivery remains listed; expiry queues one durable owner resumption notice and never repeats it automatically. Use **Release expired held alerts** when ready to send what a snooze held. Active snoozes still fence release. A missing provider blocks a notice visibly; an interrupted send becomes uncertain rather than silently repeating. TEAM-001 inherits team snooze.
 
+## Refused errors and a full project
+
+The installation owner gets a mail when a project refuses its first error of a day (UTC), with the number refused so far and what to do for each cause: more than 120 errors in a minute, the limit set for a capture key, or a full project. It comes at most once a day for a project. Another mail comes when a project holds 8,000 of its 10,000 errors, and again only if it falls below 6,000 and fills up again. **Alerts → Digests and snoozes** lists both; without mail set up they show in Needs attention. Other refusals, such as an unregistered release, stay in the capture receipts and Needs attention.
+
+A mail about many errors in a short time says how many errors the project refused in the same window beside the accepted ones.
+
 ## Portability and removal
 
 Additive migration 0058 preserves released data. ERR-009 validators carry `alert_provider_events`, `alert_digest_settings`, `alert_snoozes`, `alert_suppressed` and `alert_scheduled_mail`. Restored schedules and quiet hours are disabled; restored snoozes/scheduled mail are historical and never dispatch. Destination tests and Base's raw mail recipient receipts are excluded from archives. Project and installation-owner erasure explicitly declare these stores, including raw Base receipt/state stores and test results. External provider copies and already delivered mail remain outside installation erasure.

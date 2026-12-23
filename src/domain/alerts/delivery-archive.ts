@@ -36,7 +36,7 @@ export function validateDeliveryArchive(data:any){
    if(row.reason==='team_snooze')require(row.snooze_id!==null&&(data.spool_team_snoozes??[]).some((z:any)=>z.id===row.snooze_id&&(data.spool_project_teams??[]).some((t:any)=>t.project===row.project&&t.organization===z.organization)));
    else require(row.snooze_id===null||data.alert_snoozes.some((z:any)=>z.id===row.snooze_id&&z.project===row.project));
   }else {
-   require(row.historical===1&&['daily','weekly','resumption','oncall'].includes(row.kind)&&['personal','project'].includes(row.scope)&&['queued','running','accepted','rejected','blocked','uncertain'].includes(row.state));
+   require(row.historical===1&&['daily','weekly','resumption','oncall','refused','nearly_full'].includes(row.kind)&&['personal','project'].includes(row.scope)&&['queued','running','accepted','rejected','blocked','uncertain'].includes(row.state));
   }
  }}
  return Object.fromEntries(Object.entries(data).filter(([table])=>!deliveryArchiveTables.includes(table)));

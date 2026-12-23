@@ -7,7 +7,7 @@ import {testOwner} from '../auth.mjs';
 export async function ownerOnlyMail(inbox) {
  const base='/api/projects/web/alerting',other=['other-owner','example.com'].join('@');
  const app=await alertRuntime(inbox,{mail:'rer',configure:false,extraBindings:{MAIL_RECIPIENTS:'owner'}});
- const recipients=()=>inbox.relayRequests.map(({body})=>body.to);
+ const recipients=()=>inbox.relayRequests.map(({body})=>body.to);let archive;
  try {
   const project=await app.json('/api/projects','POST',{id:'web',name:'Web app'});await app.json('/api/projects/web/releases','POST',{name:'r1',build:'b1'});
   const mine=await app.json(base+'/destinations','POST',{label:'Owner mailbox',recipient:testOwner});
@@ -25,6 +25,8 @@ export async function ownerOnlyMail(inbox) {
   const delivery=(await app.json(base+'/deliveries')).find(row=>row.channel==='mail');
   assert.equal(delivery?.state,'accepted');
   assert.ok(recipients().every(to=>to===testOwner),'every message that reached the relay was addressed to the owner alone');
+  archive=await refusedErrorsMail(app,inbox,{base,destination:mine.id,auth:{Authorization:`Bearer ${project.ingestKey}`}});
+  assert.ok(recipients().every(to=>to===testOwner));
   // With no mail provider set the same owner destination sends nothing.
   const sent=inbox.relayRequests.length;
   await app.db.prepare('DELETE FROM alert_destination_tests').run();
@@ -33,6 +35,37 @@ export async function ownerOnlyMail(inbox) {
   assert.equal(inbox.relayRequests.length,sent,'mail off: nothing reached the relay');
   await ownerSignInMail(app,inbox);
  } finally {await app.close()}
+ const restored=await alertRuntime(inbox,{mail:'rer',configure:false,extraBindings:{MAIL_RECIPIENTS:'owner'}});
+ try {
+  const answer=await restored.request('/api/restore','POST',archive,{'X-Confirm-Restore':'yes'});assert.equal(answer.status,200,await answer.text());
+  assert.equal((await restored.json(base+'/controls')).digests.filter(row=>row.kind==='refused'&&row.historical===1).length,1,'a restored notice is history');
+ } finally {await restored.close()}
+}
+
+// A flood past the minute limit: the owner is told once that day, with the count, and the spike mail names what was refused
+// beside what was accepted. A project that fills up is told of once, and again only after it emptied.
+async function refusedErrorsMail(app,inbox,{base,destination,auth}) {
+ const minute=60000,mails=subject=>inbox.relayRequests.map(({body})=>body).filter(mail=>mail.subject.includes(subject));
+ const spike=await app.json(base+'/rules','POST',rule('mail',{destination,name:'Flood',kinds:['spike'],threshold:50}));
+ let refused=0;for(let n=0;refused<3&&n<600;n++){const {status}=await app.request('/api/ingest/web','POST',event('flood-'+n),auth);assert.ok([201,429].includes(status));if(status===429)refused++;}
+ const {window}=await app.db.prepare("SELECT window FROM outcomes WHERE project='web' AND reason='rate_limited' ORDER BY window LIMIT 1").first(),counted=async()=>(await app.db.prepare("SELECT SUM(count) n FROM outcomes WHERE project='web' AND reason='rate_limited' AND window=?").bind(window).first()).n;
+ assert.ok(await counted()>=3,'the flood was refused');
+ await app.db.prepare('UPDATE alert_cursors SET next_start=? WHERE rule_id=?').bind(window,spike.id).run();
+ const total=await counted();
+ for(const later of [1,1,2,3])await app.schedule(window+later*minute);
+ const told=mails('Spool refused errors in Web app');assert.equal(told.length,1,'one mail a day, not one an error');
+ assert.match(told[0].text,new RegExp(`^${total} came faster than the 120 a minute`,'m'));assert.match(told[0].text,/\/projects\/web\/capture$/);
+ const onFire=mails('many errors in a short time');assert.equal(onFire.length,1);assert.match(onFire[0].text,/Accepted occurrences: \d+;/);assert.ok(onFire[0].text.includes(`Refused in the same window: ${total} errors`));
+ const fill=n=>app.db.prepare("UPDATE spool_capacity_counts SET n=? WHERE project='web' AND kind='events'").bind(n).run(),kept=await app.db.prepare("SELECT n FROM spool_capacity_counts WHERE project='web' AND kind='events'").first('n');
+ let at=window+4*minute;const filled=async n=>{await fill(n);await app.schedule(at+=minute);await app.schedule(at+=minute);return mails('per cent full for Web app').length};
+ assert.equal(await filled(7999),0);assert.equal(await filled(8000),1);assert.equal(await filled(9900),1);assert.equal(await filled(5999),1);assert.equal(await filled(8100),2);
+ await fill(kept);
+ assert.deepEqual((await app.json(base+'/controls')).digests.map(row=>row.kind).sort(),['nearly_full','nearly_full','refused']);
+ // A saved archive carries the notices and the spike's refused count as history.
+ const archive=await (await app.request('/api/archive')).text();
+ assert.ok(archive.includes('nearly_full')&&archive.includes(`\\"refused\\":${total}`));
+ await app.json(base+'/rules/'+spike.id,'PUT',rule('mail',{destination,name:'Flood',kinds:['spike'],threshold:50,enabled:false,revision:spike.revision}));
+ return archive;
 }
 
 // The owner's way in through the public sign-in door: the owner's address gets a single-use link that signs in; a member's,
