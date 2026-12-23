@@ -110,8 +110,8 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
   catch (error) {
    if (!held || adopted || !(error instanceof DoorError) || error.code!=='approval_required') throw error;
    const {revision}=await policyState(rt);
-   const answer=await spoolAgentDoor(env).invoke(importApprovalTool,{import:held.plan,fingerprint:held.fingerprint,
-    idempotency_key:await importRequestKey(rt,principal.agent.id,held,revision)},principal);
+   const answer=await spoolAgentDoor(env).invoke(importApprovalTool,{...held.args,
+    idempotency_key:await importRequestKey(rt,principal,held,revision)},principal);
    if (answer.outcome==='pending') throw new DoorError('approval_required',403,{approval:answer.approval!});
    throw answer.outcome==='refused' && answer.code ? new DoorError(answer.code) : error;
   }
@@ -141,7 +141,7 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
    const seed=policySeed(rt);
    const decision=decidePolicy(rt,{document,revision,call:{agent:principal.agent.id,
     specialist:principal.agent.specialist??null,classes},usageToday:usageToday(totals)});
-   const allowed=decision.result==='approval' && held && !adopted ? await importAllowed(rt,principal.agent.id,held,revision,decision.approvers??[]) : null;
+   const allowed=decision.result==='approval' && held && !adopted ? await importAllowed(rt,principal,held,revision,decision.approvers??[]) : null;
    if (allowed) row.approval=allowed;
    if (!allowed && decision.result!=='autonomous' && (decision.result!=='review' || reading || effectMode)) {
     throw new DoorError(decision.result==='approval'?'approval_required':decision.result==='unset'?'policy_unset':'policy_blocked');
@@ -193,7 +193,7 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
    catch (error) { if (error instanceof ToolRefusal) throw new DoorError('grant_revoked_or_expired'); throw error; }
    if (reading) sourceExecution={row,evidence};
    else execution=evidence;
-   return {sql:authority.sql,params:authority.values};
+   return {sql:allowed?`(${authority.sql}) AND ${held!.guard.sql}`:authority.sql,params:[...authority.values,...allowed?held!.guard.params!:[]]};
   } finally {
    await releaseDecision(rt,row.id);
   }

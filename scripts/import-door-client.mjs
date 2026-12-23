@@ -7,7 +7,7 @@ const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
 /** What to do about a refusal that waits for another import or for a person. */
 const nextSteps = {
   namespace_has_pending_import: 'an earlier preview of this source is not applied yet; apply it, or cancel it with undo --plan and that preview\'s planId, then preview again',
-  approval_required: 'your Business policy asks for a person here, and this step has no request of its own: the owner can allow "Everyday work" (to preview) or "Deleting information" (to undo an applied import) for you in Business, or run this step from their own session with --session-env',
+  approval_required: 'your Business policy asks for a person here, and this step has no request of its own: the owner can allow it for you in Business ("Everyday work" to preview, "Sensitive information" to apply, "Deleting information" to undo an applied import), or run this step from their own session with --session-env',
   approval_rejected: 'the owner declined this import; give the preview up with undo --plan and its planId',
   native_edit_conflict: 'errors have arrived or people have changed something in the imported projects since; an undo would lose that, so it does not run',
   import_superseded: 'a later import of this source holds these records; use its planId, and undo newest first',
