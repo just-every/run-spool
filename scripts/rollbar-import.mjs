@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
+import { agentTransport, cancelUnused, importEndpoint, importRefusal, refusalCode } from './import-door-client.mjs';
 
 const CHUNK = 65_536, MAX_BYTES = 2 * 1024 * 1024;
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -17,13 +18,6 @@ function projectOf(bytes) {
   if (bundle?.format !== 'spool-rollbar-export' || bundle.version !== 1 || bundle.project?.err !== 0) throw new Error('Expected a Rollbar export v1 bundle with its project response');
   return projectId(bundle.project.result?.id);
 }
-function endpointOrigin(value) {
-  let endpoint;
-  try { endpoint = new URL(value); } catch { throw new Error('Endpoint must be an HTTP(S) origin without credentials'); }
-  if (endpoint.username || endpoint.password || endpoint.search || endpoint.hash || endpoint.pathname !== '/' || !['http:', 'https:'].includes(endpoint.protocol)) throw new Error('Endpoint must be an HTTP(S) origin without credentials');
-  if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(endpoint.hostname)) throw new Error('Owner session requires HTTPS outside loopback');
-  return endpoint.origin;
-}
 function reviewed(value) {
   if (!/^[a-f0-9]{64}$/.test(value ?? '')) throw new Error('The reviewed fingerprint is required');
   return value;
@@ -34,16 +28,9 @@ function reviewed(value) {
  * own authenticated request. */
 export function rollbarDoorClient({ endpoint, cookie, token, project, transport }) {
   if (project !== undefined) project = projectId(project);
-  if (!transport && token) {
-    const origin = endpointOrigin(endpoint);
-    transport = (action, body, namespace) => fetch(`${origin}/api/rer/import/${action}`, {
-      method: 'POST', redirect: 'error',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-Import-Source': namespace },
-      body: JSON.stringify(body),
-    });
-  }
+  if (!transport && token) transport = agentTransport(importEndpoint(endpoint), token);
   if (!transport) {
-    const origin = endpointOrigin(endpoint);
+    const origin = importEndpoint(endpoint);
     if (typeof cookie !== 'string' || !cookie || /[\r\n]/.test(cookie)) throw new Error('A valid owner session cookie is required');
     transport = (action, body, namespace) => fetch(`${origin}/api/operator/import/${action}`, {
       method: 'POST', redirect: 'error',
@@ -56,17 +43,14 @@ export function rollbarDoorClient({ endpoint, cookie, token, project, transport 
     let response;
     try { response = await transport(action, body, namespace); } catch { throw new Error('Spool import transport failed'); }
     const result = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const code = typeof result.error === 'string' && /^[a-z0-9_:-]+$/.test(result.error) ? result.error : undefined;
-      throw Object.assign(new Error(`Spool import refused (HTTP ${response.status}${code ? `: ${code}` : ''})`), { status: response.status, code });
-    }
+    if (!response.ok) throw importRefusal(response.status, refusalCode(result));
     return { ...result, project, namespace };
   }
   async function until(action, body, state, once = false) {
     for (let batch = 0; batch < 100; batch++) {
       const result = await call(action, body);
-      if (result.job?.state === state) return result;
-      if (!['queued', 'applying', 'undoing'].includes(result.job?.state)) throw new Error(`Import ${action} stopped in an unexpected state`);
+      if (result.job?.state === state || action === 'undo' && result.job?.state === 'rolled_back') return result;
+      if (!['queued', 'applying', 'undoing', 'rolling_back'].includes(result.job?.state)) throw new Error(`Import ${action} stopped in an unexpected state`);
       if (once) return result;
     }
     throw new Error(`Import ${action} did not finish within 100 bounded requests; inspect status and resume`);
@@ -100,9 +84,9 @@ export function rollbarDoorClient({ endpoint, cookie, token, project, transport 
     resume: (planId, fingerprint) => until('apply', { planId, reviewedFingerprint: reviewed(fingerprint) }, 'completed'),
     status: planId => call('status', { planId }),
     reconcile: planId => call('reconcile', { planId }),
-    undo: planId => until('undo', { planId }, 'undone'),
+    undo: async planId => token && await cancelUnused(call, planId) || until('undo', { planId }, 'undone'),
     async originals(planId) {
-      const origin=endpointOrigin(endpoint);
+      const origin=importEndpoint(endpoint);
       const response=await fetch(`${origin}/api/imports/rollbar/${encodeURIComponent(project)}/${encodeURIComponent(planId)}/originals`,{redirect:'error',headers:{Cookie:cookie}});
       if(!response.ok)throw Object.assign(new Error(`Spool originals refused (HTTP ${response.status})`),{status:response.status});
       return response.json();
@@ -124,7 +108,7 @@ export async function rollbarImportCli(args) {
     if (!rest[index + 1] || rest[index + 1].startsWith('--')) throw new Error('Option requires a value');
     options[name] = rest[++index];
   }
-  const endpoint = endpointOrigin(options.endpoint);
+  const endpoint = importEndpoint(options.endpoint);
   const named = { session: options['session-env'], agent: options['agent-token-env'] };
   if (named.session && named.agent) throw new Error('Choose a single import identity');
   const held = name => /^[A-Z_][A-Z0-9_]*$/i.test(name ?? '') ? process.env[name] : undefined;

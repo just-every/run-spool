@@ -10,6 +10,14 @@ const nextSteps = {
   approval_required: 'your Business policy asks for a person here, and an import cannot wait for an answer: the owner can allow "Sensitive information" (to apply) or "Deleting information" (to undo an applied import) for you in Business, or run this step from their own session with --session-env',
   import_superseded: 'a later import of this source holds these records; use its planId, and undo newest first',
 };
+// A remote body is not a safe diagnostic: expose only bounded error codes.
+export const refusalCode = body => typeof body?.error === 'string' && /^[a-z0-9_]{1,80}$/i.test(body.error) ? body.error : undefined;
+export const importRefusal = (status, code) => Object.assign(new Error(`Spool import refused (HTTP ${status}${code ? `: ${code}` : ''})${nextSteps[code] ? `: ${nextSteps[code]}` : ''}`), { status, code });
+/** An agent's preview that never ran holds no Spool data: giving it up deletes nothing. Null when there is something to undo. */
+export async function cancelUnused(call, planId) {
+  if ((await call('status', { planId })).job) return null;
+  try { return await call('cancel', { planId }); } catch (error) { if (error.code !== 'plan_cancel_refused') throw error; return null; }
+}
 /** Keep import credentials at the exact app origin. */
 export function importEndpoint(value) {
   let endpoint;
@@ -51,11 +59,10 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
       let response;
       try { response = await transport(action, body, namespace, { 'X-Import-Report-Pages': '1' }); } catch { throw new Error('Spool import transport failed'); }
       const result = await response.json().catch(() => ({}));
-      // A remote body is not a safe diagnostic: expose only bounded error codes.
-      const code = typeof result?.error === 'string' && /^[a-z0-9_]{1,80}$/i.test(result.error) ? result.error : undefined;
+      const code = refusalCode(result);
       if(response.status===409 && code==='import_lineage_verification_pending' && Number.isSafeInteger(result.details?.remaining)
         && result.details.remaining>0 && result.details.remaining<remaining) {remaining=result.details.remaining;continue;}
-      if (!response.ok) throw Object.assign(new Error(`Spool import refused (HTTP ${response.status}${code ? `: ${code}` : ''})${nextSteps[code] ? `: ${nextSteps[code]}` : ''}`), { status: response.status, code });
+      if (!response.ok) throw importRefusal(response.status, code);
       return result;
     }
   }
@@ -134,13 +141,7 @@ export function importDoorClient({ endpoint, cookie, organization, transport, na
     apply: (planId, reviewedFingerprint) => until('apply', { planId, reviewedFingerprint }, 'completed'),
     status: planId => call('status', { planId }),
     reconcile,
-    // An agent's preview that never ran holds no Spool data: giving it up deletes nothing.
-    undo: async planId => {
-      if (agent && !(await call('status', { planId })).job) {
-        try { return await call('cancel', { planId }); } catch (error) { if (error.code !== 'plan_cancel_refused') throw error; }
-      }
-      return until('undo', { planId }, 'undone');
-    },
+    undo: async planId => agent && await cancelUnused(call, planId) || until('undo', { planId }, 'undone'),
     get organization() { return organization; },
   };
 }
