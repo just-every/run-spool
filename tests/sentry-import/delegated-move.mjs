@@ -333,6 +333,14 @@ async function directBugsnag(app,original) {
   assert.deepEqual(await snapshot(app),original);
   assert.equal((await answer(second)).approval.state,'executed');
   assert.deepEqual(await snapshot(app),original,'The yes itself imports nothing');
+  // Its page says what is still to come, and later that it has come.
+  const page=async request=>{
+   const html=await(await app.request('/agents/approvals/'+request.id)).text();
+   assert.ok(!html.includes('Approved and done'));
+   return html.match(/data-approval-state="executed"><strong>([^<]*)<\/strong><\/p><p data-import-progress="([a-z]+)">/).slice(1);
+  };
+  assert.deepEqual(await page(second),['Approved, import still to come','waiting']);
+  assert.match(await(await app.request('/agents')).text(),/Allow an import of past errors<\/a><\/p><p class="meta">[^<]*Approved, import still to come/);
   // A changed policy voids the yes; the import is asked again under the new one. This one has a daily limit,
   // with room for the yes above, the one that follows and one more: a yes counts its import once, whatever the number of steps.
   const records=second.classes.find(item=>item.class==='sensitive').facts.measure;
@@ -340,6 +348,7 @@ async function directBugsnag(app,original) {
   await app.adopt(limited);
   const third=await held(again);
   assert.notEqual(third.id,second.id);
+  assert.deepEqual(await page(second),['Approved, but not imported','stopped']);
   assert.deepEqual(JSON.parse(await app.DB.prepare("SELECT json_extract(saved,'$.args.projects') FROM agent_door_approvals WHERE id=?").bind(third.id).first("json_extract(saved,'$.args.projects')")).length,2,'The request names its projects by their identifiers');
   await answer(third);
   // Someone who can read these errors since the yes is a new question, and it names them.
@@ -357,6 +366,7 @@ async function directBugsnag(app,original) {
   await app.adopt(limited,{revision:app.context.revision});
   assert.equal((await cli('apply',...args,'--fingerprint',again.fingerprint)).job.state,'completed');
   const counted=await app.DB.prepare("SELECT sum(json_extract(c.value,'$.facts.measure')) total,(SELECT count(*) FROM agent_door_audit WHERE json_extract(row,'$.approval.id')=?1 AND json_extract(row,'$.tool')='spool.import.apply' AND json_extract(row,'$.outcome')='done') steps FROM agent_door_usage u,json_each(u.classes) c WHERE json_extract(c.value,'$.class')='sensitive'").bind(third.id).first();
+  assert.deepEqual(await page(third),['Approved and imported','completed']);
   assert.ok(counted.steps>1,'The import ran in several steps');
   assert.equal(counted.total,2*records,'Two answers count twice, the steps under them nothing');
   assert.equal((await app.json('/agents/api/audit')).differs_from_policy,0);
