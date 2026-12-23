@@ -41,7 +41,32 @@ Every change also needs a new `idempotency_key`. Repeat the same key and argumen
 | `policy_unset` | The owner has not answered the policy questions at `/agents` yet. Ask them to. |
 | `insufficient_scope` | The tool is listed but this token does not cover it. An agent key never covers more than reading and grouping suggestions. |
 | `not_found` | The project, issue or record does not exist, or this token cannot open it. |
+| `native_refused` | Spool cannot save this, and the answer names the reason, such as a destination test nobody has reviewed or a preview that is too old. |
 | `resultType: "input_required"` | A person has to approve this change. Give them the approval link in the answer. Nothing has changed yet. |
+
+## Save an alert rule that reaches people
+
+This needs a business access token with `spool:alerts`. A person creates the rule and its destination once in **Alerts → Rules**, or `spool.projects.connect` does when it sets up the project. From then on your agent can change the rule and turn it on.
+
+1. **Find the rule.** `spool.alerts.read` returns each rule with its `revision` and whether it sends. `spool.alerts.destinations` returns where it can go.
+2. **Test the destination.** `spool.alerts.test` sends one message marked TEST. Ask every person it goes to whether it arrived. The owner then reviews the test in **Alerts → Rules**; until then the rule cannot be turned on.
+3. **Preview.** Send the whole rule to `spool.alerts.preview`. To hear of every single repeat of a known error, use the kind `spike` with `threshold` 1 and a short `windowMs`, such as 300000.
+4. **Save.** Send the same rule to `spool.alerts.update` with `previewToken` and `enabled: true`.
+5. **Have it approved.** If the answer is `input_required`, give the owner the approval link. It says when the rule sends, to whom, which way and how often at most. The owner has 24 hours from the preview; after that, preview and save again.
+6. **Prove it.** Cause one error the rule fires on, in a test environment if the rule covers one. Read `spool.notifications.read` until the message is accepted, then ask each person by name whether it arrived. Accepted means the mail service took it, not that a person has it.
+
+One yes is enough. The rule then sends by itself, also when the policy says “ask first” for messages to outside people. It asks again before it writes to someone else, another way, more often or about more errors, and the approved version keeps sending while it waits. Make a rule narrower and the yes stays.
+
+`sending` in `spool.alerts.read` says how a rule stands:
+
+| `sending.state` | What to do |
+| --- | --- |
+| `by_itself` | Nothing. If `not_told_yet` is there, people joined after the yes and are left out: ask the owner to open `/agents`. |
+| `asks_for_each_message` | Every message waits for its own approval, and `waiting` counts them. Ask the owner to open `/agents` and choose **Let it send by itself**. |
+| `may_not_send` | Nobody hears of these alerts. `code` and `reason` say why. Tell the owner now. |
+| `off` | The rule is off. |
+
+A message that waited more than 25 hours is not sent late. It stays in the delivery log with the reason. Do not ask for it again: once the rule may send, the next alert goes out.
 
 [The agent door](AGENT-DOOR.md) describes each task in full. For a command line or a stdio server instead, see [the CLI and MCP guide](WITH-YOUR-AGENT.md).
 
