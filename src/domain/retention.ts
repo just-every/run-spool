@@ -99,9 +99,11 @@ export async function applyRetention(db: D1Database, project: string, cutoff: nu
   ...feedbackJobs,
   ...commitRetentionStatements(db,project,windows.commits,Date.now(),limit),
   ...eventJobs,
-  limit?statement(db, `UPDATE issues SET count=MAX(0,count-COALESCE(json_extract(?,'$."'||issues.id||'"'),0)),title=${expiredTitle},revision=revision+1
+  // The revision stays: nobody decided anything, so an approval that waits for its person still holds.
+  // Work that depends on the events themselves compares the count as well.
+  limit?statement(db, `UPDATE issues SET count=MAX(0,count-COALESCE(json_extract(?,'$."'||issues.id||'"'),0)),title=${expiredTitle}
    WHERE project=? AND id IN (SELECT value FROM json_each(?))`, JSON.stringify(removedBy), RETAINED_HEADLINE, project, JSON.stringify(affected))
-   :statement(db, `UPDATE issues SET count=(SELECT COUNT(*) FROM events WHERE project=issues.project AND issue=issues.id),title=?,revision=revision+1 WHERE project=? AND id IN (SELECT value FROM json_each(?))`, RETAINED_HEADLINE, project, JSON.stringify(affected)),
+   :statement(db, `UPDATE issues SET count=(SELECT COUNT(*) FROM events WHERE project=issues.project AND issue=issues.id),title=? WHERE project=? AND id IN (SELECT value FROM json_each(?))`, RETAINED_HEADLINE, project, JSON.stringify(affected)),
   limit?guard(db,`NOT EXISTS(SELECT 1 FROM events WHERE project=? AND ${selectedMatch})`,project,selected):guard(db, 'NOT EXISTS(SELECT 1 FROM events WHERE project=? AND received<?)', project, cutoff),
   ...headlines, ...mapJobs, ...exposureJobs,
   statement(db,'INSERT OR IGNORE INTO rer_portability_journal SELECT ?,? WHERE EXISTS(SELECT 1 FROM health_sessions WHERE project=? AND updated<?)',before.source_identity,sessionFence,project,windows.sessions),
