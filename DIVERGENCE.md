@@ -101,12 +101,36 @@ it in their evidence. The shared receiver now implements this listing identity. 
 
 — Run Edit Run fleet, 2026-12-05.
 
+## What stays Spool's own in the shared copies of rer 0.2.282 (2026-12-23)
+
+The agent door, sign-in, owner claim, portability, import kit, demo and Business
+settings are taken from Base commit `a4492b07312521036c1ae6f57fa4bc959d7721fc`.
+`base-copies.json` lists each adapted file, and names under `ignore` the files that
+only Spool has. They keep four things:
+
+- **Agent door:** policies that decide by effect (`rer-agent-classes/2`), with their
+  receiver qualification and native approval read, in the `effect-*`,
+  `receiver-qualification`, `owner-response` and `legacy-policy` files and where the
+  door calls them. They act only while such a policy is adopted. A refusal without
+  words of its own uses the shared answers table.
+- **Import kit:** the indexed record lineage in `door/record-*.ts`, tied to
+  migrations 0127 and 0128, with paged reports and history.
+- **Portability:** an export can be aborted, and applying an import is its own step.
+- **Own files outside the copies:** `withoutErased` in the import door refuses a file
+  that still holds an erased record whole, because an erased project's file cannot
+  say which other records were that project's. Ended sign-in rows are removed once a
+  day instead of each quarter hour, because finding the tables reads the whole schema.
+
+Sign-in and Business settings have no local edits. The mail module is not part of
+this refresh, so a sign-in mail goes without its kind and the Worker log says so.
+
+— Run Edit Run fleet, 2026-12-23.
+
 ## Native agent writes use the decided policy revision (2026-12-05)
 
-In the same copy, standing work asks again when its request no longer counts, the
-approval page says why a request had no effect, and a refused call names its
-missing and unknown arguments. A person's yes to an alert rule is kept and read in
-`src/domain/agent-door`, outside this copy.
+In the same copy, standing work asks again when its request no longer counts. A
+person's yes to an alert rule is kept and read in `src/domain/agent-door`, outside
+this copy.
 
 The shared agent door passes the policy source and revision from
 each execution decision into the native tool context. The native transaction

@@ -267,8 +267,10 @@ carries `RER_IMPORT_DOOR=on`. There the owner's first claim opens the door
 (Base's `enableDoorAtFirstClaim`), and every later claim answer, sign-in and
 owner import repeats the same call, which only creates the settings row while
 none exists. A saved Off choice takes precedence over pairing and provisioning.
-`rer deploy` never sets the variable. Disabling the door immediately stops Business
-requests. **Revoke key** permanently revokes a signing key for this door, including
+`rer deploy` never sets the variable. In a linked installation the link itself opens
+imports and [the switch on Agents](AGENT-DOOR.md#turn-agents-imports-off) decides.
+Disabling the door immediately stops new Business imports; the progress and undo of
+earlier ones stay open. `RER_IMPORT_DOOR=off` closes them all. **Revoke key** permanently revokes a signing key for this door, including
 otherwise valid unexpired grants; rotate to a new key ID to restore access.
 
 Spool vendors Base's import-kit door from `rer-v0.2.72`, byte for byte with no

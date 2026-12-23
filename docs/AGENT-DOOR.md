@@ -61,6 +61,54 @@ such as those in `spool.events.list`, refusals and approvals, are already ISO.
 * Repeating a change with its idempotency key returns the saved answer
   unchanged. One saved by an earlier Spool version has no `_iso` fields.
 
+## When a call waits for a person
+
+A call the company policy holds answers `approval_required` with the address of
+its page in Spool. In an installation linked to a Business the answer also
+carries `business_request`. Pass those arguments unchanged to the Business tool
+that `next` names, so the owner sees the question at once. Send it once, then
+tell the person you work for that it is waiting.
+
+A waiting request outlives an unrelated new policy: Spool weighs the current
+policy again when the person says yes. Pause, Stop and a withdrawn consent end the
+requests they touch; the agent asks again afterwards. A request that waited for a Business
+answer when Spool was updated to this version is refused as `approval_unbound`;
+make the call again.
+
+The owner's yes needs proof of who they are. Opening Spool from the linked
+Business is that proof, without a mail. Someone who came in by the installation
+claim or `rer signin` can read and pause, and is asked to prove it before
+deciding.
+
+An alert or paging rule an agent proposed still sends by itself after a person's
+yes, until it is turned off.
+
+## Your own agent
+
+The owner opens **Agents → Let your own agent in** (`/agents/keys`), names the
+agent and picks what its key may do. The key is shown once. No Business account
+is needed.
+
+* **Look** reads evidence: issues, packets, releases and alert rules. It opens no
+  tool that writes; a write answers 403.
+* **Work** also triages, groups, proposes fixes, and handles releases,
+  deployments, alerts and follow-ups. The company policy decides each act, asks a
+  person where it says so, and Pause stops it.
+
+Connecting projects, people's access, project keys, stored-data limits and
+erasure stay with the owner. An alert that needs a company's recorded consent
+refuses an own key too. **Stop** on the same page ends a key at its next request.
+A key also ends when its owner loses access or hands the installation over.
+
+## Turn agents' imports off
+
+In an installation linked to a Business, its agents may bring records in under
+the company policy. The owner turns that off, and on again, under **Agents**.
+Off refuses new imports with `imports_closed`. The progress of an import and its
+undo stay open. Pause closes imports too, and `RER_IMPORT_DOOR=off` closes them for
+the installation whatever the owner chose. The owner's own importer in Settings
+is not affected.
+
 ## Connect a company application
 
 After the designated owner has been claimed and Business has bound its sponsor and adopted the company policy, call `spool.projects.connect` through `/mcp` with the `spool:projects` scope and an idempotency key. The installation owner sponsors the access and security changes that issue the first project credential. When setup adds the default new-issue email route to the installation owner, the company's policy for live changes also applies. A company that allows the operation autonomously needs no owner session or per-project confirmation. A company's review, pause and revocation settings also apply.

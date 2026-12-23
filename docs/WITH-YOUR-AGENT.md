@@ -1,5 +1,7 @@
 # With your own agent
 
+To let an agent you run use the whole door at `/mcp` without a Business account, make it a key at `/agents/keys`: [Your own agent](AGENT-DOOR.md#your-own-agent). The rest of this page is about a project's own agent key and the CLI.
+
 To [work the issue queue](AGENT-DOOR.md#work-the-queue-through-http-mcp), connect to the company’s HTTP MCP door at `/mcp`. With the current project permissions and company policy, an agent can [rank issues by release impact](AGENT-DOOR.md#rank-issues-in-a-release-window), check a reported UUID and build, assign an issue, set priority, resolve it and check for regression. The CLI configuration below retains its exact-project evidence and inert-proposal scope.
 
 Mint an **agent** key in a project's workbench and save the once-shown key privately. Set `SPOOL_URL` to that project's exact API root, for example `https://spool.example/api/projects/web`. The key is read-only for that project’s bounded evidence except for submitting inert grouping proposals labeled `proposed by agent <alias>`. Only the owner can approve, reject or apply them. Revoke the key in the workbench to stop the next HTTP request, including calls from an already-running MCP process.
