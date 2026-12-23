@@ -7,9 +7,9 @@ import type { AuditFact } from '../audit/types';
 import { recipientsAllowed } from '../../auth/mail-policy.mjs';
 import { validateMessage } from '../../modules/mail/src/core/validation.mjs';
 import { authorizedMailDestinations, destinationHash, mailKey } from './destinations.server';
-import { mailOutcome } from './mail';
+import { askedFor, mailOutcome } from './mail';
 import { mailConfigured, type MailAttribution } from './mail-config';
-import { mailWindow, repeatable } from './mail-retry';
+import { lateAfter, mailWindow, repeatable } from './mail-retry';
 import type { MailSend, MailSent } from './mail-send';
 import { meterCalls } from '../scheduled/calls';
 import { statement as s } from './types';
@@ -21,7 +21,7 @@ import type { AlertEnvironment, QueuedAlertMail } from './types';
 // earlier send in the run.
 const fixedCalls = 4, claimMs = 60000, sendMs = 15000;
 
-type Authority = {id: string; claim_until: number; message: string; agent_attribution: string | null; recipients: string | null};
+type Authority = {id: string; claim_until: number; message: string; agent_attribution: string | null; raised: number; overtaken: string | null; recipients: string | null};
 type Ready = {job: QueuedAlertMail; claim: string; claimedAt: number};
 
 /** Delivers queued alert mail in queue order with a fixed number of D1 calls;
@@ -101,13 +101,17 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
    s(db, `INSERT INTO alert_mail_attempts(id,delivery_id,number,started) SELECT claim,id,attempts,? FROM alert_mail_jobs WHERE id=? AND claim=?`, claimedAt, job.id, claim),
   ]),
   // This final authorization read prevents a queued revoked revision from starting an effect.
-  s(db, `SELECT j.id,j.claim_until,j.message,j.agent_attribution,
+  // An alert that waited is also checked against what happened to its issue or its condition meanwhile.
+  s(db, `SELECT j.id,j.claim_until,j.message,j.agent_attribution,i.created raised,
+    CASE WHEN j.attempts>1 OR i.created<=? THEN CASE WHEN ${askedFor('j')} THEN NULL
+     WHEN EXISTS(SELECT 1 FROM alert_metric_events m JOIN alert_metric_events n ON n.project=m.project AND n.rule_id=m.rule_id AND n.at>m.at WHERE m.id=i.alert_id) THEN 'metric_changed'
+     ELSE (SELECT 'issue_'||x.state FROM alerts a JOIN issues x ON x.project=a.project AND x.id=a.issue WHERE a.id=i.alert_id AND x.state IN ('resolved','suppressed')) END END overtaken,
     (SELECT recipients FROM alert_intent_recipients WHERE intent=i.id AND project=i.project) recipients
    FROM json_each(?) c JOIN alert_mail_jobs j ON j.id=json_extract(c.value,'$[0]') AND j.claim=json_extract(c.value,'$[1]')
    JOIN alert_intents i ON i.id=j.id JOIN alert_rules r ON r.id=i.rule_id AND r.revision=i.rule_revision AND r.enabled=1
    LEFT JOIN alert_destinations d ON d.project=i.project AND d.id=i.destination
    WHERE i.state<>'snoozed' AND j.state='sending' AND j.claim_until>?
-   AND (d.recipient IS NOT '${ownerMailbox}' OR (json_array_length(j.message,'$.to')=1 AND json_extract(j.message,'$.to[0]')=${activeOwnerEmail}))`, JSON.stringify(claims.map(c => [c.job.id, c.claim])), claimedAt),
+   AND (d.recipient IS NOT '${ownerMailbox}' OR (json_array_length(j.message,'$.to')=1 AND json_extract(j.message,'$.to[0]')=${activeOwnerEmail}))`, claimedAt - lateAfter, JSON.stringify(claims.map(c => [c.job.id, c.claim])), claimedAt),
   ...projects.map(project => authorizedMembersStatement(db, project)),
  ]);
  const named = claimed.slice(blocked.length, blocked.length + labels.length), results = claimed.slice(blocked.length + labels.length);
@@ -124,11 +128,12 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
   const authorized = row && (row.recipients === null || (JSON.parse(row.recipients) as Recipient[]).every(r => current.some(m => m.member === r.member && m.email === r.email)));
   if (!row || row.claim_until <= clock()) finish.push(...finishMail(db, claim, 'blocked', 'rule_revoked', null, clock(), null));
   else if (!authorized) finish.push(...finishMail(db, claim, 'blocked', 'recipient_authority_changed', null, clock(), null));
+  else if (row.overtaken) finish.push(...finishMail(db, claim, 'cancelled', row.overtaken, null, clock(), null));
   else sends.push({k, claim, row});
  });
  // The attempt is an effect outside this database: `started` before it, one outcome after.
  if (sends.length) await db.batch(sends.map(({k}) => fact(k, 'started', clock())));
- const sent = sends.length ? await send(sends.map(({claim, row}) => ({id: claim.job.id, message: row.message, attribution: row.agent_attribution, claimUntil: row.claim_until, ...(ownerJobs.has(claim.job.id) ? {ownerClaim:claim.claim} : {})}))) : [];
+ const sent = sends.length ? await send(sends.map(({claim, row}) => ({id: claim.job.id, message: row.message, attribution: row.agent_attribution, claimUntil: row.claim_until, ...(claimedAt - row.raised >= lateAfter ? {raised: row.raised} : {}), ...(ownerJobs.has(claim.job.id) ? {ownerClaim:claim.claim} : {})}))) : [];
  for (const [index, {k, claim}] of sends.entries()) {
   const result = sent[index];
   // A send never starts once its claim has lapsed; recovery closes that claim.

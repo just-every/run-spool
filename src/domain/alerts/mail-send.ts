@@ -1,9 +1,10 @@
+import branding from '../../branding.json';
 import { activeOwnerEmail, ownerMailbox } from './owner-mailbox';
 import { agentMailFrom } from './mail-config';
 import { mailTransport } from './mail-transport';
 import type { AlertEnvironment } from './types';
 
-export type MailSend = {id: string; message: string; attribution: string | null; claimUntil: number; ownerClaim?: string};
+export type MailSend = {id: string; message: string; attribution: string | null; claimUntil: number; ownerClaim?: string; raised?: number};
 // A null status is a send whose response was lost; `lapsed` is a message never sent because its claim ran out.
 export type MailSent = {id: string; status: string | null; code: string | null; receipt: string | null; finished: number; lapsed?: true};
 
@@ -35,7 +36,11 @@ export async function sendMailMessages(env: AlertEnvironment, items: MailSend[],
     message.from = agentMailFrom(message.from, source);
     message.text += `\n\nPrepared by ${source.preparedBy.label}.` + (source.approvers.length ? ` Approved by ${source.approvers.map((person: {name: string}) => person.name).join(', ')}.` : '');
    }
-   const result = await mail.send(message);
+   const late = item.raised === undefined ? message : {...message, text: `This alert is late. ${branding.name} raised it at ${new Date(item.raised).toISOString()} and could not send it sooner.\n\n${message.text}`};
+   let result = await mail.send(late);
+   // The provider keeps a mail with other text under this key: an earlier try, before it was late, went out.
+   // Repeating that text returns its acceptance and sends nothing.
+   if (late !== message && result.code === 'idempotency_conflict' && item.claimUntil > clock()) result = await mail.send(message);
    status = result.status; code = result.code ?? null; receipt = result.providerMessageId ?? null;
   } catch { /* A send started: the response cannot establish failure. */ }
   sent.push({id: item.id, status, code, receipt, finished: clock()});
