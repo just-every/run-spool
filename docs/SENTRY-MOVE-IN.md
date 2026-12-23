@@ -133,6 +133,8 @@ A preview is everyday work. Applying it stores private source records, which Bus
 
 When the policy says **Ask first** for applying, `apply` stops with `approval_required` and prints the address of one request, which also stands on the owner's **Agents** page. It names the number of errors and occurrences, for a newer file also how many errors are new, updated or kept as edited here, the projects, everyone who can read them afterwards, the people who gain sign-in, and the alert rules that arrive switched off. After the yes, repeat the same `apply`: that one answer covers every step of this import, until the request's time runs out. A daily limit in the policy counts the import once, with the yes. The yes itself brings nothing in: until the agent has run the import, the request says what is still to come and until when. Another file, a change in who can read the errors, or a changed policy is asked again. A declined import stays declined; give its preview up with `undo`.
 
+Every part of an export is an import of its own, so an export in three parts asks three times. Cut larger parts to ask less often: `--part-bytes 2097152` keeps up to 2 MiB and 1,000 records in one part. Previewing a larger part takes more Worker CPU time, so keep the default size where that time is short.
+
 An undo under **Ask first** has no request of its own: the owner undoes it in **Settings → Data & archive → Business imports**, or allows it for the agent in Business. The same holds for a preview when the policy asks first about **Everyday work**. Giving up a preview that was never applied deletes nothing and needs no answer.
 
 ## Delegated history under a lasting Business policy
