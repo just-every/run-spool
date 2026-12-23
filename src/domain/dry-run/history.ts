@@ -10,7 +10,7 @@ import type { WireObject } from '../sentry/wire';
 import { decisionActions, type Decision } from './decisions';
 import type { RehearsalStep, Seed } from './rehearsal';
 
-export const caseKinds = ['error', 'check', 'performance', 'other'] as const;
+export const caseKinds = ['error', 'check', 'performance', 'unconnected', 'other'] as const;
 export type CaseKind = typeof caseKinds[number];
 /** One problem the old service recorded. `alerts` is how many times it told someone, when known, and `toldAt` when that was. */
 export type OldCase = { ref?: string; title: string; kind: CaseKind; at: number; count: number; events: number; alerts?: number; toldAt?: number[]; sampled?: number; pageless?: boolean; mapped?: boolean; link?: string };
@@ -19,7 +19,7 @@ export type Frequency = { name: string; metric: string; threshold: number; windo
 type Timed = { item: number; at: number; raw?: WireObject; event?: string; more?: number; sampleRate?: number; decision?: Decision };
 export type History = {
  source: string; from: number; to: number; cases: OldCase[]; events: Timed[]; outside: number; imported: number;
- connected: boolean; rules: number; unreachable: string[]; metricRules: number; receiving: boolean;
+ connected: boolean; rules: number; unreachable: string[]; metricRules: number; receiving: boolean; keyLimits: boolean;
  frequency: Frequency[];
  /** Where each rule sends, in its owner's words. */
  destinations: Record<string, string>;
@@ -141,6 +141,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
    FROM sentry_import_targets m JOIN issues i ON i.id=m.id WHERE m.kind='issue' AND i.project=?1 AND i.first_seen<?3 AND i.last_seen>=?2 ORDER BY i.id LIMIT ?4`, project, from, to, limits.cases + 1),
   s(db, `SELECT EXISTS(SELECT 1 FROM credentials WHERE project=?1 AND kind='ingest' AND revoked IS NULL) connected,
     (SELECT COUNT(*) FROM alert_rules r WHERE r.project=?1 AND r.enabled=1 AND EXISTS(SELECT 1 FROM json_each(r.kinds) WHERE value='metric')) metric_rules,
+    EXISTS(SELECT 1 FROM key_rate_limits l JOIN credentials k ON k.hash=l.key_hash WHERE l.project=?1 AND l.event_limit IS NOT NULL AND k.revoked IS NULL) key_limits,
     EXISTS(SELECT 1 FROM events WHERE project=?1 AND historical=0 AND received>=?2 AND received<?3) receiving`, project, from, to),
   s(db, `SELECT r.id,r.name,r.channel,r.destination,r.window_ms,r.threshold,json_extract(${configSql},'$.metric') metric,EXISTS(SELECT 1 FROM json_each(r.kinds) WHERE value='spike') spike
    FROM alert_rules r WHERE r.project=? AND r.enabled=1`, project),
@@ -211,10 +212,10 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   for (const row of rows) events.push({ item: own.get(row.issue)!, at: row.received, event: row.id });
  }
  events.sort((a, b) => a.at - b.at || Number(!a.decision) - Number(!b.decision));
- const state = status.results[0] as { connected: number; metric_rules: number; receiving: number };
+ const state = status.results[0] as { connected: number; metric_rules: number; receiving: number; key_limits: number };
  const rules = enabled.results as RuleAddress[], able = await Promise.all(rules.map(rule => reaches(env, project, rule)));
  return { source, from, to, cases, events, outside, imported: own.size, connected: !!state.connected, rules: rules.length, unreachable: rules.filter((_, index) => !able[index]).map(rule => rule.id), metricRules: state.metric_rules, receiving: !!state.receiving,
-  frequency: rules.filter((rule, index) => rule.spike && able[index]).map(({ name, metric, threshold, window_ms }) => ({ name: scrub(name), metric, threshold, windowMs: window_ms })),
+  keyLimits: !!state.key_limits, frequency: rules.filter((rule, index) => rule.spike && able[index]).map(({ name, metric, threshold, window_ms }) => ({ name: scrub(name), metric, threshold, windowMs: window_ms })),
   destinations: Object.fromEntries(rules.flatMap((rule, index) => able[index] ? [[rule.id, able[index]!]] : [])), reach: Math.max(300000, ...rules.map(rule => rule.window_ms)) };
 }
 

@@ -118,8 +118,10 @@ sponsor who can manage the project.
 Errors in the period that a Sentry import brought into the project are used
 without being sent. To add the old service's alert count to one of them, give a
 case with its Sentry short id and no events. Send everything else in `cases`,
-including checks and slow pages the old service caught (`kind`). Every time
-needs its zone. List frames with the throwing line first.
+including checks and slow pages the old service caught (`kind`). Use `unconnected` for
+an error from an app or job nobody will connect to this project: replaying it would
+show an issue Spool never gets. Every time needs its zone, and an event without a
+`level` counts as an error. List frames with the throwing line first.
 
 The call replays the events, oldest first, through the same code that receives
 live errors, with the project's current grouping, filters, release rules and
@@ -138,7 +140,8 @@ erasing the project removes them.
 - `old`: the old service told someone when Spool would not have, or told them
   sooner, or Spool refused events, or Spool took a known error for a new one
   because its line number moved.
-- `new`: Spool told someone where the old service told nobody.
+- `new`: Spool told someone where the old service told nobody, or the old service
+  told someone about a crawler or a browser extension that Spool leaves out.
 - `same`: both kept one problem and told someone equally often. Both can be wrong.
 - `null`: the two cannot be ranked, for example when Spool joins problems the old
   service kept apart. Read the `note` and ask the owner.

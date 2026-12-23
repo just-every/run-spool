@@ -20,6 +20,7 @@ const minutes = (span: number) => n(Math.round(span / 60000), 'minute');
 const unseen: Record<string, string> = {
  check: 'Spool would not see this. It passes check-ins on to Uptime and raises no alert about them.',
  performance: 'Spool would not see this. It opens issues for errors, not for slow pages or requests.',
+ unconnected: 'Spool would not see this. What recorded it does not send its errors to this project.',
  other: 'Spool would not see this. It opens issues for errors only.',
 };
 const refusals: Record<string, string> = {
@@ -213,6 +214,7 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
   partial > 0 && `${n(partial, 'problem')} came with fewer events than ${source} counted. What Spool would have done with the others is not known.`,
   pageless > 0 && `${n(pageless, 'problem')} came from a browser without saying on which website. Spool refuses errors from a website this project does not list, and leaves out known crawlers. Neither was checked for ${pageless === 1 ? 'it' : 'them'}.`,
   mapped > 0 && `${n(mapped, 'browser problem')} came with source file names. If your built site sends other names, Spool groups by those: it does not use source maps to group.`,
+  history.keyLimits && 'An app key here has its own limit on events. The replay did not apply it, so Spool may keep fewer events than this shows.',
   history.metricRules > 0 && `${n(history.metricRules, 'alert rule')} on figures for the whole project ${history.metricRules === 1 ? 'was' : 'were'} not run.`,
   history.outside > 0 && `${n(history.outside, 'event or problem', 'events or problems')} outside the period ${history.outside === 1 ? 'was' : 'were'} left out.`,
   result.alerts.length > 0 && 'An alert counts as sent once a rule passes it on. History cannot show whether the mail server or chat service took it that day.',

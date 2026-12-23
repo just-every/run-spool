@@ -2907,7 +2907,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "651551445e68817ff757010f4aae04edb8ba141463031e5a4f0507a8496fc88b",
+      "sha256": "3248087916e54214fd4128f241aa78af39bc16138b56878c098467843e7bf898",
       "executable": false
     },
     "docs/agents.md": {
@@ -5879,7 +5879,7 @@
       "executable": false
     },
     "src/domain/agent-door/catalogue.mjs": {
-      "sha256": "e1f892c4f6f077a3896cf8f156587475dd1ba5f5f2fdec7741dede5708007d96",
+      "sha256": "bb5ab535efba53f65dffbb6b4c2367b1fa2ecb894379f0943c60586286974b95",
       "executable": false
     },
     "src/domain/agent-door/context.ts": {
@@ -5999,7 +5999,7 @@
       "executable": false
     },
     "src/domain/agent-door/tools.ts": {
-      "sha256": "e891e6c22dafd9100a0a0ff1a67256a325f8e6bd48fa4841fdc6dd21fe2090c0",
+      "sha256": "195749c30b8b2ae12f990b8732e30401e5cec279cf79905c9c7d2b694dbb2be0",
       "executable": false
     },
     "src/domain/agent-door/triage-effects.ts": {
@@ -6483,7 +6483,7 @@
       "executable": false
     },
     "src/domain/dry-run/history.ts": {
-      "sha256": "7c57b2ae5e64591b2116432e3ed9a3635ffb02395daa3c9eb5744a81542abb0d",
+      "sha256": "1250a7b88338266a5224873ec641fe419b2604aa890ff851fd2101a02ad8454a",
       "executable": false
     },
     "src/domain/dry-run/rehearsal.ts": {
@@ -6491,7 +6491,7 @@
       "executable": false
     },
     "src/domain/dry-run/report.ts": {
-      "sha256": "f5d44bca4e3717c52331923dd8a58a84958d7f945c2a882d0718506f6306a1dd",
+      "sha256": "3593c3017ec24c64cbbc7851bb07aa2196e37f65cf8dfa2ef54d253becabe35d",
       "executable": false
     },
     "src/domain/dry-run/routes.ts": {
