@@ -268,6 +268,6 @@ The source-map build and upload commands need Node.js and npm in **your applicat
 4. Return to Capture → Set up original-source mapping. Choose your actual bundler, release and build, create a build-only key and copy its environment line into this terminal. Add the displayed configuration to the application, then run the displayed build and upload commands.
 5. Deploy those exact stamped bundles. Trigger a fresh exception and check Original source in the resulting Spool issue. Keep maps and build keys private.
 
-If another computer or CI builds the application, run these steps there instead. Bring its matching prepared map to Releases → Upload map, choose the same release/build, enter the bundle’s debug ID and select the file. The currently published picker accepts flat maps up to 256 KiB. Deploy the stamped bundle from that same build and trigger a new exception to check the mapping.
+If another computer or CI builds the application, run these steps there instead. Bring its matching prepared map to Releases → Upload map, choose the same release/build, enter the bundle’s debug ID and select the file. The picker accepts flat maps up to 4 MiB. Deploy the stamped bundle from that same build and trigger a new exception to check the mapping.
 
 </details>
