@@ -217,7 +217,7 @@ async function grantResponse(request: Request, env: ManagedBindings) {
       AND u.total_chunks=(SELECT count(*) FROM ik_door_chunks c WHERE c.upload_id=u.id)))`,
      params:[...admitted.authority.params??[],typeof input.uploadId==='string'?input.uploadId:'',key,admitted.access.namespace]}};
    }
-   if (admitted.access.action!=='undo' || !sentryNamespace(admitted.access.namespace) || typeof input.planId!=='string') return admitted;
+   if (admitted.access.action!=='undo' || typeof input.planId!=='string') return admitted;
    const fence=await undoPreflight(admitted,input.planId);
    return fence?{...admitted,authority:{sql:`(${admitted.authority.sql}) AND (${fence.sql})`,
     params:[...admitted.authority.params??[],...fence.params??[]]}}:admitted;
@@ -239,7 +239,7 @@ async function operatorResponse(request: Request, env: ManagedBindings) {
  let reportRows: TargetRow[]|undefined;
  let witnessed: Readonly<DoorSnapshot>|undefined;
  const continuation=action==='reconcile' && (await request.clone().json<{cursor?:string}>().catch(()=>null))?.cursor !== undefined;
- if (action==='undo' && (name.startsWith(rollbarPrefix)||sentryNamespace(name))) {
+ if (action==='undo') {
   const input=await request.clone().json().catch(()=>null) as any;
   if(typeof input?.planId==='string') {
    try { undoFence=await undoPreflight(read,input.planId); }
