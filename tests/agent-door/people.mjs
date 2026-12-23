@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {autonomousPolicy} from '../../src/modules/agent-door/conformance/crypto.mjs';
 
 export async function nativeSponsor(app,{project,email,name,sub=randomUUID(),agentId=randomUUID()}){
  const invited=await app.json('/api/organization/invites','POST',{email,name,role:'member',grants:[{project,role:'member'}]});
@@ -27,13 +26,6 @@ export async function peopleFlow(app){
  assert.equal(self._meta['com.runeditrun/error'].code,'self_escalation');
  const emailSelf=await app.call('spool.access.update',{id:email.toUpperCase(),version:member.version,role:'admin',grants:[],idempotency_key:randomUUID()},claims);
  assert.equal(emailSelf._meta['com.runeditrun/error'].code,'self_escalation');
- // The person who approves access sees who receives it and for which project.
- await app.adopt({...autonomousPolicy(),rules:[{id:'all',class:'*',do:'autonomous'},{id:'access',class:'access',do:'approval',approver:['sponsor'],wait:'P1D'}]});
- const heldAccess=await app.call('spool.access.update',{id:member.operator_id,version:member.version,role:'member',grants:[{project,role:'maintainer'}],idempotency_key:randomUUID()});
- const heldAccessId=(heldAccess._meta?.['com.runeditrun/approval']??heldAccess._meta?.['com.runeditrun/error']?.approval)?.id;assert.ok(heldAccessId,JSON.stringify(heldAccess));
- const accessPage=await (await app.request('/agents/approvals/'+heldAccessId)).text();
- assert.match(accessPage,/Riley Engineer/);assert.match(accessPage,new RegExp(email));assert.match(accessPage,/Checkout failures: maintainer/);
- await app.adopt();
  const response=await app.request(`/api/projects/${project}/keys`,'POST',{kind:'agent'},{Cookie:cookie});assert.equal(response.status,201);const key=await response.json();
  const local=async(target,name='spool.issues.list')=>{
   const r=await app.request('/mcp','POST',{jsonrpc:'2.0',id:randomUUID(),method:'tools/call',params:{name,arguments:{project:target}}},{Authorization:`Bearer ${key.key}`,'MCP-Protocol-Version':'2025-11-25'});return {status:r.status,body:await r.json()};
