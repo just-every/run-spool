@@ -1,5 +1,6 @@
 import { ToolRefusal, type ToolDefinition } from '../../modules/agent-door/index.ts';
 import { approvalCovers } from './import-yes';
+import type { ApprovalMark, SavedApproval } from '../../modules/agent-door/approvals.ts';
 import type { Principal, Runtime } from '../../modules/agent-door/types.ts';
 import type { D1Database as ImportDatabase, D1Sql } from '../../modules/import-kit/src/d1/types';
 import { DoorError } from '../../modules/import-kit/src/door/protocol';
@@ -128,13 +129,15 @@ const same = `json_extract(saved,'$.tool')='${importApprovalTool}' AND json_extr
 const about = (principal: Principal, { args }: HeldImport, revision: number | null) =>
  [principal.agent.id, principal.consent ?? null, revision, args.import, args.fingerprint, args.readers];
 
-/** The decision that lets this agent run this import now, under the policy it was asked under. */
-export async function importAllowed(rt: Runtime, principal: Principal, held: HeldImport, revision: number | null, approvers: string[]) {
- const row = await rt.options.db.prepare(`SELECT id,approvals,json_extract(saved,'$.decision_id') AS decision FROM agent_door_approvals WHERE state='executed' AND ${same}
+/** The yes this agent holds for this import under this policy, with what the day had counted when it was asked. */
+export async function importYes(rt: Runtime, principal: Principal, held: HeldImport, revision: number | null) {
+ const row = await rt.options.db.prepare(`SELECT id,approvals,saved FROM agent_door_approvals WHERE state='executed' AND ${same}
    AND json_extract(saved,'$.expires_at')>? ORDER BY rowid DESC LIMIT 1`)
-  .bind(...about(principal, held, revision), new Date(rt.now()).toISOString()).first<{ id: string; approvals: string; decision: string }>();
- if (!row || !await approvalCovers(rt, row.id, row.decision, approvers)) return null;
- return { id: row.id, by: [...new Set((JSON.parse(row.approvals) as { person: string }[]).map(mark => mark.person))] };
+  .bind(...about(principal, held, revision), new Date(rt.now()).toISOString()).first<{ id: string; approvals: string; saved: string }>();
+ if (!row) return null;
+ const saved: SavedApproval = JSON.parse(row.saved);
+ return { id: row.id, usage: saved.evidence.usage, by: [...new Set((JSON.parse(row.approvals) as ApprovalMark[]).map(mark => mark.person))],
+  covers: (approvers: string[]) => approvalCovers(rt, row.id, saved.decision_id, approvers) };
 }
 
 /** One request at a time about the same thing. One that lapsed gives way to a new one; a declined one stays declined. */
