@@ -1,6 +1,6 @@
 # Run it on your computer
 
-Open a terminal on macOS or Linux, or inside WSL2 on Windows. Copy the install command under **Run it yourself** on the [Run page](https://run-spool.com/run). It finds the latest stable release, clones it into `run-spool` and starts Spool. Git is required. The installer supplies Node and pnpm.
+Open a terminal on macOS or Linux, or inside WSL2 on Windows. Copy the install command under **Run it yourself** on the [Run page](https://run-spool.com/run). It finds the latest stable release, clones it into `run-spool` and starts Spool. Git is required. The installer supplies Node and pnpm. If your network filters downloads, have the [sites a first start needs](../README.md#run-it-on-your-computer) allowed first.
 
 A first local start usually takes about a minute. On a busy computer it can take longer: `rer dev` prints progress every 20 seconds, with the limit to allow.
 
