@@ -144,6 +144,8 @@ async function importedPage(rt: Runtime, response: Response, id: string): Promis
   if (!known) return response
   const finished = known.state === 'completed' ? await importedAt(rt, id) : null
   const detail = `<p data-import-progress="${known.state}">${escape(known.detail)}${known.before ? ` ${time(known.before)}.` : ''}${finished ? ` The last step ran ${time(finished)}.` : ''}</p>`
+  const stands = known.before ? `The agent may bring in this one reviewed import, and no other, until ${time(known.before)}. To stop it sooner, pause agents or turn “Records coming in” off on Agents.` : 'Nothing. This yes covered one reviewed import and brings nothing more in.'
   const page = (await response.text()).replace(/(<p class="state" data-approval-state="executed"[^>]*><strong>)[^<]*(<\/strong>.*?<\/p>)/s, (_all, open, close) => open + escape(known.status) + close + detail)
+    .replace(/(<div data-approval-stands><h2>[^<]*<\/h2><p>)[^<]*(?=<\/p>)/, (_all, open) => open + stands)
   return new Response(page, response)
 }

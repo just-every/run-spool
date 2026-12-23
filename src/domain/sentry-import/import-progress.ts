@@ -1,5 +1,5 @@
 import type { Runtime } from '../../modules/agent-door/types.ts';
-import { importApprovalTool } from './import-approval';
+import { givenUnder, importApprovalTool } from './import-approval';
 
 /** What came of a yes to an import. The yes itself brings nothing in: the agent runs the import under it. */
 export type ImportProgress = { state: 'waiting' | 'running' | 'completed' | 'stopped' | 'undone'; status: string; detail: string; before?: string };
@@ -22,9 +22,9 @@ function progress(row: Row, revision: number | null, now: number): ImportProgres
 /** The approvals among `ids` that said yes to an import, each with how far that import is now. */
 export async function importProgress(rt: Runtime, ids: string[], revision: number | null): Promise<Map<string, ImportProgress>> {
  if (!ids.length) return new Map();
- const rows = (await rt.options.db.prepare(`SELECT a.id,json_extract(a.saved,'$.expires_at') AS expires,json_extract(a.saved,'$.revision') AS revision,
+ const rows = (await rt.options.db.prepare(`SELECT a.id,json_extract(a.saved,'$.expires_at') AS expires,${givenUnder} AS revision,
    p.id AS plan,EXISTS(SELECT 1 FROM ik_door_apply_failures f WHERE f.plan_id=p.id) AS failed,j.state,j.checkpoint,j.total
-  FROM agent_door_approvals a LEFT JOIN ik_door_plans p ON p.id=json_extract(a.saved,'$.args.import') LEFT JOIN ik_jobs j ON j.id=p.job_id
+  FROM agent_door_approvals a LEFT JOIN ik_door_plans p ON p.id=json_extract(a.saved,'$.summary.target.id') LEFT JOIN ik_jobs j ON j.id=p.job_id
   WHERE a.id IN (SELECT value FROM json_each(?)) AND a.state='executed' AND json_extract(a.saved,'$.tool')=?`)
   .bind(JSON.stringify(ids), importApprovalTool).all<Row>()).results;
  return new Map(rows.map(row => [row.id, progress(row, revision, rt.now())]));

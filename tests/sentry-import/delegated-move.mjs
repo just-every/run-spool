@@ -311,15 +311,19 @@ async function directBugsnag(app,original) {
    let refused;
    await assert.rejects(cli('apply',...args,'--fingerprint',preview.fingerprint),error=>{refused=error;return error.code==='approval_required'&&error.message.includes(error.approval);});
    const id=refused.approval.slice((app.origin+'/agents/approvals/').length);
+   // The refusal carries what the agent passes on to the owner's Business.
+   assert.equal(refused.business_request?.arguments.id,id);
+   assert.ok(refused.message.includes(JSON.stringify(refused.business_request.arguments)));
    return {id,...(await app.json('/agents/api/approvals/'+id)).approval};
   };
   const answer=(request,decision='approve')=>app.json(`/agents/api/approvals/${request.id}/${decision}`,'POST',{revision:request.revision,summary_sha256:request.summary_sha256});
   const first=await held(plan);
   assert.equal(first.summary.target.name,'Bugsnag '+bundle.organization.id);
-  assert.match(first.summary.items[0],/^Bring in 2 errors with 2 saved occurrences, in 2 projects: Cedar .* and Cedar /);
+  assert.equal(first.summary.items[0],'Bring in 2 errors with 2 saved occurrences, in 2 projects');
+  assert.match(first.summary.text,/^Projects: Cedar .* and Cedar /);
   assert.match(first.summary.items[1],/details of your customers/);
-  assert.equal(first.summary.items[2],'Can be read by Dana Engineer (owner)');
-  assert.match(first.summary.items[3],/^No alert rule comes on/);
+  assert.equal(first.summary.text.split('\n')[1],'Can be read by Dana Engineer (owner)');
+  assert.match(first.summary.items[2],/^No alert rule comes on/);
   assert.equal((await held(plan)).id,first.id,'Asking twice leaves one request');
   assert.deepEqual(await snapshot(app),original);
   await cli('undo',...args);
@@ -337,7 +341,7 @@ async function directBugsnag(app,original) {
   const page=async request=>{
    const html=await(await app.request('/agents/approvals/'+request.id)).text();
    assert.ok(!html.includes('Approved and done'));
-   return html.match(/data-approval-state="executed"><strong>([^<]*)<\/strong><\/p><p data-import-progress="([a-z]+)">/).slice(1);
+   return html.match(/data-approval-state="executed"><strong>([^<]*)<\/strong>.*?<\/p><p data-import-progress="([a-z]+)">/).slice(1);
   };
   assert.deepEqual(await page(second),['Approved, import still to come','waiting']);
   assert.match(await(await app.request('/agents')).text(),/Allow an import of past errors<\/a><\/p><p class="meta">[^<]*Approved, import still to come/);
@@ -345,6 +349,10 @@ async function directBugsnag(app,original) {
   // with room for the yes above, the one that follows and one more: a yes counts its import once, whatever the number of steps.
   const records=second.classes.find(item=>item.class==='sensitive').facts.measure;
   const limited={...asking,rules:[...asking.rules,{id:'records-over',class:'sensitive',do:'blocked'},{...asking.rules[1],id:'records',class:'sensitive',seed:'errors-workbench',max_per_day:3*records}]};
+  // An import that began while other people could read these errors goes on under the yes to those who can now, and only under it.
+  await app.DB.prepare("INSERT INTO ik_door_approvals(plan_id,approval_id,owner,approved_at,fingerprint,reviewer) SELECT ?,'business-effects:earlier-readers',email,?,?,'business-effects:earlier-readers' FROM oa_operators WHERE role='owner'").bind(again.planId,new Date().toISOString(),again.fingerprint).run();
+  await app.adopt(allowed);
+  await assert.rejects(cli('apply',...args,'--fingerprint',again.fingerprint),error=>error.code==='approval_mismatch');
   await app.adopt(limited);
   const third=await held(again);
   assert.notEqual(third.id,second.id);
@@ -355,15 +363,10 @@ async function directBugsnag(app,original) {
   await app.DB.prepare("INSERT INTO spool_members(id,organization,operator_id,email,name,role,state,version,created) SELECT 'late-reader',id,NULL,'mira.lund@harbour.example','Mira Lund','admin','active',1,? FROM spool_organizations LIMIT 1").bind(Date.now()).run();
   const wider=await held(again);
   assert.notEqual(wider.id,third.id);
-  assert.equal(wider.summary.items[2],'Can be read by Dana Engineer (owner) and Mira Lund (mira.lund@harbour.example)');
+  assert.equal(wider.summary.text.split('\n')[1],'Can be read by Dana Engineer (owner) and Mira Lund (mira.lund@harbour.example)');
   assert.deepEqual((await snapshot(app)).issues,original.issues);
   await app.DB.prepare("DELETE FROM spool_members WHERE id='late-reader'").run();
   assert.equal((await answer(wider)).approval.state,'refused','A request about other readers allows nothing');
-  // An import that began while other people could read these errors goes on under the yes to those who can now, and only under it.
-  await app.DB.prepare("INSERT INTO ik_door_approvals(plan_id,approval_id,owner,approved_at,fingerprint,reviewer) SELECT ?,'business-effects:earlier-readers',email,?,?,'business-effects:earlier-readers' FROM oa_operators WHERE role='owner'").bind(again.planId,new Date().toISOString(),again.fingerprint).run();
-  await app.adopt(allowed,{revision:app.context.revision});
-  await assert.rejects(cli('apply',...args,'--fingerprint',again.fingerprint),error=>error.code==='approval_mismatch');
-  await app.adopt(limited,{revision:app.context.revision});
   assert.equal((await cli('apply',...args,'--fingerprint',again.fingerprint)).job.state,'completed');
   const counted=await app.DB.prepare("SELECT sum(json_extract(c.value,'$.facts.measure')) total,(SELECT count(*) FROM agent_door_audit WHERE json_extract(row,'$.approval.id')=?1 AND json_extract(row,'$.tool')='spool.import.apply' AND json_extract(row,'$.outcome')='done') steps FROM agent_door_usage u,json_each(u.classes) c WHERE json_extract(c.value,'$.class')='sensitive'").bind(third.id).first();
   assert.deepEqual(await page(third),['Approved and imported','completed']);

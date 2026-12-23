@@ -1,6 +1,6 @@
 import { ToolRefusal, type ToolDefinition } from '../../modules/agent-door/index.ts';
 import { approvalCovers } from './import-yes';
-import type { ApprovalMark, SavedApproval } from '../../modules/agent-door/approvals.ts';
+import type { ApprovalMark } from '../../modules/agent-door/approvals.ts';
 import type { Principal, Runtime } from '../../modules/agent-door/types.ts';
 import type { D1Database as ImportDatabase, D1Sql } from '../../modules/import-kit/src/d1/types';
 import { DoorError } from '../../modules/import-kit/src/door/protocol';
@@ -92,17 +92,22 @@ async function describe(db: D1Database, args: Record<string, unknown>) {
  const kept = plan.entries.filter(entry => entry.source.kind === 'issues' && changedHere(entry.rejection)).length;
  return {
   target: { id: snapshot.id, name: `${trackerOf(plan.mappingVersion)} ${namespace.slice(namespace.indexOf(':') + 1)}` },
-  items: [
-   `Bring in ${count(of('issue').length, 'error')} with ${count(of('event').length, 'saved occurrence')}${projects.length ? `, in ${count(projects.length, 'project')}: ${listed(projects.map(id => names.get(id) ?? id))}` : ''}`,
-   ...updated ? [`${count(added, 'error')} ${added === 1 ? 'is' : 'are'} new. ${count(updated, 'error')} already here ${updated === 1 ? 'gets' : 'get'} the newer state, priority and counts; comments and assignees stay`] : [],
-   ...kept ? [`${count(kept, 'error')} your team decided about ${kept === 1 ? 'stays' : 'stay'} as edited here`] : [],
-   'Saved errors can hold details of your customers, such as names and addresses',
+  // Names stand in the text: the door keeps it only while the request can still run.
+  text: [
+   ...projects.length ? [`${projects.length === 1 ? 'Project' : 'Projects'}: ${listed(projects.map(id => names.get(id) ?? id))}`] : [],
    `Can be read by ${already.length ? `${owner.display_name} (owner) and ${people(already)}` : `${owner.display_name} (owner)`}`,
    ...keys.length ? [`Can be read with the keys of these service accounts: ${listed(keys)}`] : [],
    ...reading.length ? [`These people can also sign in and read the projects they had: ${people(reading)}. No mail goes to them`] : [],
    ...billing.length ? [`These people can sign in for billing and read no errors: ${people(billing)}`] : [],
    ...leaving.length ? [`These people can no longer sign in: ${people(leaving)}`] : [],
-   rules.length ? `No alert rule comes on. ${count(rules.length, 'rule')} ${rules.length === 1 ? 'arrives' : 'arrive'} switched off: ${listed(rules)}. You switch them on in Settings` : 'No alert rule comes on',
+   ...rules.length ? [`${rules.length === 1 ? 'Alert rule that arrives' : 'Alert rules that arrive'} switched off: ${listed(rules)}`] : [],
+  ].join('\n'),
+  items: [
+   `Bring in ${count(of('issue').length, 'error')} with ${count(of('event').length, 'saved occurrence')}${projects.length ? `, in ${count(projects.length, 'project')}` : ''}`,
+   ...updated ? [`${count(added, 'error')} ${added === 1 ? 'is' : 'are'} new. ${count(updated, 'error')} already here ${updated === 1 ? 'gets' : 'get'} the newer state, priority and counts; comments and assignees stay`] : [],
+   ...kept ? [`${count(kept, 'error')} your team decided about ${kept === 1 ? 'stays' : 'stay'} as edited here`] : [],
+   'Saved errors can hold details of your customers, such as names and addresses',
+   rules.length ? `No alert rule comes on. ${count(rules.length, 'rule')} ${rules.length === 1 ? 'arrives' : 'arrive'} switched off; you switch ${rules.length === 1 ? 'it' : 'them'} on in Settings` : 'No alert rule comes on',
    'This yes covers every step of this one import, until this request runs out. Another file, a changed policy or a change in who can read it is asked again',
    'You can undo the import in Settings, Data & archive, Business imports',
   ],
@@ -123,26 +128,32 @@ export function importApprovalTools(db: D1Database): ToolDefinition[] {
  }];
 }
 
-// The same agent under the same consent and policy, about the same file, effects and readers.
-const same = `json_extract(saved,'$.tool')='${importApprovalTool}' AND json_extract(saved,'$.principal.agent.id')=? AND json_extract(saved,'$.principal.consent') IS ?
- AND json_extract(saved,'$.revision') IS ? AND json_extract(saved,'$.args.import')=? AND json_extract(saved,'$.args.fingerprint')=? AND json_extract(saved,'$.args.readers')=?`;
-const about = (principal: Principal, { args }: HeldImport, revision: number | null) =>
- [principal.agent.id, principal.consent ?? null, revision, args.import, args.fingerprint, args.readers];
+// The door keeps no arguments of an answered request. Its key says what it was about: the same agent under the same
+// consent, about the same file, effects and readers.
+const same = `json_extract(a.saved,'$.tool')='${importApprovalTool}' AND json_extract(a.saved,'$.principal.agent.id')=? AND substr(json_extract(a.saved,'$.key'),1,?)=?`;
+const about = (principal: Principal, { args }: HeldImport) => {
+ const key = `import:${sha256(canonicalJson([args, principal.consent ?? null]))}:`;
+ return { key, values: [principal.agent.id, key.length, key] };
+};
+// A yes counts under the policy it was given under, which may be later than the one it was asked under.
+export const givenUnder = "json_extract(a.result,'$.decision.revision')";
 
-/** The yes this agent holds for this import under this policy, with what the day had counted when it was asked. */
+/** The yes this agent holds for this import under this policy, with what the day had counted when it was given. */
 export async function importYes(rt: Runtime, principal: Principal, held: HeldImport, revision: number | null) {
- const row = await rt.options.db.prepare(`SELECT id,approvals,saved FROM agent_door_approvals WHERE state='executed' AND ${same}
-   AND json_extract(saved,'$.expires_at')>? ORDER BY rowid DESC LIMIT 1`)
-  .bind(...about(principal, held, revision), new Date(rt.now()).toISOString()).first<{ id: string; approvals: string; saved: string }>();
+ const row = await rt.options.db.prepare(`SELECT a.id,a.approvals,json_extract(a.saved,'$.decision_id') AS decision,json_extract(e.evidence,'$.usage') AS usage
+   FROM agent_door_approvals a JOIN agent_door_audit e ON e.id=json_extract(a.result,'$.execution_id') WHERE a.state='executed' AND ${same}
+   AND ${givenUnder} IS ? AND json_extract(a.saved,'$.expires_at')>? ORDER BY a.rowid DESC LIMIT 1`)
+  .bind(...about(principal, held).values, revision, new Date(rt.now()).toISOString()).first<{ id: string; approvals: string; decision: string; usage: string }>();
  if (!row) return null;
- const saved: SavedApproval = JSON.parse(row.saved);
- return { id: row.id, usage: saved.evidence.usage, by: [...new Set((JSON.parse(row.approvals) as ApprovalMark[]).map(mark => mark.person))],
-  covers: (approvers: string[]) => approvalCovers(rt, row.id, saved.decision_id, approvers) };
+ return { id: row.id, usage: JSON.parse(row.usage) as Record<string, number>, by: [...new Set((JSON.parse(row.approvals) as ApprovalMark[]).map(mark => mark.person))],
+  covers: (approvers: string[]) => approvalCovers(rt, row.id, row.decision, approvers) };
 }
 
 /** One request at a time about the same thing. One that lapsed gives way to a new one; a declined one stays declined. */
 export async function importRequestKey(rt: Runtime, principal: Principal, held: HeldImport, revision: number | null) {
- const lapsed = await rt.options.db.prepare(`SELECT count(*) AS n FROM agent_door_approvals WHERE ${same} AND state<>'rejected' AND (state IN ('expired','refused') OR json_extract(saved,'$.expires_at')<=?)`)
-  .bind(...about(principal, held, revision), new Date(rt.now()).toISOString()).first<number>('n');
- return `import:${sha256(canonicalJson([held.args, principal.consent ?? null, revision, lapsed]))}`;
+ const { key, values } = about(principal, held);
+ const lapsed = await rt.options.db.prepare(`SELECT count(*) AS n FROM agent_door_approvals a WHERE ${same} AND a.state<>'rejected'
+   AND (a.state IN ('expired','refused','uncertain') OR (a.state='executed' AND ${givenUnder} IS NOT ?) OR json_extract(a.saved,'$.expires_at')<=?)`)
+  .bind(...values, revision, new Date(rt.now()).toISOString()).first<number>('n');
+ return key + lapsed;
 }

@@ -14,12 +14,18 @@ const nextSteps = {
 };
 // A remote body is not a safe diagnostic: expose only bounded error codes.
 export const refusalCode = body => typeof body?.error === 'string' && /^[a-z0-9_]{1,80}$/i.test(body.error) ? body.error : undefined;
+/** What the owner's Business needs to show the request: ids and digests, and no words of the import. */
+function businessRequest(value, request) {
+  const text = JSON.stringify(value?.arguments ?? null);
+  return value?.tool === 'native_approval.reference' && value.arguments?.id === request && text.length <= 8000 && /^[\x20-\x7e]*$/.test(text) ? { tool: value.tool, arguments: value.arguments } : undefined;
+}
 /** A held apply names its request. Only the request's ID is taken from the answer; the address is this Spool's own. */
 export function importRefusal(status, result, origin) {
   const code = refusalCode(result), request = result?.details?.approval?.id;
   const approval = code === 'approval_required' && origin && /^[0-9a-f-]{36}$/.test(request) ? `${origin}/agents/approvals/${request}` : undefined;
-  const next = approval ? `the owner decides on this one import at ${approval}; after the yes, repeat the same command. A changed file is asked again` : nextSteps[code];
-  return Object.assign(new Error(`Spool import refused (HTTP ${status}${code ? `: ${code}` : ''})${next ? `: ${next}` : ''}`), { status, code, ...approval ? { approval } : {} });
+  const today = approval && businessRequest(result.details.business_request, request);
+  const next = approval ? `the owner decides on this one import at ${approval}; after the yes, repeat the same command. A changed file is asked again${today ? `. To put it on the owner's Today, call ${today.tool} at your Business with these arguments, unchanged: ${JSON.stringify(today.arguments)}` : ''}` : nextSteps[code];
+  return Object.assign(new Error(`Spool import refused (HTTP ${status}${code ? `: ${code}` : ''})${next ? `: ${next}` : ''}`), { status, code, ...approval ? { approval } : {}, ...today ? { business_request: today } : {} });
 }
 /** An agent's preview that never ran holds no Spool data: giving it up deletes nothing. Null when there is something to undo. */
 export async function cancelUnused(call, planId) {

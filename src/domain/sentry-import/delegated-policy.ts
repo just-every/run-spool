@@ -1,5 +1,7 @@
 import { authenticate } from '../../modules/agent-door/credentials.ts';
 import { admit } from '../../modules/agent-door/admission.ts';
+import type { Admission } from '../../modules/agent-door/credentials.ts';
+import { callTool } from '../../modules/agent-door/pipeline.ts';
 import { audit, decidePolicy, newAudit, policySeed, recordDecision, usage, usageToday, type Evidence } from '../../modules/agent-door/audit.ts';
 import { acquireDecision, releaseDecision, removeUsage, startExecution } from '../../modules/agent-door/counting.ts';
 import { effectIdentity, usesEffects } from '../../modules/agent-door/effect-admission.ts';
@@ -9,6 +11,7 @@ import { revoked } from '../../modules/agent-door/execution.ts';
 import { decisionDocument, grantMatchesPolicy } from '../../modules/agent-door/legacy-policy.ts';
 import { CATALOGUE, CATALOGUE_V2 } from '../../modules/agent-door/policy/catalogue.ts';
 import { policyRefusal, policyState } from '../../modules/agent-door/policy-store.ts';
+import { registry } from '../../modules/agent-door/registry.ts';
 import { receiverFence } from '../../modules/agent-door/receiver-qualification.ts';
 import { openReview } from '../../modules/agent-door/reviews.ts';
 import type { ClassAndFacts, PolicyState, Principal, Runtime } from '../../modules/agent-door/types.ts';
@@ -17,7 +20,7 @@ import { canonicalJson } from '../../modules/import-kit/src/provenance/identity.
 import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 import { importsClosed, importSwitch } from '../../modules/owner-claim/import-switch.mjs';
 import type { ManagedBindings } from '../../editor/bindings';
-import { agentTrust, spoolAgentDoor, spoolAgentOptions } from '../agent-door/index.server';
+import { agentTrust, spoolAgentOptions } from '../agent-door/index.server';
 import { importYes, importApprovalTool, importRequestKey, type HeldImport } from './import-approval';
 import { auditActor } from '../audit/identity';
 import { attributeAuditScope } from '../audit/context';
@@ -62,8 +65,8 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
  const trust=agentTrust(env);
  if (!trust || new URL(request.url).origin!==trust.appOrigin) throw new DoorError('grant_binding_mismatch');
  const options=spoolAgentOptions(env), rt:Runtime={options,tools:options.tools,now:Date.now};
- const initial=await policyState(rt), adopted=usesEffects(initial);
- const principal=await authenticate({...options,localCredentials:undefined},request,initial.business,{...initial});
+ const initial=await policyState(rt), adopted=usesEffects(initial), admission:Admission={...initial};
+ const principal=await authenticate({...options,localCredentials:undefined},request,initial.business,admission);
  if (principal?.source!=='business' || !principal.consent || revoked(initial,principal)) throw new DoorError('grant_required',401);
  if (principal.person.role!=='owner' || !principal.scopes.includes(importScope)) throw new DoorError('insufficient_scope');
  const effectMode=principal.grant?.catalogue===CATALOGUE_V2;
@@ -109,10 +112,12 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
   try { return await decide(native,operation,held); }
   catch (error) {
    if (!held || adopted || !(error instanceof DoorError) || error.code!=='approval_required') throw error;
-   const {revision}=await policyState(rt);
-   const answer=await spoolAgentDoor(env).invoke(importApprovalTool,{...held.args,
-    idempotency_key:await importRequestKey(rt,principal,held,revision)},principal);
-   if (answer.outcome==='pending') throw new DoorError('approval_required',403,{approval:answer.approval!});
+   const {seq,revision}=await policyState(rt);
+   // Asked with this call's own Business bearer, so the request can stand on the owner's Today and ends with the Business link.
+   const call:Runtime={...rt,tools:registry(options),admission:{seq,businessAuthority:admission.businessAuthority,consent:principal.consent}};
+   const {result:answer}=await callTool(call,importApprovalTool,{...held.args,idempotency_key:await importRequestKey(rt,principal,held,revision)},
+    principal,'mcp',undefined,call.tools.find(tool=>tool.name===importApprovalTool));
+   if (answer.outcome==='pending') throw new DoorError('approval_required',403,{approval:answer.approval!,...answer.business_request?{business_request:answer.business_request}:{}});
    throw answer.outcome==='refused' && answer.code ? new DoorError(answer.code) : error;
   }
  };
