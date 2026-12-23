@@ -350,6 +350,12 @@ Use the returned ID and revision for `spool.issues.update`. To resolve in the
 current release, send `state: "resolved"` and `resolution: {"mode":"current"}`
 with a fresh idempotency key. Retry the same action with the same key.
 
+A resolve that names no `resolution` means `current`: only an event from a later
+release reopens the issue. An app that sends no release never reopens it, so
+use `{"mode":"plain"}` there and the next event does. The answer's `resolution`
+gives the mode used, its release and, in `reopens`, which events bring the
+issue back. The project API answers the same way.
+
 Read the issue again. `resolution_release` names the resolution boundary.
 When `attention.kind` is `regression`, `attention.payload.release` identifies
 the release and build that reopened it. A delayed event can change

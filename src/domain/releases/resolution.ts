@@ -35,3 +35,15 @@ export function resolutionDescription(resolution:Resolution,target:ResolutionTar
  if(resolution.mode==='named')return `Resolves until ${target!.name}. Events in that release or a later release reopen the issue under the project ordering rule.`;
  return 'Each issue resolves in its current release. A recurrence in a later release under the project ordering rule reopens it.';
 }
+/** What a single issue's resolution was saved as, read in the transaction that saves it. */
+export const savedResolutionStatement=(db:D1Database,project:string,issue:string)=>db.prepare(`SELECT z.mode,(SELECT name FROM releases WHERE project=z.project AND seq=z.boundary_seq) "release",EXISTS(SELECT 1 FROM recurrence_policies p WHERE p.project=z.project AND p.reopen_same_release=1) same FROM issue_resolutions z WHERE z.project=? AND z.issue=?`).bind(project,issue);
+/** Said with the answer, so a caller that chose no mode learns which events will reopen the issue. */
+export function savedResolution({mode,release,same}:{mode:ResolutionMode;release:string|null;same:number}) {
+ const reopens=mode==='plain'?'The next event reopens it, whatever its release.'
+  :(!release?'The next event that names a release reopens it.'
+   :mode==='next'?`An event from a release after ${release} reopens it.`
+   :mode==='current'?`An event from ${same?`${release} or `:''}a release after ${release} reopens it.`
+   :`An event from a release after ${release} reopens it, and so does one from ${release}${same?'':' unless the error was already seen there'}.`)
+   +` An event without a release does not${release?', nor does one from an earlier release':''}. To reopen it on any event, resolve it with mode plain.`;
+ return {mode,release:mode==='plain'?null:release,reopens};
+}
