@@ -22,7 +22,7 @@ export async function nativeWorker(app,{project,ingestKey,destination}){
  assert.equal(delivered.length,1,'A resumed native worker executes through its retained admission');
  assert.ok(delivered.every(message=>message.text.includes('Prepared by Agent door conformance for Dana Engineer.')),'Standing effects retain the originating native actor');
  assert.ok(delivered.every(message=>/^Agent door conformance for Dana Engineer <[^<>]+>$/.test(message.from)),'The queued provider payload names its retained agent and sponsor as sender');
- console.log('PROBE BASE-AGENT-008 acceptance-7: native destination test and resumed standing mail -> provider payload sender names Agent door conformance for Dana Engineer; Pause and detach prevent sends');
+ console.log('PROBE BASE-AGENT-008 acceptance-7: native destination test and resumed standing mail -> provider payload sender names Agent door conformance for Dana Engineer; Pause and detach prevent sends nobody approved');
  // Invalid public intake creates a real capture-loss attention item. Its
  // agent-configured alternate uses the same retained actor at the mail edge.
  done(await app.call('spool.followups.update',{project,destination,channel:'mail',idempotency_key:randomUUID()}));
@@ -54,7 +54,7 @@ export async function nativeWorker(app,{project,ingestKey,destination}){
  await approve(approval);
  await capture('StandingYesFirst');await app.schedule(Date.now()+240000);
  assert.equal(await ruleMail('StandingYesFirst'),1,'An approved rule sends without another question');
- assert.match(await (await app.request('/agents')).text(),/Sends by itself\. Dana Engineer said yes on/);
+ assert.match(await (await app.request('/agents')).text(),/Dana Engineer said yes on .*Sends by itself, also while agents are paused/);
  // A wider rule asks again, and the approved one keeps sending meanwhile.
  const wider=await save({kinds:['new_issue','regression']});
  await capture('StandingYesSecond');await app.schedule(Date.now()+300000);
@@ -67,6 +67,9 @@ export async function nativeWorker(app,{project,ingestKey,destination}){
  assert.equal(await ruleMail('StandingYesEach'),0);assert.equal(await asked(),before2+1,'One question for one message, however often the schedule runs');
  await app.json(`/api/projects/${project}/alerting/sending/by-rule`,'POST',{});
  console.log('PROBE BASE-AGENT-008 standing yes: one approval names recipients, moments and rate -> the rule sends unasked; a wider rule asks again; asking for each message stays possible');
- await app.adopt(autonomousPolicy(),{paused:true});await capture('StandingNativeStopped');
- return {async stopped(){const count=(await app.mail()).length;await app.schedule(Date.now()+240000);assert.equal((await app.mail()).length,count,'Detached Business authority cannot execute queued standing mail');assert.ok(!(await app.mail()).some(message=>message.text?.includes('StandingNativeStopped')));console.log('Native standing worker: durable real jobs; Pause no-send; resumed attributed delivery; detached Business no-send.');}};
+ // What a person approved goes on while agents are paused, and the page says so beside Pause and beside the rule.
+ await app.adopt(askFirst,{paused:true});await capture('StandingYesPaused');await app.schedule(Date.now()+540000);
+ assert.equal(await ruleMail('StandingYesPaused'),1,'A pause does not silence a rule a person approved');
+ const pausedPage=await (await app.request('/agents')).text();assert.match(pausedPage,/data-agents-pause-note/);assert.match(pausedPage,/also while agents are paused/);
+ return {async stopped(){const count=(await app.mail()).length;await capture('StandingNativeStopped');await app.schedule(Date.now()+600000);assert.equal((await app.mail()).length,count,'Detached Business authority cannot execute queued standing mail');assert.ok(!(await app.mail()).some(message=>message.text?.includes('StandingNativeStopped')));console.log('Native standing worker: durable real jobs; Pause no-send without a yes; resumed attributed delivery; detached Business no-send.');}};
 }

@@ -46,7 +46,7 @@ Every change also needs a new `idempotency_key`. Repeat the same key and argumen
 
 ## Save an alert rule that reaches people
 
-This needs a business access token with `spool:alerts`. A person creates the rule and its destination once in **Alerts → Rules**, or `spool.projects.connect` does when it sets up the project. From then on your agent can change the rule and turn it on.
+This needs a business access token with `spool:alerts`. A person saves the destination once in **Alerts → Rules**, or `spool.projects.connect` does when it sets up the project. Your agent can then change a rule and turn it on, or add one with `spool.alerts.create`.
 
 For each rule the owner answers up to three times: they approve the test mail if the policy asks first, review its result, and approve the rule. Rules that go to the same place share one test. After that nothing more is asked.
 
@@ -67,7 +67,7 @@ What a rule fires on:
 
 Windows follow the clock, and the first one counted is the first to begin after the rule is on: with `windowMs` 300000 and a yes at 10:02, errors count from 10:05. Cause the error for your proof after that. The message leaves a few minutes after the end of the five minutes the error fell into, so up to about ten minutes after the error.
 
-One yes is enough. The rule then sends by itself, also when the policy says “ask first” for messages to outside people. It asks again before it writes to someone else, another way, more often or about more errors, and the approved version keeps sending while it waits. Make a rule narrower and the yes to its messages stays, though the policy may still ask about saving the change.
+One yes is enough. The rule then sends by itself, also when the policy says “ask first” for messages to outside people, and also while agents are paused. It ends when someone turns the rule off, or when your access is withdrawn. It asks again before it writes to someone else, another way, more often or about more errors, and the approved version keeps sending while it waits. Make a rule narrower and the yes to its messages stays, though the policy may still ask about saving the change.
 
 `sending` in `spool.alerts.read` says how a rule stands:
 

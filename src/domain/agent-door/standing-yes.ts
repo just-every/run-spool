@@ -1,11 +1,5 @@
-import type { ClassAndFacts, PolicyState, Principal, Runtime, ToolContext } from '../../modules/agent-door/types.ts';
-import type { PolicyDocument } from '../../modules/agent-door/policy/document.ts';
-import { usage, usageToday, decidePolicy } from '../../modules/agent-door/audit.ts';
-import { decisionDocument } from '../../modules/agent-door/legacy-policy.ts';
-import { usesEffects } from '../../modules/agent-door/effect-admission.ts';
-import { digest, livePrincipal } from '../../modules/agent-door/execution.ts';
-import { matchingRefs } from '../../modules/agent-door/people.ts';
-import { policyRefusal, policyState } from '../../modules/agent-door/policy-store.ts';
+import type { ClassAndFacts, ToolContext } from '../../modules/agent-door/types.ts';
+import { digest } from '../../modules/agent-door/execution.ts';
 import { ToolRefusal } from '../../modules/agent-door/errors.ts';
 import { isOncall } from '../alerts/oncall';
 import { ruleConditions } from './rule-conditions';
@@ -15,16 +9,16 @@ import { ruleInput } from '../alerts/rules';
 import type { Bindings } from '../../auth/bindings';
 import type { AlertEnvironment } from '../alerts/types';
 import { defaultConfig } from '../alerts/filters';
-import { destinationHash, findDestination } from '../alerts/destinations.server';
+import { destinationHash, findDestination, type Destination } from '../alerts/destinations.server';
 import { ruleLimits, ruleMoments, ruleRate, type RuleTerms } from '../alerts/rule-words';
-import { authorizedMembersStatement, keptRecipients, resolveTarget } from '../alerts/targets';
+import { authorizedMembersStatement, keptRecipients, resolveTarget, type TargetDestination } from '../alerts/targets';
 import { scrub } from '../privacy';
 
 export type StandingEnvironment = Bindings & AlertEnvironment;
 export type ConfigurationKind = 'alert' | 'followup';
-/** One person's yes to a saved configuration's own messages. It belongs to one
- * revision, and names the people or places it covers by key, never by address. */
-export type StandingYes = { by: string[]; at: number; approval?: string; audience: string[] };
+/** A person's yes to a saved configuration's own messages. It belongs to one revision, and names the people or
+ * places it covers by key, never by address. `missing` lists approvers of the policy who have not answered yet. */
+export type StandingYes = { by: string[]; at: number; audience: string[]; missing?: string[] };
 export type StandingPrincipal = { person: { id: string }; agent: { id: string; name: string; specialist?: string | null }; scopes: string[];
  clientId?: string; consent?: string; operationId: string; idempotencyKey: string; revision: number; yes?: StandingYes };
 export type Recipient = { key: string; label: string };
@@ -44,11 +38,16 @@ export async function recipientsOf(env: StandingEnvironment, project: string, ro
   const named = new Map((await authorizedMembersStatement(env.DB, project).all<{ member: string; name: string | null }>()).results.map(row => [row.member, row.name]));
   return { way: 'email', people: chosen.map(row => ({ key: `member:${row.member}`, label: named.get(row.member) ? `${named.get(row.member)} <${row.email}>` : row.email })) };
  }
- if (found.kind === 'oncall') return { way: 'oncall', people: [{ key: await destinationHash(env, JSON.stringify(['oncall', found.endpoint, found.service, found.environment])), label: `The person on call: ${found.label} (${new URL(found.endpoint).host})` }] };
- const way = wayOf(route.channel, found.kind), address = found.kind === 'slack' ? found.channelId! : found.recipient ?? found.url!;
- if (route.channel === 'mail' && found.followsOwner) return { way, people: [{ key: 'installation-owner', label: address }] };
- const label = found.kind === 'slack' ? `Slack: ${found.label}` : route.channel === 'mail' ? address : `${found.label} (${new URL(address).host})`;
- return { way, people: [{ key: await destinationHash(env, JSON.stringify([way, route.channel === 'mail' ? address.toLowerCase() : address])), label }] };
+ const way = wayOf(route.channel, found.kind), key = await placeKey(env, found);
+ if (found.kind === 'oncall') return { way, people: [{ key, label: `The person on call: ${found.label} (${new URL(found.endpoint).host})` }] };
+ return { way, people: [{ key, label: found.kind === 'slack' ? `Slack: ${found.label}` : route.channel === 'mail' ? found.recipient! : `${found.label} (${new URL(found.url!).host})` }] };
+}
+/** The key a yes keeps for one mailbox, channel, endpoint or Oncall service. */
+export async function placeKey(env: AlertEnvironment, place: Exclude<Destination, TargetDestination>) {
+ if (place.channel === 'mail' && place.followsOwner) return 'installation-owner';
+ const way = wayOf(place.channel, place.kind);
+ return destinationHash(env, JSON.stringify(place.kind === 'oncall' ? [way, place.endpoint, place.service, place.environment]
+  : [way, place.channel === 'mail' ? place.recipient!.toLowerCase() : place.kind === 'slack' ? place.channelId : place.url]));
 }
 
 const askEach = { kind: 'alert-each' };
@@ -59,46 +58,6 @@ export const askForEach = (db: D1Database, project: string, each: boolean, perso
  ? db.prepare('INSERT INTO spool_agent_custody(kind,id,project,principal,actor) VALUES(?,?,?,?,?) ON CONFLICT(kind,id) DO NOTHING')
   .bind(askEach.kind, project, project, JSON.stringify({ person: { id: person.id } }), JSON.stringify({ kind: 'person', person, label: person.name }))
  : db.prepare('DELETE FROM spool_agent_custody WHERE kind=? AND id=? AND project=?').bind(askEach.kind, project, project);
-
-export type Standing = {
- /** itself: sends without asking. each: every message asks. held: may not send now. */
- state: 'itself' | 'each' | 'held'; code: string | null;
- /** Set only when a person's yes answers a policy that says ask first. */
- yes: { people: { id: string; name: string }[]; saved: StandingYes } | null;
- approvers: string[]; revision: number | null;
- decided: { principal: Principal; state: PolicyState; document: PolicyDocument; sums: Record<string, number>; decision: ReturnType<typeof decidePolicy> } | null;
-};
-/** Decides, from what is true now, whether a saved configuration may send by itself to `audience`. */
-export async function standingNow(rt: Runtime, saved: StandingPrincipal, scope: string, project: string, channel: string, audience: string[]): Promise<Standing> {
- const db = rt.options.db, state = await policyState(rt), classes = messageClasses(project, channel);
- const answer = (value: Partial<Standing> & Pick<Standing, 'state' | 'code'>): Standing => ({ yes: null, approvers: [], revision: state.revision, decided: null, ...value });
- const held = (code: string) => answer({ state: 'held', code });
- if (saved.consent && state.revoked.consents.includes(saved.consent)) return held('consent_revoked');
- const refusal = policyRefusal(rt, state, classes.map(item => item.class));
- if (refusal) return held(refusal.code);
- if (saved.consent && await rt.options.people.businessStopped()) return held('agents_paused');
- if (usesEffects(state)) return held('effect_surface_unsupported');
- const person = await rt.options.people.person(saved.person.id);
- const principal = person && await livePrincipal(rt, { person, agent: saved.agent, scopes: saved.scopes, clientId: saved.clientId, consent: saved.consent });
- if (!principal) return held(person?.active ? 'agent_revoked' : 'sponsor_unavailable');
- if (!principal.scopes.includes(scope)) return held('insufficient_scope');
- const document = decisionDocument(state, principal);
- if (!document) return held('policy_unset');
- const sums = await usage(rt, document, principal);
- const decision = decidePolicy(rt, { document, revision: state.revision, usageToday: usageToday(sums),
-  call: { specialist: saved.agent.specialist ?? null, agent: saved.agent.id, classes } });
- const decided = { principal, state, document, sums, decision };
- if (decision.result === 'blocked' || decision.result === 'unset') return held(`policy_${decision.result}`);
- if (decision.result !== 'approval') return answer({ state: 'itself', code: null });
- const approvers = decision.approvers!, each = (code: string) => answer({ state: 'each', code, approvers });
- if (await asksForEach(db, project)) return each('asks_for_each');
- if (!saved.yes) return each('no_yes');
- const people = (await Promise.all(saved.yes.by.map(id => rt.options.people.person(id)))).filter(found => found?.active).map(found => found!);
- const given = (await Promise.all(people.map(found => matchingRefs(rt, found, saved.person.id, approvers)))).flat();
- if (approvers.some(ref => !given.includes(ref))) return each('approver_unavailable');
- if (!audience.length || audience.some(key => !saved.yes!.audience.includes(key))) return each('recipient_changed');
- return answer({ state: 'itself', code: null, approvers, decided, yes: { people: people.map(({ id, name }) => ({ id, name })), saved: saved.yes } });
-}
 
 type Configuration = { revision: number; name: string; on: boolean; terms: RuleTerms | null } & Route;
 export async function savedConfiguration(db: D1Database, kind: ConfigurationKind, project: string, id: string): Promise<(Configuration & { principal: StandingPrincipal | null }) | null> {
@@ -129,7 +88,7 @@ async function coveringYes(env: StandingEnvironment, kind: ConfigurationKind, ar
  const prior = await savedConfiguration(env.DB, kind, args.project, idOf(kind, args)), next = await requested(env, kind, args), yes = prior?.principal?.yes;
  if (!prior?.on || !yes || prior.channel !== next.channel || prior.destination !== next.destination || prior.terms && widens(prior.terms, next.terms!)) return null;
  const { people } = await recipientsOf(env, args.project, next);
- return people.length && people.every(row => yes.audience.includes(row.key)) && !await asksForEach(env.DB, args.project) ? yes : null;
+ return people.length && people.every(row => yes.audience.includes(row.key)) && !yes.missing?.length && !await asksForEach(env.DB, args.project) ? yes : null;
 }
 
 /** Refuses a rule that could not be turned on, before a person is asked to approve it. */
@@ -167,8 +126,7 @@ export async function yesForSave(env: StandingEnvironment, kind: ConfigurationKi
  if (covered) return covered;
  if (!ctx.approvers.length) return undefined;
  const { people } = await recipientsOf(env, args.project, next);
- const approval = await env.DB.prepare("SELECT id FROM agent_door_approvals WHERE json_extract(saved,'$.decision_id')=?").bind(ctx.operationId).first<{ id: string }>();
- return { by: ctx.approvers.map(person => person.id), at: ctx.now(), ...approval ? { approval: approval.id } : {}, audience: people.map(row => row.key) };
+ return { by: ctx.approvers.map(person => person.id), at: ctx.now(), audience: people.map(row => row.key) };
 }
 
 /** What one message is, for a person who is asked about it. */
@@ -191,7 +149,7 @@ async function describe(env: StandingEnvironment, project: string, id: string, n
   people.length ? `${by}, to the ${people.length === 1 ? 'recipient' : `${people.length} recipients`} named above` : 'It reaches nobody at the moment',
   next.terms ? ruleRate(next.terms) : 'At most one message for each piece of overdue work',
   ...each ? ['You chose to be asked for each message: every one waits for its own yes']
-   : ['With your yes it sends by itself from then on. It does not ask for each message', 'It asks again before it writes to anyone else, another way, more often or about more errors', 'Pause, turning it off or withdrawing the agent stops it at once'],
+   : ['With your yes it sends by itself from then on. It does not ask for each message', 'It asks again before it writes to anyone else, another way, more often or about more errors', 'It goes on while agents are paused. Turning the rule off, or withdrawing the agent’s access, ends it at once'],
  ] };
 }
 /** The approval text for a save. */
@@ -201,8 +159,9 @@ export async function savingSummary(env: StandingEnvironment, kind: Configuratio
  const lead = kind === 'followup' ? `For ${project}`
   : prior?.on ? `Changes an alert rule that is on in ${project}. Until you say yes it stays as it is` : `Turns this alert rule on in ${project}`;
  try {
-  const summary = await describe(env, args.project, idOf(kind, args), await requested(env, kind, args), !!prior?.terms && !!ruleLimits(prior.terms.config));
-  return { ...summary, items: [lead, ...summary.items] };
+  const next = await requested(env, kind, args), summary = await describe(env, args.project, idOf(kind, args), next, !!prior?.terms && !!ruleLimits(prior.terms.config));
+  const moments = (saved: { terms: RuleTerms | null }) => saved.terms ? ruleMoments(saved.terms).join('. ') : '', before = prior?.on ? moments(prior) : '';
+  return { ...summary, items: [lead, ...summary.items, ...before && before !== moments(next) ? [`Until now: ${before}`] : []] };
  }
  catch (cause) { throw new ToolRefusal('native_refused', 'Native action refused', { status: 400, reason: (cause as Error).message }); }
 }

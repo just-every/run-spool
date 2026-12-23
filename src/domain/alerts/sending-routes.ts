@@ -10,10 +10,10 @@ const manages = (session: OwnerSession) => session.operator.role === 'owner' || 
  * Mounted inside the authenticated, same-origin project alert router. */
 export function sendingRoutes(routes: any, input: (c: any) => Promise<any>) {
  routes.get('/sending', async (c: any) => {
-  const { runtimeFor, sendingRules, needsYes, sendingReason } = await import('../agent-door/standing-view'), project = c.req.param('project');
+  const { runtimeFor, sendingRules, needsYes, sendingNote, sendingReason } = await import('../agent-door/standing-view'), project = c.req.param('project');
   const rows = await sendingRules(c.env, runtimeFor(c.env), project);
   // Names and addresses stay on the Agents page, for the people who may answer there.
-  return c.json({ rows: rows.map(row => ({ kind: row.kind, id: row.id, name: row.name, state: row.state, code: row.code, reason: row.code && sendingReason(row.code), waiting: row.waiting, unsent: row.unsent, newcomers: row.newcomers.length, needs_yes: needsYes(row) })) });
+  return c.json({ rows: rows.map(row => ({ kind: row.kind, id: row.id, name: row.name, state: row.state, code: row.code, reason: row.code && sendingReason(row.code), note: sendingNote(row), waiting: row.waiting, unsent: row.unsent, newcomers: row.newcomers.length, needs_yes: needsYes(row) })) });
  });
  routes.post('/sending/:choice{each|by-rule}', async (c: any) => {
   const session: NativeAuthority = c.get('alertSession'), project = c.req.param('project'), db = c.env.DB; await input(c);

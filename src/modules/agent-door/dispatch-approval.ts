@@ -26,18 +26,3 @@ export async function dispatchApproval(rt:Runtime, id:string, operation:string, 
     AND json_extract(saved,'$.decision_id')=? AND json_extract(saved,'$.evidence.effect.fingerprint')=?
     AND unixepoch(json_extract(saved,'$.expires_at'))>unixepoch())`,values:[id,record.version,operation,parent.fingerprint]}
 }
-
-/** Whether everyone the current policy names for a continuation already approved the operation it continues,
- * on a page that said the approval covers what follows. */
-export async function approvalCovers(rt: Runtime, id: string, operation: string, refs: string[]): Promise<boolean> {
-  const record = await rt.options.db.prepare("SELECT saved,approvals FROM agent_door_approvals WHERE id=? AND state='executed'")
-    .bind(id).first<{ saved: string; approvals: string }>()
-  if (!record || !refs.length) return false
-  const saved: SavedApproval = JSON.parse(record.saved), marks: ApprovalMark[] = JSON.parse(record.approvals)
-  if (saved.decision_id !== operation || !('standing' in saved.summary && saved.summary.standing)) return false
-  for (const ref of refs) {
-    const mark = marks.find(mark => mark.ref === ref), person = mark && await rt.options.people.person(mark.person)
-    if (!person?.active || !(await matchingRefs(rt, person, saved.principal.person.id, [ref])).length) return false
-  }
-  return true
-}

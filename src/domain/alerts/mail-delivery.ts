@@ -7,7 +7,7 @@ import type { AuditFact } from '../audit/types';
 import { recipientsAllowed } from '../../auth/mail-policy.mjs';
 import { validateMessage } from '../../modules/mail/src/core/validation.mjs';
 import { authorizedMailDestinations, destinationHash, mailKey } from './destinations.server';
-import { askedFor, mailOutcome } from './mail';
+import { askedFor, mailJobsPerRun, mailOutcome } from './mail';
 import { mailConfigured, type MailAttribution } from './mail-config';
 import { lateAfter, mailWindow, repeatable } from './mail-retry';
 import type { MailSend, MailSent } from './mail-send';
@@ -27,35 +27,23 @@ type Ready = {job: QueuedAlertMail; claim: string; claimedAt: number};
 /** Delivers queued alert mail in queue order with a fixed number of D1 calls;
  * `send` carries the claimed messages to the provider and returns each result.
  * Jobs for member and team targets are taken while their recipient read fits
- * `allowance`; the rest stay queued. A delegated job goes through the agent
- * door on its own, one per run. Returns the D1 calls used. */
-export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMail[], clock: () => number, allowance: number, send: (items: MailSend[]) => Promise<MailSent[]>, attribution?: MailAttribution | null) {
+ * `allowance`; the rest stay queued. Returns the D1 calls used. */
+export async function deliverMailJobs(env: AlertEnvironment, due: QueuedAlertMail[], clock: () => number, allowance: number, send: (items: MailSend[]) => Promise<MailSent[]>, attribution?: MailAttribution | null) {
  const meter = meterCalls(env.DB), db = meter.db, metered = {...env, DB: db};
- // A delegated job the agent door does not own continues on this native path, so every job is looked up.
- const lookups = await authorizedMailDestinations(metered, jobs);
- let kept: Promise<Map<string, Recipient[]>> | undefined, standing = false;
+ const lookups = await authorizedMailDestinations(metered, due);
+ let kept: Promise<Map<string, Recipient[]>> | undefined;
  const ownerJobs = new Set<string>();
  const repeats = repeatable(env), ready: QueuedAlertMail[] = [], blocked: D1PreparedStatement[] = [];
- const fits = (calls: number) => !(ready.length + blocked.length) || meter.used() + ownerJobs.size + calls + fixedCalls - 1 <= allowance;
+ // The agent door loads only when an agent saved one of the rules.
+ const agents = due.some(job => job.standing) ? await (await import('./agent-mail')).agentMail(env, db, due, clock, job => lookups.get(mailKey(job))!, async job => (await (kept ??= keptRecipients(db, due))).get(job.id)) : null;
+ const jobs = (agents?.own ?? due).slice(0, mailJobsPerRun);
+ blocked.push(...agents?.statements ?? []);
+ const fits = (calls: number) => !ready.length || meter.used() + ownerJobs.size + calls + fixedCalls - 1 <= allowance;
  for (const job of jobs) {
   // A mail that may have gone out is never repeated once the provider may have dropped its key.
   if (job.unconfirmed && !job.asked && repeats && clock() > job.first_try! + mailWindow) {
    blocked.push(s(db, `UPDATE alert_mail_jobs SET state='uncertain' WHERE id=? AND state='queued'`, job.id));
    continue;
-  }
-  if (job.standing) {
-   // Custody is recorded atomically with a rule revision. A delegated job
-   // still goes through the live standing authority check before it can send.
-   if (standing) continue;
-   standing = true;
-   // The agent door recognizes its own worker database by identity, so it gets the unmetered binding.
-   const {dispatchStanding} = await import('../agent-door/standing');
-   if (await dispatchStanding(env as Bindings & AlertEnvironment, 'alert-mail', job.id, clock)) {
-    // One that waits for a person goes behind the others, so it holds up neither them nor their requests.
-    const now = clock();
-    await s(db, `UPDATE alert_mail_jobs SET next_at=? WHERE id=? AND state='queued' AND next_at<=?`, now, job.id, now).run();
-    continue;
-   }
   }
   try {
    const destination = lookups.get(mailKey(job))!;
@@ -64,7 +52,7 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
    let recipients: string | string[] = destination.recipient!;
    if (destination.kind === 'target') {
     if (!kept && !fits(1)) break;
-    kept ??= keptRecipients(db, jobs);
+    kept ??= keptRecipients(db, due);
     const rows = (await kept).get(job.id);
     if (!rows?.length) throw new Error('no_recipients');
     recipients = rows.map(r => r.email);
@@ -83,6 +71,8 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
  }
  if (!ready.length) {
   if (blocked.length) await db.batch(blocked);
+  // Asking a person takes most of a run, so it waits for one that has no mail of its own to send.
+  await agents?.door?.();
   return meter.used();
  }
  const service = await auditLabelStatements(db, {kind: 'service', authority: 'mail'});
@@ -92,12 +82,13 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
  // Resolve the audit labels, claim every job and read the final durable authority in one transaction.
  const claimedAt = clock(), claims = ready.map((job, k): Ready => ({job, claim: crypto.randomUUID(), claimedAt}));
  const projects = [...new Set(ready.map(job => job.project))];
+ const named = (job: QueuedAlertMail) => { const source = attribution ?? agents?.attributions.get(job.id); return source ? JSON.stringify(source) : null; };
  const claimed = await db.batch([
   ...blocked,
   ...labels,
   ...claims.flatMap(({job, claim}, k) => [
    s(db, `UPDATE alert_mail_jobs SET state='sending',agent_attribution=coalesce(agent_attribution,?),attempts=attempts+1,claim=?,claim_until=? WHERE id=? AND state='queued' AND next_at<=? AND attempts<max_attempts RETURNING id`,
-    attribution ? JSON.stringify(attribution) : null, claim, claimedAt + claimMs + k * sendMs, job.id, claimedAt),
+    named(job), claim, claimedAt + claimMs + k * sendMs, job.id, claimedAt),
    s(db, `INSERT INTO alert_mail_attempts(id,delivery_id,number,started) SELECT claim,id,attempts,? FROM alert_mail_jobs WHERE id=? AND claim=?`, claimedAt, job.id, claim),
   ]),
   // This final authorization read prevents a queued revoked revision from starting an effect.
@@ -114,10 +105,10 @@ export async function deliverMailJobs(env: AlertEnvironment, jobs: QueuedAlertMa
    AND (d.recipient IS NOT '${ownerMailbox}' OR (json_array_length(j.message,'$.to')=1 AND json_extract(j.message,'$.to[0]')=${activeOwnerEmail}))`, claimedAt - lateAfter, JSON.stringify(claims.map(c => [c.job.id, c.claim])), claimedAt),
   ...projects.map(project => authorizedMembersStatement(db, project)),
  ]);
- const named = claimed.slice(blocked.length, blocked.length + labels.length), results = claimed.slice(blocked.length + labels.length);
- const actor = {kind: 'service' as const, label: auditLabelFromLookup(named[1])};
+ const labelled = claimed.slice(blocked.length, blocked.length + labels.length), results = claimed.slice(blocked.length + labels.length);
+ const actor = {kind: 'service' as const, label: auditLabelFromLookup(labelled[1])};
  const fact = (k: number, outcome: AuditFact['outcome'], created: number) => auditStatement(db, {source: 'service', actor,
-  subject: {kind: 'delivery', label: auditLabelFromLookup(named[3 + 2 * k])}, action: 'notification.attempt', outcome, created});
+  subject: {kind: 'delivery', label: auditLabelFromLookup(labelled[3 + 2 * k])}, action: 'notification.attempt', outcome, created});
  const authority = new Map((results[2 * claims.length].results as Authority[]).map(row => [row.id, row]));
  const members = new Map(projects.map((project, k) => [project, results[2 * claims.length + 1 + k].results as Recipient[]]));
  const finish: D1PreparedStatement[] = [], sends: {k: number; claim: Ready; row: Authority}[] = [];

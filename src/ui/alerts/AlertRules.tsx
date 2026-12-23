@@ -3,7 +3,7 @@ import { MetricFields } from './MetricFields';
 import { initialMetric,metricConfigOf,metricDraftOf,type MetricDraft } from './metricDraft';
 import {destinationLabel,ruleConfig,ruleSummary} from './RuleSummary';
 import {RuleDecisions} from './RuleDecisions';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { alertApi, status } from './client';
 import { Details } from '../workbench/Details';
 import { Field, useDraft } from '../workbench/shared';
@@ -47,6 +47,14 @@ export function AlertRules({ project, rules, destinations, refresh }: Props) {
  const { editing, name, destination, kinds, enabled, windowMinutes, threshold, metric, environment, level, releaseMode, release, tagKeys, tags } = draft;
  const [busy, setBusy] = useState<'save' | 'preview' | null>(null), [error, setError] = useState('');
  const [preview, setPreview] = useState<Preview | null>(null), version = useRef(0);
+ const [notes, setNotes] = useState<Record<string, string>>({});
+ // How a rule that an agent saved sends, and what ends it.
+ useEffect(() => {
+  let current = true;
+  alertApi(`/api/projects/${project}/alerting/sending`).then((answer: { rows: { kind: string; id: string; note: string }[] }) => current && setNotes(Object.fromEntries(answer.rows.filter(row => row.kind === 'alert').map(row => [row.id, row.note]))))
+   .catch(cause => current && setError((cause as Error).message));
+  return () => { current = false; };
+ }, [project, rules]);
  const projectMetric=kinds.includes('metric'),selected = destinations.find(d => d.id === destination), spike = kinds.includes('spike');
  const needsTest = (d: any) => d?.test?.state !== 'passing' || !d.test.reviewed_at;
  const allowedKeys = keys(tagKeys), config = configFor(draft);
@@ -109,6 +117,7 @@ export function AlertRules({ project, rules, destinations, refresh }: Props) {
   {!destinations.length && <p className="callout">Add an email destination above before creating a rule.</p>}
   <ul className="alert-records">{rules.map(rule => <li key={rule.id}><div>
    <strong>{rule.name}</strong><p>{ruleSummary(rule,destinations.find(destination=>destination.id===rule.destination))}</p>
+   {!!rule.enabled && notes[rule.id] && <p data-rule-sending>Saved by an agent. {notes[rule.id]}</p>}
    {!rule.enabled && needsTest(destinations.find(d => d.id === rule.destination)) && <p className="callout">This destination needs a passing test and your review before this rule can be enabled.</p>}
    <Details title={`Rule ${rule.name}`}><p>{ruleSummary(rule,destinations.find(destination=>destination.id===rule.destination))}.</p></Details>
   </div><button className="text-button" aria-label={`Edit rule ${rule.name}`} disabled={!!busy} onClick={() => edit(rule)}>Edit</button></li>)}</ul>

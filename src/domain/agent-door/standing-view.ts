@@ -4,13 +4,14 @@ import { statement as s } from '../alerts/types';
 import { auditCommit } from '../audit/context';
 import { ownerBatch, type OwnerSession } from '../owner-authority';
 import { spoolAgentOptions } from './index.server';
+import { rulingFor, rulingKey, rulingsFor, type Ruling } from './rulings';
 import { closingCodes, wakeMessages } from './standing-send';
-import { asksForEach, recipientsOf, savedConfiguration, savedSummary, standingNow, standingTool, type ConfigurationKind, type Standing, type StandingEnvironment, type StandingSummary, type StandingYes } from './standing-yes';
+import { asksForEach, recipientsOf, savedConfiguration, savedSummary, standingTool, type ConfigurationKind, type StandingEnvironment, type StandingSummary, type StandingYes } from './standing-yes';
 
 /** One rule an agent saved, as its owner and its agent need to see it. */
 export type Sending = {
  kind: ConfigurationKind; project: string; projectName: string; id: string; name: string; revision: number;
- state: Standing['state']; code: string | null; approvers: string[]; sponsor: string; preparedBy: string;
+ state: Ruling['state']; code: string | null; approvers: string[]; sponsor: string; preparedBy: string;
  yes: { by: string[]; at: number } | null;
  /** Queued messages; messages closed unsent in the last week; people a later change added. */
  waiting: number; unsent: number; newcomers: string[];
@@ -33,33 +34,35 @@ async function counts(db: D1Database, kind: ConfigurationKind, project: string, 
      WHERE project=? AND destination NOT LIKE 'member:%'`, now - week, codes, project)).first<{ waiting: number; unsent: number }>())!;
 }
 
-async function sendingOf(env: StandingEnvironment, rt: Runtime, kind: ConfigurationKind, project: string, projectName: string, id: string): Promise<Sending | null> {
- const saved = await savedConfiguration(env.DB, kind, project, id);
- if (!saved?.on || !saved.principal) return null;
+type Listed = { kind: ConfigurationKind; project: string; name: string; id: string; revision: number; channel: string };
+async function sendingOf(env: StandingEnvironment, rt: Runtime, row: Listed, ruling: Ruling): Promise<Sending | null> {
+ const { kind, project, id } = row, saved = await savedConfiguration(env.DB, kind, project, id);
+ if (!saved?.on || !saved.principal || saved.revision !== row.revision) return null;
  const { principal } = saved, route = await recipientsOf(env, project, saved).catch(() => null), people = route?.people ?? [];
- const known = principal.yes ? people.filter(person => principal.yes!.audience.includes(person.key)) : [];
- const standing = await standingNow(rt, principal, kind === 'alert' ? 'spool:alerts' : 'spool:followups', project, saved.channel, (known.length ? known : people).map(person => person.key));
+ const named = ruling.yes?.audience, known = named ? people.filter(person => named.includes(person.key)) : people;
+ // Someone who joined later is left out until a person says yes again. When nobody named is left, the yes no longer holds.
+ const now = rulingFor(ruling, (known.length ? known : people).map(person => person.key));
  // A place that no longer exists cannot be agreed to.
- const text = route && await savedSummary(env, project, id, saved), sponsor = await rt.options.people.person(principal.person.id);
- return { kind, project, projectName, id, name: saved.name, revision: saved.revision, approvers: standing.approvers, sponsor: principal.person.id,
-  preparedBy: `${principal.agent.name}${sponsor ? ` for ${sponsor.name}` : ''}`,
-  state: route ? standing.state : 'held', code: route || standing.state === 'held' ? standing.code : 'destination_unavailable',
-  yes: standing.yes && { by: standing.yes.people.map(person => person.name), at: standing.yes.saved.at },
+ const text = route && await savedSummary(env, project, id, saved);
+ return { kind, project, projectName: row.name, id, name: saved.name, revision: saved.revision, approvers: now.approvers.length ? now.approvers : ruling.otherwise?.approvers ?? [], sponsor: principal.person.id,
+  preparedBy: ruling.agent.label,
+  state: route ? now.state : 'held', code: route || now.state === 'held' ? now.code : 'destination_unavailable',
+  yes: now.yes && { by: now.yes.people.map(person => person.name), at: now.yes.at },
   ...await counts(env.DB, kind, project, id, rt.now()),
-  newcomers: standing.yes ? people.filter(person => !known.includes(person)).map(person => person.label) : [],
+  newcomers: now.yes ? people.filter(person => !known.includes(person)).map(person => person.label) : [],
   summary: text ? text.summary : null, summary_sha256: text ? text.summary_sha256 : null };
 }
 // More rules than this are read in the project's own alert list.
 const listed = 40;
 /** The rules agents saved that are on now, in one project or in all. */
-export async function sendingRules(env: StandingEnvironment, rt: Runtime, project: string | null = null): Promise<Sending[]> {
- const rows = (await s(env.DB, `SELECT 'alert' kind,r.project,p.name,r.id FROM alert_rules r JOIN projects p ON p.id=r.project JOIN spool_agent_custody c ON c.kind='alert' AND c.id=r.id AND c.project=r.project
-   AND json_extract(c.principal,'$.revision')=r.revision WHERE r.enabled=1 AND (? IS NULL OR r.project=?)
-  UNION ALL SELECT 'followup',f.project,p.name,f.project FROM follow_up_settings f JOIN projects p ON p.id=f.project JOIN spool_agent_custody c ON c.kind='followup' AND c.id=f.project AND c.project=f.project
-   AND json_extract(c.principal,'$.revision')=f.revision WHERE f.destination IS NOT NULL AND (? IS NULL OR f.project=?) AND NOT EXISTS(SELECT 1 FROM spool_follow_up_alternates a WHERE a.project=f.project)
-  ORDER BY 2,1,4 LIMIT ${listed}`, project, project, project, project).all<{ kind: ConfigurationKind; project: string; name: string; id: string }>()).results;
- const found: Sending[] = [];
- for (const row of rows) { const item = await sendingOf(env, rt, row.kind, row.project, row.name, row.id); if (item) found.push(item); }
+export async function sendingRules(env: StandingEnvironment, rt: Runtime, project: string | null = null, only: { kind: ConfigurationKind; id: string } | null = null): Promise<Sending[]> {
+ const rows = (await s(env.DB, `SELECT * FROM (SELECT 'alert' kind,r.project,p.name,r.id,r.revision,r.channel FROM alert_rules r JOIN projects p ON p.id=r.project JOIN spool_agent_custody c ON c.kind='alert' AND c.id=r.id AND c.project=r.project
+   AND json_extract(c.principal,'$.revision')=r.revision WHERE r.enabled=1
+  UNION ALL SELECT 'followup',f.project,p.name,f.project,f.revision,f.channel FROM follow_up_settings f JOIN projects p ON p.id=f.project JOIN spool_agent_custody c ON c.kind='followup' AND c.id=f.project AND c.project=f.project
+   AND json_extract(c.principal,'$.revision')=f.revision WHERE f.destination IS NOT NULL AND NOT EXISTS(SELECT 1 FROM spool_follow_up_alternates a WHERE a.project=f.project))
+  WHERE (?1 IS NULL OR project=?1) AND (?2 IS NULL OR kind=?2 AND id=?3) ORDER BY project,kind,id LIMIT ${listed}`, project, only?.kind ?? null, only?.id ?? null).all<Listed>()).results;
+ const rulings = await rulingsFor(rt, rows), found: Sending[] = [];
+ for (const row of rows) { const ruling = rulings.get(rulingKey(row)), item = ruling && await sendingOf(env, rt, row, ruling); if (item) found.push(item); }
  return found;
 }
 /** Whether a person may answer for this rule under the policy that asks. */
@@ -78,10 +81,14 @@ const why: Record<string, string> = {
  sponsor_unavailable: 'The person the agent works for is no longer active', destination_unavailable: 'Its destination no longer exists', effect_surface_unsupported: 'The agent policy does not cover messages of saved rules',
 };
 export const sendingReason = (code: string) => why[code] ?? 'It may not send now';
+/** How a rule that an agent saved sends, and what ends it: the same words beside the rule and on the Agents page. */
+export const sendingNote = (rule: Sending) => rule.state === 'held' ? `May not send. ${sendingReason(rule.code ?? '')}.` : rule.state === 'each' ? `${sendingReason(rule.code ?? '')}.`
+ : rule.yes ? 'Sends by itself, also while agents are paused. Turning the rule off, or withdrawing the agent’s access, ends it.'
+ : 'Sends by itself, as the agent policy allows. Its messages wait while agents are paused.';
 /** What the agent that saved a rule reads about it. */
 export const agentSending = (rule: Sending | undefined, on: boolean) => !on ? { state: 'off' } : !rule ? { state: 'by_itself' } : {
  state: rule.state === 'itself' ? 'by_itself' : rule.state === 'each' ? 'asks_for_each_message' : 'may_not_send',
- ...rule.code ? { code: rule.code, reason: sendingReason(rule.code) } : {}, waiting: rule.waiting, unsent_last_7_days: rule.unsent,
+ ...rule.code ? { code: rule.code, reason: sendingReason(rule.code) } : {}, waiting: rule.waiting, unsent_last_7_days: rule.unsent, ...rule.yes ? { while_agents_are_paused: 'goes on' } : {},
  ...rule.newcomers.length ? { not_told_yet: rule.newcomers.length } : {},
  ...needsYes(rule) ? { next: rule.state === 'each' || rule.state === 'itself' ? 'Ask the owner to open Agents and let this rule send by itself. One yes is enough.' : 'Tell the owner. Alerts of this rule reach nobody until it is settled.' } : {},
 };
@@ -89,7 +96,7 @@ export const agentSending = (rule: Sending | undefined, on: boolean) => !on ? { 
 export type YesResult = { status: 200 | 403 | 404 | 409; code?: string };
 /** One person's yes to a rule that is already saved. */
 export async function sayYes(env: StandingEnvironment, session: OwnerSession, kind: ConfigurationKind, project: string, id: string, body: { revision?: unknown; summary_sha256?: unknown }): Promise<YesResult> {
- const db = env.DB, rt = runtimeFor(env), rule = await sendingOf(env, rt, kind, project, project, id);
+ const db = env.DB, rt = runtimeFor(env), [rule] = await sendingRules(env, rt, project, { kind, id });
  if (!rule) return { status: 404, code: 'not_found' };
  if (body.revision !== rule.revision) return { status: 409, code: 'revision_conflict' };
  if (body.summary_sha256 !== rule.summary_sha256) return { status: 409, code: 'approval_summary_mismatch' };
@@ -98,13 +105,16 @@ export async function sayYes(env: StandingEnvironment, session: OwnerSession, ki
  if (!await mayAnswer(rt, person, rule)) return { status: 403, code: 'forbidden' };
  const saved = (await savedConfiguration(db, kind, project, id))!, audience = (await recipientsOf(env, project, saved)).people.map(item => item.key);
  const prior = saved.principal!.yes, same = !!prior && prior.audience.length === audience.length && audience.every(key => prior.audience.includes(key));
- const yes: StandingYes = { by: same ? [...new Set([...prior.by, person.id])] : [person.id], at: rt.now(), audience };
+ const by = same ? [...new Set([...prior.by, person.id])] : [person.id];
+ const given = (await Promise.all(by.map(async each => { const found = await rt.options.people.person(each); return found?.active ? matchingRefs(rt, found, rule.sponsor, rule.approvers) : []; }))).flat();
+ const missing = rule.approvers.filter(ref => !given.includes(ref));
+ const yes: StandingYes = { by, at: rt.now(), audience, ...missing.length ? { missing } : {} };
  const [written] = await ownerBatch(db, session, [
   s(db, `UPDATE spool_agent_custody SET principal=json_set(principal,'$.yes',json(?)) WHERE kind=? AND id=? AND project=? AND json_extract(principal,'$.revision')=? AND json_extract(principal,'$.yes.at') IS ?`,
    JSON.stringify(yes), kind, id, project, rule.revision, prior?.at ?? null), auditCommit(db, 'changes()=1')]);
  if (!written.meta.changes) return { status: 409, code: 'revision_conflict' };
  // Once everyone the policy names has said yes, the requests for single messages are answered with it.
- if ((await sendingOf(env, rt, kind, project, project, id))?.state === 'itself') await db.batch([
+ if (!missing.length) await db.batch([
   s(db, `UPDATE agent_door_approvals SET state='expired' WHERE state='pending' AND json_extract(saved,'$.tool') IN (?,?) AND json_extract(saved,'$.args.id') IN (${kind === 'alert' ? 'SELECT id FROM alert_intents WHERE project=? AND rule_id=?' : 'SELECT id FROM follow_up_notices WHERE project=? AND project=?'})`,
    ...kind === 'alert' ? [standingTool('alert-mail'), standingTool('alert-webhook')] : [standingTool('followup'), standingTool('followup')], project, id),
   ...wakeMessages(db, rt.now(), project)]);

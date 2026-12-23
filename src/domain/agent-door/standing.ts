@@ -1,8 +1,9 @@
 import { ToolRefusal, type CallResult, type Runtime, type ToolContext, type ToolDefinition } from '../../modules/agent-door/index.ts';
-import { acquireDecision, releaseDecision } from '../../modules/agent-door/counting.ts';
 import { keptRecipients } from '../alerts/targets';
-import { attemptItem, closeOldMessages, itemOf, readyMessage, requestFor, sendByYes, settleMessage, type MessageKind } from './standing-send';
-import { messageClasses, messageSummary, recipientsOf, standingNow, standingTool, type StandingYes } from './standing-yes';
+import { attemptItem, closeOldMessages, itemOf, readyMessage, requestFor, settled, type MessageKind } from './standing-send';
+import { rulingFor, rulingKey, rulingsFor, type Ruling, type Saved } from './rulings';
+import type { MailAttribution } from '../alerts/mail-config';
+import { messageClasses, messageSummary, recipientsOf, standingTool, type StandingYes } from './standing-yes';
 import type { Bindings } from '../../auth/bindings';
 import type { AlertEnvironment } from '../alerts/types';
 import { withAgentAuthority, requestAuthority, type AgentAuthority } from './native-authority';
@@ -65,38 +66,46 @@ async function job(env:Environment,kind:Kind,id:string) {
  return {...row,principal};
 }
 
-/** Return true when the agent door owns the attempt (including a hold or
- * refusal). A native person configuration continues on its existing path. */
-export async function dispatchStanding(env:Environment,kind:Kind,id:string,now:()=>number=Date.now):Promise<boolean> {
- if(active.has(env.DB))return false;
- const row=await job(env,kind,id);if(!row)return false;
- const {spoolAgentDoor,spoolAgentOptions}=await import('./index.server');
- const ask=(item:string)=>spoolAgentDoor(env,undefined,now).invoke(standingTool(kind),{id,item,idempotency_key:row.principal.idempotencyKey},row.principal);
- if(kind==='retention'){await ask(row.item);return true;}
- const options=spoolAgentOptions(env,undefined,now),rt:Runtime={options,tools:options.tools,now},time=now();
- const settle=(result:{code?:string;until?:number})=>settleMessage(env.DB,kind,row,result,time);
- // The yes and the company's counts are read under the same lock as the send they admit.
- const lock=crypto.randomUUID();let locked=!!row.principal.yes&&!!await acquireDecision(rt,lock);
- if(row.principal.yes&&!locked){await settle({code:'decision_busy'});return true;}
- const release=async()=>{if(locked){locked=false;await releaseDecision(rt,lock);}};
- let result:CallResult;
- try {
-  const audience=await messageAudience(env,kind,row).catch(()=>null);
-  const standing=await standingNow(rt,row.principal,standingScope(kind),row.project,row.channel,audience??[]);
-  if(await closeOldMessages(env.DB,kind,row,standing.revision,time))return true;
-  if(!audience||standing.state==='held'){await settle({code:standing.state==='held'?standing.code!:'destination_unavailable'});return true;}
-  if(standing.yes)result=await sendByYes(rt,lock,kind,row,standing,release);
-  else {
-   await release();
-   const request=standing.state==='each'?await requestFor(env.DB,kind,row,standing.revision,time):null;
-   if(request?.state==='open'){await settle({code:'approval_pending',until:request.until});return true;}
-   if(request?.state==='ended'){await settle({code:request.code});return true;}
-   result=await ask(itemOf(row));
+/** Whether the agent door already carries out this work with this database. */
+export const inStandingWork=(db:D1Database)=>active.has(db);
+/** What the given saved configurations may do now, by `rulingKey`. One a person saved is not listed. */
+export async function savedRulings(env:Environment,rows:Saved[],now:()=>number) {
+ const {spoolAgentOptions}=await import('./index.server'),options=spoolAgentOptions(env,undefined,now);
+ return rulingsFor({options,tools:options.tools,now} as Runtime,rows);
+}
+/** Names the agent and the people behind a message Spool sends for an agent's rule. */
+export const ruleAttribution=(ruling:Ruling):MailAttribution=>({preparedBy:ruling.agent,approvers:ruling.yes?.people??[]});
+/** `owned` when the agent door dealt with the attempt: it asked a person, counted it, or held the message back.
+ * Otherwise Spool sends it on its own path. */
+export type Dispatched={owned:boolean;attribution?:MailAttribution};
+export async function dispatchStanding(env:Environment,kind:Kind,id:string,now:()=>number=Date.now,known?:Ruling):Promise<Dispatched> {
+ if(active.has(env.DB))return {owned:false};
+ const row=await job(env,kind,id);if(!row)return {owned:false};
+ const ask=async(item:string)=>(await import('./index.server')).spoolAgentDoor(env,undefined,now).invoke(standingTool(kind),{id,item,idempotency_key:row.principal.idempotencyKey},row.principal);
+ if(kind==='retention'){await ask(row.item);return {owned:true};}
+ const time=now(),settle=async(result:{code?:string;until?:number})=>{await env.DB.batch(settled(env.DB,kind,row,result,time));return {owned:true};};
+ let ruling=known;
+ if(!ruling){
+  const saved:Saved={kind:kind==='followup'?'followup':'alert',project:row.project,id:row.config_id,revision:row.revision,channel:row.channel};
+  ruling=(await savedRulings(env,[saved],now)).get(rulingKey(saved))!;
+  if(ruling.yes?.audience){
+   const audience=await messageAudience(env,kind,row).catch(()=>null);
+   if(!audience)return settle({code:'destination_unavailable'});
+   ruling=rulingFor(ruling,audience);
   }
- } finally {await release();}
- if(result.outcome==='pending')await settle({code:'approval_pending',until:Date.parse(result.approval!.expires_at)});
- else if(result.outcome!=='done')await settle({code:result.code});
- return true;
+ }
+ if(ruling.state==='itself'&&!ruling.counted)return {owned:false,attribution:ruleAttribution(ruling)};
+ if(await closeOldMessages(env.DB,kind,row,ruling.revision,time))return {owned:true};
+ if(ruling.state==='held')return settle({code:ruling.code!});
+ if(ruling.state==='each'){
+  const request=await requestFor(env.DB,kind,row,ruling.revision,time);
+  if(request.state==='open')return settle({code:'approval_pending',until:request.until});
+  if(request.state==='ended')return settle({code:request.code});
+ }
+ const result:CallResult=await ask(itemOf(row));
+ if(result.outcome==='pending')return settle({code:'approval_pending',until:Date.parse(result.approval!.expires_at)});
+ if(result.outcome!=='done')return settle({code:result.code});
+ return {owned:true};
 }
 /** The people or place one message goes to. A team's message keeps the members it was prepared for. */
 async function messageAudience(env:Environment,kind:MessageKind,row:{id:string;project:string;channel:string;destination:string}) {

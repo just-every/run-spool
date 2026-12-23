@@ -147,10 +147,11 @@ export async function dispatchNotices(env:Environment,time:number,only?:string[]
   if(!fits())break;
   const repeated=row.channel==='mail'&&repeats,lastTry=(row.first_try??time)+mailWindow;
   if(repeated&&time>lastTry){await s(env.DB,"UPDATE follow_up_notices SET state='uncertain' WHERE id=? AND state='queued'",row.id).run();continue;}
-  if(await dispatchStanding(env as Bindings&Environment,'followup',row.id,()=>time))continue;
+  const standing=await dispatchStanding(env as Bindings&Environment,'followup',row.id,()=>time);
+  if(standing.owned)continue;
   let prepared;
   try {
-   prepared=await prepare(env,row,time,attribution);
+   prepared=await prepare(env,row,time,attribution??standing.attribution);
    if(row.destination_hash!==null&&row.destination_hash!==prepared.digest)throw new Error('destination_changed');
   }catch{
    await s(env.DB,"UPDATE follow_up_notices SET state='blocked',code='preflight_failed' WHERE id=? AND state='queued'",row.id).run();continue;

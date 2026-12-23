@@ -1,12 +1,5 @@
-import type { CallResult, Runtime } from '../../modules/agent-door/types.ts';
-import { audit, newAudit, outcomeRow, policySeed, recordDecision, type Evidence } from '../../modules/agent-door/audit.ts';
-import { startExecution } from '../../modules/agent-door/counting.ts';
-import { appendEvents } from '../../modules/agent-door/events.ts';
-import { classify, context, runTool } from '../../modules/agent-door/execution.ts';
-import { preparedBy } from '../../modules/agent-door/people.ts';
-import { nativeTarget } from '../../modules/agent-door/target.ts';
 import { quietRelease, statement as s } from '../alerts/types';
-import { standingTool, type Standing, type StandingPrincipal } from './standing-yes';
+import { standingTool, type StandingPrincipal } from './standing-yes';
 
 export type MessageKind = 'alert-mail' | 'alert-webhook' | 'followup';
 export type Message = { id: string; project: string; config_id: string; attempts: number; next_at: number; state: string; code: string | null; since: number | null; principal: StandingPrincipal };
@@ -32,7 +25,7 @@ export function closeMessages(db: D1Database, kind: MessageKind, project: string
   s(db, `UPDATE integration_deliveries SET state='rejected' WHERE ${queued}`, project, list),
  ];
 }
-function waitMessage(db: D1Database, kind: MessageKind, row: Message, code: string, until: number): D1PreparedStatement[] {
+function waitMessage(db: D1Database, kind: MessageKind, row: Pick<Message, 'id' | 'project' | 'attempts'>, code: string, until: number): D1PreparedStatement[] {
  if (kind !== 'alert-webhook') return [s(db, `UPDATE ${kind === 'followup' ? 'follow_up_notices' : 'alert_mail_jobs'} SET code=?,next_at=? WHERE id=? AND state='queued' AND attempts=?`, code, until, row.id, row.attempts)];
  return [
   s(db, `UPDATE alert_intents SET code=? WHERE project=? AND id=(SELECT id FROM integration_deliveries WHERE namespace='spool.'||? AND id=? AND state='queued' AND attempts=?)`, code, row.project, row.project, row.id, row.attempts),
@@ -60,19 +53,21 @@ export async function wakeAnswered(db: D1Database, approval: string, now: number
  const asked = await s(db, `SELECT json_extract(saved,'$.args.id') id FROM agent_door_approvals WHERE id=? AND json_extract(saved,'$.tool') IN ('spool.workers.alert_mail','spool.workers.alert_webhook','spool.workers.followup')`, approval).first<{ id: string }>();
  if (asked?.id) await db.batch(wakeMessages(db, now, null, asked.id));
 }
-/** Records what became of a message that did not leave in this run. */
-export async function settleMessage(db: D1Database, kind: MessageKind, row: Message, result: { code?: string; until?: number }, now: number) {
+/** Records why a message did not leave in this run. */
+export function settled(db: D1Database, kind: MessageKind, row: Pick<Message, 'id' | 'project' | 'attempts'>, result: { code?: string; until?: number }, now: number): D1PreparedStatement[] {
  const code = result.code ?? 'execution_failed', until = result.until ?? now + (code === 'execution_failed' ? afterFailure : again);
  // A follow-up notice has no age at which it ends, so a failing one ends here.
  const wait = waitingCodes.includes(code) && !(kind === 'followup' && code === 'execution_failed');
- await db.batch(wait ? waitMessage(db, kind, row, code, until) : closeMessages(db, kind, row.project, [row.id], code, now));
+ return wait ? waitMessage(db, kind, row, code, until) : closeMessages(db, kind, row.project, [row.id], code, now);
 }
+/** A waiting alert this old is closed instead of looked at again. */
+export const isOld = (row: Pick<Message, 'since'>, now: number) => row.since !== null && row.since <= now - messageLife;
 
 const requestOf = `json_extract(saved,'$.tool')=? AND json_extract(saved,'$.args.id')=?`;
 /** Closes every alert of agent-saved rules in the project that has waited past its life.
  * One with a request a person can still answer keeps waiting for that answer. */
 export async function closeOldMessages(db: D1Database, kind: MessageKind, row: Message, revision: number | null, now: number): Promise<boolean> {
- if (kind === 'followup' || row.since === null || row.since > now - messageLife || row.code && !waitingCodes.includes(row.code)) return false;
+ if (kind === 'followup' || !isOld(row, now) || row.code && !waitingCodes.includes(row.code)) return false;
  const source = kind === 'alert-mail' ? `JOIN alert_mail_jobs d ON d.id=i.id` : `JOIN integration_deliveries d ON d.id=i.id AND d.namespace='spool.'||i.project`;
  const code = kind === 'alert-mail' ? 'd.code' : 'i.code';
  const old = (await s(db, `SELECT i.id FROM alert_intents i ${source} JOIN alert_rules r ON r.id=i.rule_id AND r.project=i.project AND r.revision=i.rule_revision
@@ -109,34 +104,3 @@ export const attemptItem = (row: Pick<Message, 'id' | 'attempts'>, item: unknown
  const attempt = `${row.id}:${row.attempts + 1}`;
  return typeof item === 'string' && (item === attempt || item.startsWith(attempt + ':') && /^[0-9a-z]{1,12}$/.test(item.slice(attempt.length + 1)));
 };
-
-/** Sends one message under the yes its rule already has. The company's policy asks for a person's
- * approval; the people who approved the rule are that approval, and each message is still decided,
- * counted and recorded as an action of the same agent. */
-export async function sendByYes(rt: Runtime, lock: string, kind: MessageKind, row: Message, standing: Standing, release: () => Promise<void>): Promise<CallResult> {
- const yes = standing.yes!, decided = standing.decided!, tool = rt.tools.find(item => item.name === standingTool(kind))!;
- const args = { id: row.id, item: itemOf(row) };
- const principal = { ...decided.principal, operationId: row.principal.operationId, idempotencyKey: row.principal.idempotencyKey, continuationItemId: args.item };
- const by = yes.people.map(person => person.id), approval = { id: yes.saved.approval ?? `yes:${row.config_id}`, by };
- const record = { ...newAudit(rt, principal, tool.name, 'embedded', undefined), id: lock };
- let result: CallResult = { outcome: 'refused', decision: null }, evidence: Evidence | undefined, effects: Awaited<ReturnType<typeof runTool>>['effects'] = [];
- try {
-  const ctx = context(rt, principal, 'embedded', [], yes.people), classes = await classify(tool, args, ctx);
-  record.resource = await nativeTarget(tool, args, ctx);
-  const { decision, document, sums } = decided;
-  evidence = { seed: policySeed(rt), document, usage: sums, classes, result: decision.result, rules: decision.classes };
-  result.decision = { id: lock, disposition: decision.result, revision: standing.revision, classes: decision.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) };
-  recordDecision(record, result.decision);
-  record.approval = approval;
-  if (!await startExecution(rt, record, principal, classes, decided.state, evidence)) { record.outcome = 'refused'; return result = { ...result, code: 'decision_busy' }; }
-  await release();
-  const run = await runTool(rt, tool, args, principal, result, 'embedded', yes.people, lock);
-  result = run.result; effects = run.effects;
- } catch { result = { ...result, outcome: 'refused', code: 'execution_failed' }; }
- finally {
-  outcomeRow(record, result); record.approval = approval;
-  await audit(rt, record, evidence);
- }
- await appendEvents(rt, effects.map(effect => ({ ...effect, actor: { kind: 'agent' as const, ...preparedBy(principal) } })), record.id);
- return result;
-}

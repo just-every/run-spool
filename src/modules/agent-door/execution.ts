@@ -120,7 +120,7 @@ export async function summary(tool: ToolDefinition, args: Record<string, unknown
   const schema = { type: 'object', additionalProperties: false, properties: {
     target: { type: 'object', additionalProperties: false, properties: { id: { type: 'string' }, name: { type: 'string' }, email: { type: 'string' } } },
     recipients: { type: 'array', items: { type: 'string' } }, amount: { type: 'object', required: ['value','currency'], additionalProperties: false, properties: { value: { type: 'number' }, currency: { type: 'string' } } },
-    payee: { type: 'string' }, role: { type: 'string' }, items: { type: 'array', items: { type: 'string' } }, standing: { type: 'boolean' },
+    payee: { type: 'string' }, role: { type: 'string' }, items: { type: 'array', items: { type: 'string' } },
   } }
   if (!validateSchema(schema, value)) throw new Error('summary_invalid')
   return { ...value, ...attribution }

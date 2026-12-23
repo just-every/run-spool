@@ -91,7 +91,7 @@ An error can wake the person on call through the company's Oncall. You need the 
 
 One open error is one page. Resolving or ignoring it in Spool closes the alert in Oncall. If Oncall does not take a page, Spool keeps offering it and mails the owner. The project's quiet hours hold pages too. The preview shows them as `quietHours`; ask the owner whether to keep them, and they can change them under **Alerts → Digests and snoozes**.
 
-A yes to a rule that is on covers its pages: they go out without another question until the rule changes. If the company's policy let you turn it on without a person, each page is still decided by that policy, and Pause holds it. Spool mails the owner when a page has waited ten minutes.
+A person's yes to a rule that is on covers its pages. They go out without another question, also at night while agents are paused, until someone turns the rule off or changes it, or your access is withdrawn. If the company's policy let you turn it on without a person, Pause holds its pages. Spool mails the owner when a page has waited ten minutes.
 
 If the preview refuses because no event names a user, send user IDs from the app first or leave `minUsers` out. [What to expect](ALERT-DELIVERY.md#page-the-person-on-call) has the details.
 
@@ -565,17 +565,24 @@ rule is not evidence that a notice was delivered.
 A person's yes to a saved alert rule or overdue-work destination is also the yes
 to its messages. Turning one on is therefore *live* and *external*. The approval
 names when it sends, the people or addresses, the way and the most it sends. The
-yes is kept with that configuration revision and that audience. Each message still
-enters the door and is refused by Pause, a withdrawn agent, an inactive sponsor or
-approver, a removed destination, a rule that is off, and a policy whose answer for
-`external` is *blocked*. An answer of *approval* is met by the yes when everyone
-the policy names has given it. A wider rule asks again and the approved revision
-keeps sending until then; a narrower one keeps the yes. A person who becomes part
-of a member or team destination later is left out until a person says yes again.
+yes is kept with that configuration revision and that audience. From then on the
+messages are Spool's own work, by mail, Slack, webhook and Oncall alike: they do
+not enter the agent door, a daily limit of the policy does not count them, and a
+refused mail or page is tried again like any other. They stop when someone turns
+the rule off or changes it, when the agent's access is withdrawn or the person it
+works for leaves, and when the policy's answer for *external* is *blocked*. They
+do not stop when agents are paused or a Business policy has expired: a pause at
+midnight must not silence the alert someone counts on. Turn the rule off to end
+its messages. When the person who said yes has left, or the messages would go to
+someone else, each message asks again. A wider rule asks again and the approved
+revision keeps sending until then; a narrower one keeps the yes. A person who
+becomes part of a member or team destination later is left out until a person
+says yes again. An approval given in Spool 0.7.84 counts as such a yes.
 
-Without such a yes, for rules saved before it existed or when a project manager
-chooses **Ask me for each message** on `/agents`, each message waits for its own
-approval. That request is made once per policy revision. When it is declined or
+Without such a yes the messages are the agent's work. If the policy lets agents
+send outside, they go out by themselves and Pause holds them. If it asks first,
+or a project manager chooses **Ask me for each message** on `/agents`, each
+message waits for its own approval. That request is made once per policy revision. When it is declined or
 expires, the message closes with that reason, and a message older than 25 hours
 closes as `alert_too_old`. `/agents` lists every rule an agent saved, what it
 sends and why it may not, and takes one yes for each. `spool.alerts.read` and
@@ -585,17 +592,8 @@ uses the native count-only preview and plan hash. Retention is not project
 erasure. Native configured schedules and provider receipts must be inspected
 separately from the agent's configuration action. Standing alert, follow-up and retention configuration retains its original
 native person, agent, consent, operation and configuration revision atomically.
-Later worker effects enter the same door through invoke-only tools. When a
-person approved the change that switched an alert rule or follow-up on, that
-approval also covers the messages it sends, as long as its page said so and
-everyone the current policy names has approved it. A rule approved before
-Spool 0.7.84 asks for each message until it is changed and approved once more; retention work is still decided each time. Where
-the policy let the agent save the rule without a person, nobody has approved its
-messages: with **Ask first** for **Sending outside the company**, each one waits
-for its own approval and is never sent once that expires. If the policy or the
-request itself changes while a message waits, Spool closes the old request and
-asks again on its next run. Ask the owner to allow
-it before relying on such a rule, or to save the rule themselves. They are
+Later worker effects without a person's yes enter the same door through
+invoke-only tools. They are
 absent from MCP discovery and cannot be called by a client. Current native
 permissions, Pause, revocation, Business stop and configuration revision still
 fence the final effect. This does not declare the optional queued-lifecycle

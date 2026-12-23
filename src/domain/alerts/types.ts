@@ -25,7 +25,7 @@ export const quietRelease=25*3600000;
 
 export type QueuedAlertMail = Pick<Intent, 'id' | 'project' | 'rule_id' | 'rule_revision' | 'destination' | 'channel'> & {
  message: string; destination_hash: string; attempts: number; max_attempts: number; retry_delays: string; standing: number;
- first_try: number | null; unconfirmed: number; asked: number;
+ first_try: number | null; unconfirmed: number; asked: number; since: number;
 };
 export type PendingAlertIntent = Intent & {unresolved_mail:number};
 export type MailIntent = Intent & {channel:'mail'};

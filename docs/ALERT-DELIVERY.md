@@ -29,7 +29,7 @@ To replace the key, choose **Edit** and enter the new one, then test again. Rule
 
 ## Rules an agent saved
 
-A rule that an agent saved sends by itself once a person has approved it. Until then, or when it may not send, **Agents** and the first screen say so, and its messages close after 25 hours with the reason instead of leaving late. See [the agent door](AGENT-DOOR.md).
+A rule that an agent saved sends by itself once a person has approved it. Pausing agents does not stop it, for mails or for pages: turn the rule off to end its messages. Withdrawing the agent's access ends them too. Until it is approved, or when it may not send, **Agents** and the first screen say so, and its messages close after 25 hours with the reason instead of leaving late. See [the agent door](AGENT-DOOR.md).
 
 ## Connect SendGrid delivery events
 
