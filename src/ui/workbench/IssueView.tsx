@@ -50,6 +50,10 @@ function hiddenSourceRows(event: any) {
   }
   return hidden;
 }
+// Browsers report script URLs. A path on disk or a Node.js module ran on a server, usually as it was written, so without
+// a debug ID it is not evidence of a missing source map.
+const ranOnServer = (frame: any, sentry?: any) => frame.status === 'missing_debug_id' &&
+  (/^(?:file:\/\/|node:|[A-Za-z]:[\\/])/.test(frame.generated.file) || frame.generated.file.startsWith('/') && (!sentry || sentry.platform === 'node'));
 // The evidence rail follows the stack trace: beside it on wide screens, directly under it on narrow ones.
 export function IssueView({ project, packet, panels, status, alert, busy, request, run, refresh, onUpload, onViewed, rail, readOnly = false, manageProject = true, manageOrganization = true }: {
   project: string; packet: any; panels: IssuePanels | null; status: string; alert?: Alert; busy: boolean; request: Request; run: Run; refresh: () => void; onUpload: (release: string, build: string, debugId: string) => void; onViewed: (id: string) => void; rail: ReactNode; readOnly?: boolean; manageProject?: boolean; manageOrganization?: boolean;
@@ -67,8 +71,9 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
   const group = localRevision && localRevision.issue===packet.issue.id ? {...packet.issue,revision:Math.max(packet.issue.revision,localRevision.revision)} : packet.issue;
   const event = selectedEvent ?? packet.events?.[0], hidden = hiddenSourceRows(event?.event);
   const frames: any[] = (event?.currentLookup ?? []).map((frame: any, sourceIndex: number) => ({...frame, sourceIndex})).filter((frame: any) => !hidden.has(frame.sourceIndex));
-  const missing = frames.filter(frame => !['mapped','go_path_mapped','python_source'].includes(frame.status));
   const language = event?.event.language;
+  const missing = frames.filter(frame => !['mapped','go_path_mapped','python_source'].includes(frame.status) && !ranOnServer(frame, event?.event.sentry));
+  const serverFiles = !language && frames.some(frame => ranOnServer(frame, event?.event.sentry));
   const nativeJava = ['java','android'].includes(event?.event.sentry?.platform);
   const imported = event?.historical === true;
   const sample = event?.event.environment === 'spool-test';
@@ -116,9 +121,10 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
       {language === 'go' && !!missing.length && <p className="callout">{missing.some(frame => frame.status === 'go_mapping_unavailable') ? 'No path mappings are recorded for this release, build and environment. Register a deployment manifest with path mappings in Releases.' : 'Some reported paths do not match the recorded deployment prefixes.'}</p>}
       {nativeJava && !imported && !!missing.length && <div className="callout"><strong>Original Android source unavailable</strong><p>Upload the matching ProGuard or R8 mapping for this exact release and build. Missing source metadata and ambiguous inline frames remain unresolved; Details names each gap.</p></div>}
       {!nativeJava && !language && !imported && !sample && !!missing.length && <div className="callout missing-map"><strong>Original source unavailable for {missing.length === 1 ? 'one frame' : `${missing.length} frames`}</strong><p>{missing.some(frame => frame.status === 'missing_debug_id') ? 'Some frames have no debug ID. Add the bundle’s debug ID to capture and upload its matching map.' : missing.every(frame => ['unmapped_position', 'invalid_artifact'].includes(frame.status)) ? 'The stored map could not locate these positions. Check the generated coordinates and map diagnostics in Details.' : 'Upload the map matching this release, build and debug ID to locate the original source.'}</p>{!readOnly && <button className="text-button" onClick={() => onUpload(event.event.release, event.event.build, missing.find(frame => frame.generated.debugId)?.generated.debugId ?? '')}>Upload map</button>}</div>}
+      {serverFiles && !nativeJava && !imported && !sample && <p className="server-files">These lines are in files as they ran on your server. If you wrote the files that way, nothing is missing. If a build step made them, send its source maps with <code>spool-sourcemaps</code> to see your original source.</p>}
       <ol className="stack readable-stack">{frames.slice(0, allFrames ? 30 : 6).map((frame, index) => {
         const mapped = ['mapped','go_path_mapped'].includes(frame.status), position = mapped ? frame.original : frame.generated;
-        const row=<><span className="line-no" aria-hidden="true">{index + 1}</span><div className="frame-text"><code className="frame-coordinate">{displayFile(position.file)}:{position.line}{position.column == null ? '' : `:${position.column}`}</code>{position.function ? <code className="frame-function">{position.function}</code> : <span className="frame-function">Anonymous function</span>}<RepositorySource source={event?.repositorySources?.[frame.sourceIndex]}/></div><span className="frame-source">{sample ? `${branding.name} sample` : frame.status === 'go_path_mapped' ? 'Repository path' : language ? 'Reported source' : mapped ? 'Original source' : frame.status === 'imported_symbolicated_stack' ? 'Exported symbolicated location' : frame.status === 'imported_raw_stack' ? 'Exported raw location' : 'Generated source'}</span></>;
+        const row=<><span className="line-no" aria-hidden="true">{index + 1}</span><div className="frame-text"><code className="frame-coordinate">{displayFile(position.file)}:{position.line}{position.column == null ? '' : `:${position.column}`}</code>{position.function ? <code className="frame-function">{position.function}</code> : <span className="frame-function">Anonymous function</span>}<RepositorySource source={event?.repositorySources?.[frame.sourceIndex]}/></div><span className="frame-source">{sample ? `${branding.name} sample` : frame.status === 'go_path_mapped' ? 'Repository path' : language ? 'Reported source' : mapped ? 'Original source' : frame.status === 'imported_symbolicated_stack' ? 'Exported symbolicated location' : frame.status === 'imported_raw_stack' ? 'Exported raw location' : ranOnServer(frame, event?.event.sentry) ? frame.generated.file.startsWith('node:') ? 'Node.js' : 'Server file' : 'Generated source'}</span></>;
         const rowClass=`stack-row ${mapped ? 'mapped-frame' : 'generated-frame'}${index ? '' : ' mark-bar'}`;
         return !event?.event.sentry&&(selectedEvent?.grouping??event?.originalGrouping)?.frames?.[frame.sourceIndex]?.inApp===false?<li key={index}><details><summary>Library frame · not in app</summary><div className={rowClass}>{row}</div></details></li>:<li className={rowClass} key={index}>{row}</li>;
       })}</ol>
