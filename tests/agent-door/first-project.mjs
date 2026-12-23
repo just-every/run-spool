@@ -159,6 +159,7 @@ async function sentryDsnFromList(app,project,key,done) {
  assert.equal((await send({event_id:randomUUID().replaceAll('-',''),release:'kiosk-sentry-2',exception:later})).status,200);
  const rows=(await app.json(`/api/projects/${project}/issues`)).filter(row=>row.title.startsWith('KeyError'));
  assert.deepEqual(rows.map(row=>row.count),[2],'The next release folder is the same error');
+ assert.match(rows[0].short_id,/^CEDAR-KIOSK-/,'A project created by an agent is named in its short IDs');
 }
 
 // One more browser address, decided by the company's rule for security changes.

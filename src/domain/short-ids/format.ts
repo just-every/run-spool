@@ -17,6 +17,12 @@ export function base32Sql(n: string) {
 export function prefixBase(project: string) {
  return project.toUpperCase().replace(/[.:_]/g, '-').replace(/-+/g, '-').replace(/^-+|-+$/g, '') || 'P';
 }
+/** An agent's new project gets a random identifier, which nobody can read aloud: its name names it. */
+export function newPrefixBase(project: string, name: string) {
+ const named = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(project)
+  ? name.normalize('NFKD').replace(/\p{M}/gu, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').slice(0, 40).replace(/^-+|-+$/g, '') : '';
+ return named || prefixBase(project);
+}
 export function prefixBaseSql(column: string) {
  let sql = `upper(${column})`;
  for (const c of ['.', ':', '_']) sql = `replace(${sql},'${c}','-')`;

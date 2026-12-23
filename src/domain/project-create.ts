@@ -6,6 +6,7 @@ import { newProjectIdentityPolicy } from './identities/policy';
 import { s } from './members/model';
 import { identity, scrub } from './privacy';
 import { prefixStatement, projectPrefix } from './short-ids/assign';
+import { newPrefixBase } from './short-ids/format';
 
 type Minter = { id: string; version: number } | null;
 export function keyStatements(db: D1Database, project: string, kind: string, keyHash: string, minter: Minter, dev: boolean, created: number, name = '') {
@@ -22,7 +23,7 @@ export async function newProject(db: D1Database, input: { id: unknown; name: unk
  const id = identity(input.id, 'project');
  if (typeof input.name !== 'string' || !input.name.trim()) throw new Error('Name required');
  if (await erasedProjectIdentifier(db, id)) throw new AuthError('This identifier belonged to an erased project. Choose another identifier.', 409);
- const name = scrub(input.name), created = Date.now(), prefix = await projectPrefix(db, id);
+ const name = scrub(input.name), created = Date.now(), prefix = await projectPrefix(db, newPrefixBase(id, name));
  const statements = [
   s(db, 'INSERT INTO projects VALUES(?,?,?)', id, name, created),
   s(db, 'INSERT INTO identity_policies VALUES(?,1,?,?)', id, JSON.stringify(newProjectIdentityPolicy()), created),
