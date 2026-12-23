@@ -1,7 +1,7 @@
 import { eraseNativeAgentArtifacts, retainedAgentArtifacts } from '../agent-door/artifacts';
 import { installerGrantBindings, installerGrantTable, installerIssueTarget, installerReplayRetention } from '../agent-door/artifact-map.mjs';
 import { defineErasure, ErasureError } from '../../modules/erasure/index.mjs';
-import { capturePlan, captureStatements, ownerIdentifiers, ownerCaptureColumns, sqlQuote } from './owner-capture';
+import { capturePlan, captureStatements, ownerIdentifiers, ownerCaptureColumns, packedMapGuard, sqlQuote } from './owner-capture';
 import { importCustodyRoots, unsupportedOwnerSurface } from './owner-scope';
 import { ownerQualificationRetention, redactOwnerQualifications } from './receiver-qualification.mjs';
 import { erasureCompletionFact } from './audit-fact';
@@ -108,13 +108,15 @@ export async function ownerDeclaration(db: D1Database,secret:string) {
   ];
  },
  statements:async ({db,subject}: any) => {
-  const needles=await ownerIdentifiers(db,subject.id);
+  const needles=await ownerIdentifiers(db,subject.id), packed=await packedMapGuard(db,needles);
+  // Compressed bytes can spell a short name by chance; packedMapGuard answers for them.
+  const cell=(table:string,column:string)=>table==='artifacts'?"json_remove(r.payload,'$.spool_gzip')":'r.'+sqlQuote(column);
   // Also test JSON-decoded leaves: escaped Unicode must not evade completion. Under the plan's token rule every
   // whole-token occurrence is redacted and any other occurrence holds the plan, so none may remain at all.
   // A resumed job may have opened before this migration. Recollect any former-owner
   // enrollments in the same transaction that commits the final erasure receipt.
-  return [redactOwnerQualifications(db,subject.id,new Date().toISOString()),await erasureCompletionFact(db),...importCustodyRoots.map(table=>guard(db,`NOT EXISTS(SELECT 1 FROM ${sqlQuote(table)})`)),...Object.entries(ownerCaptureColumns).flatMap(([table,columns])=>columns.map(column=>guard(db,
-   `NOT EXISTS(SELECT 1 FROM ${sqlQuote(table)} r WHERE EXISTS(SELECT 1 FROM json_each(?) n WHERE instr(CAST(r.${sqlQuote(column)} AS TEXT),n.value)>0 OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(r.${sqlQuote(column)}) THEN r.${sqlQuote(column)} ELSE 'null' END) j WHERE typeof(j.atom)='text' AND instr(j.atom,n.value)>0)))`,JSON.stringify(needles))))];
+  return [redactOwnerQualifications(db,subject.id,new Date().toISOString()),await erasureCompletionFact(db),...importCustodyRoots.map(table=>guard(db,`NOT EXISTS(SELECT 1 FROM ${sqlQuote(table)})`)),guard(db,packed.sql,...packed.values),...Object.entries(ownerCaptureColumns).flatMap(([table,columns])=>columns.map(column=>guard(db,
+   `NOT EXISTS(SELECT 1 FROM ${sqlQuote(table)} r WHERE EXISTS(SELECT 1 FROM json_each(?) n WHERE instr(CAST(${cell(table,column)} AS TEXT),n.value)>0 OR EXISTS(SELECT 1 FROM json_tree(CASE WHEN json_valid(${cell(table,column)}) THEN ${cell(table,column)} ELSE 'null' END) j WHERE typeof(j.atom)='text' AND instr(j.atom,n.value)>0)))`,JSON.stringify(needles))))];
  },
  });
 }

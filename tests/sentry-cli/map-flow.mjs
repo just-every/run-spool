@@ -71,11 +71,11 @@ export async function mapFlow({origin, api, keys, dsn, temporary}) {
 
  // A failed file is named in the client's own output and fails the build; the files that fit are still stored.
  const mixed = resolve(temporary, 'mixed'), mixedRelease = 'mixed@1.0.0';
- await writeScript(mixed, 'small', flatMap('small', 2000)); await writeScript(mixed, 'large', flatMap('large', 1100000));
+ await writeScript(mixed, 'small', flatMap('small', 2000)); await writeScript(mixed, 'large', flatMap('large', 4300000));
  assert.equal((await cli(['sourcemaps', 'inject', mixed])).code, 0);
  const refused = await cli(['sourcemaps', 'upload', '--release', mixedRelease, '--dist', 'd1', mixed]);
  assert.notEqual(refused.code, 0, 'a refused map fails the client command');
- assert.match(refused.output, /1 of 2 source maps were not stored[\s\S]*large\.js\.map[\s\S]*\[too_large\]/);
+ assert.match(refused.output, /1 of 2 source maps were not stored[\s\S]*large\.js\.map: Map is 43[0-9]{5} bytes \(4\.1 MiB\); at most 4 MiB [\s\S]*\[too_large\]/);
  assert.equal((await stored()).filter(row => row.release === mixedRelease).length, 1, 'the map that fit is stored');
  const receipts = (await api('/api/projects/web/sentry-uploads')).assemblies;
  assert.ok(receipts.some(row => row.state === 'error' && /large\.js\.map/.test(row.detail)), 'the owner sees the same reason');
