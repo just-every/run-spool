@@ -14,6 +14,7 @@ import { registerBuildStatement, registrationStatements, releaseName } from './r
 import { ZipError } from './zip';
 import { artifactNameKey, normalizeArtifactName, siblingName } from './names';
 import { CliRefusal } from './errors';
+import { mapTooLarge } from '../source-map-limit';
 
 const s = (db: D1Database, sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
 const hex40 = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{40}$/.test(value);
@@ -46,8 +47,8 @@ async function storeBundle(c: Context, who: CliAuthority, bundle: Bundle, releas
    if (!minified) { results.push({ file: file.url, status: 'refused', code: 'unmatched_map', reason: `the map has no debug ID and no uploaded script names it in its sourcemap header, so ${branding.name} cannot say which file it maps` }); continue; }
    debugId = await artifactNameKey(minified);
   }
-  if (file.entry.size > mapByteLimit) { results.push({ file: file.url, status: 'refused', code: 'too_large', reason: `${file.entry.size} bytes; at most 1 MiB of map is stored` }); continue; }
-  // readBundle has validated every entry before the first write; this returns its cached bytes.
+  if (file.entry.size > mapByteLimit) { results.push({ file: file.url, status: 'refused', code: 'too_large', reason: mapTooLarge(file.entry.size) }); continue; }
+  // readBundle has validated every entry before the first write; this inflates one map again.
   const bytes = await file.entry.read();
   results.push(await storeMap(c, who, { file: file.url, bytes, debugId, release, build }));
  }

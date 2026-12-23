@@ -10,7 +10,7 @@ const text = (value: unknown) => typeof value === 'string' ? value : null;
 export async function readBundle(bytes: Uint8Array): Promise<Bundle> {
  const entries = listZip(bytes, { entries: bundleFileLimit + 1, entryBytes: 64 * 1024 * 1024 });
  // Validate data as well as metadata, including entries the manifest never references.
- // The parser caps the whole inflated archive and caches each read: no second inflation.
+ // The parser caps the whole inflated archive; one entry at a time is held.
  for (const entry of entries) await entry.read();
  const byName = new Map(entries.map(entry => [entry.name, entry]));
  const manifestEntry = byName.get('manifest.json');

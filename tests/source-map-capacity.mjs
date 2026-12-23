@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {mkdir,writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import {spawn} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
 import {browserSignIn} from './auth.mjs';
 import AxeBuilder from '@axe-core/playwright';
 
@@ -39,10 +40,18 @@ export async function sourceMapCapacity({origin,request,app,browser}) {
   const packet=await request(base+'/issues/'+issue.id+'/packet');
   for(const event of packet.events){assert.equal(event.atAdmission[0].status,'mapped');assert.equal(event.atAdmission[0].original.file,'src/original/checkout.js');assert.equal(event.atAdmission[0].original.line,1);}
  }
- // Probe the stored-byte ceiling independently of the old 256 KiB fixture.
- const ceiling={...flat,sourcesContent:['']};ceiling.sourcesContent[0]='x'.repeat(1048576-Buffer.byteLength(JSON.stringify(ceiling)));
+ // Probe the map ceiling, and the smaller one of the row that holds a map compressed.
+ const ceiling={...flat,sourcesContent:['function checkout(){throw new Error("ceiling")}/*']};ceiling.sourcesContent[0]+='x'.repeat(4194304-Buffer.byteLength(JSON.stringify(ceiling)));
  const atLimit=await post(base+'/artifacts',{release:'formats@1',build:'b1',debugId:'00000000-0000-4000-8000-000000000004',map:ceiling});assert.equal(atLimit.status,201,await atLimit.text());
- ceiling.sourcesContent[0]+='x';const overLimit=await post(base+'/artifacts',{release:'formats@1',build:'b1',debugId:'00000000-0000-4000-8000-000000000005',map:ceiling});assert.equal(overLimit.status,400);await overLimit.body?.cancel();
+ const large=await post('/api/ingest/'+id,{version:1,eventId:'synthetic-spool-4',release:'formats@1',build:'b1',environment:'test',type:'Error',message:'synthetic-spool-4',frames:[{file:'app.js',line:1,column:0,function:'checkout',debugId:'00000000-0000-4000-8000-000000000004'}],breadcrumbs:[]},project.ingestKey),largeIssue=(await large.json()).issue;
+ const largeFrame=(await request(base+'/issues/'+largeIssue+'/packet')).events.find(event=>event.event.eventId==='synthetic-spool-4').atAdmission[0];
+ assert.deepEqual([largeFrame.status,largeFrame.original?.file,largeFrame.original?.line],['mapped','src/original/checkout.js',1],'[SRC-004] a frame resolves through a map stored compressed');
+ ceiling.sourcesContent[0]+='x';const overLimit=await post(base+'/artifacts',{release:'formats@1',build:'b1',debugId:'00000000-0000-4000-8000-000000000005',map:ceiling});assert.equal(overLimit.status,400);
+ assert.match((await overLimit.json()).error,/^Map is 4194305 bytes \(4\.0 MiB\); at most 4 MiB .*Split the bundle/,'the refusal names the size, the limit and the remedy');
+ const dense=await post(base+'/artifacts',{release:'formats@1',build:'b1',debugId:'00000000-0000-4000-8000-000000000006',map:{...flat,sourcesContent:[randomBytes(2250000).toString('base64')]}});assert.equal(dense.status,400);
+ assert.match((await dense.json()).error,/compresses to [0-9]+ bytes; at most 1950000 can be stored/);
+ await writeFile(resolve(dir,'large.js'),'throw 1;\n//# sourceMappingURL=large.js.map\n');await writeFile(resolve(dir,'large.js.map'),JSON.stringify(ceiling));
+ const tooLarge=await cli('too-large@1',{selected:[resolve(dir,'large.js')]});assert.equal(tooLarge.code,1);assert.match(tooLarge.stderr,/large\.js\.map: Map is [0-9]+ bytes \(4\.0 MiB\); at most 4 MiB/);
  // Reject malformed offsets and ignore indexes before parser allocation or persistence.
  const invalid=await post(base+'/artifacts',{release:'formats@1',build:'b1',debugId:'00000000-0000-4000-8000-000000000009',map:{version:3,sections:[{offset:{line:10000000,column:0},map:flat}]}});assert.equal(invalid.status,400);await invalid.body?.cancel();
  const longRoot=await post(base+'/artifacts',{release:'formats@1',build:'b1',debugId:'00000000-0000-4000-8000-000000000010',map:{version:3,sourceRoot:'x'.repeat(4096),sources:Array.from({length:1000},(_,i)=>'synthetic-spool-'+i+'.js'),names:[],mappings:'AAAA'}});assert.equal(longRoot.status,400,'[SRC-004] overlong source roots are refused before resolution can multiply them across sources');await longRoot.body?.cancel();

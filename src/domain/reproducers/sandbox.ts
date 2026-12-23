@@ -1,6 +1,7 @@
 import { TraceMap } from '@jridgewell/trace-mapping';
 import { hash } from '../privacy';
 import { sourceMapFile } from '../source-map-path';
+import { readMap } from '../source-map-payload';
 
 // The one declared defect class so far: a JavaScript exception whose first
 // frame maps, through a stored source map, to an ES module source the map
@@ -27,7 +28,7 @@ export type SourceModule = { name: string; original: string; source: string; sha
 // Every ES module source the map carries, named for the sandbox. The original
 // path is the same normalized file the mapped frame shows.
 export async function mapModules(payload: string): Promise<SourceModule[]> {
- const map = JSON.parse(payload), traced = new TraceMap(map), modules: SourceModule[] = [], seen = new Set<string>();
+ const map = await readMap(payload), traced = new TraceMap(map), modules: SourceModule[] = [], seen = new Set<string>();
  for (const [index, resolved] of traced.resolvedSources.entries()) {
   const source = map.sourcesContent?.[index], name = moduleName(String(resolved ?? ''));
   if (typeof source !== 'string' || !name || seen.has(name)) continue;

@@ -5,7 +5,9 @@ import {queuedEntrypoint} from '@runeditrun/rer/queued-entry';
 const queuedExit=await queuedEntrypoint(import.meta.url);if(queuedExit!==null)process.exit(queuedExit);
 import assert from 'node:assert/strict';
 import { mkdir,writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
+import { createHash,randomUUID } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
+import { canonical } from '../src/domain/privacy.ts';
 import { runtime,successor,confirmLatest,snapshot,archive,eraseInput,restore } from './owner-erasure/helpers.mjs';
 import { testOwner,testSetupToken } from './auth.mjs';
 import { sentryExport } from './project-erasure/fixture.mjs';
@@ -54,6 +56,8 @@ try {
  const project=await app.json('/api/projects',{id:'personal-capture',name:`Test owner and ${other}`},201);
  await app.json('/api/projects/personal-capture/releases',{name:'r1',build:'b1'},201);
  await app.json('/api/projects/personal-capture/artifacts',{release:'r1',build:'b1',debugId:'map',map:{version:3,sources:['src/app.js'],sourcesContent:[`Test owner / ${testOwner} / ${owner.id} / ${other}`],names:[],mappings:'AAAA'}},201);
+ // Over 1 MiB a map is stored compressed, where no search of the stored text can see a name.
+ await app.json('/api/projects/personal-capture/artifacts',{release:'r1',build:'b1',debugId:'large-map',map:{version:3,sources:['src/large.js'],sourcesContent:[`Test owner / ${testOwner} / ${owner.id} / ${other} /*${'x'.repeat(1200000)}*/`],names:[],mappings:'AAAA'}},201);
  const event={version:1,eventId:'personal-event',release:'r1',build:'b1',environment:'test',type:'Error',message:`Test owner / ${owner.id} / ${other}`,frames:[{file:'https://app.test/a.js',line:1,column:0,function:'run',debugId:'map'}],breadcrumbs:[`Test owner and ${other}`]};
  const captured=await app.json('/api/ingest/personal-capture',event,201,{Authorization:'Bearer '+project.ingestKey});
  // [SDK-005] Session hashes and their private project key leave with installation-owner erasure.
@@ -169,6 +173,9 @@ try {
   const occurrences=value=>JSON.stringify(value).split(other).length-1;
   assert.equal(occurrences(after[table]),occurrences(before[table]),`${table} preserves co-located other person values`);
  }
+ const large=after.artifacts.find(row=>row.debug==='large-map'),{spool_gzip,...clear}=JSON.parse(large.payload),opened={...clear,...JSON.parse(gunzipSync(Buffer.from(spool_gzip,'base64')))};
+ assert.ok(opened.sourcesContent[0].startsWith(`[erased] / [erased] / [erased] / ${other} /*xxx`),'a compressed map is searched and rewritten too');
+ assert.equal(large.digest,createHash('sha256').update(canonical(opened)).digest('hex'));
  assert.equal(after.oa_operators.filter(row=>row.role==='owner'&&row.status==='active').length,1);
  assert.equal(after.oa_bootstrap.length,1);assert.equal(after.oc_owner_claims.length,1);assert.equal(after.oc_owner_claims[0].email,'');
  assert.equal((await app.call('/auth/bootstrap',{token:testSetupToken,displayName:'Replacement'})).status,409,'claim never reopens');

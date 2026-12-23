@@ -25,8 +25,10 @@ export async function uploadSourceMaps(options, artifacts) {
   await post('releases', { name: config.release, build: config.build,requiredArtifacts });
   const results = [], failures=[];
   for (const artifact of artifacts) {
-    if (Buffer.byteLength(JSON.stringify(artifact.map)) > 1024 * 1024) throw new Error('Source map exceeds 1 MiB');
     const {debug_id:_snake,debugId:_camel,...map}=artifact.map;
+    const bytes=Buffer.byteLength(JSON.stringify(map));
+    // The installation's own limit; a smaller one on an older installation is refused there.
+    if(bytes>4*1024*1024){failures.push(`${nameOf(artifact)}: Map is ${bytes} bytes (${(bytes/1048576).toFixed(1)} MiB); at most 4 MiB (4194304 bytes) is accepted. Split the bundle into smaller chunks, or build the map without sourcesContent.`);continue}
     const canonical=value=>value===null||typeof value!=='object'?JSON.stringify(value):Array.isArray(value)?'['+value.map(canonical).join(',')+']':'{'+Object.keys(value).sort().map(key=>JSON.stringify(key)+':'+canonical(value[key])).join(',')+'}';
     const checksum=createHash('sha256').update(canonical(JSON.parse(JSON.stringify(map)))).digest('hex');
     try { const result = await post('artifacts', { release: config.release, build: config.build, debugId: artifact.debugId, file:nameOf(artifact),checksum, map: artifact.map });
