@@ -117,6 +117,8 @@ To go back to Bugsnag:
 
 From then on nothing catches what Bugsnag misses. To switch again later, publish with both reporters, turn the alert rules back on, take a new capture and import it with `--catchup`. That import updates the imported history. It does not change an issue that Spool has received live since: if somebody ignored, fixed or reopened that error in Bugsnag meanwhile, set the live issue yourself. An error Bugsnag reopened stays quiet here until you do.
 
+A report that both services received is then here twice: once live, once as imported history. The two SDKs give one crash different IDs, so nothing can match them. An error that Spool received live before Bugsnag's copy of it arrived can also stay as two issues, one live and one imported, with separate counts. Work with the live one, and do not add the two counts together.
+
 ## Mobile SDK and native symbol cutover
 
 Replace the mobile Bugsnag SDK with the corresponding unmodified Sentry SDK and set the Spool project DSN: [Apple setup](https://docs.sentry.io/platforms/apple/), [Android setup](https://docs.sentry.io/platforms/android/) or [React Native setup](https://docs.sentry.io/platforms/react-native/). Replace notify calls, startup hooks and handled-exception capture as required by that SDK. This is a migration recipe, not a claim that every native crash transport or mobile SDK has been qualified against Spool. Check the [current supported-language boundaries](SUPPORTED-LANGUAGES.md) and prove a real device event before treating a mobile switch as complete.
