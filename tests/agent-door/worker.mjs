@@ -33,6 +33,7 @@ export async function nativeWorker(app,{project,ingestKey,destination}){
  assert.ok(attention,'Public refusal produces populated native follow-up work');
  assert.ok(attention.notices.some(notice=>notice.state==='completed'),'The configured alternate notice completes');
  const notice=(await app.mail()).find(message=>message.subject==='Spool needs attention'&&message.text.includes(attention.id));
+  assert.match(notice?.text??'',/^(An alert|An error alert|Something Spool|Some data).*\n\nSee what is waiting/,'The backup reads what waits and where to look');
  assert.ok(notice,'The follow-up crosses the real provider edge');
  assert.match(notice.from,/^Agent door conformance for Dana Engineer <[^<>]+>$/,'Follow-up sender retains the configuring agent and sponsor');
  done(await app.call('spool.followups.update',{project,destination:null,idempotency_key:randomUUID()}));

@@ -14,6 +14,13 @@ import { recordAudit } from '../audit/record';
 import { s, type Environment } from './types';
 import { activeProjectRecipient } from '../members/notifications';
 import { whenChanged } from '../work-gates';
+import { publicOrigin } from '../alerts/payload';
+/** What waits, in words for whoever is the backup. The reason itself stays at the end of the mail. */
+const waiting=(reason:string)=>reason==='send_overdue'?'An alert mail or message has not been sent for more than five minutes.':
+ reason.startsWith('unacknowledged')?'An error alert has been open for a day and nobody has taken it up.':
+ reason.startsWith('capture_loss')?'Some data did not reach Spool, so an error may be missing.':
+ ['unexpected_response','provider_uncertain','mail_response_unknown','claim_expired'].includes(reason)?'An alert may not have arrived: the mail or chat service gave no clear answer. Spool does not send it again by itself.':
+ 'Something Spool should have finished is waiting for a person.';
 type NoticeResult={state:string;code:string;messageId?:string;retryAfterMs?:number};
 type PreparedNotice={digest:string;provider?:'slack';send:(claim:string,now:()=>number)=>Promise<NoticeResult>};
 
@@ -45,9 +52,9 @@ async function prepare(env:Environment,row:any,time:number,attribution?:MailAttr
  const destination:any=memberId?{recipient:(await activeProjectRecipient(env.DB,row.project,memberId))?.email}:await findDestination(env,row.project,row.destination,row.channel);
  if(memberId&&!destination.recipient)throw new Error('member_unavailable');
  if(row.channel==='mail') {
-  const mail=sender(env),body=JSON.parse(row.body);
+  const mail=sender(env),body=JSON.parse(row.body),origin=publicOrigin(env.AUTH_ORIGIN);
   const message={deliveryId:'follow-up-'+row.id,from:agentMailFrom(env.MAIL_FROM!,attribution),to:[destination.recipient!],subject:`${branding.name} needs attention`,
-   text:`${branding.name} automation needs the accountable alternate's attention. Item: ${body.attentionId}. Source: ${body.source}. Reason: ${body.reason}. Due: ${new Date(body.due).toISOString()}. Inspect Needs attention in ${branding.name}. An uncertain effect must be reconciled before retrying.`};
+   text:`${waiting(body.reason)}${origin?`\n\nSee what is waiting, under Needs attention:\n${origin}/projects/${encodeURIComponent(row.project)}/alerts`:''}\n\nYou get this mail because this address is the project's backup for work that waits too long.\nItem ${body.attentionId} (${body.reason}), due ${new Date(body.due).toISOString()}`};
   validateMessage(message,env.MAIL_PROVIDER);
   return {digest:await destinationHash(env,JSON.stringify([destination.recipient,env.MAIL_FROM,env.MAIL_PROVIDER])),send:async()=>{
    const result=await mail.send(message);
