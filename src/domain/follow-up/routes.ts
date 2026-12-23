@@ -7,7 +7,7 @@ import { IntegrationsRepository } from '../../modules/integrations/core/reposito
 import { D1SqlDatabase } from '../../modules/integrations/core/database';
 import { attentionAction } from './actions';
 import { activeProjectRecipient } from '../members/notifications';
-import { s,isCaptureLoss,type Attention } from './types';
+import { s,isCaptureLoss,openMatter,type Attention } from './types';
 const routes=ownerProjectRouter();
 routes.get('/',async c=>{
  const project=c.req.param('project')!,db=c.env.DB;
@@ -16,7 +16,9 @@ routes.get('/',async c=>{
  let label='No alternate',configured=false;
  if(config?.destination)try{label=(await findDestination(runtimeBindings(c.env),project,config.destination,config.channel)).label;configured=true;}catch{label='Alternate unavailable';}
  if(alternateMember){configured=!!await activeProjectRecipient(db,project,alternateMember.member);label=configured?alternateMember.name:'Alternate member unavailable';}
- const rows=(await s(db,'SELECT * FROM follow_up_attention WHERE project=? ORDER BY CASE WHEN state IN (\'completed\',\'canceled\') THEN 1 ELSE 0 END,due,id LIMIT 100',project).all<Attention>()).results;
+ const listed=(await s(db,`SELECT a.*,SUM(a.state NOT IN ('completed','canceled')) OVER() open FROM follow_up_attention a WHERE a.project=? AND ${openMatter('a')}
+  ORDER BY a.state IN ('completed','canceled'),a.created DESC,a.id LIMIT 100`,project).all<Attention&{open:number}>()).results;
+ const open=listed[0]?.open??0,rows=listed.map(({open:_,...row})=>row as Attention);
  const enriched=[];
  for(const row of rows){
   let attempts:any[]=[];
@@ -36,7 +38,7 @@ routes.get('/',async c=>{
    json_extract(grant_spec,'$.branch') branch,json_extract(grant_spec,'$.file.path') file FROM fix_workflows WHERE project=? AND id=?`,project,row.source_id).first():null;
   enriched.push({...row,attempts,notices,...fix?{fix}:{}, capture_loss:captureLoss,held_alerts:held?.n??null});
  }
- return c.json({alternate:{destination:alternateMember?'member:'+alternateMember.member:config?.destination??null,member:alternateMember?.member??null,channel:alternateMember?'mail':config?.channel??null,state:configured?'configured':alternateMember||config?.destination?'broken':'none',configured,label},rows:enriched});
+ return c.json({alternate:{destination:alternateMember?'member:'+alternateMember.member:config?.destination??null,member:alternateMember?.member??null,channel:alternateMember?'mail':config?.channel??null,state:configured?'configured':alternateMember||config?.destination?'broken':'none',configured,label},open,rows:enriched});
 });
 routes.put('/alternate-member',async c=>{
  const body=await jsonBody(c.req.raw,1024),project=c.req.param('project')!,db=c.env.DB;
