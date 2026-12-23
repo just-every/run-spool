@@ -116,7 +116,12 @@ export async function delegatedMove({before=false, browser=false}={}) {
   const body={planId:preview.planId,reviewedFingerprint:preview.fingerprint};
   const wrong=(preview.fingerprint[0]==='0'?'1':'0')+preview.fingerprint.slice(1);
   assert.equal((await post(app,'apply',fixture,{...body,reviewedFingerprint:wrong})).status,403);
+  await app.adopt({...autonomousPolicy(),rules:[{id:'all',class:'*',do:'autonomous'},...['sensitive','access'].map(id=>({id,class:id,do:'review'}))],reviewers:['sponsor']});
   const completed=await finish(app,'apply',fixture,body,'completed');
+  const {reviews}=await app.json('/agents/api/reviews');
+  assert.equal(reviews.length,1,'an import that ran in many steps asks for one review');
+  assert.match(reviews[0].summary.items[0],/^Import from [a-z0-9-]+, \d{4}-\d\d-\d\d \d\d:\d\d UTC$/);
+  await app.adopt();
   const applied=performance.now();
   console.log('Delegated Sentry apply completed');
   const reportClient=sentryDoorClient({organization:bundle.organization.slug,

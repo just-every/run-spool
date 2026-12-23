@@ -181,7 +181,11 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
   const response=await work(owner,authorize,canonicalJson([initial.business,owner.id,principal.agent.id]),effectPrincipal,()=>{observed=true});
   if (!execution) return response;
   if (response.ok && execution.result==='review') {
-   operationRow.review={...await openReview(rt,operationRow.tool,principal,operationRow.id,execution,undefined,'embedded'),by:null};
+   // One reviewed import runs in many steps. Its plan names the review, so the
+   // owner reads each import once and every step points to the same entry.
+   const {planId}=await response.clone().json() as {planId?:string};
+   const summary={items:[`Import from ${namespace.slice(namespace.indexOf(':')+1)}, ${operationRow.at.slice(0,16).replace('T',' ')} UTC`]};
+   operationRow.review={...await openReview(rt,operationRow.tool,principal,operationRow.id,execution,undefined,'embedded',summary,planId && action+'-'+planId),by:null};
   }
   operationRow.outcome=response.ok?'done':'refused';
   if (!response.ok) {
