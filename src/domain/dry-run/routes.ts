@@ -28,7 +28,7 @@ export const dryRunRoutes = ownerProjectRouter();
 dryRunRoutes.post('/', async c => {
  const env = c.env as unknown as Bindings, project = c.req.param('project')!, db = env.DB;
  const history = await readHistory(env, project, await jsonBody(c.req.raw, 1048576));
- const result = history.events.length ? await replay(env, project, history) : { outcomes: [], alerts: [] };
+ const result = history.events.length ? await replay(env, project, history) : { outcomes: [], alerts: [], decisions: [], reopened: [] };
  const id = crypto.randomUUID(), now = Date.now(), report = buildReport(history, result, now);
  // The page is the only thing kept, and only the latest ten.
  await ownerWrites(c, [

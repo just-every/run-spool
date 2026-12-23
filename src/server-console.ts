@@ -7,7 +7,7 @@ import type { AlertEnvironment } from './domain/alerts/types';
 import { AuthError } from './modules/operator-auth/errors.mjs';
 import { consoleInstanceMatches } from './console-placement';
 import { staticAssetResponse } from './base/static-assets';
-import type { Rehearsal, RehearsalEvent, Seed } from './domain/dry-run/rehearsal';
+import type { Rehearsal, RehearsalStep, Seed } from './domain/dry-run/rehearsal';
 
 export type WorkerBindings = Bindings & AlertEnvironment & { CONSOLE: DurableObjectNamespace };
 
@@ -45,8 +45,8 @@ export class SpoolConsole extends DurableObject<WorkerBindings> {
   await this.ctx.storage.setAlarm(Date.now() + 600000);
   (await import('./domain/dry-run/rehearsal')).openRehearsal(this.ctx.storage, run, seed);
  }
- async rehearse(run: Rehearsal, events: RehearsalEvent[]) {
-  await (await import('./domain/dry-run/rehearsal')).rehearse(this.ctx.storage, run, events);
+ async rehearse(run: Rehearsal, steps: RehearsalStep[]) {
+  await (await import('./domain/dry-run/rehearsal')).rehearse(this.ctx.storage, run, steps);
  }
  async finishRehearsal(run: Rehearsal) {
   return (await import('./domain/dry-run/rehearsal')).finishRehearsal(this.ctx.storage, run);

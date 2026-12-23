@@ -11,12 +11,14 @@ import type { SentryStack } from '../sentry/evidence-types';
 import { sentryGroupingInfo } from '../sentry/grouping';
 import { prepareException } from '../sentry/routes';
 import { SentryWireError, type WireObject } from '../sentry/wire';
+import { decide, endArchives, type Decided, type Decision } from './decisions';
 import { scratchDatabase } from './scratch';
 
 export type Rehearsal = { project: string; origin: string; from: number; to: number };
 /** `raw` is what the app would have sent; `stored` is an event an import already keeps.
  * `more` counts repeats in the same minute that meet the same answer. */
 export type RehearsalEvent = { item: number; at: number; more?: number; sampleRate?: number } & ({ raw: WireObject; stored?: undefined } | { stored: Envelope; raw?: undefined });
+export type RehearsalStep = RehearsalEvent | { item: number; at: number; decision: Decision };
 export type Seed = {
  schema: { type: string; name: string; sql: string }[];
  rows: { table: string; rows: Record<string, SqlStorageValue>[] }[];
@@ -27,7 +29,8 @@ export type Outcome = {
  environment: string | null; level: string | null; place: string | null; column: number | null; framed: number;
 };
 export type RehearsedAlert = { issue: string; kind: string; at: number; event: string | null; start: number | null; held: number; rules: string[] };
-export type Rehearsed = { outcomes: Outcome[]; alerts: RehearsedAlert[] };
+/** `reopened` is each archive that ended by itself. */
+export type Rehearsed = { outcomes: Outcome[]; alerts: RehearsedAlert[]; decisions: Decided[]; reopened: { issue: string; at: number }[] };
 
 // The scratch copy admits one invented key, which no real app has.
 const key = 'dry-run';
@@ -48,6 +51,7 @@ export function openRehearsal(storage: DurableObjectStorage, run: Rehearsal, see
   sql.exec('UPDATE alert_rules SET created=?', run.from);
   sql.exec('UPDATE alert_cursors SET next_start=(SELECT CAST(?/r.window_ms AS INTEGER)*r.window_ms FROM alert_rules r WHERE r.id=rule_id)', run.from);
   sql.exec('CREATE TABLE dry_run_outcomes(item INTEGER,at INTEGER,times INTEGER,event TEXT,outcome TEXT,reason TEXT,issue TEXT,environment TEXT,level TEXT,place TEXT,column INTEGER,framed INTEGER)');
+  sql.exec('CREATE TABLE dry_run_decisions(item INTEGER,at INTEGER,action TEXT,applied INTEGER)');
   create(['index', 'view', 'trigger']);
  });
 }
@@ -82,8 +86,8 @@ async function closeWindows(storage: DurableObjectStorage, env: { DB: D1Database
  }
 }
 
-/** Give events, oldest first, to the live admission code. */
-export async function rehearse(storage: DurableObjectStorage, run: Rehearsal, events: RehearsalEvent[]) {
+/** Give events, oldest first, to the live admission code, and between them do what the team did. */
+export async function rehearse(storage: DurableObjectStorage, run: Rehearsal, steps: RehearsalStep[]) {
  const { project, origin } = run, db = scratchDatabase(storage), env = { DB: db, AUTH_ORIGIN: origin };
  const { foreign, revision, policy, domain } = await ingestOrigin(db, project, undefined, origin);
  const admit = async ({ at, raw, stored, sampleRate }: RehearsalEvent) => {
@@ -92,6 +96,9 @@ export async function rehearse(storage: DurableObjectStorage, run: Rehearsal, ev
   const prepared = raw && await prepareException(request, db, project, raw, sampleRate === undefined ? {} : { trace: { sample_rate: sampleRate } });
   const privacy = prepared?.privacy ?? await prepareScrubbing(db, project, stored!);
   const event = prepared?.event ?? normalize(privacy.document);
+  // A release registered since then existed from its first event at the latest.
+  storage.sql.exec('UPDATE releases SET created=?1 WHERE project=?2 AND name=?3 AND created>?1', at, project, event.release);
+  storage.sql.exec('UPDATE release_metadata SET first_seen=?1 WHERE project=?2 AND release=?3 AND first_seen>?1', at, project, event.release);
   // An admitted alert stays a row in the scratch copy. Quiet hours may hold it, and nothing here sends it.
   let alerted = false;
   const response = await admitEvent(new Context(request, { env }), scope, event, await hash(canonical(raw ?? stored)), true, prepared?.identity,
@@ -101,8 +108,10 @@ export async function rehearse(storage: DurableObjectStorage, run: Rehearsal, ev
  };
  const label = randomAuditLabel();
  await runAuditScope({ actor: { kind: 'ingest', label }, action: 'capture.sentry', subject: { kind: 'project', label }, projectLabel: null }, async () => {
-  for (const event of events) {
+  for (const event of steps) {
+   await endArchives(storage, env, event.at);
    await closeWindows(storage, env, event.at);
+   if ('decision' in event) { await decide(storage, db, project, event.item, event.at, event.decision); continue; }
    const answer = await admit(event).catch(error => {
     if (error instanceof SentryWireError) return { event: null, outcome: 'rejected', reason: error.reason, issue: undefined, environment: null, level: null, place: null, column: null, framed: 0 };
     throw error;
@@ -116,8 +125,12 @@ export async function rehearse(storage: DurableObjectStorage, run: Rehearsal, ev
 }
 
 export async function finishRehearsal(storage: DurableObjectStorage, run: Rehearsal): Promise<Rehearsed> {
- await closeWindows(storage, { DB: scratchDatabase(storage), AUTH_ORIGIN: run.origin }, run.to);
+ const env = { DB: scratchDatabase(storage), AUTH_ORIGIN: run.origin };
+ await endArchives(storage, env, run.to);
+ await closeWindows(storage, env, run.to);
  return {
+  decisions: storage.sql.exec<Decided>('SELECT * FROM dry_run_decisions ORDER BY rowid').toArray(),
+  reopened: storage.sql.exec<{ issue: string; at: number }>("SELECT issue,ended at FROM issue_suppressions WHERE state='expired' ORDER BY ended").toArray(),
   outcomes: storage.sql.exec<Outcome>('SELECT * FROM dry_run_outcomes ORDER BY rowid').toArray(),
   // An alert counts once a rule that is on has picked it up, however many places it goes to.
   alerts: storage.sql.exec<Omit<RehearsedAlert, 'rules'> & { rules: string }>(`SELECT a.issue,a.kind,a.created at,json_extract(a.payload,'$.trigger.event') event,json_extract(a.payload,'$.window.decision.start') start,

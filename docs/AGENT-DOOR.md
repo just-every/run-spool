@@ -157,9 +157,27 @@ of errors it has not seen, so it refuses most of a flood.
 
 One dry run takes up to 500 cases, 2,000 events and 1 MB. Repeats count towards
 the 2,000, except those past Spool's limit in a minute. For more, use shorter
-periods. It cannot show an error that came back after someone fixed it, because
-nobody resolves issues in a dry run. Alert rules on figures for the whole
-project do not run, and source maps are not applied.
+periods. Alert rules on figures for the whole project do not run, and source maps
+are not applied.
+
+Give what people did with a problem in `decisions`, or the replay cannot show an
+error that came back after a fix. In a Sentry export, read them from the issue's
+`activity`. Only what people did counts: leave out `set_regression` and
+`set_escalating`, which are the old service's own answers.
+
+| Sentry activity | `action` |
+|---|---|
+| `set_resolved` | `resolve` |
+| `set_resolved` with `inNextRelease` | `resolve_in_next_release` |
+| `set_resolved_in_release` | `resolve_in_current_release` |
+| `set_ignored` | `archive` |
+| `set_ignored` with `ignoreUntilEscalating` | `archive_until_escalating` |
+| `set_ignored` with a time, a count or a number of people | `archive_until` with `until`, `archive_until_count` or `archive_until_users` with `count` |
+| `set_unresolved` | `reopen` |
+
+An issue that a script or agent resolves in Spool without a `mode` is resolved in
+its current release. If it returns in that release, nobody is told. Use
+`resolve_in_current_release` to see that.
 
 ## Find an error from a reported reference
 

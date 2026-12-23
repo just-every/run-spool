@@ -95,6 +95,10 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  const untold = partial ? possible : item.sampled ? possible.filter(({ metric }) => metric === 'count') : [];
  const straddled = partial || waits ? undefined : history.frequency.find(({ metric, threshold, windowMs }) => metric === 'count' && fullest(seen, windowMs) >= threshold);
  const besideFlood = !partial && !lost.length && seen.some(event => crowded.has(minuteOf(event.at)));
+ const decisions = result.decisions.filter(({ item }) => item === index), unmade = decisions.filter(({ applied }) => !applied);
+ const quiet = result.reopened.filter(({ issue, at }) => issues.includes(issue) && !raised.some(alert => alert.at >= at));
+ const resolved = decisions.findLast(({ action, applied }) => applied && /^resolve_in/.test(action));
+ const unheard = resolved && seen.some(event => event.at > resolved.at) && !raised.some(alert => alert.at > resolved.at);
 
  const notes: string[] = [];
  if (shared.length) notes.push(`Same issue as ${shared.slice(0, 2).map(other => `“${cases[other].title.slice(0, 50)}”`).join(', ')}${shared.length > 2 ? ` and ${shared.length - 2} more` : ''}.`);
@@ -105,6 +109,9 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  else if (told && sent.length > told) notes.push(`Spool would have told someone ${n(sent.length - told, 'more time')} than ${source}.`);
  if (late > 60000) notes.push(`Spool would have said so ${minutes(late)} later than ${source}.`);
  else if (waits) notes.push('An alert about how often something happens goes out when its window ends, not when the limit is passed.');
+ for (const { at } of quiet) notes.push(`Its archive ended at ${moment(at)}. Spool put it back on the list of open issues and told nobody.`);
+ if (unheard) notes.push('It came back after your team resolved it, and Spool told nobody: for an issue resolved in a release it waits for a later one.');
+ if (unmade.length) notes.push(`Your team had ${unmade.some(({ action }) => action.startsWith('archive')) ? 'silenced' : 'dealt with'} it before the first event given here. Spool starts without that, unless an import brings it.`);
  if (sent.length && held.length) notes.push(`Quiet hours held ${n(held.length, 'more alert')}.`);
  if (!sent.length && !held.length && !shared.length && issues.length === 1 && later) notes.push(`Spool decides once whether an issue is new, at its first event (${first.environment}, ${first.level}). The later ones (${later.environment}, ${later.level}) told nobody.`);
  if (!sent.length && earlier && shared.length) notes.push(`Spool had already told someone about that issue at ${moment(earlier.at)}.`);
@@ -121,7 +128,7 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  else if (missed) row.better = partial || earlier && shared.length ? null : 'old';
  else if (late > 60000) row.better = 'old';
  // More alerts may be news or noise, and so may a split. Only the owner can say.
- else if (issues.length > 1 || told && sent.length > told || waits && !matched) row.better = null;
+ else if (issues.length > 1 || told && sent.length > told || waits && !matched || sent.length > told && unmade.length) row.better = null;
  else row.better = sent.length > told ? 'new' : 'same';
  return Object.assign(done, { missed });
 }
@@ -180,7 +187,8 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
 
  const without = cases.filter(({ kind, events }) => kind === 'error' && !events).length;
  const partial = cases.filter(({ events, count }) => events && events < count).length, unknown = cases.filter(({ alerts }) => alerts === undefined).length;
- const always = 'Nobody resolves or ignores an issue in a dry run. An error that came back after a fix shows no second alert, and one your team had silenced may show an alert.';
+ const always = result.decisions.length ? 'Where a problem came without what your team decided about it, nobody resolved or archived it here: if it came back after a fix, no second alert shows.'
+  : 'What your team resolved or archived did not come with this history. An error that came back after a fix shows no second alert, and one your team had silenced may show an alert.';
  const not_compared = [
   !history.connected && 'This project has no app key yet. Until your app sends its errors to Spool, Spool sees none of them.',
   !history.rules && 'No alert rule is on in this project, so Spool would have told nobody.',
@@ -193,6 +201,7 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
   history.metricRules > 0 && `${n(history.metricRules, 'alert rule')} on figures for the whole project ${history.metricRules === 1 ? 'was' : 'were'} not run.`,
   history.outside > 0 && `${n(history.outside, 'event or problem', 'events or problems')} outside the period ${history.outside === 1 ? 'was' : 'were'} left out.`,
   result.alerts.length > 0 && 'An alert counts as sent once a rule passes it on. History cannot show whether the mail server or chat service took it that day.',
+  result.decisions.some(({ action, applied }) => applied && action === 'resolve') && 'Issues were resolved here as Spool’s Resolve button does it, until they are seen again. A script or agent that resolves without saying so resolves in the current release, and then a return in that same release tells nobody.',
   seen.length > 0 && always,
  ].filter(line => typeof line === 'string');
 

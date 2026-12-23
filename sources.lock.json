@@ -2907,7 +2907,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "5e1c8adfa1a1c2388a436b0c7953039692e725aa09d78b1ad4ac55a13b1517cc",
+      "sha256": "774d6398e29e43f13ba8c4850894ae4f44f77e320a93836517f74a49c5991873",
       "executable": false
     },
     "docs/agents.md": {
@@ -5879,7 +5879,7 @@
       "executable": false
     },
     "src/domain/agent-door/catalogue.mjs": {
-      "sha256": "b376f97e459f8c7441ddbcada5fb250f261d9970088c40d5ea2b3f7f20fea8cb",
+      "sha256": "aa998d09c37e4c5cee2f8aa3db0e5baff3318ea8966a0ab276eff50e77345cdd",
       "executable": false
     },
     "src/domain/agent-door/context.ts": {
@@ -6223,7 +6223,7 @@
       "executable": false
     },
     "src/domain/api.ts": {
-      "sha256": "6a4d3ca0414ce68e9feb0d9ccb5f7bc665eee254fca2b2867233a586a4283be4",
+      "sha256": "ae5d415c57ba0369d95320e6a19ab3a382c3b8df654efa214202fa63b4aa06f7",
       "executable": false
     },
     "src/domain/archive-compat.ts": {
@@ -6478,20 +6478,24 @@
       "sha256": "149514e0683ce4463e1bdafd7e70317702856944260832d131f427f0a581d8eb",
       "executable": false
     },
+    "src/domain/dry-run/decisions.ts": {
+      "sha256": "e31b48545875dfe8ee5260fa0fe111a6b4c4e30f61f08198e76bcd7d659491ee",
+      "executable": false
+    },
     "src/domain/dry-run/history.ts": {
-      "sha256": "a93e1223d91fc54fe466de1ca043e958dd0c4c0141daae030dbe2620efb86903",
+      "sha256": "7d422db7356912c3b1a28201e4be710bd253200d91174552969becdeb543e6cf",
       "executable": false
     },
     "src/domain/dry-run/rehearsal.ts": {
-      "sha256": "0fa4cdffb7bf2a5f3d8dd662124a2d6b4bd8d18e1cb624ec58a11130d6f86b82",
+      "sha256": "0d330c9c3647af3a94b881acf7d06d6eb47ffe2db51b0c3633e879e1662ec709",
       "executable": false
     },
     "src/domain/dry-run/report.ts": {
-      "sha256": "0fbddb526ba2ef3a40cf718602ad9a88739aa493ce6c08b2305bf3fdb8785bd9",
+      "sha256": "ae28d51f522207a7deb7a99f090ec56eb0000227d2314b99f4e088240862a4ec",
       "executable": false
     },
     "src/domain/dry-run/routes.ts": {
-      "sha256": "e7a50c080e6f1ad2049b6ff5d388fb20eb9da42106b4515540a32cdc4ec45a59",
+      "sha256": "d7b51d1dd0a420e31deb3e1303ae6403677ef39a201924915d0746c9e278f84a",
       "executable": false
     },
     "src/domain/dry-run/scratch.ts": {
@@ -7208,6 +7212,10 @@
     },
     "src/domain/releases/routes.ts": {
       "sha256": "920155845ee06ca9bb00ec6fab5131e39bf2f7837c70743a8ad45468dd4574bb",
+      "executable": false
+    },
+    "src/domain/releases/triage.ts": {
+      "sha256": "cc0f2c1dab3c04d3df61ae25812b94c8f0c76a37ad6a607cd207c4be7bfded14",
       "executable": false
     },
     "src/domain/repairs/archive.ts": {
@@ -11055,7 +11063,7 @@
       "executable": false
     },
     "src/server-console.ts": {
-      "sha256": "428976ca5ed989c1cba675bcaafdd546ebd2f2dd1e2c43a03160e0f7ba1bb1ff",
+      "sha256": "2ed4a0d6c87b0c8761d74560b8ba7883365292e972c4af42a9296a714d24af9a",
       "executable": false
     },
     "src/server-documents.ts": {

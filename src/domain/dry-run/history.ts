@@ -7,7 +7,8 @@ import { fields } from '../members/input';
 import { hash, scrub, type Envelope } from '../privacy';
 import { policyId } from '../scrubbing/model';
 import type { WireObject } from '../sentry/wire';
-import type { RehearsalEvent, Seed } from './rehearsal';
+import { decisionActions, type Decision } from './decisions';
+import type { RehearsalStep, Seed } from './rehearsal';
 
 export const caseKinds = ['error', 'check', 'performance', 'other'] as const;
 export type CaseKind = typeof caseKinds[number];
@@ -15,7 +16,7 @@ export type CaseKind = typeof caseKinds[number];
 export type OldCase = { ref?: string; title: string; kind: CaseKind; at: number; count: number; events: number; alerts?: number; toldAt?: number[]; sampled?: number; link?: string };
 /** A live rule about how often an error happens. Other measures than these two need more than one problem's events. */
 export type Frequency = { name: string; metric: string; threshold: number; windowMs: number };
-type Timed = { item: number; at: number; raw?: WireObject; event?: string; more?: number; sampleRate?: number };
+type Timed = { item: number; at: number; raw?: WireObject; event?: string; more?: number; sampleRate?: number; decision?: Decision };
 export type History = {
  source: string; from: number; to: number; cases: OldCase[]; events: Timed[]; outside: number; imported: number;
  connected: boolean; rules: number; unreachable: string[]; metricRules: number; receiving: boolean;
@@ -27,7 +28,7 @@ export type History = {
 };
 
 // One request holds this much, and one dry run finishes within its time.
-export const limits = { cases: 500, events: 2000, frames: 100, alerts: 100, times: 1000000 };
+export const limits = { cases: 500, events: 2000, frames: 100, alerts: 100, decisions: 100, times: 1000000 };
 const fail = (message: string): never => { throw new Error(message); };
 const s = (db: D1Database, sql: string, ...args: unknown[]) => db.prepare(sql).bind(...args);
 
@@ -70,6 +71,16 @@ async function wireEvent(value: any, name: string, at: number, id: string): Prom
    : { message, ...stack.length ? { stacktrace: { frames: stack } } : {} },
  };
  return JSON.parse(JSON.stringify(wire));
+}
+
+/** What someone on the team decided about a problem, and when. */
+function decision(value: any, name: string): { at: number; decision: Decision } {
+ fields(value, ['at', 'action', 'until', 'count']);
+ const at = instant(value.at, `${name}.at`), action = decisionActions.find(known => known === value.action) ?? fail(`${name}.action must be ${decisionActions.join(', ')}`);
+ const until = value.until === undefined ? undefined : instant(value.until, `${name}.until`), times = value.count === undefined ? undefined : count(value.count, `${name}.count`);
+ if ((action === 'archive_until') !== (until !== undefined) || until !== undefined && until <= at) fail(`${name}.until is the later time that ends archive_until`);
+ if (['archive_until_count', 'archive_until_users'].includes(action) !== (times !== undefined) || times === 0) fail(`${name}.count is the number that ends archive_until_count or archive_until_users`);
+ return { at, decision: { action, until, count: times } };
 }
 
 type Turn = { at: number; more: number; turn: number };
@@ -128,7 +139,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
  let outside = 0;
  for (const [index, row] of given.entries()) {
   const name = `cases[${index}]`;
-  fields(row, ['id', 'title', 'kind', 'at', 'count', 'alerts', 'alertTimes', 'url', 'events']);
+  fields(row, ['id', 'title', 'kind', 'at', 'count', 'alerts', 'alertTimes', 'url', 'events', 'decisions']);
   const id = text(row.id, `${name}.id`, 200), kind = row.kind ?? 'error';
   if (names.has(id)) fail(`${name}.id repeats ${id}`);
   names.add(id);
@@ -154,6 +165,9 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
     sent.push({ item: cases.length, at, more, sampleRate, raw: people ? { ...raw, user: { id: `${place} person ${turn % people}` } } : raw });
    }
   }
+  if (row.decisions !== undefined && (!Array.isArray(row.decisions) || row.decisions.length > limits.decisions)) fail(`${name}.decisions takes up to ${limits.decisions}`);
+  if (kind !== 'error' && row.decisions?.length) fail(`${name}.decisions are for errors only`);
+  const decided: Timed[] = (row.decisions ?? []).map((value: unknown, position: number) => ({ item: cases.length, ...decision(value, `${name}.decisions[${position}]`) })).filter((step: Timed) => step.at < to);
   if (kept) matched.add(kept.id);
   if (stated === undefined && !kept && !row.events?.length) fail(`${name} needs at, or events`);
   // Events sent for an imported issue stand in for the ones its import kept.
@@ -163,7 +177,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   if (at === undefined) { if (!row.events?.length) outside++; continue; }
   if (importedHere) own.set(importedHere.id, cases.length);
   const total = importedHere?.events ?? sent.reduce((sum, { more = 0 }) => sum + 1 + more, 0);
-  events.push(...sent);
+  events.push(...sent, ...total ? decided : []);
   cases.push({ ref: scrub(id) === id ? id : undefined, title: scrub(text(row.title ?? kept?.title, `${name}.title`, 1000)), kind, at, events: total,
    count: row.count === undefined ? Math.max(total, importedHere?.recorded ?? 0) : count(row.count, `${name}.count`), sampled, alerts: toldAt ? toldAt.length : row.alerts === undefined ? undefined : count(row.alerts, `${name}.alerts`), toldAt, link: link(row.url, `${name}.url`) });
  }
@@ -179,7 +193,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
    project, from, to, JSON.stringify([...own.keys()])).all<{ id: string; issue: string; received: number }>()).results;
   for (const row of rows) events.push({ item: own.get(row.issue)!, at: row.received, event: row.id });
  }
- events.sort((a, b) => a.at - b.at);
+ events.sort((a, b) => a.at - b.at || Number(!a.decision) - Number(!b.decision));
  const state = status.results[0] as { connected: number; metric_rules: number; receiving: number };
  const rules = enabled.results as RuleAddress[], able = await Promise.all(rules.map(rule => reaches(env, project, rule)));
  return { source, from, to, cases, events, outside, imported: own.size, connected: !!state.connected, rules: rules.length, unreachable: rules.filter((_, index) => !able[index]).map(rule => rule.id), metricRules: state.metric_rules, receiving: !!state.receiving,
@@ -187,13 +201,14 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   destinations: Object.fromEntries(rules.flatMap((rule, index) => able[index] ? [[rule.id, able[index]!]] : [])), reach: Math.max(300000, ...rules.map(rule => rule.window_ms)) };
 }
 
-/** Events in the order they happened, in portions small enough for one call. */
-export async function* portions(db: D1Database, project: string, events: Timed[]): AsyncGenerator<RehearsalEvent[]> {
+/** Events and decisions in the order they happened, in portions small enough for one call. */
+export async function* portions(db: D1Database, project: string, events: Timed[]): AsyncGenerator<RehearsalStep[]> {
  for (let start = 0; start < events.length; start += 50) {
   const part = events.slice(start, start + 50), ids = part.flatMap(({ event }) => event ?? []);
   const stored = new Map(ids.length ? (await s(db, 'SELECT id,payload FROM events WHERE project=? AND id IN (SELECT value FROM json_each(?))', project, JSON.stringify(ids))
    .all<{ id: string; payload: string }>()).results.map(row => [row.id, row.payload]) : []);
-  yield part.flatMap(({ item, at, raw, event, more, sampleRate }): RehearsalEvent[] => {
+  yield part.flatMap(({ item, at, raw, event, more, sampleRate, decision }): RehearsalStep[] => {
+   if (decision) return [{ item, at, decision }];
    if (raw) return [{ item, at, raw, more, sampleRate }];
    const payload = stored.get(event!);
    return payload ? [{ item, at, stored: JSON.parse(payload) as Envelope }] : [];
@@ -204,7 +219,7 @@ export async function* portions(db: D1Database, project: string, events: Timed[]
 // What decides how the project groups, filters and alerts. Keys, destinations'
 // secrets, people, snoozes and evidence stay behind.
 const settings = ['alert_rule_configs', 'alert_cursors', 'grouping_policies', 'inbound_filter_policies', 'identity_policies', 'suppression_policies',
- 'release_policies', 'releases', 'release_metadata', 'release_builds', 'short_id_prefixes'];
+ 'release_policies', 'recurrence_policies', 'releases', 'release_metadata', 'release_builds', 'short_id_prefixes'];
 export async function readSeed(db: D1Database, project: string, unreachable: string[]): Promise<Seed> {
  const [schema, projects, scrubbing, rules, quiet, ...rows] = await db.batch([
   db.prepare(`SELECT type,name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT GLOB 'sqlite_*' AND name NOT GLOB '_cf_*' AND tbl_name NOT GLOB '_cf_*'
