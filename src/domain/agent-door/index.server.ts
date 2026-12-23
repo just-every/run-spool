@@ -8,6 +8,7 @@ import { localCredentialId } from './native-authority';
 import { spoolPeople, businessSettings } from './people';
 import { spoolTools } from './tools';
 import { standingTools } from './standing';
+import { wakeAnswered, wakeMessages } from './standing-send';
 import type { AlertEnvironment } from '../alerts/types';
 import { spoolResources } from './resources';
 import { localScopes, notTools } from './catalogue.mjs';
@@ -87,7 +88,11 @@ export function spoolAgentDoor(env:Bindings,name=branding.name,now?:()=>number):
   if(path===INSTALLER_GRANT_PATH)return issueTriageGrant(env,request,options);
   if(path==='/mcp'&&hasInstallerBearer(request))return triageDoor(await admitTriageInstaller(env,request,options)).handle(request);
   const answer=request.method==='POST' && /^\/agents\/api\/approvals\/([^/]+)\/(approve|reject)$/.exec(path);
-  if(answer)return createAgentDoor(erasureAnswerOptions({...options,installer:triageInstallerOptions(env,options)},answer[1])).handle(request);
+  if(answer) {
+   const response=await createAgentDoor(erasureAnswerOptions({...options,installer:triageInstallerOptions(env,options)},answer[1])).handle(request);
+   if(response?.ok)await wakeAnswered(env.DB,answer[1],Date.now());
+   return response;
+  }
   return await spoolAgentHistory(options,request) ?? door.handle(request);
  },invoke(name,args,who,proof){
   return (installerGrantId(who.clientId)?triageDoor():door).invoke(name,args,who,proof);
@@ -98,6 +103,8 @@ export async function agentDoorResponse(request:Request,env:Bindings,route:'sett
  const name=route==='door'?await settings.resolve('display_name',branding.name):null;
  const response=await (route==='settings'?settings.handle(request):spoolAgentDoor(env,typeof name==='string'?name:branding.name).handle(request));
  const path=new URL(request.url).pathname;
+ // Requests made under an earlier policy no longer count: their messages are decided again now.
+ if (response?.ok && request.method!=='GET' && ['/api/rer/agent-policy','/agents/api/policy'].includes(path)) await env.DB.batch(wakeMessages(env.DB,Date.now()));
  if (response?.ok && request.method==='POST' && (path==='/api/rer/agent-policy'||path==='/api/rer/business-settings')) {
   await (await import('../sentry-import/door.server')).openDoorAtBusinessApproval(env);
  }

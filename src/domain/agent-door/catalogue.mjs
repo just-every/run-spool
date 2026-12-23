@@ -139,7 +139,7 @@ const definitions=[
  ['alerts.review_test','POST','alert-review',fields({id:str,testId:{...str,description:'The id spool.alerts.test returned.'}}),false,['security'],['ALERT-002']],
  ['alerts.connect_oncall','POST','oncall-destination',fields({label:{...str,maxLength:100,description:'Name people see in Spool, such as On call.'},endpoint:{...str,maxLength:400,description:'Event address: https://YOUR-ONCALL/api/ingress/SOURCE, where SOURCE is the source id in Oncall.'},service:{...str,maxLength:100,description:'Service id in Oncall.'},environment:{...str,maxLength:100,description:'Environment the source sends for, such as production.'}}),false,['security'],['ALERT-002']],
  ['followups.read','GET','followup',fields({}),true,['standard'],['ALERT-004']],
- ['followups.update','PUT','followup',fields({destination:{type:['string','null']},channel:{enum:['mail','webhook']},revision:num},['project','destination']),false,['standard','live'],['ALERT-004']],
+ ['followups.update','PUT','followup',fields({destination:{type:['string','null']},channel:{enum:['mail','webhook']},revision:num},['project','destination']),false,['standard','live','external'],['ALERT-004']],
  ['access.read','GET','access',object({id:str},[]),true,['standard'],['TEAM-001']],
  ['access.update','PUT','access-member',object({id:str,version:num,role:{enum:['admin','billing','member','read-only']},grants}),false,['access'],['TEAM-001']],
  ['credentials.list','GET','credentials',fields({}),true,['standard'],['ERR-004']],

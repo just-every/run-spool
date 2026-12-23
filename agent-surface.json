@@ -304,7 +304,8 @@
       "readOnly": false,
       "classes": [
         "standard",
-        "live"
+        "live",
+        "external"
       ],
       "clauses": [
         "ALERT-004"

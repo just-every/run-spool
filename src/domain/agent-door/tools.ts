@@ -11,6 +11,7 @@ import { priorityVersionSql } from '../issue-priority/model';
 import { catalogue, occurrenceResult, affectedResult } from './catalogue.mjs';
 import { nativeCall,authorizeNative } from './native';
 import { spoolTarget } from './targets';
+import { savableRule, savingClasses, savingSummary, type StandingEnvironment } from './standing-yes';
 import { withIssueLinks } from './issue-links';
 import { packetSummary } from './packet-summary';
 import { proposeScrubbingRule } from './scrubbing-proposal';
@@ -21,9 +22,8 @@ import { scrub } from '../privacy';
 import { resolutionInput, type Resolution } from '../releases/resolution';
 import { retentionPreview, retentionWindows } from '../retention-policy';
 import { findDestination, destinationChoices } from '../alerts/destinations.server';
-import { requireReviewedTest } from '../alerts/destination-tests.server';
 import { agentAddsReturns } from '../alerts/rules';
-import { configSql, type AlertEnvironment } from '../alerts/types';
+import type { AlertEnvironment } from '../alerts/types';
 import { internalRecipient } from './people';
 import { websiteOrigin } from '../origins';
 import { isOncall, oncallConnection } from '../alerts/oncall';
@@ -37,23 +37,6 @@ const titles:Record<string,string>={
  'spool.credentials.update':'Switch off a key','spool.issues.update':'Change an issue','spool.alerts.update':'Change an alert rule',
  'spool.alerts.test':'Send a test alert','spool.access.update':'Change what a person may do','spool.retention.update':'Keep information for a shorter time',
 };
-/** The filters a rule keeps, in words, so an approval says what it stays quiet about. */
-async function ruleLimits(db:D1Database,project:string,rule:string){
- const saved=await db.prepare(`SELECT ${configSql} config FROM alert_rules r WHERE r.project=? AND r.id=?`).bind(project,rule).first<{config:string}>();
- const filters=JSON.parse(saved?.config??'{}').filters??{},limits=[filters.level&&`severity ${{gte:'at least ',lte:'at most '}[filters.levelMatch as 'gte'|'lte']??''}${filters.level}`,filters.environment&&`environment ${filters.environment}`,filters.release&&`release ${filters.release}`,...Object.keys(filters.tags??{}).map(key=>`tag ${key}`)].filter(Boolean);
- return limits.length?[`Keeps its filters: only ${scrub(limits.join(', '))}`]:[];
-}
-/** How many errors are many: the number decided on, beside the one in force. */
-async function ruleThreshold(db:D1Database,a:Args){
- if(!(a.kinds as string[]).includes('spike'))return [];
- const saved=await db.prepare(`SELECT r.kinds,r.threshold,r.window_ms,${configSql} config FROM alert_rules r WHERE r.project=? AND r.id=?`).bind(a.project,a.id).first<{kinds:string;threshold:number;window_ms:number;config:string}>();
- const metric=a.config?.metric??JSON.parse(saved?.config??'{}').metric??'count',unit={count:'errors',users:'affected people',session_percent:'percent of sessions',baseline:'times the usual number'}[metric as 'count']??metric;
- const say=(number:number,window:number)=>`${metric==='users'?'more than':'at least'} ${number} ${unit} in ${window/60000} minutes`,now=say(a.threshold,a.windowMs),before=saved&&saved.kinds.includes('spike')?say(saved.threshold,saved.window_ms):null;
- return [`Many means ${now}${before&&before!==now?`. Until now: ${before}`:''}`];
-}
-/** One approval starts a rule. Its page has to say so, or each message asks for its own. */
-const standing=(what:string)=>`From then on it sends these messages without asking again, until someone changes the ${what} or your company policy blocks it`;
-const alertKinds:Record<string,string>={new_issue:'a new error',regression:'a resolved error that comes back',spike:'many errors in a short time'};
 /** The issue a state change was decided on. Every event raises the revision, so a request that waits
  * for a person names priority_version instead: only a person's or an agent's change moves that. */
 export async function decidedIssue(db:D1Database,a:Args){
@@ -276,18 +259,18 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      }
      return [{class:'external',facts:{measure:1,counterparty:'known',provider:destination.channel==='mail'?'email':'kind' in destination&&['slack','oncall'].includes(destination.kind!)?destination.kind!:'signed webhook',step:'destination test'}}];
     }
-    // Nobody is awake to approve each page, so the decision on a paging rule covers the pages it sends.
-    const pages:ClassAndFacts[]=a.enabled&&isOncall(String(a.destination))?[{class:'external',facts:{measure:1,counterparty:'known',provider:'oncall',step:'pages from this rule'}}]:[];
-    if(route==='alert-create')return a.enabled?[{class:'live',facts:{measure:1,service:String(a.project)}},...pages]:standard();
+    if(route==='alert-create'){
+     if(!a.enabled)return standard();
+     if(!completed)await savableRule(env as StandingEnvironment,a);
+     return savingClasses(env as StandingEnvironment,'alert',a);
+    }
     if(route==='alert'){
      const prior=await env.DB.prepare('SELECT enabled FROM alert_rules WHERE project=? AND id=?').bind(a.project,a.id).first<any>();
      if(!prior)throw new ToolRefusal('not_found');
-     // Nobody should be asked to approve a rule that its untested destination then refuses.
-     if(a.enabled&&!completed&&!await agentAddsReturns(env as Bindings&AlertEnvironment,a))try{await requireReviewedTest(env as Bindings&AlertEnvironment,String(a.project),String(a.destination),String(a.channel));}
-     catch(error){const reason=(error as Error).message;throw new ToolRefusal('native_refused',reason,{reason,next:'Send the test with spool.alerts.test. When it has arrived, the owner opens Alerts, Rules, Manage destinations and rules, and presses Review passing test. Then preview and send the rule again.'});}
-     return prior.enabled||a.enabled?[{class:'live',facts:{measure:1,service:String(a.project)}},...pages]:standard();
+     if(!completed&&a.enabled&&!await agentAddsReturns(env as StandingEnvironment,a))await savableRule(env as StandingEnvironment,a);
+     return prior.enabled||a.enabled?savingClasses(env as StandingEnvironment,'alert',a):standard();
     }
-    if(route==='followup'){const prior=await env.DB.prepare('SELECT destination FROM follow_up_settings WHERE project=?').bind(a.project).first<{destination:string|null}>();return prior?.destination||a.destination!==null?[{class:'live',facts:{measure:1,service:String(a.project)}}]:standard();}
+    if(route==='followup'){const prior=await env.DB.prepare('SELECT destination FROM follow_up_settings WHERE project=?').bind(a.project).first<{destination:string|null}>();return prior?.destination||a.destination!==null?savingClasses(env as StandingEnvironment,'followup',a):standard();}
     if(route==='issue'){
      if(a.resolution){
       const {mode,release}=a.resolution as Resolution;
@@ -353,7 +336,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
   if(!readOnly)tool.summary=async(given,c)=>{
    const a=await named(given);
    const targetId=a.id??a.issue??a.project;
-   const summary:{target:{id?:string;name?:string;email?:string};items:string[];recipients?:string[];role?:string;standing?:true}={target:{...(targetId==null?{}:{id:String(targetId)}),name:String(a.name??a.project??a.id)},items:[name]};
+   const summary:{target:{id?:string;name?:string;email?:string};items:string[];recipients?:string[];role?:string}={target:{...(targetId==null?{}:{id:String(targetId)}),name:String(a.name??a.project??a.id)},items:[name]};
    if(route==='fix-advance'){
     const row=await env.DB.prepare('SELECT grant_spec FROM fix_workflows WHERE project=? AND id=?').bind(a.project,a.id).first<any>();if(!row)throw new ToolRefusal('not_found');
     const grant=JSON.parse(row.grant_spec);summary.target={id:String(a.id),name:grant.repository};summary.items=[grant.branch,'Base '+grant.base,grant.file.path,grant.file.sha256,grant.pullRequest.body,'GitHub draft data PR only; no merge or deploy'];
@@ -412,17 +395,11 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
     summary.items=[`Let alert rules of ${a.project} page people through Oncall at ${new URL(connection.endpoint).host}`,`Oncall source ${connection.source}, service ${connection.service}, environment ${connection.environment}`,'Spool makes and keeps the key; the agent sees only its fingerprint','Saving sends nothing'];
    }
    else if(route==='alert-review')summary.items=['Accept the passing TEST, so alert rules can page through this Oncall destination'];
-   else if(route==='alert'||route==='alert-create'){
-    const to=(await destinationChoices(env as Bindings&AlertEnvironment,String(a.project))).find((row:any)=>row.id===a.destination)as any;
-    if(to?.channel==='mail'){const {recipient}=await findDestination(env as Bindings&AlertEnvironment,String(a.project),to.id,'mail');if(recipient)summary.recipients=[recipient];}
-    summary.items=[`${a.enabled?'Switch on':route==='alert'?'Switch off':'Add, switched off,'} “${scrub(String(a.name))}” for ${await projectName(env,String(a.project))}`,`Goes to ${to?scrub(String(to.label)):a.destination}${to?.kind==='oncall'?', which pages the person on call':''}`,`Tells about ${(a.kinds as string[]).map(kind=>alertKinds[kind]??kind).join(', ')}`,...await ruleThreshold(env.DB,a),...route==='alert'?await ruleLimits(env.DB,String(a.project),String(a.id)):[],...a.enabled?[standing('rule')]:[]];
-    if(a.enabled)summary.standing=true;
-   }
-   else if(route==='followup'){
-    const to=a.destination===null?null:(await destinationChoices(env as Bindings&AlertEnvironment,String(a.project))).find((row:any)=>row.id===a.destination)as any;
-    summary.items=a.destination===null?['Tell nobody else when work waits too long']:[`Tell ${to?scrub(String(to.label)):a.destination} when work waits too long`,standing('destination')];
-    if(a.destination!==null)summary.standing=true;
-   }
+   else if(['alert','alert-create'].includes(route)&&a.enabled)return savingSummary(env as StandingEnvironment,'alert',a);
+   else if(route==='alert')summary.items=[`Turn off “${scrub(String(a.name))}”`,'It sends nothing from then on'];
+   else if(route==='alert-create')summary.items=[`Add the alert rule “${scrub(String(a.name))}”, turned off`,'It sends nothing until someone turns it on'];
+   else if(route==='followup'&&a.destination!==null)return savingSummary(env as StandingEnvironment,'followup',a);
+   else if(route==='followup')summary.items=['Tell nobody else when work waits too long'];
    else summary.items=[name.split('.').slice(1).join(' ')];
    return summary;
   };

@@ -2,7 +2,8 @@ import api from '../api';
 import { installerGrantId } from './installer/authority';
 import { triageListing } from './issue-triage';
 import { standingDatabase } from './standing';
-import { isOncall } from '../alerts/oncall';
+import { ruleConditions } from './rule-conditions';
+import { yesForSave, type StandingEnvironment } from './standing-yes';
 import type { Bindings } from '../../auth/bindings';
 import { ToolRefusal, type ToolContext,type UndoContext } from '../../modules/agent-door/index.ts';
 import { admitsAgentRequest,withAgentAuthority,withReviewerAuthority } from './native-authority';
@@ -22,16 +23,6 @@ const setupHelp:Record<string,string>={
  key_conflict:'This key is already on record for another use or has been retired. Generate a new random key.',
 };
 const e=(value:unknown)=>encodeURIComponent(String(value));
-/** An agent names the conditions it means to change. What a rule already filters on stays, so turning
- * one off and on again cannot make it alert on more. */
-async function ruleConditions(env:Bindings,a:Args) {
- const row=a.id?await env.DB.prepare('SELECT config FROM alert_rule_configs WHERE project=? AND rule_id=?').bind(a.project,a.id).first<{config:string}>():null;
- const saved=row?JSON.parse(row.config):undefined;
- if(!a.conditions||saved?.metric==='aggregate')return saved;
- const {minUsers,environment,level}=a.conditions,{minUsers:_minUsers,...kept}=saved??{metric:'count',filters:{},tagKeys:[]};
- const {environment:_environment,level:_level,levelMatch:_levelMatch,...filters}=kept.filters;
- return {...kept,filters:{...filters,...environment===undefined?{}:{environment},...level===undefined?{}:{level,levelMatch:'gte'}},...minUsers===undefined?{}:{minUsers}};
-}
 export function nativePath(route:string,a:Args) {
  const p=`/api/projects/${e(a.project)}`;
  switch(route){
@@ -149,10 +140,9 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
   auditLabelStatements(env.DB,{kind:actorKind,authority:ctx.agent?.id??ctx.person.id,owner:ctx.person.id,project:a.project}),
   auditLabelStatements(env.DB,binding),
  ])).flat();
- // A person who approved a paging rule approved its pages: they go out as that person's rule, not as new agent calls
- // that would wait for a yes at night. A rule no person approved stays with its agent, its policy and Pause.
- const personsRule='approvers' in ctx&&ctx.approvers.length>0&&['alert','alert-create'].includes(route)&&isOncall(String(a.destination));
- const nativeEnv=ctx.agent&&method!=='GET'&&!personsRule&&['alert','alert-create','followup','retention'].includes(route)?{...env,DB:standingDatabase(env.DB,route,a,ctx as ToolContext)}:env;
+ const standing=ctx.agent&&method!=='GET'&&['alert','alert-create','followup','retention'].includes(route);
+ const yes=standing&&route!=='retention'?await yesForSave(env as StandingEnvironment,route==='followup'?route:'alert',a,ctx as ToolContext):undefined;
+ const nativeEnv=standing?{...env,DB:standingDatabase(env.DB,route,a,ctx as ToolContext,yes)}:env;
  const work=async([,actorLookup,,subjectLookup]:D1Result[])=>runAuditScope({
   actor:{kind:actorKind,label:auditLabelFromLookup(actorLookup)},action:door?.action??'private.action',
   subject:{kind:subjectKind,label:auditLabelFromLookup(subjectLookup)},projectLabel:null,

@@ -1,4 +1,8 @@
-import { ToolRefusal, type ToolContext, type ToolDefinition } from '../../modules/agent-door/index.ts';
+import { ToolRefusal, type CallResult, type Runtime, type ToolContext, type ToolDefinition } from '../../modules/agent-door/index.ts';
+import { acquireDecision, releaseDecision } from '../../modules/agent-door/counting.ts';
+import { keptRecipients } from '../alerts/targets';
+import { attemptItem, closeOldMessages, itemOf, readyMessage, requestFor, sendByYes, settleMessage, type MessageKind } from './standing-send';
+import { messageClasses, messageSummary, recipientsOf, standingNow, standingTool, type StandingYes } from './standing-yes';
 import type { Bindings } from '../../auth/bindings';
 import type { AlertEnvironment } from '../alerts/types';
 import { withAgentAuthority, requestAuthority, type AgentAuthority } from './native-authority';
@@ -9,14 +13,16 @@ import { runAuditScope } from '../audit/context';
 type Environment = Bindings & AlertEnvironment;
 type Kind = 'alert-mail' | 'alert-webhook' | 'followup' | 'retention';
 const active = new WeakSet<D1Database>();
+const standingScope=(kind:Kind)=>kind.startsWith('alert-')?'spool:alerts':kind==='followup'?'spool:followups':'spool:retention';
+const titles:Record<Kind,string>={'alert-mail':'Send one alert message','alert-webhook':'Send one alert message',followup:'Send one follow-up message',retention:'Continue native standing work'};
 const configs = {alert:['alert_rules','id'],followup:['follow_up_settings','project'],retention:['retention_policies','project']} as const;
 
 /** The native configuration and its originating admission commit together.
  * A later person revision supersedes this binding rather than borrowing it. */
-export function standingDatabase(db:D1Database, route:string, args:Record<string,any>, ctx:ToolContext):D1Database {
+export function standingDatabase(db:D1Database, route:string, args:Record<string,any>, ctx:ToolContext, yes?:StandingYes):D1Database {
  const kind=route==='alert'||route==='alert-create'?'alert':route==='followup'?'followup':'retention';
  const [table,key]=configs[kind],written=new RegExp(`^(?:INSERT INTO|UPDATE) ${table}\\b`,'i');
- const principal={person:{id:ctx.person.id},agent:ctx.agent,scopes:ctx.scopes,clientId:ctx.clientId,consent:ctx.consent,operationId:ctx.operationId,idempotencyKey:ctx.idempotencyKey};
+ const principal={person:{id:ctx.person.id},agent:ctx.agent,scopes:ctx.scopes,clientId:ctx.clientId,consent:ctx.consent,operationId:ctx.operationId,idempotencyKey:ctx.idempotencyKey,...yes?{yes}:{}};
  return new Proxy(db,{get(target,property){
   if(property==='batch')return async(statements:D1PreparedStatement[])=>{
    // Native ownerBatch also performs empty admission batches. Only bind custody
@@ -45,9 +51,10 @@ export function standingDatabase(db:D1Database, route:string, args:Record<string
 }
 
 async function job(env:Environment,kind:Kind,id:string) {
- const sql=kind==='alert-mail'?`SELECT j.id,j.project,j.attempts,i.rule_id config_id,r.revision FROM alert_mail_jobs j JOIN alert_intents i ON i.id=j.id JOIN alert_rules r ON r.id=i.rule_id AND r.project=i.project AND r.revision=i.rule_revision AND r.enabled=1 WHERE j.id=?`:
-  kind==='alert-webhook'?`SELECT d.id,i.project,d.attempts,i.rule_id config_id,r.revision FROM integration_deliveries d JOIN alert_intents i ON d.id=i.id AND d.namespace='spool.'||i.project JOIN alert_rules r ON r.id=i.rule_id AND r.project=i.project AND r.revision=i.rule_revision AND r.enabled=1 WHERE d.id=?`:
-  kind==='followup'?`SELECT n.id,n.project,n.attempts,c.project config_id,c.revision FROM follow_up_notices n JOIN follow_up_settings c ON c.project=n.project AND c.destination=n.destination AND c.channel=n.channel WHERE n.id=? AND NOT EXISTS(SELECT 1 FROM spool_follow_up_alternates a WHERE a.project=n.project)`:
+ const alert=`i.rule_id config_id,r.revision,r.name,i.body,i.channel,i.destination,max(i.created,coalesce((SELECT released_at FROM alert_suppressed WHERE delivery_id=i.id),0)) since`;
+ const sql=kind==='alert-mail'?`SELECT j.id,j.project,j.attempts,j.state,j.next_at,j.code,${alert} FROM alert_mail_jobs j JOIN alert_intents i ON i.id=j.id JOIN alert_rules r ON r.id=i.rule_id AND r.project=i.project AND r.revision=i.rule_revision AND r.enabled=1 WHERE j.id=?`:
+  kind==='alert-webhook'?`SELECT d.id,i.project,d.attempts,d.state,d.next_at,i.code,${alert} FROM integration_deliveries d JOIN alert_intents i ON d.id=i.id AND d.namespace='spool.'||i.project JOIN alert_rules r ON r.id=i.rule_id AND r.project=i.project AND r.revision=i.rule_revision AND r.enabled=1 WHERE d.id=?`:
+  kind==='followup'?`SELECT n.id,n.project,n.attempts,n.state,n.next_at,n.code,n.body,n.channel,n.destination,NULL since,c.project config_id,c.revision FROM follow_up_notices n JOIN follow_up_settings c ON c.project=n.project AND c.destination=n.destination AND c.channel=n.channel WHERE n.id=? AND NOT EXISTS(SELECT 1 FROM spool_follow_up_alternates a WHERE a.project=n.project)`:
   `SELECT r.project id,r.project,r.generation item,r.project config_id,p.revision FROM retention_runs r JOIN retention_policies p ON p.project=r.project WHERE r.project=? AND r.status='running' AND p.held=0`;
  const configKind=kind.startsWith('alert-')?'alert':kind;
  const saved=await env.DB.prepare(`SELECT j.*,c.principal FROM (${sql}) j
@@ -63,10 +70,38 @@ async function job(env:Environment,kind:Kind,id:string) {
 export async function dispatchStanding(env:Environment,kind:Kind,id:string,now:()=>number=Date.now):Promise<boolean> {
  if(active.has(env.DB))return false;
  const row=await job(env,kind,id);if(!row)return false;
- const {spoolAgentDoor}=await import('./index.server');
- const item=row.item??`${id}:${row.attempts+1}`;
- await spoolAgentDoor(env,undefined,now).invoke(`spool.workers.${kind.replaceAll('-','_')}`,{id,item,idempotency_key:row.principal.idempotencyKey},row.principal);
+ const {spoolAgentDoor,spoolAgentOptions}=await import('./index.server');
+ const ask=(item:string)=>spoolAgentDoor(env,undefined,now).invoke(standingTool(kind),{id,item,idempotency_key:row.principal.idempotencyKey},row.principal);
+ if(kind==='retention'){await ask(row.item);return true;}
+ const options=spoolAgentOptions(env,undefined,now),rt:Runtime={options,tools:options.tools,now},time=now();
+ const settle=(result:{code?:string;until?:number})=>settleMessage(env.DB,kind,row,result,time);
+ // The yes and the company's counts are read under the same lock as the send they admit.
+ const lock=crypto.randomUUID();let locked=!!row.principal.yes&&!!await acquireDecision(rt,lock);
+ if(row.principal.yes&&!locked){await settle({code:'decision_busy'});return true;}
+ const release=async()=>{if(locked){locked=false;await releaseDecision(rt,lock);}};
+ let result:CallResult;
+ try {
+  const audience=await messageAudience(env,kind,row).catch(()=>null);
+  const standing=await standingNow(rt,row.principal,standingScope(kind),row.project,row.channel,audience??[]);
+  if(await closeOldMessages(env.DB,kind,row,standing.revision,time))return true;
+  if(!audience||standing.state==='held'){await settle({code:standing.state==='held'?standing.code!:'destination_unavailable'});return true;}
+  if(standing.yes)result=await sendByYes(rt,lock,kind,row,standing,release);
+  else {
+   await release();
+   const request=standing.state==='each'?await requestFor(env.DB,kind,row,standing.revision,time):null;
+   if(request?.state==='open'){await settle({code:'approval_pending',until:request.until});return true;}
+   if(request?.state==='ended'){await settle({code:request.code});return true;}
+   result=await ask(itemOf(row));
+  }
+ } finally {await release();}
+ if(result.outcome==='pending')await settle({code:'approval_pending',until:Date.parse(result.approval!.expires_at)});
+ else if(result.outcome!=='done')await settle({code:result.code});
  return true;
+}
+/** The people or place one message goes to. A team's message keeps the members it was prepared for. */
+async function messageAudience(env:Environment,kind:MessageKind,row:{id:string;project:string;channel:string;destination:string}) {
+ const kept=kind==='alert-mail'?await keptRecipients(env,row):null;
+ return kept?.length?kept.map(member=>`member:${member.member}`):(await recipientsOf(env,row.project,row)).people.map(person=>person.key);
 }
 
 /** Every native write in the worker retains the same final authority fence and
@@ -90,21 +125,23 @@ function workerDatabase(db:D1Database,actor:AgentAuthority):D1Database {
 
 export function standingTools(env:Environment):ToolDefinition[] {
  return (['alert-mail','alert-webhook','followup','retention'] as Kind[]).map(kind=>({
-  name:`spool.workers.${kind.replaceAll('-','_')}`,title:{'alert-mail':'Send an alarm mail','alert-webhook':'Send an alarm to a webhook',followup:'Send a follow-up notice',retention:'Delete data past its retention time'}[kind],description:'Execute one retained native attempt under its original sponsor, consent and current company policy.',exposure:'invoke',
-  scope:kind.startsWith('alert-')?'spool:alerts':kind==='followup'?'spool:followups':'spool:retention',readOnly:false,
+  name:standingTool(kind),title:titles[kind],description:'Execute one retained native attempt under its original sponsor, consent and current company policy.',exposure:'invoke',
+  scope:standingScope(kind),readOnly:false,
   inputSchema:{type:'object',additionalProperties:false,required:['id','item'],properties:{id:{type:'string'},item:{type:'string'}}},outputSchema:{type:'object'},
-  ...(kind==='retention'?{}:{approvedByOperation:true as const}),
   classes:kind==='retention'?['live','destructive']:['live','external'],clauses:['BASE-AGENT-007','BASE-AGENT-011','BASE-AGENT-012'],
   async continuationItem(args){const row=await job(env,kind,String(args.id));if(!row)return null;
-   if(args.item!==(row.item??`${args.id}:${row.attempts+1}`))return null;
+   if(row.item===undefined?!attemptItem(row,args.item):args.item!==row.item)return null;
    return {id:String(args.item),operationId:row.principal.operationId};},
-  async classify(args){const row=await job(env,kind,String(args.id));if(!row)throw new ToolRefusal('not_found');return [{class:'live',facts:{measure:1,service:row.project}},kind==='retention'?{class:'destructive',facts:{measure:1}}:{class:'external',facts:{measure:1,counterparty:'known',provider:kind==='alert-webhook'?'configured webhook':'configured notification',step:'native standing notification'}}];},
+  async classify(args){const row=await job(env,kind,String(args.id));if(!row)throw new ToolRefusal('not_found');return kind==='retention'?[{class:'live',facts:{measure:1,service:row.project}},{class:'destructive',facts:{measure:1}}]:messageClasses(row.project,row.channel);},
   async summary(args){const row=await job(env,kind,String(args.id));
-   const mail=kind==='alert-mail'?await env.DB.prepare(`SELECT json_extract(j.message,'$.subject') subject,(SELECT group_concat(value,', ') FROM json_each(j.message,'$.to')) recipients FROM alert_mail_jobs j WHERE j.id=?`).bind(String(args.id)).first<{subject:string;recipients:string}>():null;
-   return {target:{id:String(args.id),name:mail?.subject??kind},items:[...mail?[`Send this alarm mail to ${mail.recipients}`]:[],`Native attempt ${args.item}`,`Project ${row?.project}`]};},
+   // A request opened before messages were described by name keeps the text its approver was shown.
+   if(!row||kind==='retention'||args.item===`${args.id}:${row.attempts+1}`)return {target:{id:String(args.id),name:kind},items:[`Native attempt ${args.item}`,`Project ${row?.project}`]};
+   return messageSummary(env,kind,row);},
   async target(args){const row=await job(env,kind,String(args.id));return row?{kind:kind==='retention'?'project':'delivery',id:String(args.id)}:null;},
   async run(args,ctx){
    const row=await job(env,kind,String(args.id));if(!row||row.principal.operationId!==ctx.operationId)throw new ToolRefusal('operation_mismatch');
+   // An answer that comes after the message was closed sends nothing, and says so.
+   if(kind!=='retention'&&row.state!=='queued')throw new ToolRefusal('message_closed');
    const path=kind.startsWith('alert-')?`alerting/rules/${encodeURIComponent(row.config_id)}`:kind==='followup'?'follow-up/alternate':'retention-policy';
    const request=new Request(new URL(`/api/projects/${encodeURIComponent(row.project)}/${path}`,env.AUTH_ORIGIN),{method:'PUT'});
    return withAgentAuthority(request,env,ctx,{id:crypto.randomUUID(),tool:`spool.workers.${kind.replaceAll('-','_')}`,project:row.project,target:String(args.id)},async()=>{
@@ -112,6 +149,7 @@ export function standingTools(env:Environment):ToolDefinition[] {
     const db=workerDatabase(env.DB,actor),workerEnv={...env,DB:db};active.add(db);
     const scope={actor:await auditActor(env.DB,{kind:'agent',authority:ctx.agent.id,owner:ctx.person.id,project:row.project}),action:kind==='retention'?'retention.scheduled' as const:'private.action' as const,subject:await auditSubject(env.DB,'project',row.project,row.project),projectLabel:await projectAuditLabel(env.DB,row.project)};
     try {await runAuditScope(scope,async()=>{
+     if(kind!=='retention')await readyMessage(db,kind,row,ctx.now());
      if(kind==='alert-mail'){const {dispatchMail}=await import('../alerts/mail');await dispatchMail(workerEnv,ctx.now(),[String(args.id)],{preparedBy:ctx.actor,approvers:ctx.approvers});}
      else if(kind==='alert-webhook'){const {webhookService}=await import('../alerts/webhook.server');await webhookService(workerEnv,row.project,ctx.now).dispatch(String(args.id));}
      else if(kind==='followup'){const {dispatchNotices}=await import('../follow-up/notices');await dispatchNotices(workerEnv,ctx.now(),[String(args.id)],{preparedBy:ctx.actor,approvers:ctx.approvers});}

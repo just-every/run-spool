@@ -46,10 +46,18 @@ export async function keptRecipients(env:AlertEnvironment,intent:Pick<Intent,'id
  const row=await s(env.DB,'SELECT recipients FROM alert_intent_recipients WHERE intent=? AND project=?',intent.id,intent.project).first<{recipients:string}>();
  return row?JSON.parse(row.recipients):null;
 }
+/** An agent's rule was approved for named people. Someone who joined the team later
+ * hears of alerts once a person says yes again; until then the others still do. */
+async function approvedRecipients(env:AlertEnvironment,intent:Intent,rows:Recipient[]) {
+ const yes=await s(env.DB,`SELECT json_extract(c.principal,'$.yes.audience') audience FROM spool_agent_custody c WHERE c.kind='alert' AND c.id=? AND c.project=? AND json_extract(c.principal,'$.revision')=?
+  AND NOT EXISTS(SELECT 1 FROM spool_agent_custody each WHERE each.kind='alert-each' AND each.id=c.project)`,intent.rule_id,intent.project,intent.rule_revision).first<{audience:string|null}>();
+ const named:string[]|null=yes?.audience?JSON.parse(yes.audience):null,approved=named?rows.filter(row=>named.includes(`member:${row.member}`)):[];
+ return approved.length?approved:rows;
+}
 export async function intentRecipients(env:AlertEnvironment,intent:Intent,d:TargetDestination,time:number){
  let rows=await keptRecipients(env,intent);
  if(rows===null){
-  const recipients=await resolveTarget(env,intent.project,d);
+  const recipients=await approvedRecipients(env,intent,await resolveTarget(env,intent.project,d));
   await s(env.DB,`INSERT INTO alert_intent_recipients SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM alert_intents i JOIN alert_rules r ON r.id=i.rule_id AND r.project=i.project AND r.revision=i.rule_revision AND r.enabled=1 WHERE i.id=? AND i.project=? AND i.destination=? AND i.state IN ('pending','blocked') AND i.code IS NOT 'retention_removed') AND NOT EXISTS(SELECT 1 FROM json_each(?) candidate WHERE NOT EXISTS(SELECT 1 FROM (${authorizedMembers}) eligible WHERE eligible.member=json_extract(candidate.value,'$.member') AND eligible.email=json_extract(candidate.value,'$.email'))) ON CONFLICT(intent) DO NOTHING`,intent.id,intent.project,JSON.stringify(recipients),time,intent.id,intent.project,d.id,JSON.stringify(recipients),intent.project).run();
   rows=await keptRecipients(env,intent);
  }

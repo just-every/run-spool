@@ -10,9 +10,9 @@ import { statement as s } from './types';
 import type { AlertEnvironment, Intent } from './types';
 
 export type Expansion = 'queued' | 'blocked' | null;
-// Resolving a member or team target's recipients takes up to six calls; the
+// Resolving a member or team target's recipients takes up to seven calls; the
 // batch and a rare identity-conflict follow-up take two more.
-const targetCalls = 6, commitCalls = 2;
+const targetCalls = 7, commitCalls = 2;
 
 export const blockReason = (error: unknown) => (error as Error).message === 'egress_unconfigured' ? 'egress_unconfigured' : 'configuration_or_authority';
 export const blockIntent = (db: D1Database, id: string, reason: string) =>
