@@ -21,6 +21,7 @@ Ask the people who triage what they rely on that nobody wrote down, such as whic
 4. Register the releases in use and upload their source maps.
 5. The owner makes one ingest key per project. Change the DSN in the next release of each app.
 6. While both products receive events, import a fresh capture with `--catchup` as often as you like. An event both received counts once.
+7. Set up every cron monitor and uptime check in Uptime, as below. Do this before Sentry stops receiving.
 
 To show the owner what will change before the apps switch, call [`spool.projects.dry_run`](AGENT-DOOR.md#dry-run-over-the-old-services-history). It replays the imported errors through this project's rules, sends nothing, and gives a page with every case. Connect the app key and switch on the alert rules first, or it reports that nobody would be told.
 
@@ -32,6 +33,17 @@ node scripts/sentry-privacy.mjs save --endpoint "$SPOOL" --session-env SPOOL_OWN
 
 `project-settings.json` is a list of Retrieve a Project responses, or `{"organization": …, "projects": […]}` when the organization has rules of its own. The draft sends nothing. Saving leaves a project alone when it already has rules here.
 
+## Scheduled jobs and uptime checks
+
+Sentry tells people when a scheduled job fails or does not run, and when an address stops answering. **Spool does neither.** Those monitors do not come across, and a job that never starts sends Spool nothing to notice. [Uptime](https://run-uptime.com/docs) watches both. Move each one before the switch:
+
+1. List them from Sentry: [Retrieve Monitors for an Organization](https://docs.sentry.io/api/crons/) gives each cron monitor's slug, schedule, time zone, margin and longest run. List the uptime checks in Sentry too.
+2. In Uptime, add a **Scheduled job (heartbeat)** for each job with the same schedule and time zone, and the margin as its grace period. Add a website check for each uptime check. Choose whom each one tells.
+3. Let the job report. The simplest way needs nothing from Spool: call Uptime's **Check-in URL** as the job's last successful step. To keep the job's Sentry SDK calls instead, [connect its slug in Spool](INTEGRATION-EGRESS.md#connect-cron-check-ins). Spool then passes each check-in on. That needs the integration egress service, takes up to 20 jobs a project, and cannot reach an Uptime that runs in the same Cloudflare account.
+4. Run each job once and see it arrive in Uptime. Then skip a run of one and see that somebody is told.
+
+A job that still sends check-ins here without a connection is counted under **Capture** receipts and listed in **Needs attention**. That shows a check-in arrived with nowhere to go. It never says that a run failed or was missed.
+
 ## What people will notice
 
 An error Sentry already held opens one issue here in the state people left it. It keeps its priority, stays archived or resolved, and sends no new-issue alert. The issue shows Sentry's total beside what Spool received, and links to the imported history, where copied notes stay. An agent reads that issue's ID in `imported_issue`. An archive that ends on a date or after more events ends here too. "Until it escalates" uses the busiest hour Sentry reported, because Sentry does not export its forecast. A resolved error counts as a regression only from a later release than the one it was fixed in. An error Spool cannot match is announced as new.
@@ -42,13 +54,14 @@ An error Sentry already held opens one issue here in the state people left it. I
 - Save the prepared privacy rules.
 - Make the ingest keys, and release the apps with the new DSN.
 - Tell people to sign in once. The Business import already added the eligible ones, without sending an invitation, but an issue can only be assigned to someone who has signed in. Who held it in Sentry stays visible on the issue.
+- Choose whom Uptime tells about scheduled jobs and checks.
 - Approve the alert rules, choose where they go and switch them on. They arrive disabled. Spool's own rule that emails the owner about new errors is on from the start.
 
 ## When Sentry can be switched off
 
-Apps already installed keep sending to the old address, and Spool cannot receive that traffic. Keep Sentry open until its projects have received nothing for as long as you support old versions. Then take a last capture, import it with `--catchup`, reconcile it and close the account.
+Apps already installed keep sending to the old address, and Spool cannot receive that traffic. Keep Sentry open until its projects have received nothing for as long as you support old versions, and until Uptime watches [every scheduled job and check](#scheduled-jobs-and-uptime-checks). Then take a last capture, import it with `--catchup`, reconcile it and close the account.
 
-Session replays, performance data, attachments, the issue activity log, ownership rules and saved searches do not come across. Keep a copy of anything you need from them.
+Cron monitors, uptime checks, session replays, performance data, attachments, the issue activity log, ownership rules and saved searches do not come across. Keep a copy of anything you need from them.
 
 ## Get the source
 

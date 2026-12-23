@@ -152,6 +152,11 @@ same way. Give `alertTimes` when you know them: a rule about how often an error
 happens sends when its window ends, which can be later than the old service did.
 An alert that the project's quiet hours hold counts as not sent.
 
+Spool does not watch checks or scheduled jobs, so a case with `kind: "check"`
+reads as nobody told. When its `id` or `title` is the monitor slug of a job
+whose check-ins this project [passes on to Uptime](CHECK-INS.md), it reads as
+not judged: Uptime watches that job's schedule and decides whom to tell.
+
 A Sentry export does not say when Sentry alerted. Work it out from its alert rules
 and each issue's first event, `set_regression` and `set_escalating`, and tell the owner
 that you did. Leave `alerts` out where you cannot. When Spool joins problems, `with`

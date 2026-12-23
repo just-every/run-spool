@@ -1,6 +1,6 @@
 # Cron check-ins routed to Uptime
 
-Scheduled-job and heartbeat monitoring is [Uptime](https://github.com/just-every/run-uptime)'s product. Spool accepts the check-ins that unmodified Sentry SDKs send (`Sentry.withMonitor`, `captureCheckIn`, Python `@monitor` and `capture_checkin`, `CaptureCheckIn` in Go and the other server SDKs) at your DSN and forwards each one to the Uptime heartbeat you connect. Spool does not evaluate schedules, margins or missed runs: Uptime does.
+Scheduled-job and heartbeat monitoring is [Uptime](https://github.com/just-every/run-uptime)'s product. Spool accepts the check-ins that unmodified Sentry SDKs send (`Sentry.withMonitor`, `captureCheckIn`, Python `@monitor` and `capture_checkin`, `CaptureCheckIn` in Go and the other server SDKs) at your DSN and forwards each one to the Uptime heartbeat you connect. Spool does not evaluate schedules, margins or missed runs: Uptime does. **Until a job is connected, or calls Uptime itself, nobody hears that it failed or did not run.**
 
 ## Connect a monitor
 
@@ -19,6 +19,8 @@ One POST per check-in, one attempt, a bounded wait (4 seconds by default; the Wo
 | `in_progress` | `<url>/start` |
 | `ok` | `<url>/success` |
 | `error` | `<url>/fail` (no exit code is invented) |
+
+Set the job's schedule and grace period in Uptime, and whom it tells. The egress service refuses addresses in its own Cloudflare account, so check-ins cannot reach an Uptime that runs there: have the job call Uptime's **Check-in URL** itself.
 
 The body is `{}` and the only header is `content-type`. Sentry's duration, monitor config (schedule, margin, runtime, timezone, thresholds), release, environment and check-in id have no receiving field in Uptime's heartbeat door, so they are not forwarded; Uptime measures duration from its own start and finish receipts. Receipts keep the order in which Spool receives the check-ins, so a job whose start and finish are sent back to back can arrive reordered when the SDK sends them concurrently.
 

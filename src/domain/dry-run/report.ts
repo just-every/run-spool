@@ -18,7 +18,7 @@ const iso = (time: number) => new Date(time).toISOString();
 const moment = (time: number) => iso(time).slice(0, 16).replace('T', ' ') + ' UTC';
 const minutes = (span: number) => n(Math.round(span / 60000), 'minute');
 const unseen: Record<string, string> = {
- check: 'Spool would not see this. It passes check-ins on to Uptime and raises no alert about them.',
+ check: 'Spool would tell nobody. It does not watch checks or scheduled jobs. Uptime does, once each one is set up there.',
  performance: 'Spool would not see this. It opens issues for errors, not for slow pages or requests.',
  unconnected: 'Spool would not see this. What recorded it does not send its errors to this project.',
  other: 'Spool would not see this. It opens issues for errors only.',
@@ -77,6 +77,7 @@ function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: M
  };
  const given = total(outcomes), done = { item, given, seen, issues, sent, missed: 0, row };
  if (item.kind === 'performance' && history.metricRules > 0) return Object.assign(done, { row: { ...row, new: 'Not judged. An alert rule here watches figures for the whole project, and a dry run does not run it.' } });
+ if (item.kind === 'check' && [item.ref, item.title].some(name => name && history.forwarded.includes(name.toLowerCase()))) return Object.assign(done, { row: { ...row, new: 'Not judged. Spool passes this job’s check-ins on to Uptime, which watches its schedule. Check there whom it tells.' } });
  if (item.kind !== 'error') return Object.assign(done, { row: { ...row, new: unseen[item.kind], better: 'old' as const } });
  if (!outcomes.length && repeated) return Object.assign(done, { given: repeated, row: { ...row, new: 'Nothing new. Its events have ids that came earlier in this history, and Spool keeps an id once.' } });
  if (!outcomes.length) return Object.assign(done, { row: { ...row, new: 'Not judged. None of its events were available to replay.' } });
@@ -183,7 +184,7 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
  const rank = ({ item, row, issues, sent }: Judged) => row.better === 'old' ? item.alerts ? sent.length ? 1 : 0 : 2 : row.better === null ? issues.length ? 3 : 4 : row.better === 'new' ? 5 : row.note || issues.length > 1 ? 6 : 7;
  judged.sort((a, b) => rank(a) - rank(b) || (b.item.alerts ?? 0) - (a.item.alerts ?? 0) || b.item.count - a.item.count);
 
- const comparable = judged.filter(({ item, given }) => item.kind !== 'error' || given);
+ const comparable = judged.filter(({ item, given, row }) => item.kind === 'error' ? given : row.better);
  const known = comparable.filter(({ item }) => item.alerts !== undefined);
  const seen = comparable.filter(row => row.seen.length), told = known.filter(row => row.sent.length), oldTold = known.filter(({ item }) => item.alerts);
  const silent = known.filter(({ item, row, sent }) => item.alerts && row.better === 'old' && !sent.length);
@@ -216,6 +217,7 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
   !history.rules && 'No alert rule is on in this project, so Spool would have told nobody.',
   history.unreachable.length > 0 && (history.unreachable.length === history.rules ? 'No alert rule here has a working place to send to, so Spool would have told nobody.'
    : `${n(history.unreachable.length, 'alert rule')} had no working place to send to, so ${history.unreachable.length === 1 ? 'it' : 'they'} told nobody.`),
+  judged.some(({ item, row }) => item.kind === 'check' && row.better) && 'Spool raises no alert when a check fails or a scheduled job does not run. Set each one up in Uptime, and whom it tells, before you switch.',
   history.receiving && `Spool was already receiving errors in this period. This replays the history from ${source}. It does not show what Spool really did.`,
   without > 0 && `${n(without, 'problem')} came without events, so Spool could not judge ${without === 1 ? 'it' : 'them'}.`,
   unknown > 0 && `${n(unknown, 'problem')} came without how often ${source} told someone, so ${unknown === 1 ? 'its' : 'their'} alerts are not compared.`,
@@ -234,7 +236,7 @@ export function buildReport(history: History, result: Rehearsed, now: number): R
  const verdicts = [ranked('old') && `${source} did better on ${ranked('old')}`, ranked('new') && `Spool did better on ${ranked('new')}`,
   ranked('same') && `${ranked('same')} came out the same`, ranked(null) && `${ranked(null)} cannot be ranked`].filter(Boolean).join(', ');
  const headline = !cases.length ? `${source} recorded no problems in this period, so there is nothing to compare.`
-  : !comparable.length ? `${source} recorded ${n(cases.length, 'problem')} in this period, but no events were available to replay.`
+  : !comparable.length ? `${source} recorded ${n(cases.length, 'problem')} in this period, but a replay could judge none of them.`
   : `Spool would have seen ${seen.length < comparable.length ? `${seen.length} of the ${comparable.length} problems` : comparable.length === 1 ? 'the one problem' : `all ${comparable.length} problems`} ${source} recorded`
    + (silent.length ? `, and told nobody about ${silent.length} that ${source} did alert on` : '') + `. ${verdicts}.`;
  return {

@@ -25,6 +25,8 @@ export type History = {
  destinations: Record<string, string>;
  /** How far apart two alerts about one moment can be: Spool answers for a window when it ends. */
  reach: number;
+ /** Jobs whose check-ins Spool passes on to Uptime, by monitor slug. */
+ forwarded: string[];
 };
 
 // One request holds this much, and one dry run finishes within its time.
@@ -133,7 +135,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
  const given = input.cases ?? [];
  if (!Array.isArray(given) || given.length > limits.cases) fail(`cases takes up to ${limits.cases}. Choose a shorter period`);
 
- const [held, status, enabled] = await db.batch([
+ const [held, status, enabled, routes] = await db.batch([
   s(db, `SELECT i.id,i.title,i.first_seen,json_extract(m.source,'$.shortId') short_id,
     CASE WHEN i.first_seen>=?2 AND i.last_seen<?3 THEN CAST(json_extract(m.source,'$.count') AS INTEGER) END recorded,
     (SELECT COUNT(*) FROM events e WHERE e.project=i.project AND e.issue=i.id AND e.historical=1 AND e.received>=?2 AND e.received<?3) events,
@@ -145,6 +147,7 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
     EXISTS(SELECT 1 FROM events WHERE project=?1 AND historical=0 AND received>=?2 AND received<?3) receiving`, project, from, to),
   s(db, `SELECT r.id,r.name,r.channel,r.destination,r.window_ms,r.threshold,json_extract(${configSql},'$.metric') metric,EXISTS(SELECT 1 FROM json_each(r.kinds) WHERE value='spike') spike
    FROM alert_rules r WHERE r.project=? AND r.enabled=1`, project),
+  s(db, 'SELECT slug FROM checkin_routes WHERE project=? AND enabled=1', project),
  ]);
  const imported = held.results as { id: string; title: string; first_seen: number; short_id: string | null; recorded: number | null; events: number; at: number | null }[];
  const cases: OldCase[] = [], events: Timed[] = [], names = new Set<string>(), matched = new Set<string>(), own = new Map<string, number>();
@@ -216,7 +219,8 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
  const rules = enabled.results as RuleAddress[], able = await Promise.all(rules.map(rule => reaches(env, project, rule)));
  return { source, from, to, cases, events, outside, imported: own.size, connected: !!state.connected, rules: rules.length, unreachable: rules.filter((_, index) => !able[index]).map(rule => rule.id), metricRules: state.metric_rules, receiving: !!state.receiving,
   keyLimits: !!state.key_limits, frequency: rules.filter((rule, index) => rule.spike && able[index]).map(({ name, metric, threshold, window_ms }) => ({ name: scrub(name), metric, threshold, windowMs: window_ms })),
-  destinations: Object.fromEntries(rules.flatMap((rule, index) => able[index] ? [[rule.id, able[index]!]] : [])), reach: Math.max(300000, ...rules.map(rule => rule.window_ms)) };
+  destinations: Object.fromEntries(rules.flatMap((rule, index) => able[index] ? [[rule.id, able[index]!]] : [])), reach: Math.max(300000, ...rules.map(rule => rule.window_ms)),
+  forwarded: env.INTEGRATION_EGRESS ? (routes.results as { slug: string }[]).map(row => row.slug.toLowerCase()) : [] };
 }
 
 /** Events and decisions in the order they happened, in portions small enough for one call. */
