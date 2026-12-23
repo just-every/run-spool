@@ -9,6 +9,22 @@ async function join(app,input){
  const confirmed=await app.request('/auth/confirm','POST',{token});assert.equal(confirmed.status,303);
  return {id:invited.id,cookie:confirmed.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ')};
 }
+// A rule for production hears of an issue staging already knew when it first reaches production, once.
+async function newInProduction(app,f,destination,capture){
+ const add=(name,filters)=>app.json(f.base+'/rules','POST',rule('mail',{name,destination,kinds:['new_issue'],config:{metric:'count',filters,tagKeys:[]}}));
+ const production=await add('New in production',{environment:'production'}),anywhere=await add('New anywhere',{});
+ const staged=async type=>{await capture(type,'staging');return (await app.json(`/api/projects/${f.project.id}/issues`)).find(i=>i.title.startsWith(type+':')).id};
+ const told=async issue=>{const rows=(await app.json(f.base+'/deliveries')).filter(d=>d.issue===issue);return [production,anywhere].map(r=>rows.filter(d=>d.rule_id===r.id).length)};
+ const issue=await staged('StagedFailure');assert.deepEqual(await told(issue),[0,1]);
+ await capture('StagedFailure');assert.deepEqual(await told(issue),[1,1],'its first production event is new to the production rule alone');
+ for(const environment of ['staging','production'])await capture('StagedFailure',environment);assert.deepEqual(await told(issue),[1,1],'and only the first');
+ // Synthetic past: only the expired issue and its staging event predate the cutoff.
+ const expired=await staged('ExpiredFailure'),past=Date.now()-86400000;
+ await app.db.batch([app.db.prepare('UPDATE events SET received=? WHERE issue=?').bind(past,expired),app.db.prepare('UPDATE issues SET first_seen=? WHERE id=?').bind(past,expired)]);
+ assert.equal((await app.json(`/api/projects/${f.project.id}/retention`,'POST',{cutoff:past+1000,apply:true})).events,1);
+ await capture('ExpiredFailure');assert.deepEqual(await told(expired),[0,1],'history retention removed never makes an issue new');
+ for(const r of [production,anywhere]){const saved=(await app.json(f.base+'/rules')).find(row=>row.id===r.id);await app.json(f.base+'/rules/'+r.id,'PUT',{...rule('mail',{name:saved.name,destination,kinds:['new_issue'],config:JSON.parse(saved.config)}),enabled:false,revision:r.revision});}
+}
 export async function issueRuleJourney(app){
  const f=await fixture(app,'target-service'),other=await fixture(app,'target-other');
  const org=await app.json('/api/organization');if(!org.organization)await app.json('/api/organization','POST',{id:'synthetic-spool-1',name:'Platform'});
@@ -27,8 +43,8 @@ export async function issueRuleJourney(app){
  const config={metric:'count',filters:{environment:'production',level:'error',levelMatch:'gte',tags:{route:{op:'contains',value:'/checkout%_'},handled:'no'}},tagKeys:['route','handled'],actionIntervalMinutes:30};
  const rules=[];for(const destination of destinations)rules.push(await app.json(f.base+'/rules','POST',rule('mail',{name:'Checkout failures '+rules.length,destination,kinds:['new_issue','regression'],config})));
  let sequence=10000;
- const capture=async(type,level='fatal',route='/checkout%_/pay')=>{
-  const response=await sentry(app,f.project,[['event',{event_id:(sequence++).toString(16).padStart(32,'0'),release:'r1',dist:'b1',environment:'production',level,tags:{route},exception:{values:[{type,value:'Checkout could not complete',mechanism:{type:'onerror',handled:false}}]}}]]);assert.equal(response.status,200);return response.json();
+ const capture=async(type,level='fatal',route='/checkout%_/pay',environment='production')=>{
+  const response=await sentry(app,f.project,[['event',{event_id:(sequence++).toString(16).padStart(32,'0'),release:'r1',dist:'b1',environment,level,tags:{route},exception:{values:[{type,value:'Checkout could not complete',mechanism:{type:'onerror',handled:false}}]}}]]);assert.equal(response.status,200);return response.json();
  };
  await capture('WarningOnly','warning');await capture('WrongRoute','fatal','/checkoutXX/pay');
  const first=await capture('PaymentFailure');
@@ -44,6 +60,7 @@ export async function issueRuleJourney(app){
  await capture('PaymentFailure');await app.tick();
  assert.equal((await app.json(f.base+'/deliveries')).filter(d=>rules.some(r=>r.id===d.rule_id)).length,3,'action interval prevents another notification for the same issue');
  await capture('InventoryFailure');await app.tick();assert.equal((await app.json(f.base+'/deliveries')).filter(d=>rules.some(r=>r.id===d.rule_id)).length,6,'a different issue has its own action interval');
+ await newInProduction(app,f,destinations[0],(type,environment)=>capture(type,'fatal','/checkout%_/pay',environment));
  const before=await Promise.all(initial.map(d=>app.json(f.base+'/deliveries/'+d.id)));
  const current=(await app.json('/api/organization')).members.find(m=>m.id===member.id);
  await app.json('/api/organization/members/'+member.id,'PUT',{version:current.version,role:'member',grants:[{project:other.project.id,role:'member'}]});

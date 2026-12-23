@@ -2923,7 +2923,7 @@
       "executable": false
     },
     "docs/ALERT-RULES.md": {
-      "sha256": "6072c8a3a27a0467be48445214632706dde6d5dc836aeb22f401171925d6460f",
+      "sha256": "189944208922aac5aee921d8c976f3c4721fecbc8dc8632fc3ffd13ac36315d4",
       "executable": false
     },
     "docs/ALERT-WEBHOOKS.md": {
@@ -6007,7 +6007,7 @@
       "executable": false
     },
     "src/domain/alerts/admission.ts": {
-      "sha256": "a66b4e8991e4c8fac656ddd715c8f9de957aff536bbdedf68c6b646fd71d4693",
+      "sha256": "c7f6db0b6092da6018eb9ead1ae95e58b16762e26a853f1e721f64a562bd15f6",
       "executable": false
     },
     "src/domain/alerts/archive-history.ts": {
@@ -12027,7 +12027,7 @@
       "executable": false
     },
     "tests/alerts-issue-rules.mjs": {
-      "sha256": "10c82d41be609b7a56e6a1f7e446be9c4867fa56cb6c1321e21e6db5649cd5e0",
+      "sha256": "ee857b69ba412b3a94f754c4cb15bd80ebebf39bf73f69bd1e660cb4624f7b1f",
       "executable": false
     },
     "tests/alerts-metric.mjs": {

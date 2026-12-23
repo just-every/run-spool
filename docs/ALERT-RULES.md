@@ -2,7 +2,7 @@
 
 The owner configures rules in Alerts → Rules. New issue, regression and reactivation rules route accepted transitions; a plain Resolve regresses on the next accepted event, in the same release or with no release. An ignored issue counts as reactivated when a person reopens it or its ignore condition ends: its next accepted event alerts once. Window rules evaluate complete aligned windows and retain fired and withheld decisions.
 
-Filters select environment, severity, a named release or no release, and exact values for owner-approved tag keys. The same filters run in preview and admission. Session percentage supports environment and release because sessions do not carry event severity or tags.
+Filters select environment, severity, a named release or no release, and exact values for owner-approved tag keys. The same filters run in preview and admission. A new issue rule that names an environment also hears of an open issue already seen elsewhere, once, with its first event there; rules without an environment are not told again. Only retained events can show that an issue is new to an environment, so one that retention has reached, or that an import already held, is not announced. Session percentage supports environment and release because sessions do not carry event severity or tags.
 
 A rule's count fires at or above its number, so a Sentry condition of “more than 10” imports as 11; a distinct-users rule fires above its number. A member alert target must be an active member with access to the project: members who are still only invited are refused with “Target has no authorized access to this project”.
 
