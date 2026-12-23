@@ -144,7 +144,11 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
         previous = saved
       }
     }
-    if (!validInput) return refuse('invalid_arguments')
+    if (!validInput) {
+      // Name what the caller can put right; both lists hold argument names only.
+      const missing = (tool.inputSchema.required ?? []).filter(field => !Object.hasOwn(declared, field)), unknown = row.ignored_arguments
+      return refuse('invalid_arguments', { ...(missing.length ? { missing } : {}), ...(unknown.length ? { unknown } : {}) })
+    }
     const cached = recovered?.result ?? (previous?.outcome ? await approvalReplay(rt, JSON.parse(previous.outcome)) : undefined)
     // Completed mutations retain their effect evidence after preparation is
     // consumed. Native classification must still admit the current sponsor.
