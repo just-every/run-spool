@@ -47,6 +47,8 @@ SPOOL_TAG=$(git ls-remote --refs --tags --sort=-version:refname https://github.c
 
 A first local start can take several minutes while rer installs dependencies and prepares Spool. `rer dev` prints progress every 20 seconds and shows how long it will wait.
 
+The first start downloads from `github.com` (Spool), `runeditrun.com` (the installer), `registry.npmjs.org` (packages), `nodejs.org` (Node) and `cdn.playwright.dev` (a headless browser that rer uses to check your sign-in link). On a network that filters downloads, have all five allowed first. If the last one is refused, `rer dev` ends with `Download failed`, even though it printed that Spool is running.
+
 The installer puts rer in `~/.local/bin` and leaves your shell profile unchanged. The commands below use its full path and work in a fresh terminal. To also use the shorter `rer` command in this terminal:
 
 ```sh
@@ -66,7 +68,7 @@ To clone a specific release, set `SPOOL_TAG` to the tag shown on the GitHub rele
 test -n "$SPOOL_TAG" && mkdir run-spool && git init -q run-spool && git -C run-spool remote add origin https://github.com/just-every/run-spool.git && git -C run-spool fetch --no-tags origin "refs/tags/${SPOOL_TAG}:refs/tags/${SPOOL_TAG}" && git -C run-spool checkout --quiet --detach "refs/tags/$SPOOL_TAG^{commit}"
 ```
 
-From that checkout, use `~/.local/bin/rer dev --host localhost` to start Spool. If you already have Node 22 or later, `npx -y @runeditrun/rer dev --host localhost` also works from the checkout. To restart later, use `cd run-spool && ~/.local/bin/rer dev --host localhost`.
+From that checkout, use `~/.local/bin/rer dev --host localhost` to start Spool. If you already have Node 22 or later, `npx -y @runeditrun/rer dev --host localhost` also works from the checkout and does not need `runeditrun.com`. That way creates no `~/.local/bin/rer`: write `npx -y @runeditrun/rer` wherever these pages say `~/.local/bin/rer`, or create it once with `npx -y @runeditrun/rer@latest cli install`. To restart later, use `cd run-spool && ~/.local/bin/rer dev --host localhost`.
 
 `~/.local/bin/rer dev` installs everything, prepares a local owner and prints a link that opens Spool signed in. First start uses `owner@run-spool.test` for the `run-spool` folder above, without asking for an email, even when input is piped. Another folder name produces `owner@<sanitized-folder-name>.test`; existing setup keeps its owner.
 
