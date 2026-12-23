@@ -104,7 +104,7 @@ async function nativeSentryAlertMapping(apply,client,json,request) {
  assert.deepEqual(omissions,expectedOmissions);
  assert.deepEqual(items.filter(row=>row.state==='disabled').map(row=>row.name),expectedOmissions.map(([name])=>name));
  assert.deepEqual(items.filter(row=>row.state==='waiting').map(row=>row.name),['Synthetic aliased crash-free rate']);
- assert.equal(items.length,10);
+ assert.equal(items.length,12);
  assert.equal(items.find(row=>row.name==='Synthetic issue owners').destinations[0].kind,'issue_owners');
 
  const rules=await json(run.root+'/alerting/rules');
@@ -115,7 +115,12 @@ async function nativeSentryAlertMapping(apply,client,json,request) {
  assert.deepEqual(JSON.parse(ruleByName('Synthetic reappeared issue').kinds),['reactivation']);
  const shared=config('Synthetic shared threshold destination');
  assert.deepEqual(shared.triggers.map(row=>row.alertThreshold),[4,2]);
- for(const [name,fallthrough] of [['Synthetic imported team','active_members'],['Synthetic shared threshold destination','no_one']]){
+ // An issue alert as Sentry's workflows API writes it today.
+ assert.deepEqual(JSON.parse(ruleByName('Synthetic workflow new or back').kinds),['new_issue','regression']);
+ assert.equal(config('Synthetic workflow new or back').filters.environment,'production');
+ const busy=ruleByName('Synthetic workflow busy issue');
+ assert.deepEqual([busy.kinds,busy.window_ms,busy.threshold],['["spike"]',3600000,101]);
+ for(const [name,fallthrough] of [['Synthetic imported team','active_members'],['Synthetic workflow new or back','no_one'],['Synthetic shared threshold destination','no_one']]){
   const row=ruleByName(name),target=destinations.find(destination=>destination.id===row.destination);
   assert.equal(row.enabled,1);
   assert.deepEqual([target.targetType,target.target,target.fallthrough],['team',team.name,fallthrough]);
@@ -137,7 +142,7 @@ async function nativeSentryAlertMapping(apply,client,json,request) {
    kinds:JSON.parse(rule.kinds),windowMs:rule.window_ms,threshold:rule.threshold,config:JSON.parse(rule.config),
   });
  }
- assert.equal(accepted.length,8);
+ assert.equal(accepted.length,10);
  assert.deepEqual(await json(run.root+'/alerting/deliveries'),[]);
 
  fixture.organization.slug='synthetic-negative-alert-mapping';

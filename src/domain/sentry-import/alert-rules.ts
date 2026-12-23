@@ -57,7 +57,7 @@ function destination(action: any, path: string, omit: OmitCondition): SourceDest
   if (service === 'email' || service === 'notifyemailaction') {
     const target = String(action.targetType ?? action.target_type ?? action.config?.targetType ?? '').toLowerCase();
     const kind = ['teams', 'team'].includes(target) ? 'team'
-      : ['user', 'member', 'users'].includes(target) ? 'member' : target === 'issueowners' ? 'issue_owners' : 'email';
+      : ['user', 'member', 'users'].includes(target) ? 'member' : ['issueowners', 'issue_owners'].includes(target) ? 'issue_owners' : 'email';
     const fallthrough = action.fallthroughType ?? action.fallthrough_type ?? action.data?.fallthroughType;
     if (fallthrough != null && fallthrough !== 'ActiveMembers' && fallthrough !== 'NoOne') {
       omit(path, 'Unsupported email fallthrough: ' + label(fallthrough, 'unknown'));
@@ -121,6 +121,29 @@ function issueRule(data: any, omit: OmitCondition): Settings | null {
   const config = ruleConfig({ metric, filters, tagKeys: Object.keys(filters.tags ?? {}), ...actionIntervalMinutes === undefined ? {} : { actionIntervalMinutes } });
   kinds = [...new Set(kinds)].sort();
   return kinds.length ? { kinds, config, windowMs, threshold } : null;
+}
+
+const workflowConditions: Record<string, string> = {
+  first_seen_event: 'FirstSeenEventCondition',
+  regression_event: 'RegressionEventCondition',
+  reappeared_event: 'ReappearedEventCondition',
+  event_frequency_count: 'EventFrequencyCondition',
+  event_unique_user_frequency_count: 'EventUniqueUserFrequencyCondition',
+};
+/** Sentry's workflows API writes an issue alert as triggers and filters, and
+ * keeps "seen more than N times" among the filters. Read as an issue rule. */
+function workflowIssueRule(data: any, omit: OmitCondition): { settings: Settings | null; frequency: boolean } | null {
+  const triggers = data.triggers?.conditions, groups = data.actionFilters;
+  if (!Array.isArray(triggers) || !Array.isArray(groups)) return null;
+  const filters = groups.length === 1 && Array.isArray(groups[0]?.conditions) ? groups[0].conditions : [];
+  const frequency = !triggers.length && filters.length === 1 && /^event_(unique_user_)?frequency_count$/.test(filters[0]?.type);
+  const source: any[] = frequency ? filters : triggers;
+  if (!source.length || !source.every(row => Object.hasOwn(workflowConditions, row?.type)) || !frequency && source.some(row => row.comparison !== true)) return null;
+  const conditions = source.map(row => ({ id: workflowConditions[row.type], value: row.comparison?.value, interval: row.comparison?.interval }));
+  const settings = issueRule({ conditions, filters: [], actions: [], environment: data.environment, frequency: data.config?.frequency,
+    actionMatch: ['any', 'any-short'].includes(data.triggers.logicType) ? 'any' : data.triggers.logicType },
+  (path, reason) => omit(frequency ? '/actionFilters/0' + path : '/triggers' + path, reason));
+  return { settings, frequency };
 }
 
 function metricRule(data: any, path: string, omit: OmitCondition, triggers: any[] = data.triggers): Settings | null {
@@ -215,12 +238,14 @@ export function mapAlert(kind: string, data: any, location: string, detector?: {
       const sources = d.dataSources;
       const query = Array.isArray(sources) && sources.length === 1 ? sources[0]?.queryObj?.snubaQuery : null;
       const conditions = d.conditionGroup?.conditions;
-      const workflowConditions = data.triggers?.conditions;
+      const triggers = data.triggers?.conditions;
       const workflowSupported = kind === 'detectors' ||
-        Array.isArray(workflowConditions) && workflowConditions.length === 1 && workflowConditions[0]?.type === 'detector_changed'
-        && [true, 'high', 2].includes(workflowConditions[0]?.conditionResult)
-        && [true, 'high', 2].includes(workflowConditions[0]?.comparison);
+        Array.isArray(triggers) && triggers.length === 1 && triggers[0]?.type === 'detector_changed'
+        && [true, 'high', 2].includes(triggers[0]?.conditionResult)
+        && [true, 'high', 2].includes(triggers[0]?.comparison);
+      const issueAlert = kind === 'workflows' && detector ? workflowIssueRule(data, omit) : null;
       if (kind === 'workflows' && !detector) omit('/detectorIds', 'Linked monitor is missing');
+      else if (issueAlert) settings = issueAlert.settings;
       else if (!workflowSupported) omit('/triggers', 'Unsupported workflow trigger');
       else if (!query || !Array.isArray(conditions) || conditions.length !== 1 || conditions[0]?.type !== 'event_frequency_count') {
         omit(detectorPath + '/conditionGroup', 'Unsupported monitor condition');
@@ -234,7 +259,7 @@ export function mapAlert(kind: string, data: any, location: string, detector?: {
         actions(data.triggers?.actions, '/triggers/actions');
         if (!Array.isArray(data.actionFilters)) omit('/actionFilters', 'Workflow actions could not be reviewed');
         else data.actionFilters.forEach((group: any, i: number) => {
-          if (!Array.isArray(group?.conditions) || group.conditions.length) omit('/actionFilters/' + i + '/conditions', 'Unsupported workflow delivery filter');
+          if (!Array.isArray(group?.conditions) || group.conditions.length && !issueAlert?.frequency) omit('/actionFilters/' + i + '/conditions', 'Unsupported workflow delivery filter');
           actions(group?.actions, '/actionFilters/' + i + '/actions');
         });
       } else omit('/id', 'Monitor has no linked alert workflow');

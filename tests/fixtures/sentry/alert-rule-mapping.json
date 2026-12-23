@@ -344,6 +344,95 @@
           ]
         }
       ]
+    },
+    {
+      "kind": "detectors",
+      "project": null,
+      "pages": [
+        {
+          "cursor": null,
+          "nextCursor": null,
+          "response": [
+            {
+              "id": "synthetic-error-monitor",
+              "name": "Error Monitor",
+              "type": "error",
+              "projectId": "synthetic-project-1",
+              "enabled": true,
+              "dataSources": [],
+              "conditionGroup": null,
+              "dateCreated": "2026-02-02T00:00:00Z"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "kind": "workflows",
+      "project": null,
+      "pages": [
+        {
+          "cursor": null,
+          "nextCursor": null,
+          "response": [
+            {
+              "id": "synthetic-workflow-new",
+              "name": "Synthetic workflow new or back",
+              "enabled": true,
+              "environment": "production",
+              "config": { "frequency": 30 },
+              "detectorIds": ["synthetic-error-monitor"],
+              "triggers": {
+                "id": "synthetic-triggers-1",
+                "logicType": "any-short",
+                "conditions": [
+                  { "id": "1", "type": "first_seen_event", "comparison": true, "conditionResult": true },
+                  { "id": "2", "type": "regression_event", "comparison": true, "conditionResult": true }
+                ],
+                "actions": []
+              },
+              "actionFilters": [
+                {
+                  "id": "synthetic-group-1",
+                  "logicType": "any-short",
+                  "conditions": [],
+                  "actions": [
+                    {
+                      "id": "synthetic-workflow-action-1",
+                      "type": "email",
+                      "integrationId": null,
+                      "data": {},
+                      "config": { "targetType": "team", "targetDisplay": null, "targetIdentifier": "synthetic-team-1" },
+                      "status": "active"
+                    }
+                  ]
+                }
+              ],
+              "dateCreated": "2026-02-02T00:00:00Z"
+            },
+            {
+              "id": "synthetic-workflow-count",
+              "name": "Synthetic workflow busy issue",
+              "enabled": true,
+              "environment": null,
+              "config": { "frequency": 60 },
+              "detectorIds": ["synthetic-error-monitor"],
+              "triggers": { "id": "synthetic-triggers-2", "logicType": "any-short", "conditions": [], "actions": [] },
+              "actionFilters": [
+                {
+                  "id": "synthetic-group-2",
+                  "logicType": "any-short",
+                  "conditions": [
+                    { "id": "3", "type": "event_frequency_count", "comparison": { "value": 100, "interval": "1h" }, "conditionResult": true }
+                  ],
+                  "actions": []
+                }
+              ],
+              "dateCreated": "2026-02-02T00:00:00Z"
+            }
+          ]
+        }
+      ]
     }
   ]
 }
