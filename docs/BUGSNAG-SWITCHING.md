@@ -102,6 +102,19 @@ Before publishing a minified build, register that exact release and upload its m
 
 Trigger a real exception in the deployed web build. Verify its project, version, stage, build and original path, line and column in Spool; a successful SDK flush alone does not prove admission. Record the first live event and the cutover time separately from imported history. Retain the previous deployment configuration for rollback until that evidence is reviewed.
 
+## Run both for a while, and go back if you must
+
+Let each new release report to both services until you trust Spool, and keep Bugsnag's mail on until people have received a real alert from Spool. Only releases that carry the Spool DSN report here. A fault that hits every version, such as a wrong setting on your server, therefore looks here like a fault of your newest release: compare with Bugsnag before you withdraw it.
+
+To go back to Bugsnag:
+
+1. Compare first. Bugsnag does not import events, so whatever only Spool received stays in Spool: errors past Bugsnag's daily limit, and errors sent while Bugsnag was down. Save what you want to keep, and set in Bugsnag what people decided in Spool meanwhile.
+2. Publish a release that reports to Bugsnag only, with its source map. A website is back with that release. An installed app is back when each user has updated, so some keep reporting to both for months.
+3. Turn off the project's alert rules in Spool in the same hour, or people are told twice.
+4. Keep the Spool project and its DSN while installed versions still use them. You can go back for as long as you keep Bugsnag; once its account is closed, nothing here restores it.
+
+From then on nothing catches what Bugsnag misses. To switch again later, publish with both reporters, turn the alert rules back on, take a new capture and import it with `--catchup`. That import updates the imported history. It does not change an issue that Spool has received live since: if somebody ignored, fixed or reopened that error in Bugsnag meanwhile, set the live issue yourself. An error Bugsnag reopened stays quiet here until you do.
+
 ## Mobile SDK and native symbol cutover
 
 Replace the mobile Bugsnag SDK with the corresponding unmodified Sentry SDK and set the Spool project DSN: [Apple setup](https://docs.sentry.io/platforms/apple/), [Android setup](https://docs.sentry.io/platforms/android/) or [React Native setup](https://docs.sentry.io/platforms/react-native/). Replace notify calls, startup hooks and handled-exception capture as required by that SDK. This is a migration recipe, not a claim that every native crash transport or mobile SDK has been qualified against Spool. Check the [current supported-language boundaries](SUPPORTED-LANGUAGES.md) and prove a real device event before treating a mobile switch as complete.
