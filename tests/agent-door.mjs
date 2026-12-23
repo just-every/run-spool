@@ -151,6 +151,12 @@ try{
  assert.equal((await app.json(`/api/projects/${project}/issues`))[0].state,'suppressed');
  assert.equal((await app.json('/agents/api/approvals/'+pending.id)).approval.state,'executed','The refreshed person wording retains the executed native state');
  await screens.capture('approval-executed','/agents/approvals/'+pending.id,'Approved and done');
+ // Approving an alarm rule approves its messages too; the request says so before the owner decides.
+ const askedRule=await app.call('spool.alerts.update',{project,id:rule.id,name:rule.name,enabled:true,channel:'mail',destination:destination.id,kinds:['new_issue'],windowMs:60000,threshold:2,revision:enabled.revision+1,idempotency_key:randomUUID()});
+ const ruleRequest=askedRule._meta?.['com.runeditrun/approval']??askedRule._meta?.['com.runeditrun/error']?.approval;assert.ok(ruleRequest?.id,JSON.stringify(askedRule));
+ const ruleApproval=(await app.json('/agents/api/approvals/'+ruleRequest.id)).approval;
+ assert.ok(ruleApproval.summary.items.some(item=>/sends these messages without asking again/.test(item)));
+ await app.json('/agents/api/approvals/'+ruleRequest.id+'/reject','POST',{revision:ruleApproval.revision,summary_sha256:ruleApproval.summary_sha256});
  await app.adopt(autonomousPolicy(),{paused:true});
  assert.equal(code(await app.call('spool.issues.update',{project,issue,state:'open',revision:packet.issue.revision+1,idempotency_key:randomUUID()})),'agents_paused');
  await screens.capture('agents-paused','/agents','paused');

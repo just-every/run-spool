@@ -517,7 +517,11 @@ native person, agent, consent, operation and configuration revision atomically.
 Later worker effects enter the same door through invoke-only tools. When a
 person approved the change that switched an alert rule or follow-up on, that
 approval also covers the messages it sends, as long as everyone the current
-policy names has approved it; retention work is still decided each time. They are
+policy names has approved it; retention work is still decided each time. Where
+the policy let the agent save the rule without a person, nobody has approved its
+messages: with **Ask first** for **Sending outside the company**, each one waits
+for its own approval and is never sent once that expires. Ask the owner to allow
+it before relying on such a rule, or to save the rule themselves. They are
 absent from MCP discovery and cannot be called by a client. Current native
 permissions, Pause, revocation, Business stop and configuration revision still
 fence the final effect. This does not declare the optional queued-lifecycle

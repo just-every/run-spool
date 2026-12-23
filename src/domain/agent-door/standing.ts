@@ -87,7 +87,7 @@ function workerDatabase(db:D1Database,actor:AgentAuthority):D1Database {
 
 export function standingTools(env:Environment):ToolDefinition[] {
  return (['alert-mail','alert-webhook','followup','retention'] as Kind[]).map(kind=>({
-  name:`spool.workers.${kind.replaceAll('-','_')}`,title:'Continue native standing work',description:'Execute one retained native attempt under its original sponsor, consent and current company policy.',exposure:'invoke',
+  name:`spool.workers.${kind.replaceAll('-','_')}`,title:{'alert-mail':'Send an alarm mail','alert-webhook':'Send an alarm to a webhook',followup:'Send a follow-up notice',retention:'Delete data past its retention time'}[kind],description:'Execute one retained native attempt under its original sponsor, consent and current company policy.',exposure:'invoke',
   scope:kind.startsWith('alert-')?'spool:alerts':kind==='followup'?'spool:followups':'spool:retention',readOnly:false,
   inputSchema:{type:'object',additionalProperties:false,required:['id','item'],properties:{id:{type:'string'},item:{type:'string'}}},outputSchema:{type:'object'},
   ...(kind==='retention'?{}:{approvedByOperation:true as const}),
@@ -96,7 +96,9 @@ export function standingTools(env:Environment):ToolDefinition[] {
    if(args.item!==(row.item??`${args.id}:${row.attempts+1}`))return null;
    return {id:String(args.item),operationId:row.principal.operationId};},
   async classify(args){const row=await job(env,kind,String(args.id));if(!row)throw new ToolRefusal('not_found');return [{class:'live',facts:{measure:1,service:row.project}},kind==='retention'?{class:'destructive',facts:{measure:1}}:{class:'external',facts:{measure:1,counterparty:'known',provider:kind==='alert-webhook'?'configured webhook':'configured notification',step:'native standing notification'}}];},
-  async summary(args){const row=await job(env,kind,String(args.id));return {target:{id:String(args.id),name:kind},items:[`Native attempt ${args.item}`,`Project ${row?.project}`]};},
+  async summary(args){const row=await job(env,kind,String(args.id));
+   const mail=kind==='alert-mail'?await env.DB.prepare(`SELECT json_extract(j.message,'$.subject') subject,(SELECT group_concat(value,', ') FROM json_each(j.message,'$.to')) recipients FROM alert_mail_jobs j WHERE j.id=?`).bind(String(args.id)).first<{subject:string;recipients:string}>():null;
+   return {target:{id:String(args.id),name:mail?.subject??kind},items:[...mail?[`Send this alarm mail to ${mail.recipients}`]:[],`Native attempt ${args.item}`,`Project ${row?.project}`]};},
   async target(args){const row=await job(env,kind,String(args.id));return row?{kind:kind==='retention'?'project':'delivery',id:String(args.id)}:null;},
   async run(args,ctx){
    const row=await job(env,kind,String(args.id));if(!row||row.principal.operationId!==ctx.operationId)throw new ToolRefusal('operation_mismatch');
