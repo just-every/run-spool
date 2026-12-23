@@ -69,7 +69,7 @@ async function finish(app,action,fixture,body,state,options) {
 
 export async function delegatedMove({before=false, browser=false}={}) {
  const capture=JSON.parse(await readFile(new URL('../fixtures/sentry/lantern-api-capture.json',import.meta.url),'utf8'));
- const {bundle}=exportCapture(capture);
+ const {bundle}=exportCapture(withSecondKey(capture));
  const fixture={namespace:'sentry-org:'+bundle.organization.slug,name:'sentry-organization.json',bytes:Buffer.from(JSON.stringify(bundle))};
  const app=await agentRuntime({
   WORKSPACE_NAME:'Lantern Atlas',FIRST_PROJECT_ID:'local-portal',FIRST_PROJECT_NAME:'Lantern Portal',
@@ -173,6 +173,14 @@ export async function delegatedMove({before=false, browser=false}={}) {
   console.log(JSON.stringify({phase:'after',preview:Math.round(previewed-started),apply:Math.round(applied-previewed),
    rosterReplayUndo:Math.round(moved-started),directCsvRoundTrip:csvTime,roster:preview.roster,moveMail:0,signInRecorderMessages:app.relay.length}));
  }finally{await app.stop();}
+}
+
+/** Sentry names a client key by its public key, and a project can have several. */
+function withSecondKey(capture) {
+ const page=capture.collections.find(row=>row.kind==='keys').responses[0],keys=JSON.parse(page.body),sample=keys[0];
+ const publicKey=name=>digest(name).slice(0,32);
+ page.body=JSON.stringify(['Default','Second site'].map(name=>({...sample,id:publicKey(name),public:publicKey(name),name})));
+ return capture;
 }
 
 async function refusesEditedUndo(app) {

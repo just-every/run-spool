@@ -76,6 +76,11 @@ export function exportCapture(capture, {projectIds, listProjects = false} = {}) 
    totalBytes+=Buffer.byteLength(page.body);if(totalBytes>MAX_CAPTURE_BYTES)fail('capture_byte_limit');
    let response;try{response=selecting ? parseJson(page.body,{artifact:'capture'}) : JSON.parse(page.body)}catch{fail('invalid_json')}
    if(collection.kind==='events')prepareSentryScrubNotes(response?._meta);
+   // Sentry names a client key by its public key, which is removed below. A
+   // digest keeps two keys of a project apart, and the same in a later capture.
+   if(collection.kind==='keys'&&Array.isArray(response))for(const key of response){
+    if(typeof key?.id==='string'&&key.id===key.public)key.id='key-'+digest(key.id).slice(0,32);
+   }
    const clean=removeCredentials(response);
    if(collection.kind==='events' && clean.value && Object.hasOwn(clean.value,'_meta')){
      delete clean.value._meta;
