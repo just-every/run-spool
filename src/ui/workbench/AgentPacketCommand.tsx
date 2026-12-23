@@ -6,16 +6,12 @@ export function shellQuote(value: string) {
   return `'${value.replaceAll("'", `'"'"'`)}'`;
 }
 
-export function useAgentSetup() {
-  const [runtime, setRuntime] = useState<{ node: string; cli: string } | null>(null);
-  const [loading, setLoading] = useState(true);
+/** Whether the owner's agent policy is saved; null until known. */
+function useAgentPolicy() {
   const [policy, setPolicy] = useState<boolean | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     const options = { credentials: 'same-origin' as const, signal: controller.signal };
-    void fetch('/api/agent-runtime', options).then(async response => {
-      if (response.ok) setRuntime(await response.json());
-    }).catch(() => {}).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     const refreshPolicy = () => {
       void fetch('/agents/api/state', options).then(async response => {
         if (response.ok) setPolicy(((await response.json()) as { policy: { complete: boolean } }).policy.complete === true);
@@ -27,7 +23,31 @@ export function useAgentSetup() {
     document.addEventListener('visibilitychange', visible);
     return () => { controller.abort(); window.removeEventListener('focus', refreshPolicy); document.removeEventListener('visibilitychange', visible); };
   }, []);
+  return policy;
+}
+
+export function useAgentSetup() {
+  const [runtime, setRuntime] = useState<{ node: string; cli: string } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const policy = useAgentPolicy();
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch('/api/agent-runtime', { credentials: 'same-origin', signal: controller.signal }).then(async response => {
+      if (response.ok) setRuntime(await response.json());
+    }).catch(() => {}).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, []);
   return { runtime, loading, policy };
+}
+
+/** Settings asks the owner for a policy only while none is saved; company setup may already have saved one. */
+export function OwnerAgentPolicy() {
+  const policy = useAgentPolicy();
+  return policy === true
+    ? <p>Your agent policy is saved, so a new agent key works at once. <a className="inline-link" href="/agents">Review the agent policy</a>.</p>
+    : policy === false
+      ? <p>Before an agent key works, you must <a className="inline-link" href="/agents">save the agent policy</a> by answering all six questions and choosing Yes or No for paid AI. Choose No to save in the form, or set spending caps in the policy document to allow paid AI.</p>
+      : <p>An agent key works once the <a className="inline-link" href="/agents">agent policy</a> is saved.</p>;
 }
 
 type Setup = ReturnType<typeof useAgentSetup>;

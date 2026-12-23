@@ -4,7 +4,7 @@ A coding agent, such as Claude Code or Codex, can read Spool's evidence directly
 
 ## Create a key
 
-1. **Save the policy.** Open `/agents` on the installation as the owner. Answer all six policy questions and choose **No** or **Yes** for paid AI. Choose **No** to save in the form, or set spending caps in the policy document to allow paid AI.
+1. **Save the policy, if none is saved.** [Company setup from answers](install.md#set-up-a-company-from-answers) saves one for you; **Settings → Projects & keys** says whether yours is saved. Otherwise open `/agents` on the installation as the owner. Answer all six policy questions and choose **No** or **Yes** for paid AI. Choose **No** to save in the form, or set spending caps in the policy document to allow paid AI.
 2. **Create the key.** Open **Settings → Projects & keys** and choose **Create agent key**.
 3. **Save the key.** Select **Copy agent key** while Spool shows it. Select **Copy paste-in prompt** to copy the instructions for your agent.
 
