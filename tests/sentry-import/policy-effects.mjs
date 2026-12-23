@@ -282,7 +282,9 @@ export async function policyEffects() {
     await refusesNewDependencyDuringUndo(app);
 
     await app.json(business, 'POST', { enabled: false });
-    await refused(await detailed.post('status', reverse), 403, 'grant_revoked_or_expired');
+    // The owner's off stops new imports; how far one came and its undo stay readable.
+    await refused(await detailed.post('plan', { uploadId: crypto.randomUUID() }), 403, 'imports_closed');
+    assert.equal((await detailed.post('status', reverse)).status, 200);
     const ownerHistory = (await app.json(business)).history.find(row => row.planId === mixed.planId);
     assert.deepEqual([ownerHistory.jobId, ownerHistory.fingerprint, ownerHistory.state], [undone.job.id, mixed.fingerprint, 'undone']);
     assert.equal(app.relay.length, 0);

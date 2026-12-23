@@ -14,6 +14,7 @@ import { finishOwnerRead, readOwnerInventory, readOwnerPlan } from './owner-read
 import { approveImportedRules } from './alert-approval';
 import { importReadReasons } from './read-reasons';
 import { doorRefusal } from './door-refusal';
+import { importState } from '../../modules/owner-claim/import-switch.mjs';
 
 const routes = new Hono<{Bindings:ManagedBindings;Variables:{owner:OwnerSession}}>();
 routes.onError((error,c)=>{
@@ -51,7 +52,9 @@ async function settings(env:ManagedBindings, session:OwnerSession,page:ReturnTyp
  let claim;
  try { claim=ownerClaimConfig(env); } catch { claim=null; }
  if (claim) await openDoorAtBusinessApproval(env,key);
- const row=await env.DB.prepare('SELECT enabled FROM ik_door_settings WHERE installation_id=?').bind(key).first<{enabled:number}>();
+ // With a Business link the switch on Agents answers; without one, this page's own saved choice does.
+ const linked=await importState(env.DB,{key,setting:env.RER_IMPORT_DOOR});
+ const enabled=linked?linked==='open'||linked==='paused':(await env.DB.prepare('SELECT enabled FROM ik_door_settings WHERE installation_id=?').bind(key).first<number>('enabled'))===1;
  const revoked=(await env.DB.prepare('SELECT kid FROM ik_door_revoked_keys WHERE installation_id=?').bind(key).all<{kid:string}>()).results.map(row=>row.kid);
  const historyPageSize=page.negotiated?2:legacyPageSize;
  const history = await readImportDoorHistory(env.DB,key,ownerImportPredicate(session),{limit:historyPageSize+1,after:page.after});
@@ -68,7 +71,7 @@ async function settings(env:ManagedBindings, session:OwnerSession,page:ReturnTyp
   enriched.push({...entry,...await readOwnerPlan(read,entry.planId,read.options.indexedLineage?undefined:inventory)});
  }
  await finishOwnerRead(admission);
- return {configured:!!claim,enabled:row?.enabled===1,
+ return {configured:!!claim,enabled,
   routeState:{projectRequired:false}, reasonLabels:importReadReasons,
   keys:[...new Set([...Object.keys(claim?.publicKeys??{}),...revoked])].map(kid=>({kid,revoked:revoked.includes(kid),
    name:null,nameReasonCode:'key_metadata_not_provided',createdAt:null,createdAtReasonCode:'key_metadata_not_provided'})),

@@ -77,8 +77,8 @@ export async function delegatedMove({before=false, browser=false}={}) {
   MAIL_RELAY_URL:'https://relay.example.test/api/managed-mail/send',MAIL_RECIPIENTS:'any',
  }, undefined, {mailProvider:'rer'});
  try {
-  if (!before) assert.equal((await app.json('/api/imports/business')).enabled,false);
-  await app.adopt(undefined,{exp:Math.floor(Date.now()/1000)+1800});
+  if (!before) assert.equal((await app.json('/api/imports/business')).enabled,true,'the link to the Business opens imports');
+  await app.adopt(undefined,{exp:Math.floor(Date.now()/1000)+870});
   assert.equal((await app.json('/api/imports/business')).enabled,true);
   const original=await snapshot(app,before);
   if(before){
@@ -174,7 +174,11 @@ export async function delegatedMove({before=false, browser=false}={}) {
   await app.json('/api/imports/business','POST',{enabled:false});
   await app.adopt();
   assert.equal((await app.json('/api/imports/business')).enabled,false);
-  assert.equal((await post(app,'status',fixture,{planId:body.planId})).status,403);
+  assert.equal((await post(app,'status',fixture,{planId:body.planId})).status,200,'the owner’s off still shows how far an import came');
+  const bring=async()=>{const answer=await post(app,'plan',fixture,{uploadId:randomUUID()});return [answer.status,answer.json.error];};
+  assert.deepEqual(await bring(),[403,'imports_closed'],'the owner turned imports off');
+  await app.json('/api/imports/business','POST',{enabled:true});
+  assert.deepEqual(await bring(),[404,'upload_not_found'],'and on again');
   console.log(JSON.stringify({phase:'after',preview:Math.round(previewed-started),apply:Math.round(applied-previewed),
    rosterReplayUndo:Math.round(moved-started),directCsvRoundTrip:csvTime,roster:preview.roster,moveMail:0,signInRecorderMessages:app.relay.length}));
  }finally{await app.stop();}

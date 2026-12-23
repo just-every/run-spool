@@ -15,6 +15,8 @@ export type Bindings = {
  GITHUB_CONNECTION?: string;
  // Deployment-owned Sentry account binding and read token for verified historical imports.
  SPOOL_SENTRY_READ_SOURCE?: string; SPOOL_SENTRY_READ_TOKEN?: string;
+ // `off` closes imports from the linked Business and its agents, whatever the owner chose.
+ RER_IMPORT_DOOR?: string;
  RER_BUSINESS_TRUST?: string; RER_OWNER_CLAIM_ISSUER?: string; RER_OWNER_CLAIM_INSTALLATION_ID?: string; RER_OWNER_CLAIM_APP_ORIGIN?: string; RER_OWNER_CLAIM_PUBLIC_KEYS?: string;
  RER_AGENT_INSTALLER_KEYS?: string; SPOOL_INSTALLER_PROJECT_ID?: string;
  RER_DEPLOY_SOURCE?: string; RER_DEPLOY_FINGERPRINT?: string; RER_DEPLOY_VERSION?: string; RER_VERSION?: { id: string };

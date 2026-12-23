@@ -1,5 +1,6 @@
 import type { Sent } from './standing-page'
 import { policySeed, type AuditRow } from '../../modules/agent-door/audit.ts'
+import { importSection } from '../../modules/agent-door/import-switch.ts'
 import { OWN_KEYS_PAGE } from '../../modules/agent-door/own-keys.ts'
 import { openFromBusiness } from '../../modules/agent-door/page-frame.ts'
 import { asksForOpen } from '../../modules/agent-door/person-proof.ts'
@@ -117,7 +118,7 @@ async function dashboard(rt: Runtime, request: Request, person: Person, sending?
     content += `<p><a href="/agents?${escape(next.toString())}">Earlier reviews</a></p>`
   }
   if (!rules.urgent) content += rules.html
-  if (role === 'owner') content += ownAgent
+  if (role === 'owner') content += await importSection(rt) + ownAgent
   if (recent) content += activity(rt, recent.results.map(record => JSON.parse(record.row) as AuditRow), url, agents?.results ?? [], [...new Set([...declaredClasses(rt), ...(state.document?.rules.flatMap(rule => rule.class === '*' ? [] : [rule.class]) ?? [])])])
   if (counts) content += countTable(counts.results, weekStart)
   if (complete) content += policy
