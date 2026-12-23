@@ -100,6 +100,8 @@ Carry the existing app version into an explicit Sentry `release`, the Bugsnag re
 
 Before publishing a minified build, register that exact release and upload its matching JavaScript maps with a Spool project deploy key using [Spool's source-map CLI or Vite plugin](SENTRY-SWITCHING.md#register-upload-then-change-the-dsn). Replace the Bugsnag map-upload step with this upload; do not reuse the Bugsnag token. Keep deploy grants in CI secrets and use the documented environment-variable-name option. Keep browser origins exact and preserve the same release, build and debug identity in uploaded maps and captured events. Do not mix map injectors on one bundle.
 
+Bugsnag groups by the original source once it holds the map. Spool groups a minified event by the function names in the bundle, which can change with every build: an error that starts after the move can open one issue, and send one new-issue alert, per release that has it. The map still shows the original place on each. Where that matters, set a stable `fingerprint` in the SDK's `beforeSend`, or add a project fingerprint rule.
+
 Trigger a real exception in the deployed web build. Verify its project, version, stage, build and original path, line and column in Spool; a successful SDK flush alone does not prove admission. Record the first live event and the cutover time separately from imported history. Retain the previous deployment configuration for rollback until that evidence is reviewed.
 
 ## Run both for a while, and go back if you must
