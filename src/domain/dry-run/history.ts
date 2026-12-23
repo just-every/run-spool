@@ -157,13 +157,15 @@ export async function readHistory(env: AlertEnvironment, project: string, input:
   let sampled: number | undefined;
   for (const [position, event] of (row.events ?? []).entries()) {
    const place = `${name}.events[${position}]`;
-   fields(event, ['at', 'times', 'until', 'people', 'sampleRate', 'type', 'message', 'frames', 'platform', 'level', 'release', 'environment', 'user', 'page', 'userAgent']);
+   fields(event, ['id', 'at','times', 'until', 'people', 'sampleRate', 'type', 'message', 'frames', 'platform', 'level', 'release', 'environment', 'user', 'page', 'userAgent']);
    const time = instant(event.at, `${place}.at`), people = event.people === undefined ? 0 : count(event.people, `${place}.people`), sampleRate = event.sampleRate;
    if (sampleRate !== undefined && !(typeof sampleRate === 'number' && sampleRate > 0 && sampleRate <= 1)) fail(`${place}.sampleRate needs a share above 0 and up to 1`);
+   const own = optional(event.id, `${place}.id`);
+   if (own && event.times !== undefined) fail(`${place}.id is one event's own id, so it cannot go with times`);
    if (sampleRate < 1) sampled = Math.min(sampled ?? 1, sampleRate);
    for (const { at, more, turn } of repeats(event, place, time)) {
     if (at < from || at >= to) { outside += 1 + more; continue; }
-    const raw = await wireEvent(event, place, at, JSON.stringify([project, id, position, ...turn ? [turn] : []]));
+    const raw = await wireEvent(event, place, at, JSON.stringify(own ? [project, own] : [project, id, position, ...turn ? [turn] : []]));
     // Only how many people there were matters, so they are numbered.
     sent.push({ item: cases.length, at, more, sampleRate, raw: people ? { ...raw, user: { id: `${place} person ${turn % people}` } } : raw });
    }

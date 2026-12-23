@@ -5879,7 +5879,7 @@
       "executable": false
     },
     "src/domain/agent-door/catalogue.mjs": {
-      "sha256": "a63117e3b08ea69747ec3e320b06110e558c690012362b0472fc1e038fa7a3e6",
+      "sha256": "72011056ca85007146127d6bd0f0bdaf933460413bf2d3f147a79b963edb0c20",
       "executable": false
     },
     "src/domain/agent-door/context.ts": {
@@ -6483,7 +6483,7 @@
       "executable": false
     },
     "src/domain/dry-run/history.ts": {
-      "sha256": "ad743eb381900c721d7bf3820134432e138e23dd3cbe021f928ee744ce4641d9",
+      "sha256": "71ec35f2fb70403df2528408a53b208032f575586231465715ccb9976673d21a",
       "executable": false
     },
     "src/domain/dry-run/rehearsal.ts": {
@@ -6491,7 +6491,7 @@
       "executable": false
     },
     "src/domain/dry-run/report.ts": {
-      "sha256": "501a0f276c33886d204b81bc36b8495fe03707927fca0290e18ca06e491b75aa",
+      "sha256": "f5d44bca4e3717c52331923dd8a58a84958d7f945c2a882d0718506f6306a1dd",
       "executable": false
     },
     "src/domain/dry-run/routes.ts": {

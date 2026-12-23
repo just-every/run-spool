@@ -60,8 +60,10 @@ function fullest(events: Outcome[], span: number) {
  return most;
 }
 
-function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: Map<string, Set<number>>, crowded: Set<number>, index: number, history: History): Judged {
+function judge(item: OldCase, replayed: Outcome[], result: Rehearsed, members: Map<string, Set<number>>, crowded: Set<number>, index: number, history: History): Judged {
  const { cases, source } = history;
+ // An event id Spool already holds is the same event again, so nothing was lost.
+ const again = ({ outcome }: Outcome) => outcome === 'duplicate' || outcome === 'conflict', repeated = total(replayed.filter(again)), outcomes = replayed.filter(event => !again(event));
  const seen = outcomes.filter(event => event.outcome === 'accepted'), issues = [...new Set(seen.map(event => event.issue!))];
  // An issue alert names the event that caused it. A frequency alert covers the events in its window.
  const raised = result.alerts.filter(alert => alert.event ? seen.some(event => event.event === alert.event)
@@ -75,6 +77,7 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  const given = total(outcomes), done = { item, given, seen, issues, sent, missed: 0, row };
  if (item.kind === 'performance' && history.metricRules > 0) return Object.assign(done, { row: { ...row, new: 'Not judged. An alert rule here watches figures for the whole project, and a dry run does not run it.' } });
  if (item.kind !== 'error') return Object.assign(done, { row: { ...row, new: unseen[item.kind], better: 'old' as const } });
+ if (!outcomes.length && repeated) return Object.assign(done, { given: repeated, row: { ...row, new: 'Nothing new. Its events have ids that came earlier in this history, and Spool keeps an id once.' } });
  if (!outcomes.length) return Object.assign(done, { row: { ...row, new: 'Not judged. None of its events were available to replay.' } });
  if (!seen.length) {
   const filters = outcomes.every(event => event.outcome === 'filtered') && [...new Set(outcomes.flatMap(event => event.reason!.split(' ') as FilterId[]))];
@@ -99,7 +102,7 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  const late = Math.max(0, ...matched?.flatMap(({ at, alert }) => alert ? [alert.at - at] : []) ?? []), waits = sent.some(alert => alert.start !== null);
  const first = seen.reduce((a, b) => b.at < a.at ? b : a), later = seen.find(event => event.environment !== first.environment || event.level !== first.level);
  // A rule about how often needs every event and its time. A few of them prove only that it could have gone off.
- const partial = item.count > given, possible = waits ? [] : history.frequency.filter(({ metric, threshold }) => metric === 'count' ? item.count / (item.sampled ?? 1) >= threshold : metric !== 'users' || item.count > threshold);
+ const partial = item.count - repeated > given, possible = waits ? [] : history.frequency.filter(({ metric, threshold }) => metric === 'count' ? item.count / (item.sampled ?? 1) >= threshold : metric !== 'users' || item.count > threshold);
  const untold = partial ? possible : item.sampled ? possible.filter(({ metric }) => metric === 'count') : [];
  const straddled = partial || waits ? undefined : history.frequency.find(({ metric, threshold, windowMs }) => metric === 'count' && fullest(seen, windowMs) >= threshold);
  const besideFlood = !partial && !lost.length && seen.some(event => crowded.has(minuteOf(event.at)));
@@ -124,6 +127,7 @@ function judge(item: OldCase, outcomes: Outcome[], result: Rehearsed, members: M
  if (!sent.length && !held.length && !shared.length && issues.length === 1 && later) notes.push(`Spool decides once whether an issue is new, at its first event (${first.environment}, ${first.level}). The later ones (${later.environment}, ${later.level}) told nobody.`);
  if (!sent.length && earlier && shared.length) notes.push(`Spool had already told someone about that issue at ${moment(earlier.at)}.`);
  if (lost.length) notes.push(`${total(lost).toLocaleString('en')} of ${n(given, 'event')} not kept${refusal(lost[0].reason) ? `: ${refusal(lost[0].reason)}` : ''}.`);
+ if (repeated) notes.push(`${n(repeated, 'event')} came with an id that was here already. Spool keeps an id once.`);
  if (straddled) notes.push(`Spool counts in fixed windows of ${minutes(straddled.windowMs)}. These events fell across two of them, so neither reached ${limit(straddled)}.`);
  if (item.sampled) notes.push(`The app sent about ${Math.round(item.sampled * 100)}% of its events, so this happened about ${Math.round(item.count / item.sampled).toLocaleString('en')} times. A limit in Spool counts only the events it receives.`);
  if (partial) notes.push(`Judged on ${n(given, 'event')} of ${item.count.toLocaleString('en')}.`);
