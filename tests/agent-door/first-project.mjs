@@ -160,6 +160,23 @@ async function sentryDsnFromList(app,project,key,done) {
  const rows=(await app.json(`/api/projects/${project}/issues`)).filter(row=>row.title.startsWith('KeyError'));
  assert.deepEqual(rows.map(row=>row.count),[2],'The next release folder is the same error');
  assert.match(rows[0].short_id,/^CEDAR-KIOSK-/,'A project created by an agent is named in its short IDs');
+ return {issue:rows[0].id,again:()=>send({event_id:randomUUID().replaceAll('-',''),release:'kiosk-sentry-2',exception:later})};
+}
+
+// The owner decides whether a noisy error is silenced. It keeps arriving while the request waits.
+async function silenceWhileItRepeats(app,project,{issue,again},{call,done,refusal}) {
+ const tool='spool.issues.update',read=async()=>done(await app.call('spool.issues.read',{project,issue}));
+ await app.adopt({...autonomousPolicy(),rules:[{id:'company',class:'*',do:'autonomous'},{id:'live',class:'live',do:'approval',approver:['sponsor'],wait:'P1D'}]});
+ const approve=async answer=>{const {approval}=await app.json('/agents/api/approvals/'+(answer._meta?.['com.runeditrun/approval']??refusal(answer).approval).id);
+  return (await app.json(`/agents/api/approvals/${approval.id}/approve`,'POST',{revision:approval.revision,summary_sha256:approval.summary_sha256})).approval;};
+ const current=await read(),change={project,issue,state:'suppressed'};
+ assert.equal(refusal(await call(tool,change)).code,'invalid_arguments','A change names what it was decided on');
+ const byRevision=await call(tool,{...change,revision:current.revision}),byVersion=await call(tool,{...change,version:current.priority_version});
+ assert.equal((await again()).status,200);
+ assert.equal((await approve(byRevision)).code,'revision_conflict');
+ assert.equal((await approve(byVersion)).state,'executed');assert.equal((await read()).state,'suppressed');
+ assert.equal(refusal(await call(tool,{...change,state:'acknowledged',version:current.priority_version})).code,'revision_conflict','Another change makes the version stale');
+ await app.adopt();
 }
 
 // One more browser address, decided by the company's rule for security changes.
@@ -212,7 +229,7 @@ async function agentCreatedProject() {
   done(await call('spool.projects.connect',second));
   await customerCapture(app,kiosk.key,second);
   assert.deepEqual(done(await app.call('spool.projects.list')).items.map(row=>row.name).sort(),['Cedar Checkout','Cedar Kiosk']);
-  await sentryDsnFromList(app,next.id,kiosk.key,done);
+  await silenceWhileItRepeats(app,next.id,await sentryDsnFromList(app,next.id,kiosk.key,done),{call,done,refusal});
   await allowAnotherWebsite(app,second,kiosk.key,{call,done,refusal});
 
   const deploy=randomBytes(32).toString('hex'),params={project,kind:'deploy',keySha256:digest(deploy),name:'Build'};

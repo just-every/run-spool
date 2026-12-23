@@ -405,7 +405,10 @@ apply and undo actions retain native occurrence and revision fences.
 can select a current preview instead of assuming an older preview still exists.
 
 To check a reported return, call `spool.issues.read` with `project` and `issue`.
-Use the returned ID and revision for `spool.issues.update`. To resolve in the
+Use the returned ID and revision for `spool.issues.update`. Every new event
+raises the revision, so a request that may wait for approval, such as
+`state: "suppressed"`, sends `version`, copied from `priority_version`, instead.
+To resolve in the
 current release, send `state: "resolved"` and `resolution: {"mode":"current"}`
 with a fresh idempotency key. Retry the same action with the same key.
 

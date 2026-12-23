@@ -1,6 +1,7 @@
 import type { Bindings } from '../../auth/bindings';
 import { ToolRefusal, type ToolDefinition } from '../../modules/agent-door/index.ts';
 import type { EffectPlan } from '../../modules/agent-door/effect-types.ts';
+import { decidedIssue } from './tools';
 import { servesTriageTool } from './issue-triage';
 import { withTriageEffect } from './native-authority';
 import { withAgentProjection } from './read-projection';
@@ -48,11 +49,9 @@ export function triageEffects(env: Bindings, tool: ToolDefinition): ToolDefiniti
   async prepare(args) {
    let evidence: Record<string, unknown> = {tool: tool.name};
    if (update) {
-    const issue = await env.DB.prepare('SELECT state,revision FROM issues WHERE project=? AND id=?')
-     .bind(args.project,args.issue).first<{state:string;revision:number}>();
-    if (!issue || issue.revision !== args.revision) throw new ToolRefusal('revision_conflict');
+    const issue = await decidedIssue(env.DB,args);
     if (issue.state === 'suppressed' && args.state === 'open') throw new ToolRefusal('reactivation_delivery_unqualified');
-    evidence = {project: args.project, issue: args.issue, before: issue.state, revision: issue.revision, after: args.state};
+    evidence = {project: args.project, issue: args.issue, before: issue.state, ...(args.version === undefined ? {revision: issue.revision} : {version: issue.version}), after: args.state};
    }
    const effects: EffectPlan['effects'] = [{kind:'internal'}];
    if (tool.name === 'spool.projects.connect') {

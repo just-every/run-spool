@@ -34,6 +34,16 @@ const titles:Record<string,string>={
  'spool.alerts.test':'Send a test alert','spool.access.update':'Change what a person may do','spool.retention.update':'Keep information for a shorter time',
 };
 const alertKinds:Record<string,string>={new_issue:'a new error',regression:'a resolved error that comes back',spike:'many errors in a short time'};
+/** The issue a state change was decided on. Every event raises the revision, so a request that waits
+ * for a person names priority_version instead: only a person's or an agent's change moves that. */
+export async function decidedIssue(db:D1Database,a:Args){
+ if((a.revision===undefined)===(a.version===undefined))throw new ToolRefusal('invalid_arguments','Send revision or version');
+ const row=await db.prepare(`SELECT i.state,i.revision,${priorityVersionSql} version FROM issues i WHERE i.project=? AND i.id=?`)
+  .bind(a.project,a.issue).first<{state:string;revision:number;version:string}>();
+ if(!row)throw new ToolRefusal('not_found');
+ if(a.version===undefined?row.revision!==a.revision:row.version!==a.version)throw new ToolRefusal('revision_conflict',undefined,{current_revision:row.revision});
+ return row;
+}
 const projectName=async(env:Bindings,id:string)=>scrub((await env.DB.prepare('SELECT name FROM projects WHERE id=?').bind(id).first<{name:string}>())?.name??id);
 const toolHelp:Record<string,string>={
  'spool.projects.list':'List projects this sponsor can open. Use id as project in other tools. A Sentry SDK sends to sentry_dsn, with your ingest key in place of INGEST_KEY. A project with erasing_since is being erased and refuses other calls.',
@@ -55,7 +65,7 @@ const toolHelp:Record<string,string>={
  'spool.affected.read':'Rank retained issues by known affected users (default) or occurrences. Supply project and [from,to) receipt milliseconds, plus release for one release. Without release the totals count each person once across all releases. Never add up per-release or per-issue people. Repeat with next as cursor. With release, add issue for exact drill-down. Unattributed events have unknown users. Project and issue alone count all retained history.',
  'spool.issues.search':'Find issues with an event matching q, status and release. The answer repeats the filters it applied; unknown arguments are ignored. Each row gives state, resolution_release (where the fix was recorded) and regressions (how often it came back). Counts span whole issues even with filters. For release-window impact use spool.affected.read. Read priorities and current assigned_member IDs where available. Pass next as cursor with the same filters and sort until next is null.',
  'spool.issues.read':'Read an issue by id or short id. When you name an issue to a person, give them its url. Use the returned id and revision for assignment and state, priority_version for priority. For a regression use attention.payload.release, even after delayed events.',
- 'spool.issues.update':'Set state with the id and revision from spool.issues.read. Use a fresh idempotency_key per change and retry with identical arguments. For a fix that went out in a known release, resolve with resolution {mode:named, release}. The answer to a resolve says which events will reopen the issue. Suppressing or unsuppressing changes live alerts and may wait for approval.',
+ 'spool.issues.update':'Set state with the id and revision from spool.issues.read. Use a fresh idempotency_key per change and retry with identical arguments. For a fix that went out in a known release, resolve with resolution {mode:named, release}. The answer to a resolve says which events will reopen the issue. Suppressing or unsuppressing changes live alerts and may wait for approval; send version, copied from priority_version, in place of revision, so that new events of the error do not make the request stale.',
  'spool.issues.assignees':'List current project assignees by id and display name. Assignment grants no access.',
  'spool.issues.assign':'Assign a member from spool.issues.assignees or clear with null. Use id and revision from spool.issues.read.',
  'spool.issues.set_priority':'Set priority with the id and priority_version from spool.issues.read.',
@@ -245,10 +255,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      }
      // A completed replay returns the saved receipt after checking native access above.
      if(completed)return [...completed];
-     const prior=await env.DB.prepare('SELECT state,revision FROM issues WHERE project=? AND id=?')
-      .bind(a.project,a.issue).first<{state:string;revision:number}>();
-     if(!prior)throw new ToolRefusal('not_found');
-     if(prior.revision!==a.revision)throw new ToolRefusal('revision_conflict',undefined,{current_revision:prior.revision});
+     const prior=await decidedIssue(env.DB,a);
      // The native PATCH commits only at this same revision.
      if(prior.state==='suppressed'||a.state==='suppressed')return [{class:'live',facts:{measure:1,service:String(a.project)}}];
     }
@@ -270,6 +277,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      result={id:a.id,project:row.project,grants:row.revoked===null?[`project:${row.project}:${row.kind}`]:[]};
     }else{
      const args={...a};if(route==='access-member'){const target=await member(env,String(a.id));if(!target)throw new ToolRefusal('not_found');args.id=target.id;}
+     if(route==='issue'&&!readOnly&&args.version!==undefined){args.revision=(await decidedIssue(env.DB,a)).revision;delete args.version;}
      result=await nativeCall(env,route,method,args,c,name);
      if(route==='projects'&&readOnly)result=await markErasing(env.DB,result);
      // Command-line clients older than the short form call with a project agent key and no detail.
@@ -323,7 +331,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      if(a.member!==null&&!person)throw new ToolRefusal('not_found');
      summary.items=[person?`Assign to ${scrub(person.name)} (${a.member})`:'Clear assignment',`Native revision ${a.revision}`];
     }else{
-     summary.items=[`Set issue state to ${a.state}`,`Native revision ${a.revision}`];
+     summary.items=[`Set issue state to ${a.state}`,...a.version===undefined?[`Native revision ${a.revision}`]:[]];
      if(a.resolution){
       const {mode,release}=a.resolution as Resolution;
       summary.items.push(`Resolution: ${mode}${release?' '+scrub(release):''}`);
@@ -366,9 +374,10 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
   if(name==='spool.credentials.update'){tool.widens=false;tool.narrowing={effect:'revoke',target:'id'};}
   const revisions:Record<string,[string,string,string]>={issue:['issues','id','revision'],'issue-assignment':['issues','id','revision'],'issue-priority':['issues','id','revision'],'access-member':['spool_members','id','version'],'fix-advance':['fix_workflows','id','revision'],'repair-check':['repairs','id','revision'],'repair-fact':['repairs','id','revision'],alert:['alert_rules','id','revision'],followup:['follow_up_settings','project','revision'],retention:['retention_policies','project','revision']};
   if(!readOnly&&revisions[route])tool.revision=async a=>{
+   if(route==='issue')return (await decidedIssue(env.DB,a)).revision;
    const [table,key,column]=revisions[route];const current=(await env.DB.prepare(`SELECT ${column} AS revision FROM ${table} WHERE ${key}=?${['spool_members'].includes(table)?'':' AND project=?'}`).bind(key==='project'?a.project:a.id??a.issue,...table==='spool_members'?[]:[a.project]).first<{revision:number}>())?.revision??null;
    // When the optional door precondition is supplied it must agree with the PATCH, too.
-   if((route==='issue'||route==='issue-assignment')&&current!==a.revision)throw new ToolRefusal('revision_conflict',undefined,{current_revision:current});
+   if(route==='issue-assignment'&&current!==a.revision)throw new ToolRefusal('revision_conflict',undefined,{current_revision:current});
    return current;
   };
   return tool;
