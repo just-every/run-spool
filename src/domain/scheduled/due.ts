@@ -1,10 +1,11 @@
-import { holdable, quietRelease } from '../alerts/types';
+import { heldProjects, holdPending, quietRelease } from '../alerts/types';
 import { waitingForSession, waitingForUser } from '../alerts/import-state';
 import { pagesDue, peopleDue } from '../alerts/oncall-watch';
 import { suppressionEligible } from '../suppression/eligible';
 import { staleExportSql } from '../archive-sweep';
 import { currentRoute, unnamedFailure } from '../follow-up/route';
 import { capacityDue } from '../alerts/capacity-notices';
+import { digestGate, waitingWork } from './calls';
 
 // One statement records the tick and identifies which stages have work.
 // ?1 the scheduled time, ?2 the wall clock (never before the schedule), ?3 the scheduled minute,
@@ -12,9 +13,6 @@ import { capacityDue } from '../alerts/capacity-notices';
 const attention = (project: string, source: string, id: string) =>
  `NOT EXISTS(SELECT 1 FROM follow_up_attention fa WHERE fa.project=${project} AND fa.source='${source}' AND fa.source_id=${id})`;
 const lastStep = `(SELECT state FROM deployment_steps WHERE project=r.project AND deployment=r.id ORDER BY sequence DESC LIMIT 1)`;
-const heldProjects = `SELECT project FROM alert_snoozes WHERE historical=0 AND resumed_at IS NULL AND until>?1
- UNION SELECT project FROM alert_digest_settings WHERE quiet_start IS NOT NULL
- UNION SELECT t.project FROM spool_team_snoozes z JOIN spool_project_teams t ON t.organization=z.organization AND t.team=z.team WHERE z.historical=0 AND z.resumed_at IS NULL AND z.until>?1`;
 // A gate's sweep is due when one of its inputs changed or it has not run for an hour (work-gates.ts).
 const gate = (name: string) => `NOT EXISTS(SELECT 1 FROM spool_work_gates WHERE name='${name}' AND pending=done AND ?1>=run_at AND ?1-run_at<3600000)`;
 
@@ -77,9 +75,7 @@ const stages = {
  // Every timezone starts its hours on a quarter hour. The five minutes after it leave room for many projects.
  releaseQuiet: `?3%900000<300000 AND EXISTS(SELECT 1 FROM alert_suppressed WHERE released_at IS NULL AND reason='quiet_hours' AND created>?1-${quietRelease})`,
  holdsConfigured: `EXISTS(${heldProjects})`,
- hold: `EXISTS(SELECT 1 FROM alert_intents i WHERE i.project IN (${heldProjects}) AND (i.state<>'snoozed' AND ${holdable}
-  OR i.state IN ('pending','blocked','queued') AND i.code IS NOT 'retention_removed'
-   AND EXISTS(SELECT 1 FROM alert_suppressed x WHERE x.delivery_id=i.id AND x.project=i.project AND x.released_at IS NULL)))`,
+ hold: `EXISTS(SELECT 1 FROM alert_intents i WHERE i.project IN (${heldProjects}) AND ${holdPending})`,
  expand: `EXISTS(SELECT 1 FROM alert_intents WHERE expanded=0 AND state IN ('pending','blocked'))`,
  webhooks: `EXISTS(SELECT 1 FROM integration_deliveries WHERE state='sending' AND claim_until<=?2) OR
   EXISTS(SELECT 1 FROM integration_deliveries d JOIN alert_intents i ON i.id=d.id AND d.namespace='spool.'||i.project
@@ -115,17 +111,19 @@ const stages = {
   OR EXISTS(SELECT 1 FROM spool_follow_up_alternates)
   OR ${unnamedFailure})`,
  capacity: capacityDue('?3'),
- digests: `?6 AND (EXISTS(SELECT 1 FROM alert_digest_settings WHERE daily=1 OR weekly=1 OR personal_daily=1 OR personal_weekly=1)
+ // Looked at every quarter hour, and in the minutes after it until every digest due then is queued (digests.ts).
+ digests: `(?6 OR NOT EXISTS(SELECT 1 FROM spool_work_gates WHERE name='${digestGate}' AND run_at>=?3-?3%900000 AND run_at<=?1))
+  AND (EXISTS(SELECT 1 FROM alert_digest_settings WHERE daily=1 OR weekly=1 OR personal_daily=1 OR personal_weekly=1)
   OR EXISTS(SELECT 1 FROM spool_team_digest_settings WHERE daily=1 OR weekly=1))`,
 };
 
 const selection = Object.entries(stages).map(([name, sql]) => `(${sql}) AS ${name}`).join(',');
-const probe = `UPDATE alert_scheduler SET last_run=?2 WHERE id=1 RETURNING last_project,last_spike_rule,${selection}`;
+const probe = `UPDATE alert_scheduler SET last_run=?2 WHERE id=1 RETURNING last_project,last_spike_rule,${waitingWork} AS waiting,${selection}`;
 
 type Stage = keyof typeof stages;
-export type ScheduledDue = Record<Stage, number> & { last_project: string; last_spike_rule: string };
+export type ScheduledDue = Record<Stage, number> & { last_project: string; last_spike_rule: string; waiting: string };
 const noScheduler = {
- ...Object.fromEntries(Object.keys(stages).map(name => [name, 1])), last_project: '', last_spike_rule: '',
+ ...Object.fromEntries(Object.keys(stages).map(name => [name, 1])), last_project: '', last_spike_rule: '', waiting: '[]',
 } as ScheduledDue;
 
 export async function scheduledDue(db: D1Database, scheduledTime: number): Promise<ScheduledDue> {
