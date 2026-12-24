@@ -4707,7 +4707,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "85ef58aefdb8ab63bd23a5004a24a7cc252d00a8be26bac11725df5b871cd582",
+      "sha256": "c7c2708f110200af0fb3459f911631d3e646903b9a3ac6c329e11e7fe7e8e50c",
       "executable": false
     },
     "scripts/agent-door/surface.mjs": {
@@ -12711,7 +12711,7 @@
       "executable": false
     },
     "tests/command-deploy.mjs": {
-      "sha256": "5258105ee7350afccc4713fc21724400d60d71dc0e53166a73e36496115159a8",
+      "sha256": "4bf927c2261d728273ee3a27b7073f7dcfb8f32386ea983183f9d7960c6b4bfb",
       "executable": false
     },
     "tests/command-diagnostics.mjs": {
@@ -13127,7 +13127,7 @@
       "executable": false
     },
     "tests/preview-session.mjs": {
-      "sha256": "8540ed55f0549c2141d3d2f968db62656fe94ae2b199918cefb826fbf6d13d35",
+      "sha256": "68f3e05c0b78e63666ec6ef34f6a528f4386858d292b58e33e4295a1d293a42a",
       "executable": false
     },
     "tests/priority-search-flow.mjs": {
