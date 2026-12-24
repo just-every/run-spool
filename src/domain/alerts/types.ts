@@ -18,6 +18,14 @@ export const statement = (db:D1Database, sql:string, ...args:(string|number|null
 export const namespace = (project:string) => `spool.${project}`;
 export const configSql="COALESCE((SELECT config FROM alert_rule_configs cfg WHERE cfg.rule_id=r.id),'{\"metric\":\"count\",\"filters\":{},\"tagKeys\":[]}')";
 export const holdable=`(i.expanded=0 AND i.state IN ('pending','blocked') OR EXISTS(SELECT 1 FROM alert_mail_jobs j WHERE j.id=i.id AND j.state='queued') OR EXISTS(SELECT 1 FROM integration_deliveries d WHERE d.namespace='spool.'||i.project AND d.id=i.id AND d.state='queued'))`;
+/** Projects whose alerts a snooze or quiet hours may hold; ?1 is the time. */
+export const heldProjects=`SELECT project FROM alert_snoozes WHERE historical=0 AND resumed_at IS NULL AND until>?1
+ UNION SELECT project FROM alert_digest_settings WHERE quiet_start IS NOT NULL
+ UNION SELECT t.project FROM spool_team_snoozes z JOIN spool_project_teams t ON t.organization=z.organization AND t.team=z.team WHERE z.historical=0 AND z.resumed_at IS NULL AND z.until>?1`;
+/** An intent `i` of such a project that the hold stage has yet to look at. */
+export const holdPending=`(i.state<>'snoozed' AND ${holdable}
+  OR i.state IN ('pending','blocked','queued') AND i.code IS NOT 'retention_removed'
+   AND EXISTS(SELECT 1 FROM alert_suppressed x WHERE x.delivery_id=i.id AND x.project=i.project AND x.released_at IS NULL))`;
 
 // Quiet hours last at most 23 hours. An alert held for longer was kept by an earlier
 // version, or by a snooze, and stays listed until someone releases it.

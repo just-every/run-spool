@@ -148,7 +148,7 @@ async function expandProjectAlerts(env:AlertEnvironment,project:string,intents:P
 }
 
 // D1 calls held back for the run's mail delivery and history; one project's expansion; one webhook attempt.
-const deliveryCalls=6,projectCalls=3,webhookCalls=20,releaseCalls=4;
+const deliveryCalls=6,projectCalls=3,webhookCalls=20;
 export type Fits=(unit:string,calls:number)=>boolean;
 /** `spent` hears how many D1 calls this took, private invocations included. */
 export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:ScheduledDue,work:ScheduledAlertWork,spent?:(calls:number)=>void) {
@@ -175,7 +175,7 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
  const peopleRouted=due.people&&await (await oncallPages()).routePeople(metered,now(),()=>fits('people',1));
  const newAlerts=spikesChanged||metricsChanged||peopleRouted;
  // What this releases is sent by the next minute's run.
- const released=due.releaseQuiet&&await releaseQuietHours(metered,scheduledTime,()=>fits('release',releaseCalls));
+ const released=due.releaseQuiet&&await releaseQuietHours(metered,scheduledTime);
  if(due.hold||newAlerts&&due.holdsConfigured)await holdAlerts(metered,scheduledTime);
  const dispatch=due.expand||due.webhooks||newAlerts;
  const projects=dispatch?(await s(metered.DB,`SELECT project FROM (SELECT DISTINCT project FROM alert_intents INDEXED BY alert_intents_unexpanded WHERE expanded=0 AND state IN ('pending','blocked') UNION SELECT DISTINCT project FROM alert_mail_jobs INDEXED BY alert_mail_jobs_active WHERE state IN ('queued','sending') UNION SELECT DISTINCT substr(namespace,7) project FROM integration_deliveries WHERE state IN ('queued','sending')) ORDER BY CASE WHEN project>? THEN 0 ELSE 1 END,project LIMIT 20`,due.last_project).all<{project:string}>()).results:[];

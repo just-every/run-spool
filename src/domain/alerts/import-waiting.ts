@@ -4,14 +4,14 @@ import { metricQuery } from './metric-measure';
 import { statement as s } from './types';
 import { waitingForSession, waitingForUser } from './import-state';
 
+/** Turns on the imported rules whose project has reported what they wait for: one read, and one write for them all. */
 export async function activateImportedAlerts(db: D1Database, time: number) {
   const rows = await s(db, `SELECT r.id,r.project,r.created,r.window_ms,r.kinds,c.config,m.reason
     FROM alert_metric_states m JOIN alert_rules r ON r.id=m.rule_id AND r.revision=m.revision
     JOIN alert_rule_configs c ON c.rule_id=r.id AND c.revision=r.revision
     WHERE r.enabled=0 AND r.revision=1 AND m.reason IN (?,?) ORDER BY m.updated,r.id LIMIT 50`,
     waitingForUser, waitingForSession).all<{id:string;project:string;created:number;window_ms:number;kinds:string;config:string;reason:string}>();
-  for (const rule of rows.results) {
-    if (rule.created > time) continue;
+  const writes = rows.results.filter(rule => rule.created <= time).flatMap(rule => {
     const spike = rule.kinds === '["spike"]';
     const config = JSON.parse(rule.config);
     const filter = spike ? eventFilter(ruleConfig(config)) : null;
@@ -23,7 +23,7 @@ export async function activateImportedAlerts(db: D1Database, time: number) {
       args: [rule.project, rule.created, time, ...filter.args],
     } : metricQuery(rule.project,metricConfig(config),rule.created,time+1);
     const observed = spike ? `EXISTS(${query.sql})` : `EXISTS(SELECT 1 FROM (${query.sql}) measured WHERE measured.samples>0)`;
-    await db.batch([
+    return [
       s(db, `UPDATE alert_rules SET enabled=1 WHERE id=? AND revision=1 AND enabled=0
         AND EXISTS(SELECT 1 FROM alert_metric_states WHERE rule_id=? AND revision=1 AND reason=?) AND ${observed}`,
         rule.id, rule.id, rule.reason, ...query.args),
@@ -34,6 +34,7 @@ export async function activateImportedAlerts(db: D1Database, time: number) {
         AND EXISTS(SELECT 1 FROM alert_rules WHERE id=? AND revision=1 AND enabled=1)`,rule.id,rule.reason,rule.id),
       // Rotate the bounded scan even if a quiet project is still waiting.
       s(db,'UPDATE alert_metric_states SET updated=? WHERE rule_id=? AND revision=1 AND reason=?',time,rule.id,rule.reason),
-    ]);
-  }
+    ];
+  });
+  if (writes.length) await db.batch(writes);
 }

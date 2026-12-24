@@ -1,20 +1,26 @@
 import { createDeliveryEventIntake, createD1EventStore } from '../../modules/mail/src/events/index.mjs';
-import { auditedBatch, auditCommit } from '../audit/context';
-import { serviceActor, auditSubject, projectAuditLabel } from '../audit/identity';
+import { auditCommit, auditContextStatements } from '../audit/context';
+import { auditLabels, serviceBinding, subjectBinding } from '../audit/identity';
 import { statement as s, type AlertEnvironment } from './types';
 
-export async function projectProviderEvents(env:AlertEnvironment) {
+/** Records what the mail provider reported, up to `limit` receipts in three calls; each keeps an audit fact of its own. */
+export async function projectProviderEvents(env:AlertEnvironment,limit=200) {
  // Also repairs a crash between Base's idempotent receipt and this safe projection: a receipt
  // stays pending (migration 0121) until its projection commits or its delivery is gone.
- const rows=(await s(env.DB,`SELECT p.event_namespace,p.event_id,r.event_json FROM alert_provider_pending p
+ const rows=(await s(env.DB,`SELECT p.event_namespace,p.event_id,r.event_json,EXISTS(SELECT 1 FROM alert_history h
+   WHERE h.project=json_extract(r.event_json,'$.eventNamespace') AND h.id=json_extract(r.event_json,'$.deliveryId') AND h.channel='mail' AND h.historical=0) known FROM alert_provider_pending p
   CROSS JOIN rer_mail_event_receipts r WHERE r.provider='sendgrid' AND r.tenant_id='spool' AND r.event_namespace=p.event_namespace AND r.event_id=p.event_id
-  ORDER BY p.event_namespace,p.event_id LIMIT 200`).all<any>()).results;
- for(const row of rows){const e=JSON.parse(row.event_json);
+  ORDER BY p.event_namespace,p.event_id LIMIT ?`,limit).all<any>()).results.map(row=>({...row,event:JSON.parse(row.event_json)}));
+ if(!rows.length)return;
+ const [actor,...labels]=await auditLabels(env.DB,[serviceBinding('mail'),...rows.flatMap(({event})=>[
+  subjectBinding('delivery',event.deliveryId,event.eventNamespace),subjectBinding('project',event.eventNamespace,event.eventNamespace)])]);
+ await env.DB.batch(rows.flatMap(({event:e,...row},k)=>{
   const projected=s(env.DB,'DELETE FROM alert_provider_pending WHERE event_namespace=? AND event_id=?',row.event_namespace,row.event_id);
-  if(!await s(env.DB,"SELECT 1 FROM alert_history WHERE project=? AND id=? AND channel='mail' AND historical=0",e.eventNamespace,e.deliveryId).first()){await projected.run();continue}
-  const scope={actor:await serviceActor(env.DB,'mail'),subject:await auditSubject(env.DB,'delivery',e.deliveryId,e.eventNamespace),projectLabel:await projectAuditLabel(env.DB,e.eventNamespace),action:'notification.attempt' as const};
-  await auditedBatch(env.DB,[s(env.DB,`INSERT INTO alert_provider_events VALUES(?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING`,e.eventId,e.eventNamespace,e.deliveryId,e.type,e.type==='dropped'?'dropped':e.status,e.occurredAt,env.ALERT_EVENT_PROVENANCE==='fixture'?'fixture':'sendgrid'),auditCommit(env.DB,'changes()>0'),projected],scope);
- }
+  if(!row.known)return [projected];
+  const [open,close]=auditContextStatements(env.DB,{actor:{kind:'service',label:actor},action:'notification.attempt',subject:{kind:'delivery',label:labels[2*k]},projectLabel:labels[2*k+1]});
+  return [open,s(env.DB,`INSERT INTO alert_provider_events VALUES(?,?,?,?,?,?,?) ON CONFLICT(event_id) DO NOTHING`,e.eventId,e.eventNamespace,e.deliveryId,e.type,e.type==='dropped'?'dropped':e.status,e.occurredAt,env.ALERT_EVENT_PROVENANCE==='fixture'?'fixture':'sendgrid'),
+   auditCommit(env.DB,'changes()>0'),projected,close];
+ }));
 }
 export async function providerEventResponse(request:Request,env:AlertEnvironment):Promise<Response|null> {
  const match=/^\/api\/alert-events\/sendgrid\/([a-zA-Z0-9._-]+)$/.exec(new URL(request.url).pathname);if(!match)return null;
