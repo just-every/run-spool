@@ -70,7 +70,7 @@ export interface MailMessage {
   customArgs?: Record<string, string>;
   asmGroupId?: number;
   subscriptionTracking?: boolean;
-  /** What the mail is. 'rer' and 'messaging' act on it (the relay's guide says which is which); other providers ignore it. */
+  /** provider 'messaging' only. */
   kind?: 'auth' | 'transactional' | 'bulk';
   /** provider 'messaging' only: an RFC 3339 time. */
   expiresAt?: string;
