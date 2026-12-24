@@ -42,6 +42,8 @@ try{
  const needles=[...Object.values(canary),importedProject,mobile.project];
  const before=scanDatabase(app.checkout.root,Object.values(canary));
  for(const kind of ['NAME','EVENT','MAP','RECIPIENT','TITLE','REPAIR','IMPORTTITLE','ORIGINAL','MOBILE','FEEDBACK','COMMIT','AUTHOR'])assert.ok(before.found.some(row=>row.needle===canary[kind]),`canary ${kind} is planted in D1`);
+ // The daily clean-up removes the old imported error of the unrelated project; the archives compare what stands after it.
+ for(let i=0;(await json(`/api/projects/${retainedProject.id}/retention-policy`)).lastRun?.status!=='complete';i++){assert.ok(i<240,'the daily clean-up of the unrelated project finishes');await new Promise(done=>setTimeout(done,1000));}
  const pre=await app.archive();assert.deepEqual(scanText(pre.text,[canary.NAME,canary.EVENT,canary.MAP]).length,3,'the pre-erasure archive holds the canaries');
  // The other project from the same Sentry export is unrelated and must stay exactly as it was.
  const erased=[importedProject,mobile.project];
