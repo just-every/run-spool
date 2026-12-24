@@ -63,7 +63,8 @@ export async function nativeWorker(app,{project,ingestKey,destination}){
  await app.json(`/agents/api/approvals/${wider.id}/reject`,'POST',{revision:wider.revision,summary_sha256:wider.summary_sha256});
  // The company can still choose to answer for each message.
  await app.json(`/api/projects/${project}/alerting/sending/each`,'POST',{});
- await capture('StandingYesEach');for(const later of [360000,420000,480000])await app.schedule(Date.now()+later);
+ // The question is asked by the next run, not by the request that brought the error. A policy holds for five minutes, so the runs stay within them.
+ await capture('StandingYesEach');for(const later of [0,60000,120000])await app.schedule(Date.now()+later);
  assert.equal(await ruleMail('StandingYesEach'),0);assert.equal(await asked(),before2+1,'One question for one message, however often the schedule runs');
  await app.json(`/api/projects/${project}/alerting/sending/by-rule`,'POST',{});
  console.log('PROBE BASE-AGENT-008 standing yes: one approval names recipients, moments and rate -> the rule sends unasked; a wider rule asks again; asking for each message stays possible');

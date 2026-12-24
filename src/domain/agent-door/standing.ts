@@ -120,9 +120,11 @@ const dueMessages:Record<MessageKind,string>={
 };
 /** Takes one due message of a kind through the agent door, in a run that does nothing else. Says whether there was one. */
 export async function standingTurn(env:Environment,kind:MessageKind,time:number,turn:D1PreparedStatement):Promise<boolean> {
- const [,rows]=await env.DB.batch<{id:string}>([turn,env.DB.prepare(dueMessages[kind]).bind(time)]);
+ // A run can start late, and the policy must hold at the moment the door is asked.
+ const started=Date.now(),now=()=>Math.max(Date.now(),time+Date.now()-started);
+ const [,rows]=await env.DB.batch<{id:string}>([turn,env.DB.prepare(dueMessages[kind]).bind(now())]);
  for(const {id} of rows.results){
-  let asked=false;await dispatchStanding(env,kind,id,()=>time,undefined,()=>asked=true);
+  let asked=false;await dispatchStanding(env,kind,id,now,undefined,()=>asked=true);
   if(asked)return true;
  }
  return false;
