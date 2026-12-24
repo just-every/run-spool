@@ -1,31 +1,40 @@
-import {auditedBatch,auditCommit} from '../audit/context';
-import {serviceActor,auditSubject,projectAuditLabel} from '../audit/identity';
+import {auditCommit,auditContextStatements} from '../audit/context';
+import {auditLabels,serviceBinding,subjectBinding} from '../audit/identity';
 import {s} from '../operators/common';
+import type {Room} from '../scheduled/calls';
 import {suppressionEligible} from './eligible';
 
-export async function scheduleSuppression(env:{DB:D1Database},time:number){
+// Three calls end this many archives; the rest end with the next minute's run.
+const perRun=25,calls=3;
+type Ended={id:string;project:string;issue:string;mode:string;reason:string;forecast:number|null;occurrence_target:number|null;user_target:number|null;revision:number};
+
+/** Reopens the issues whose archive condition is met. An archive that still holds costs nothing here. */
+export async function scheduleSuppression(env:{DB:D1Database},time:number,room:Room=()=>true){
  if(!Number.isSafeInteger(time)||time<0)throw new Error('Invalid suppression schedule time');
- const rows=(await s(env.DB,`SELECT z.*,i.revision FROM issue_suppressions z JOIN issues i ON i.project=z.project AND i.id=z.issue
-  WHERE z.state='active' AND z.historical=0 AND i.state='suppressed' AND z.mode<>'forever' ORDER BY z.started,z.id`).all<any>()).results;
- for(const row of rows){
-  const eligible=suppressionEligible('?');
+ if(!room(calls))return;
+ const db=env.DB,rows=(await s(db,`SELECT issue_suppressions.*,i.revision FROM issue_suppressions JOIN issues i ON i.project=issue_suppressions.project AND i.id=issue_suppressions.issue
+  WHERE issue_suppressions.state='active' AND issue_suppressions.historical=0 AND i.state='suppressed' AND issue_suppressions.mode<>'forever'
+  AND ${suppressionEligible('?1')} ORDER BY issue_suppressions.started,issue_suppressions.id LIMIT ${perRun}`,time).all<Ended>()).results;
+ if(!rows.length)return;
+ const [label,...labels]=await auditLabels(db,[serviceBinding('alerts'),...rows.flatMap(row=>[
+  subjectBinding('issue',row.issue,row.project),subjectBinding('project',row.project,row.project)])]);
+ const actor={kind:'service' as const,label};
+ await db.batch(rows.flatMap((row,k)=>{
+  const [open,close]=auditContextStatements(db,{actor,action:'automation.follow_up',subject:{kind:'issue',label:labels[2*k]},projectLabel:labels[2*k+1]});
+  const detail=JSON.stringify({suppression:row.id,mode:row.mode,reason:row.reason,forecast:row.forecast,occurrenceTarget:row.occurrence_target,userTarget:row.user_target});
   // The winning state transition is the witness carried by changes() through
   // reopening, history and attention. Concurrent ticks commit exactly once.
-  const actor=await serviceActor(env.DB,'alerts'),scope={actor,action:'automation.follow_up' as const,
-   subject:await auditSubject(env.DB,'issue',row.issue,row.project),projectLabel:await projectAuditLabel(env.DB,row.project)};
-  const detail=JSON.stringify({suppression:row.id,mode:row.mode,reason:row.reason,forecast:row.forecast,occurrenceTarget:row.occurrence_target,userTarget:row.user_target});
-  await auditedBatch(env.DB,[
-   s(env.DB,`UPDATE issue_suppressions SET state='expired',ended=? WHERE id=? AND project=? AND state='active' AND historical=0 AND ${eligible}
-    AND EXISTS(SELECT 1 FROM issues WHERE project=issue_suppressions.project AND id=issue_suppressions.issue AND state='suppressed' AND revision=?)`,time,row.id,row.project,time,time,time,time,row.revision),
-   s(env.DB,"UPDATE issues SET state='open',revision=revision+1 WHERE project=? AND id=? AND state='suppressed' AND revision=? AND changes()=1",row.project,row.issue,row.revision),
+  return [open,
+   s(db,`UPDATE issue_suppressions SET state='expired',ended=?1 WHERE id=?2 AND project=?3 AND state='active' AND historical=0 AND ${suppressionEligible('?1')}
+    AND EXISTS(SELECT 1 FROM issues WHERE project=issue_suppressions.project AND id=issue_suppressions.issue AND state='suppressed' AND revision=?4)`,time,row.id,row.project,row.revision),
+   s(db,"UPDATE issues SET state='open',revision=revision+1 WHERE project=? AND id=? AND state='suppressed' AND revision=? AND changes()=1",row.project,row.issue,row.revision),
    // As when a person reopens it, the next occurrence raises the reactivation alert.
-   s(env.DB,`INSERT INTO alert_reactivation_markers SELECT project,id,revision FROM issues WHERE project=? AND id=? AND changes()=1
+   s(db,`INSERT INTO alert_reactivation_markers SELECT project,id,revision FROM issues WHERE project=? AND id=? AND changes()=1
     ON CONFLICT(project,issue) DO UPDATE SET revision=excluded.revision`,row.project,row.issue),
-   s(env.DB,`INSERT INTO issue_activity(id,project,issue,kind,actor_kind,actor_label,detail,created)
+   s(db,`INSERT INTO issue_activity(id,project,issue,kind,actor_kind,actor_label,detail,created)
     SELECT ?,?,?,'suppression_expired',?,?,?,? WHERE changes()=1`,crypto.randomUUID(),row.project,row.issue,actor.kind,actor.label,detail,time),
-   s(env.DB,`INSERT INTO follow_up_attention(id,project,source,source_id,due,state,reason,created,updated)
+   s(db,`INSERT INTO follow_up_attention(id,project,source,source_id,due,state,reason,created,updated)
     SELECT ?,?,'alert',?,?,'overdue','suppression_expired',?,? WHERE changes()=1 ON CONFLICT(project,source,source_id) DO NOTHING`,crypto.randomUUID(),row.project,'suppression:'+row.id,time,time,time),
-   auditCommit(env.DB,'changes()=1'),
-  ],scope);
- }
+   auditCommit(db,'changes()=1'),close];
+ }));
 }
