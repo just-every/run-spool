@@ -1,3 +1,39 @@
+## 0.7.87 — 2026-12-24
+
+Spool now gets through a busy night on Cloudflare's free plan: digests, alerts and clean-up share one limit, and what does not fit goes out in the next minutes.
+
+**Digests and alerts on a busy night**
+
+- **Every digest goes out.** When many projects share a digest hour, their digests leave over the next minutes, about six a minute. In our test with 160 digests at one hour, all were out within half an hour, each once. If the time matters to you, give projects different hours.
+- **One limit for the whole minute.** Cloudflare's free plan allows 50 database calls in one run. Alerts, digests, ended snoozes and archives, deployment notices and clean-up now share them. Work that finds no room goes first in a later run, so nothing waits behind the rest for good.
+- **A message your policy counts keeps its receipt.** If your agent's rule sends pages, webhooks, Slack messages or mail under a daily limit, sending and recording now fit in one run. Such a message gets a run of its own, so it can leave a minute or two later, and several leave one after another.
+- **If a run is stopped in the middle of a send,** the delivery shows as uncertain. A webhook or Slack message is then not sent again. A page to Oncall is offered again under the same event ID, so Oncall keeps one event; for your daily limit it counts as a second message.
+- **Clean-up set by an agent** finishes on the free plan. It waits up to about ten minutes for a quiet run.
+
+**Moving in**
+
+- **One import counts once against a daily limit,** also where your policy lets the agent work without asking or asks for a review afterwards. Sending the same file again counts nothing.
+
+**Clearer words**
+
+- The homepage, the Run page and the guides now say what you need: source maps for the exact line, your own Cloudflare account to catch your customers' errors, a mail provider for alerts by email, and new keys after a restore.
+- `rer setup` asks nothing. The guides now say how to give it your address.
+
+**Not tried yet:** this version on a hosted copy, where Cloudflare itself applies the limit; real mail; a real Oncall or Slack account.
+
+### Updating from 0.7.86
+
+Make a backup and keep it, as before every update. Preserve the Worker and bindings, and deploy 0.7.87 over the same stores. There is no migration, no new setting and no change to your data. On a local copy of a 0.7.86 store no row was lost, and backups load in both directions.
+
+- **Your agent policy, approved rules and waiting requests stay valid.** You do not have to save or ask again.
+- **Agents:** the tools and their arguments are the same.
+
+### Returning to 0.7.86
+
+Restore the 0.7.86 Worker and bindings over the same stores. We checked the update, the way back and the update again on a local store: no row was lost, approved rules kept sending, and the agent policy was accepted at each step. 0.7.86 loads a backup made by 0.7.87.
+
+After the return, the older limits apply again: with many digests or notices due at once, a minute run can fail on the free plan and leave the rest for later.
+
 ## 0.7.86 — 2026-12-24
 
 Spool now tells you when it had to refuse errors, moves a company in from Sentry or Bugsnag with one yes for each reviewed file, and brings a new company's first question to its owner at once.

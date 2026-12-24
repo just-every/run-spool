@@ -1,58 +1,38 @@
-# Spool 0.7.86
+# Spool 0.7.87
 
-Spool now tells you when it had to refuse errors, moves a company in from Sentry or Bugsnag with one yes for each reviewed file, and brings a new company's first question to its owner at once.
+Spool now gets through a busy night on Cloudflare's free plan: digests, alerts and clean-up share one limit, and what does not fit goes out in the next minutes.
 
-**You hear what Spool could not keep**
+**Digests and alerts on a busy night**
 
-- **Refused errors.** When a project sends faster than its limit or is full, the installation's owner gets one mail a day for that project. It gives the number so far, what caused it and what to do. Nobody else gets it.
-- **A project that fills up.** At 8,000 of its 10,000 errors, the owner is told once.
-- **Clearer alert mail.** The subject starts with what happened, in which project and which error, so a phone shows it.
-- **Needs attention lists only open matters,** newest first. An alert that arrived no longer fills it.
+- **Every digest goes out.** When many projects share a digest hour, their digests leave over the next minutes, about six a minute. In our test with 160 digests at one hour, all were out within half an hour, each once. If the time matters to you, give projects different hours.
+- **One limit for the whole minute.** Cloudflare's free plan allows 50 database calls in one run. Alerts, digests, ended snoozes and archives, deployment notices and clean-up now share them. Work that finds no room goes first in a later run, so nothing waits behind the rest for good.
+- **A message your policy counts keeps its receipt.** If your agent's rule sends pages, webhooks, Slack messages or mail under a daily limit, sending and recording now fit in one run. Such a message gets a run of its own, so it can leave a minute or two later, and several leave one after another.
+- **If a run is stopped in the middle of a send,** the delivery shows as uncertain. A webhook or Slack message is then not sent again. A page to Oncall is offered again under the same event ID, so Oncall keeps one event; for your daily limit it counts as a second message.
+- **Clean-up set by an agent** finishes on the free plan. It waits up to about ten minutes for a quiet run.
 
-**Moving in from Sentry, Bugsnag or Rollbar**
+**Moving in**
 
-- **One yes for one reviewed file.** If your policy asks first, your agent asks once per file. The request shows how many errors come, for which projects, who can read them and who gains sign-in. Every step of that import runs under your yes. Another file, or other readers, is asked again.
-- **You see how far it is:** still to come, running, complete, or why it stopped.
-- **A newer file updates what nobody decided about.** Issues your team resolved, archived or gave a priority here stay as they are, and the preview lists them.
-- **Short issue numbers.** New numbers start with the project's name. Numbers already given keep working.
-- **Source maps up to 4 MiB,** where Spool stopped at 1 MiB. A larger one is refused with its size and the limit. On Cloudflare's free plan, reading a large map can exceed the time allowed for one request.
-- **You can turn imports off and on** under **Agents**. An undo stays possible.
+- **One import counts once against a daily limit,** also where your policy lets the agent work without asking or asks for a review afterwards. Sending the same file again counts nothing.
 
-**Your agents**
+**Clearer words**
 
-- **Your first yes needs no mail.** Open Spool from your Business in Run Edit Run and decide there. A call that waits for you now gives the agent the question to bring to your Business.
-- **Let your own agent in with a key.** Under **Agents → Let your own agent in** you make a key without a Business account. **Look only** reads. **Look and work** acts under your policy and asks where the policy asks. **Stop** ends a key at once. Projects, access, keys, retention and privacy stay with you. [How it works](docs/WITH-YOUR-AGENT.md).
+- The homepage, the Run page and the guides now say what you need: source maps for the exact line, your own Cloudflare account to catch your customers' errors, a mail provider for alerts by email, and new keys after a restore.
+- `rer setup` asks nothing. The guides now say how to give it your address.
 
-**Sign-in and the minute run**
+**Not tried yet:** this version on a hosted copy, where Cloudflare itself applies the limit; real mail; a real Oncall or Slack account.
 
-- **Sign-in no longer shows which addresses are known.** It answers the same way even if the mail is refused. A new address of your own counts only after you open the link sent to it.
-- **Alerts, notices and the daily clean-up stay within the 50 database calls** of Cloudflare's free plan. What does not fit waits for the next minute.
+### Updating from 0.7.86
 
-**Not tried yet:** a real Business, real mail, a real Sentry or Bugsnag account, and this update and the way back on a hosted copy.
+Make a backup and keep it, as before every update. Preserve the Worker and bindings, and deploy 0.7.87 over the same stores. There is no migration, no new setting and no change to your data. On a local copy of a 0.7.86 store no row was lost, and backups load in both directions.
 
-### Updating from 0.7.85
+- **Your agent policy, approved rules and waiting requests stay valid.** You do not have to save or ask again.
+- **Agents:** the tools and their arguments are the same.
 
-**Make a backup first and keep it.** After a return to 0.7.85 it is the only kind of backup that version can load.
+### Returning to 0.7.86
 
-Preserve the Worker and bindings, and deploy 0.7.86 over the same stores. Five migrations, 0138 to 0142, run by themselves. On a local copy of a 0.7.85 store no row was lost. Refresh tool discovery with `tools/list`.
+Restore the 0.7.86 Worker and bindings over the same stores. We checked the update, the way back and the update again on a local store: no row was lost, approved rules kept sending, and the agent policy was accepted at each step. 0.7.86 loads a backup made by 0.7.87.
 
-- **Waiting agent requests must be asked again.** Decide them before the update, or let the agent ask afterwards. From now on **Pause** also ends requests that wait.
-- **Issues, rules, settings and numbers stay.** Alert rules you approved keep sending without a new yes, also during a pause.
-- **The owner may get new mail:** once a day for a project that refuses errors, and once for a project that is nearly full.
-- **Imports are open** if this installation is linked to a Business. Turn them off under **Agents** if you do not want that.
-- **An agent call with an argument the tool does not know is refused** and names it.
-
-### Returning to 0.7.85
-
-Restore the 0.7.85 Worker and bindings over the same stores. We checked the update, the way back and the update again on a local store and counted its rows: none was lost, and approved rules kept sending.
-
-While 0.7.85 runs again:
-
-- **Backups:** 0.7.85 cannot load a backup made by 0.7.86, nor a new one it makes of this store. Keep the backup from before the update. 0.7.86 loads all of them.
-- **Agents stop within 15 minutes** until you save the agent policy again in your Business. Own agent keys are refused; they work again after you update.
-- **A mail about refused errors that still waits** goes out with the subject of a digest.
-- **Source maps over 1 MiB** show the place of an error without its source text, and the largest show no place at all.
-- **A newer import** again leaves alone every issue somebody touched.
+After the return, the older limits apply again: with many digests or notices due at once, a minute run can fail on the free plan and leave the rest for later.
 
 ### Known limits
 
