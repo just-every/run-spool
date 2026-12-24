@@ -7,6 +7,8 @@
 export const alertCalls = 18;
 /** What a minute run may use when it starts another follow-up notice, and the most one notice takes. */
 export const runCalls = 48, noticeCalls = 12;
+/** Says whether a run has room for this many more calls. What does not fit waits for the next minute. */
+export type Room = (calls: number) => boolean;
 
 export type CallMeter = {db: D1Database; used(): number};
 

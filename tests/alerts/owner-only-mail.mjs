@@ -75,8 +75,11 @@ async function ownerSignInMail(app,inbox) {
  for(const [id,email,status] of [['member-1',member,'active'],['member-2',inactive,'inactive']])
   await app.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,version,created_at) VALUES(?,?,'Member','member',?,1,?)").bind(id,email,status,Date.now()).run();
  let ip=60;
- const ask=async(email,form)=>{const response=await app.request('/auth/magic-link','POST',form?new URLSearchParams({email,returnTo:'/'}).toString():{email,returnTo:'/'},{Cookie:'','CF-Connecting-IP':'192.0.2.'+ip++,...(form?{'content-type':'application/x-www-form-urlencoded',accept:'text/html'}:{})});
-  return {status:response.status,location:response.headers.get('location'),body:await response.text()}};
+ const ask=async(email,form)=>{const asked=inbox.relayRequests.length,response=await app.request('/auth/magic-link','POST',form?new URLSearchParams({email,returnTo:'/'}).toString():{email,returnTo:'/'},{Cookie:'','CF-Connecting-IP':'192.0.2.'+ip++,...(form?{'content-type':'application/x-www-form-urlencoded',accept:'text/html'}:{})});
+  const answer={status:response.status,location:response.headers.get('location'),body:await response.text()};
+  // The answer goes out before the mail.
+  if(email===testOwner)for(let i=0;i<100&&inbox.relayRequests.length===asked;i++)await new Promise(done=>setTimeout(done,20));
+  return answer};
  const before=inbox.relayRequests.length;
  const owner=await ask(testOwner,true);
  const mail=inbox.relayRequests[before]?.body;

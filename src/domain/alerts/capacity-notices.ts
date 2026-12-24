@@ -1,6 +1,7 @@
 // The owner hears of refused errors once a day and of a project that is filling up once, never once an error.
 import branding from '../../branding.json';
 import { minuteBudget } from '../capture-reserve';
+import type { Room } from '../scheduled/calls';
 import { primaryShortIdSql } from '../short-ids/lookup';
 import { line } from './payload';
 import { alertServiceBatch } from './service-batch';
@@ -43,8 +44,12 @@ const fillingText = (name: string, n: number) => [`${branding.name} is ${Math.fl
  `To make room, ${remove}`,
  'This mail comes once each time a project fills up.'].join('\n');
 
-/** Queues the notices the probe found due, two projects of a kind a run. Their period is their identity: overlapping runs add one. */
-export async function queueCapacityNotices(env: AlertEnvironment, time: number) {
+// One notice takes two calls; the mail and the notices after it look at their queues with five more.
+const noticeCalls = 7;
+/** Queues the notices the probe found due, two projects of a kind a run and fewer when it has little room left. Their period is
+ * their identity: overlapping runs add one. */
+export async function queueCapacityNotices(env: AlertEnvironment, time: number, room: Room) {
+ if (!room(noticeCalls + 1)) return;
  const db = env.DB, minute = Math.floor(time / 60000) * 60000;
  const [refusals, full, empty] = await db.batch<any>([
   s(db, `WITH due AS (SELECT DISTINCT p.id project,p.name,${day('o.window')} period ${refused('?')} LIMIT 2)
@@ -58,9 +63,9 @@ export async function queueCapacityNotices(env: AlertEnvironment, time: number) 
  const add = (project: string, kind: string, period: string, body: string) => alertServiceBatch(env, project, [
   s(db, `INSERT INTO alert_scheduled_mail(id,project,kind,scope,period,body,created,updated) VALUES(?,?,?,'personal',?,?,?,?)
    ON CONFLICT(project,kind,scope,period) DO NOTHING`, crypto.randomUUID(), project, kind, period, scrubDigest(body), time, time)]);
- for (const row of refusals.results) await add(row.project, 'refused', row.period, refusedText({ ...row, name: line(row.name), common: row.common && line(row.common) }));
- for (const row of full.results) await add(row.project, 'nearly_full', 'current', fillingText(line(row.name), row.n));
- for (const row of empty.results) await alertServiceBatch(env, row.project,
+ for (const row of refusals.results) if (room(noticeCalls)) await add(row.project, 'refused', row.period, refusedText({ ...row, name: line(row.name), common: row.common && line(row.common) }));
+ for (const row of full.results) if (room(noticeCalls)) await add(row.project, 'nearly_full', 'current', fillingText(line(row.name), row.n));
+ for (const row of empty.results) if (room(noticeCalls)) await alertServiceBatch(env, row.project,
   [s(db, `UPDATE alert_scheduled_mail SET period=id WHERE id=? AND period='current'`, row.id)]);
 }
 

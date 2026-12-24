@@ -15,6 +15,7 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
  const meter = meterCalls(env.DB), metered = {...env, DB: meter.db};
  const due = await scheduledDue(metered.DB, time);
  let alertsChanged = false, alertsUsed = 0;
+ const room = (calls: number) => alertsUsed+meter.used()+calls <= runCalls;
  // Accepted erasure jobs continue here after the client disconnects, even when
  // an earlier scheduled step fails.
  try {
@@ -33,7 +34,7 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
    }
   } finally {
    // A broken dispatcher must not prevent independent operator follow-up.
-   if (due.retention) await (await import('./domain/retention-schedule')).scheduledRetention(metered.DB,time,metered);
+   if (due.retention) await (await import('./domain/retention-schedule')).scheduledRetention(metered.DB,time,metered,room);
    if (due.suppression) await (await import('./domain/suppression/schedule')).scheduleSuppression(metered,time);
    const followUp = due.deployments || alertsChanged || due.retention || due.suppression
     ? await scheduledFollowUp(metered.DB,time) : due;
@@ -42,24 +43,25 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
     if (followUp.followUp) await scanFollowUp(metered,time);
     else await closeFollowUp(metered,time);
    }
-   if (due.capacity) await (await import('./domain/alerts/capacity-notices')).queueCapacityNotices(metered,time);
+   if (due.capacity) await (await import('./domain/alerts/capacity-notices')).queueCapacityNotices(metered,time,room);
    if (due.digests) await (await import('./domain/alerts/digests')).queueDigests(metered,time);
    if (due.scheduledMail || due.digests || due.snoozes || due.oncall || due.capacity) {
     const {scheduledMail,scheduledMailCalls} = await import('./domain/alerts/scheduled-mail');
-    await scheduledMail(metered,time,() => alertsUsed+meter.used()+scheduledMailCalls <= runCalls);
+    // Reading the queues takes two calls and is of no use without room for a mail.
+    if (room(scheduledMailCalls+2)) await scheduledMail(metered,time,() => room(scheduledMailCalls));
    }
    const queueFollowUp = followUp.notices || followUp.followUp;
    if (due.sendNotices || queueFollowUp) {
     const {queueNotices, dispatchNotices} = await import('./domain/follow-up/notices');
     if (queueFollowUp) await queueNotices(metered,time);
     // Notices take what the run has left; the rest go out with the next minute's run.
-    await dispatchNotices(metered,time,undefined,undefined,() => alertsUsed+meter.used()+noticeCalls <= runCalls);
+    await dispatchNotices(metered,time,undefined,undefined,() => room(noticeCalls));
    }
   }
  } finally {
   try {
    if (due.browserArchives) await (await import('./domain/archive-pages')).expireBrowserArchives(env.DB,time);
-   if (time % 900000 < 60000) await (await import('./domain/scheduled/auth-limits')).expireAuthLimits(env,time);
+   if (time % 900000 < 60000 && room(2)) await (await import('./domain/scheduled/auth-limits')).expireAuthLimits(env,time);
    if (due.staleExports) await (await import('./domain/archive-sweep')).sweepStaleExports(env.DB,time);
   } finally {
    if (due.erasure) {

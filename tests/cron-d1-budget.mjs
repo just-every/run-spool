@@ -89,13 +89,13 @@ async function installation(days,bursts=false){
    ]).flat(),
   ]);
 
-  // The first run removes the due day, measures the rule and opens the backlog; a second settles the last of it.
+  // The first run measures the rule and opens the backlog; the next two settle it and have room to remove the due day.
   const first=await tick(now);
-  assert.equal((await db.prepare('SELECT COUNT(*) n FROM events WHERE received<?').bind(now-90*day).first()).n,0,'retention removed the due day');
   assert.equal((await db.prepare("SELECT COUNT(*) n FROM follow_up_attention WHERE state<>'completed'").first()).n,100,'the backlog is open');
-  await tick(now+minute);
+  await tick(now+minute);await tick(now+2*minute);
+  assert.equal((await db.prepare('SELECT COUNT(*) n FROM events WHERE received<?').bind(now-90*day).first()).n,0,'retention removed the due day');
   // The run at midnight UTC also clears ended sign-in rows and is measured by itself below.
-  const steady=[];for(let m=2;m<=11;m++){const time=now+m*minute,rows=await tick(time);if(time%day)steady.push(rows);}
+  const steady=[];for(let m=3;m<=12;m++){const time=now+m*minute,rows=await tick(time);if(time%day)steady.push(rows);}
   const listed=await poll(),unchanged=await poll(listed.etag);
   assert.equal(listed.status,200);assert.ok(listed.etag,'the issue list names its version');assert.equal(JSON.parse(listed.body).length,20);
   assert.equal(unchanged.status,304,'an unchanged list answers its poll without a body');
