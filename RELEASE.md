@@ -1,50 +1,58 @@
-# Spool 0.7.85
+# Spool 0.7.86
 
-An error at night now reaches somebody. Spool sends refused alert mails again, can page the person on call through Oncall, and no longer calls a known error new because its code moved down a line.
+Spool now tells you when it had to refuse errors, moves a company in from Sentry or Bugsnag with one yes for each reviewed file, and brings a new company's first question to its owner at once.
 
-**Alerts that arrive**
+**You hear what Spool could not keep**
 
-- **Refused mail is sent again.** When Resend cannot take an alert mail, Spool repeats it over about eight hours. Nobody gets it twice, and a mail that leaves late says so. If it still fails, the installation's owner hears of it once, by mail and through another channel of the project if there is one. **Projects** shows alerts that reached nobody, and your agent reads the same list.
-- **A serious error can wake the person on call.** Connect [Oncall](https://github.com/just-every/run-oncall) under **Alerts → Rules**. The proposed rule pages once an error has hit three people. One open error is one page, and resolving it in Spool closes the page. While Oncall is down, Spool keeps offering the page and tells the owner. [How to set it up](docs/ALERT-DELIVERY.md#page-the-person-on-call).
-- **Your yes covers a rule.** Once you approve an alert rule your agent made, its mails, messages and pages go out by themselves. You are asked again if the rule would reach someone else or say more.
-- **A pause no longer silences an approved rule.** Its mails and pages go on while agents are paused. To end them, turn the rule off or withdraw the agent's access. **Agents** says this beside Pause, and **Alerts** says it beside the rule.
-- **Agents can create alert rules** and connect Oncall, under your policy.
+- **Refused errors.** When a project sends faster than its limit or is full, the installation's owner gets one mail a day for that project. It gives the number so far, what caused it and what to do. Nobody else gets it.
+- **A project that fills up.** At 8,000 of its 10,000 errors, the owner is told once.
+- **Clearer alert mail.** The subject starts with what happened, in which project and which error, so a phone shows it.
+- **Needs attention lists only open matters,** newest first. An alert that arrived no longer fills it.
 
-**One fault, one issue**
+**Moving in from Sentry, Bugsnag or Rollbar**
 
-- **Moved code stays the same issue.** For apps with a Sentry SDK, the line number no longer counts. If the SDK sends the text of the failing line, two different faults in one function stay two issues. Without that text they become one, and a new fault there gives no alert of its own.
-- **More that changes with a release is left out:** folders such as `builds/3f9c2ab`, and ids and numbers in the message of an error without a stack.
-- **Your agent can propose grouping rules.** It shows what would come together and what would split, and saves them after your yes. A dry run proposes rules for problems the old service kept together.
-- **Errors in one export.** An agent can read a project's errors page by page, in the form a Sentry SDK sends.
+- **One yes for one reviewed file.** If your policy asks first, your agent asks once per file. The request shows how many errors come, for which projects, who can read them and who gains sign-in. Every step of that import runs under your yes. Another file, or other readers, is asked again.
+- **You see how far it is:** still to come, running, complete, or why it stopped.
+- **A newer file updates what nobody decided about.** Issues your team resolved, archived or gave a priority here stay as they are, and the preview lists them.
+- **Short issue numbers.** New numbers start with the project's name. Numbers already given keep working.
+- **Source maps up to 4 MiB,** where Spool stopped at 1 MiB. A larger one is refused with its size and the limit. On Cloudflare's free plan, reading a large map can exceed the time allowed for one request.
+- **You can turn imports off and on** under **Agents**. An undo stays possible.
 
-In our test with 38 invented faults over four releases, 0.7.84 made 132 issues and this version makes 48. The four faults left split are all browser code: names a minifier changes in each build, and functions without a name or source text. Those can still be announced as new after a deployment.
+**Your agents**
 
-**Which mail providers repeat safely**
+- **Your first yes needs no mail.** Open Spool from your Business in Run Edit Run and decide there. A call that waits for you now gives the agent the question to bring to your Business.
+- **Let your own agent in with a key.** Under **Agents → Let your own agent in** you make a key without a Business account. **Look only** reads. **Look and work** acts under your policy and asks where the policy asks. **Stop** ends a key at once. Projects, access, keys, retention and privacy stay with you. [How it works](docs/WITH-YOUR-AGENT.md).
 
-Only Resend recognizes a repeated mail. With SendGrid, Cloudflare Email Sending or the Run Edit Run relay, Spool repeats only a mail refused for sending too fast. Any other failure ends in **Needs attention**, and the owner is told.
+**Sign-in and the minute run**
 
-**Not tried yet:** a real Oncall installation, a real refusal by Resend, and this update and the way back on a hosted copy.
+- **Sign-in no longer shows which addresses are known.** It answers the same way even if the mail is refused. A new address of your own counts only after you open the link sent to it.
+- **Alerts, notices and the daily clean-up stay within the 50 database calls** of Cloudflare's free plan. What does not fit waits for the next minute.
 
-### Updating from 0.7.84
+**Not tried yet:** a real Business, real mail, a real Sentry or Bugsnag account, and this update and the way back on a hosted copy.
 
-**Ask again for two kinds of waiting approvals.** An agent's request to change an alert rule, or a person's access, can no longer be approved after the update if it is still waiting. Decide it before, or let the agent ask again.
+### Updating from 0.7.85
 
-Make an archive first and keep it for the way back. Preserve the Worker and bindings, and deploy 0.7.85 over the same stores. There is no migration. The update itself sends nothing and changes no rule or setting. Refresh tool discovery with `tools/list`.
+**Make a backup first and keep it.** After a return to 0.7.85 it is the only kind of backup that version can load.
 
-- **Existing issues keep their number, owner, notes and state.** The next error from the same code joins its old issue, also from a new line. An issue's title now follows its newest message.
-- **Rules approved on 0.7.84 keep sending**, and now also during a pause. Check **Agents** if you counted on Pause to stop them. A rule an agent saved earlier without that approval asks once, on **Agents**.
+Preserve the Worker and bindings, and deploy 0.7.86 over the same stores. Five migrations, 0138 to 0142, run by themselves. On a local copy of a 0.7.85 store no row was lost. Refresh tool discovery with `tools/list`.
 
-### Returning to 0.7.84
+- **Waiting agent requests must be asked again.** Decide them before the update, or let the agent ask afterwards. From now on **Pause** also ends requests that wait.
+- **Issues, rules, settings and numbers stay.** Alert rules you approved keep sending without a new yes, also during a pause.
+- **The owner may get new mail:** once a day for a project that refuses errors, and once for a project that is nearly full.
+- **Imports are open** if this installation is linked to a Business. Turn them off under **Agents** if you do not want that.
+- **An agent call with an argument the tool does not know is refused** and names it.
 
-Restore the 0.7.84 Worker and bindings over the same stores. Issues, events, rules and settings stay. We checked the update, the way back and the update again on a local store with its rows counted.
+### Returning to 0.7.85
 
-While 0.7.84 runs again:
+Restore the 0.7.85 Worker and bindings over the same stores. We checked the update, the way back and the update again on a local store and counted its rows: none was lost, and approved rules kept sending.
 
-- Errors split by line number again. Issues made that way stay separate after you update again.
-- A pause stops approved rules again, and a rule approved on 0.7.85 asks for each message where your policy asks.
-- Pages stop: 0.7.84 does not know Oncall. Before you return, turn paging rules off, remove the Oncall connection and close open pages in Oncall. A connection you leave appears as a Slack channel that cannot send.
+While 0.7.85 runs again:
 
-An archive with an alert rule that fires on the first error in a window does not load into an older version. To load an archive there, use one made before the update.
+- **Backups:** 0.7.85 cannot load a backup made by 0.7.86, nor a new one it makes of this store. Keep the backup from before the update. 0.7.86 loads all of them.
+- **Agents stop within 15 minutes** until you save the agent policy again in your Business. Own agent keys are refused; they work again after you update.
+- **A mail about refused errors that still waits** goes out with the subject of a digest.
+- **Source maps over 1 MiB** show the place of an error without its source text, and the largest show no place at all.
+- **A newer import** again leaves alone every issue somebody touched.
 
 ### Known limits
 
@@ -66,4 +74,4 @@ An archive with an alert rule that fires on the first error in a window does not
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-23 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-24 (UTC).
