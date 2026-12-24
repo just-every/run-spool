@@ -20,7 +20,9 @@ export async function reviewList(rt: Runtime, url: URL, person: Person) {
       : (await matchingRefs(rt, person, saved.principal.person.id, saved.reviewers)).length
     return visible ? reviewView(rt, row) : null
   }))
-  return json({ reviews: reviews.filter(row => row !== null), cursor: results.length === 200 ? String(results.at(-1)!.sequence) : null })
+  const cursor = results.length === 200 ? String(results.at(-1)!.sequence) : null
+  const next = new URLSearchParams({ after: cursor ?? '', ...agent && { agent }, ...cls && { class: cls } })
+  return json({ reviews: reviews.filter(row => row !== null), cursor }, 200, cursor ? { link: `</agents/api/reviews?${next}>; rel="next"` } : {})
 }
 
 /** The released person routes share Base's native session and reviewer visibility. */
