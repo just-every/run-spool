@@ -2655,7 +2655,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "0769ac4cf67c900f956d4a2fe6e73cf5e593c4516a4cdfe831e6e0b707619f49",
+      "sha256": "cdc8f545f55825d5bbab242ea4a85d38aea84e6e77a28903ca3af501a0e7f1b9",
       "executable": false
     },
     "BROWSER-ORIGINS.md": {
@@ -6055,7 +6055,7 @@
       "executable": false
     },
     "src/domain/agent-door/standing.ts": {
-      "sha256": "5c134a31b6d4ec42eb864cf0ed112a492d3871ed5ae0c8557a506172d71c2222",
+      "sha256": "59308e6f7534c6fc7cde64347bc51fce984652a7a60b5ccd52cb02bb12e06985",
       "executable": false
     },
     "src/domain/agent-door/targets.ts": {
@@ -10359,7 +10359,7 @@
       "executable": false
     },
     "src/modules/mail/index.d.mts": {
-      "sha256": "bf56e02badf4b43e1987ec162b0932f1773461602308927fde3551d8d9248031",
+      "sha256": "6d960a678df82b5c814cb96c0433ab7cae2f9483749bb178a6f4a8226d1ed053",
       "executable": false
     },
     "src/modules/mail/index.mjs": {
@@ -10387,7 +10387,7 @@
       "executable": false
     },
     "src/modules/mail/README.md": {
-      "sha256": "90d604f30c1616c7b6dabd7068280b460850a9c26c1fa224ff2773be453b1b14",
+      "sha256": "5e88e1a0976266bd7e1c4e2b09fdafa5db88b0c0b499980e407f5cda78d47412",
       "executable": false
     },
     "src/modules/mail/src/adapters/cloudflare/binding.mjs": {
@@ -10443,7 +10443,7 @@
       "executable": false
     },
     "src/modules/mail/src/adapters/rer/index.mjs": {
-      "sha256": "a5b7e2638e4afcd118c6e9f4e2ffd26f8105fcf3f0a619bda27fd782da239f94",
+      "sha256": "bbf0d393bc9a5488595cc6f50854e3e7a90fe7272c4ba80721239913ca8be5c7",
       "executable": false
     },
     "src/modules/mail/src/adapters/rer/list-headers.mjs": {
@@ -10495,7 +10495,7 @@
       "executable": false
     },
     "src/modules/mail/src/core/validation.mjs": {
-      "sha256": "31c38a659d1552637eaeee4d76c35edd71be47472ea4859040a33fe57070bc13",
+      "sha256": "58e5fd70a2978cbc5adedfab09092a934f434b80f2435c67e9cb38da6db00b1e",
       "executable": false
     },
     "src/modules/mail/src/development/index.d.mts": {
@@ -12499,7 +12499,7 @@
       "executable": false
     },
     "tests/agent-door/worker.mjs": {
-      "sha256": "b9c9f4e9cd8ed6c5e057d95e1270916cba6a075d745858877efcc13fbcb601d7",
+      "sha256": "0bf8048205cdd26b815a4019992526e31b5f68c0bb120b6bbacb13f6fe4920f1",
       "executable": false
     },
     "tests/agent-handoff.mjs": {
