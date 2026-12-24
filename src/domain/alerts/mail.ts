@@ -16,14 +16,16 @@ export async function recoverMail(env:AlertEnvironment,time:number) {
  ]);
 }
 // `only` limits a run to the given jobs; claims keep any concurrent run from sending the same job twice.
-export async function dispatchMail(env:AlertEnvironment,time:number,only?:string[],attribution?:MailAttribution) {
+// Says whether it left a mail that has to go through the agent door, which only happens without `ask`.
+export async function dispatchMail(env:AlertEnvironment,time:number,only?:string[],attribution?:MailAttribution,ask=true) {
  const started=Date.now(),clock=()=>time+Date.now()-started;
  await recoverMail(env,time);
  const jobs=await queuedMail(env.DB,time,only);
- if(!jobs.length)return;
+ if(!jobs.length)return false;
  const [{deliverMailJobs},{sendMailMessages}]=await Promise.all([import('./mail-delivery'),import('./mail-send')]);
- await deliverMailJobs(env,jobs,clock,Infinity,items=>sendMailMessages(env,items,clock),attribution);
+ const {asks}=await deliverMailJobs(env,jobs,clock,Infinity,items=>sendMailMessages(env,items,clock),attribution,ask);
  await recoverMail(env,time+Date.now()-started);
+ return asks;
 }
 // One private invocation sends at most this many messages, so its CPU stays within a Workers Free invocation.
 const sendsPerInvocation=4;

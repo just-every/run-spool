@@ -81,15 +81,6 @@ export async function findDestination(env:AlertEnvironment,project:string,id:str
  const slack=channel==='webhook'?await (await import('./slack-destinations.server')).savedSlack(env,project,id):null;
  return slack??configuredDestination(env,project,id,channel);
 }
-export async function authorizedDestination(env:AlertEnvironment,intent:Pick<Intent,'project'|'destination'|'channel'|'rule_id'|'rule_revision'>) {
- if(intent.channel==='mail'){
-  const found=(await authorizedMailDestinations(env,[intent])).get(mailKey(intent))!;
-  if(found instanceof Error)throw found;
-  return found;
- }
- const allowed=await s(env.DB,'SELECT 1 FROM alert_rules WHERE project=? AND id=? AND revision=? AND enabled=1 AND channel=? AND destination=?',intent.project,intent.rule_id,intent.rule_revision,intent.channel,intent.destination).first();
- if(!allowed)throw new Error('rule_revoked');return findDestination(env,intent.project,intent.destination,intent.channel);
-}
 export async function destinationHash(env:AlertEnvironment,value:string) { return `hmac:${await hmac(keyBytes(env.ALERT_DESTINATION_HASH_KEY),value)}`; }
 
 type DestinationTest = {

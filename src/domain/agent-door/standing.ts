@@ -8,7 +8,7 @@ import type { Bindings } from '../../auth/bindings';
 import type { AlertEnvironment } from '../alerts/types';
 import { withAgentAuthority, requestAuthority, type AgentAuthority } from './native-authority';
 import { ownerBatch } from '../owner-authority';
-import { auditLabels, subjectBinding } from '../audit/identity';
+import { auditLabelFromLookup, auditLabelStatements, subjectBinding } from '../audit/identity';
 import { currentRoute } from '../follow-up/route';
 import { runAuditScope } from '../audit/context';
 
@@ -153,30 +153,37 @@ function workerDatabase(db:D1Database,actor:AgentAuthority):D1Database {
 }
 
 export function standingTools(env:Environment):ToolDefinition[] {
- return (['alert-mail','alert-webhook','followup','retention'] as Kind[]).map(kind=>({
+ return (['alert-mail','alert-webhook','followup','retention'] as Kind[]).map(kind=>{
+  // The door resolves the item when it admits the work and again right before the work starts. What it asks in between
+  // is about that same message, so each resolution is one read. A send claims its message in the database itself.
+  let resolved:{id:string;row:ReturnType<typeof job>}|undefined;
+  const resolve=(id:string)=>(resolved={id,row:job(env,kind,id)}).row;
+  const message=(id:string)=>resolved?.id===id?resolved.row:resolve(id);
+  return {
   name:standingTool(kind),title:titles[kind],description:'Execute one retained native attempt under its original sponsor, consent and current company policy.',exposure:'invoke',
   scope:standingScope(kind),readOnly:false,
   inputSchema:{type:'object',additionalProperties:false,required:['id','item'],properties:{id:{type:'string'},item:{type:'string'}}},outputSchema:{type:'object'},
   classes:kind==='retention'?['live','destructive']:['live','external'],clauses:['BASE-AGENT-007','BASE-AGENT-011','BASE-AGENT-012'],
-  async continuationItem(args){const row=await job(env,kind,String(args.id));if(!row)return null;
+  async continuationItem(args){const row=await resolve(String(args.id));if(!row)return null;
    if(row.item===undefined?!attemptItem(row,args.item):args.item!==row.item)return null;
    return {id:String(args.item),operationId:row.principal.operationId};},
-  async classify(args){const row=await job(env,kind,String(args.id));if(!row)throw new ToolRefusal('not_found');return kind==='retention'?[{class:'live',facts:{measure:1,service:row.project}},{class:'destructive',facts:{measure:1}}]:messageClasses(row.project,row.channel);},
-  async summary(args){const row=await job(env,kind,String(args.id));
+  async classify(args){const row=await message(String(args.id));if(!row)throw new ToolRefusal('not_found');return kind==='retention'?[{class:'live',facts:{measure:1,service:row.project}},{class:'destructive',facts:{measure:1}}]:messageClasses(row.project,row.channel);},
+  async summary(args){const row=await message(String(args.id));
    // A request opened before messages were described by name keeps the text its approver was shown.
    if(!row||kind==='retention'||args.item===`${args.id}:${row.attempts+1}`)return {target:{id:String(args.id),name:kind},items:[`Native attempt ${args.item}`,`Project ${row?.project}`]};
    return messageSummary(env,kind,row);},
-  async target(args){const row=await job(env,kind,String(args.id));return row?{kind:kind==='retention'?'project':'delivery',id:String(args.id)}:null;},
+  async target(args){const row=await message(String(args.id));return row?{kind:kind==='retention'?'project':'delivery',id:String(args.id)}:null;},
   async run(args,ctx){
-   const row=await job(env,kind,String(args.id));if(!row||row.principal.operationId!==ctx.operationId)throw new ToolRefusal('operation_mismatch');
+   const row=await message(String(args.id));if(!row||row.principal.operationId!==ctx.operationId)throw new ToolRefusal('operation_mismatch');
    // An answer that comes after the message was closed sends nothing, and says so.
    if(kind!=='retention'&&row.state!=='queued')throw new ToolRefusal('message_closed');
    const path=kind.startsWith('alert-')?`alerting/rules/${encodeURIComponent(row.config_id)}`:kind==='followup'?'follow-up/alternate':'retention-policy';
    const request=new Request(new URL(`/api/projects/${encodeURIComponent(row.project)}/${path}`,env.AUTH_ORIGIN),{method:'PUT'});
-   return withAgentAuthority(request,env,ctx,{id:crypto.randomUUID(),tool:`spool.workers.${kind.replaceAll('-','_')}`,project:row.project,target:String(args.id)},async()=>{
+   const labels=(await Promise.all([{kind:'agent',authority:ctx.agent.id,owner:ctx.person.id,project:row.project},subjectBinding('project',row.project,row.project)].map(binding=>auditLabelStatements(env.DB,binding)))).flat();
+   return withAgentAuthority(request,env,ctx,{id:crypto.randomUUID(),tool:`spool.workers.${kind.replaceAll('-','_')}`,project:row.project,target:String(args.id)},async labels=>{
     const actor=await requestAuthority(request,env);if(!actor||actor.kind!=='agent')throw new ToolRefusal('not_found');
     const db=workerDatabase(env.DB,actor),workerEnv={...env,DB:db};active.add(db);
-    const [agent,subject,projectLabel]=await auditLabels(env.DB,[{kind:'agent',authority:ctx.agent.id,owner:ctx.person.id,project:row.project},subjectBinding('project',row.project,row.project),subjectBinding('project',row.project,row.project)]);
+    const [agent,subject]=[labels[1],labels[3]].map(auditLabelFromLookup),projectLabel=subject;
     const scope={actor:{kind:'agent' as const,label:agent},action:kind==='retention'?'retention.scheduled' as const:'private.action' as const,subject:{kind:'project' as const,label:subject},projectLabel};
     try {await runAuditScope(scope,async()=>{
      if(kind!=='retention')await readyMessage(db,kind,row,ctx.now());
@@ -189,7 +196,7 @@ export function standingTools(env:Environment):ToolDefinition[] {
      }
     });return {result:{id:String(args.id),item:String(args.item),state:'attempted'}};
     }finally{active.delete(db);}
-   });
+   },labels);
   },
- }));
+ };});
 }

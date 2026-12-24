@@ -218,9 +218,11 @@ async function waitingMailAsksAgain(app,{project,call,done,another}) {
  done(await call('spool.alerts.update',{...wanted,previewToken:done(await call('spool.alerts.preview',wanted)).token}));
  await external('outside','P1D');
  assert.equal((await another('LidError','Kiosk lid is open')).status,200);
- let asked=[];for(let tries=0;tries<50&&!asked.length;tries++){asked=await waiting();if(!asked.length)await new Promise(resolve=>setTimeout(resolve,100));}
+ // The request for the owner's yes comes with the next minute run.
+ let asked=[];for(let tries=0;tries<10&&!asked.length;tries++){await app.schedule(Date.now());asked=await waiting();}
  assert.equal(asked.length,1);assert.equal(await mails(),0);
- await external('mail','P2D');await app.schedule(Date.now());
+ // One run finds the message due under the new policy, and the next one is kept for asking again.
+ await external('mail','P2D');await app.schedule(Date.now());await app.schedule(Date.now());
  const [next,...more]=await waiting();assert.equal(more.length,0);assert.notEqual(next.id,asked[0].id,'The outdated request gives way to a new one');
  assert.equal((await app.json(`/agents/api/approvals/${next.id}/approve`,'POST',{revision:next.revision,summary_sha256:next.summary_sha256})).approval.state,'executed');
  await app.schedule(Date.now());assert.equal(await mails(),1,'The waiting mail is sent once');

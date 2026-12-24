@@ -3,7 +3,7 @@ import { holdAlerts, expireSnoozes, releaseQuietHours } from './snoozes';
 import type { webhookService } from './webhook.server';
 import { dispatchBoundMail, dispatchMail, recoverMail } from './mail';
 import { blockIntent, blockReason, expandMailIntents } from './mail-expansion';
-import { alertCalls, meterCalls, type RunShare } from '../scheduled/calls';
+import { alertCalls, keepTurn, meterCalls, type AgentWork, type RunShare } from '../scheduled/calls';
 import { synchronizeHistory } from './history';
 import { alertBody } from '../stored-text';
 import type { ScheduledDue } from '../scheduled/due';
@@ -68,7 +68,8 @@ async function pendingExpansion(db:D1Database,project:string) {
 function currentBody(intent:Intent) {
  try{return alertBody(intent.body)===intent.body;}catch{return true;}
 }
-/** Sends the new-issue and regression alerts one admitted event routed now, instead of at the next scheduled run. */
+/** Sends the new-issue and regression alerts one admitted event routed now, instead of at the next scheduled run.
+ * What has to go through the agent door gets the next run to itself: the event has used most of this request's calls. */
 export async function dispatchAdmitted(env:AlertEnvironment,alertId:string,work?:ImmediateAlertWork) {
  const now=()=>Date.now();
  const intents=(await s(env.DB,`SELECT * FROM alert_intents WHERE alert_id=? AND event IN ('spool.issue.new','spool.issue.regressed') AND expanded=0 AND state='pending' ORDER BY id`,alertId).all<Intent>()).results;
@@ -78,16 +79,17 @@ export async function dispatchAdmitted(env:AlertEnvironment,alertId:string,work?
   await work.expandAdmittedMail(intents);
   // The capture, its audit and planning calls, and expansion also count
   // toward the D1 calls of this HTTP request.
-  await dispatchBoundMail(env,now(),work,admittedMailCalls,intents.map(intent=>intent.id));
+  if((await dispatchBoundMail(env,now(),work,admittedMailCalls,intents.map(intent=>intent.id),false)).asks)await keepTurn(env.DB,'agentMail',now()).run();
   await synchronizeHistory(env,now());
   return;
  }
- const service=webhookServiceFor(env,intents[0].project,now);
+ const later=new Set<AgentWork>(),service=webhookServiceFor(env,intents[0].project,now,()=>{later.add('agentWebhook');return false;});
  const mailIntents=intents.filter(row=>row.channel==='mail');
  if(mailIntents.length)await expandMailIntents(env,mailIntents,now());
  for(const intent of intents.filter(row=>row.channel==='webhook'))await expandWebhook(env,service,intent);
  for(const intent of intents.filter(row=>row.channel==='webhook'))await (await service()).dispatch(intent.id);
- if(mailIntents.length)await dispatchMail(env,now(),mailIntents.map(row=>row.id));
+ if(mailIntents.length&&await dispatchMail(env,now(),mailIntents.map(row=>row.id),undefined,false))later.add('agentMail');
+ if(later.size)await env.DB.batch([...later].map(work=>keepTurn(env.DB,work,now())));
  await synchronizeHistory(env,now());
 }
 // An admitted event's request has already used its capture and audit calls.

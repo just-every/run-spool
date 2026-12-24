@@ -20,8 +20,8 @@ export const agentWork = {agentMail: 'alert-mail', agentWebhook: 'alert-webhook'
 export type AgentWork = keyof typeof agentWork;
 export const isAgentWork = (work?: string): work is AgentWork => !!work && work in agentWork;
 /** The most calls one piece takes from there on, when the door itself sends or removes. Asking takes about ten fewer.
- * A mail's part includes reading the queue. A counted webhook takes more than a run has, whatever else is in it. */
-const agentCalls: Record<AgentWork, number> = {agentMail: 47, agentWebhook: 50, agentNotice: 44, agentRetention: 46};
+ * A mail's part includes reading the queue. */
+const agentCalls: Record<AgentWork, number> = {agentMail: 47, agentWebhook: 46, agentNotice: 44, agentRetention: 46};
 export type Work = keyof typeof firstPiece;
 // Halfway through, a run looks once more for follow-up work, whoever waits for the calls after that.
 const probeCalls = 1;
@@ -69,6 +69,8 @@ export const waitingWork = `(SELECT json_group_array(json_array(substr(name,${tu
 const patience = (work: string) => work === 'agentRetention' ? 10 * 60000 : 0;
 /** Part of the first call of a run kept for that work, so a run that fails has had its turn as well. */
 export const takeTurn = (db: D1Database, work: AgentWork) => db.prepare('DELETE FROM spool_work_gates WHERE name=?').bind(turn + work);
+/** Keeps a run for that work, from outside a minute run. An accepted event has used most of its calls already. */
+export const keepTurn = (db: D1Database, work: AgentWork, time: number) => db.prepare('INSERT INTO spool_work_gates(name,pending,done,run_at) VALUES(?,0,0,?) ON CONFLICT(name) DO NOTHING').bind(turn + work, time);
 /** Records who waits now, with one call and only when that changed. */
 export async function recordWaiting(db: D1Database, before: string[], now: string[], time: number) {
  const gone = before.filter(work => !now.includes(work)),added = now.filter(work => !before.includes(work));
