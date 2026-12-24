@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 
 // Compare captured state through the private archive door. Refusals may add
 // outcome counters and audit facts, but cannot change any captured domain row.
+// The minute run tells the owner of refusals and of a full project by itself; those notices are no captured rows.
+const notice=(table,row)=>table==='alert_scheduled_mail'&&['refused','nearly_full'].includes(row.kind);
 export function capturedRows(data){
- return Object.fromEntries(Object.entries(data).filter(([table])=>!['outcomes','audit'].includes(table)).map(([table,rows])=>[table,rows.map(row=>JSON.stringify(row)).sort()]));
+ return Object.fromEntries(Object.entries(data).filter(([table])=>!['outcomes','audit'].includes(table)).map(([table,rows])=>[table,rows.filter(row=>!notice(table,row)).map(row=>JSON.stringify(row)).sort()]));
 }
 export function outcomeTotals(rows){
  const totals={};for(const row of rows){const key=row.project+':'+row.reason;totals[key]=(totals[key]??0)+row.count;}return totals;
