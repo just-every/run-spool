@@ -4359,7 +4359,7 @@
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
-      "sha256": "563a95174d8219970d34303c2562f4ff6c8cc52cfc1696df0d079305521a049b",
+      "sha256": "4b59c786679fea5b33081ea9bd28483409509f6ddb0325339b08338585a9ce5b",
       "executable": true
     },
     "packages/agent/package.json": {
@@ -11895,7 +11895,7 @@
       "executable": false
     },
     "src/ui/workbench/exportArchive.ts": {
-      "sha256": "6bee1eba7af7ac9070daca1e6984206d21468caceca063d849ca897deab9eb8d",
+      "sha256": "52219787bd9cf751fccf28cd0da4f637bba3ef649230fd6a503932246be38eda",
       "executable": false
     },
     "src/ui/workbench/feedback.css": {
