@@ -21,7 +21,7 @@ import type { D1Sql } from '../../modules/import-kit/src/d1/types.ts';
 import { importsClosed, importSwitch } from '../../modules/owner-claim/import-switch.mjs';
 import type { ManagedBindings } from '../../editor/bindings';
 import { agentTrust, spoolAgentOptions } from '../agent-door/index.server';
-import { importYes, importApprovalTool, importRequestKey, type HeldImport } from './import-approval';
+import { importCounted, importYes, importApprovalTool, importRequestKey, type HeldImport } from './import-approval';
 import { auditActor } from '../audit/identity';
 import { attributeAuditScope } from '../audit/context';
 import { historySurface, importScope, projectImport, requiredImportClasses, signedImportEnrollment, type EffectPrincipal, type ImportOperation } from './delegated-effects';
@@ -145,13 +145,16 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
    const seed=policySeed(rt);
    const decideWith=(counted:Record<string,number>)=>decidePolicy(rt,{document,revision,call:{agent:principal.agent.id,
     specialist:principal.agent.specialist??null,classes},usageToday:usageToday(counted)});
-   // One reviewed import is one matter for a daily limit. The yes counted it whole, so each of its steps
-   // is decided with the totals the yes was asked under, and counts nothing more.
+   // One reviewed import is one matter for a daily limit. The yes, or the first step where none is needed, counted it
+   // whole, so each later step is decided with the totals of that moment, and counts nothing more.
    const yes=held && !adopted ? await importYes(rt,principal,held,revision) : null;
    let totals=yes?.usage??await usage(rt,document,principal), decision=decideWith(totals);
    const allowed=yes && decision.result==='approval' && await yes.covers(decision.approvers??[]) ? yes : null;
    if (allowed) row.approval={id:allowed.id,by:allowed.by};
    else if (yes) decision=decideWith(totals=await usage(rt,document,principal));
+   const begun=held && !adopted && !allowed ? await importCounted(rt,principal,held,revision) : null;
+   if (begun) row.idempotency_key=begun.key;
+   if (begun?.usage) decision=decideWith(totals=begun.usage);
    if (!allowed && decision.result!=='autonomous' && (decision.result!=='review' || reading || effectMode)) {
     throw new DoorError(decision.result==='approval'?'approval_required':decision.result==='unset'?'policy_unset':'policy_blocked');
    }
@@ -198,7 +201,7 @@ export async function runDelegatedImport(request: Request, env: ManagedBindings,
    row.decision_id=row.id;
    recordDecision(row,{id:row.id,disposition:decision.result,revision,
     classes:decision.classes.map(item=>({...item,facts:classes.find(cls=>cls.class===item.class)!.facts}))});
-   try { await startExecution(rt,row,principal,allowed?[]:classes,state,evidence,true,undefined,undefined,undefined,authority); }
+   try { await startExecution(rt,row,principal,allowed||begun?.usage?[]:classes,state,evidence,true,undefined,undefined,undefined,authority); }
    catch (error) { if (error instanceof ToolRefusal) throw new DoorError('grant_revoked_or_expired'); throw error; }
    if (reading) sourceExecution={row,evidence};
    else execution=evidence;

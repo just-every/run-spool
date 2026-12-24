@@ -157,3 +157,13 @@ export async function importRequestKey(rt: Runtime, principal: Principal, held: 
   .bind(...values, revision, new Date(rt.now()).toISOString()).first<number>('n');
  return key + lapsed;
 }
+
+/** An import that needs no yes counts for a daily limit with its first step, and the steps after it belong to that one.
+ * The step that counted names the import by the same key as a request would. Answers what the day had counted before it. */
+export async function importCounted(rt: Runtime, principal: Principal, held: HeldImport, revision: number | null) {
+ const { key } = about(principal, held);
+ const usage = await rt.options.db.prepare(`SELECT json_extract(a.evidence,'$.usage') AS usage FROM agent_door_usage u JOIN agent_door_audit a ON a.id=u.decision_id
+   WHERE u.seed=? AND u.agent=? AND u.classes<>'[]' AND json_extract(a.row,'$.idempotency_key')=? AND json_extract(a.row,'$.outcome')='done' AND json_extract(a.row,'$.revision') IS ? ORDER BY u.at DESC LIMIT 1`)
+  .bind(rt.options.seed, principal.agent.id, key, revision).first<string>('usage');
+ return { key, usage: usage && JSON.parse(usage) as Record<string, number> };
+}

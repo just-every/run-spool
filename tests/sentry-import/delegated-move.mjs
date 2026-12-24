@@ -389,6 +389,12 @@ async function directBugsnag(app,original) {
   args[3]=newer.planId;
   await app.adopt(asking);
   assert.match((await held(newer)).summary.items[1],/^0 errors are new\. 1 error already here gets the newer state/);
+  // Where the policy asks nobody but has a daily limit, the first step counts the import whole and the others nothing.
+  const day=()=>app.DB.prepare("SELECT sum(json_extract(c.value,'$.facts.measure')) n FROM agent_door_usage u,json_each(u.classes) c WHERE json_extract(c.value,'$.class')='sensitive'").first('n');
+  const before=await day();
+  await app.adopt({...allowed,rules:[...allowed.rules,{id:'records-over',class:'sensitive',do:'blocked'},{id:'records',class:'sensitive',do:'autonomous',seed:'errors-workbench',max_per_day:before+records}]});
+  for(let time=0;time<2;time++)assert.equal((await cli('apply',...args,'--fingerprint',newer.fingerprint)).job.state,'completed');
+  assert.equal(await day(),before+records);
   await app.adopt(allowed);
   await cli('undo',...args);
   args[3]=imported;
