@@ -1,6 +1,6 @@
 import { makePart, canonicalJson, sha256, type Item, type Manifest, type Part, type Row, type SchemaObject, type Table } from '../../modules/portability/index.mjs';
 import { ArchiveVerifier, ContentVerifier } from '../../modules/portability/format.mjs';
-import { base64, unbase64 } from '../../modules/portability/hash.mjs';
+import { base64 } from '../../modules/portability/hash.mjs';
 import { schemaIdentityOf } from '../../modules/portability/schema-identity.mjs';
 import { compareReleases } from '../../domain/releases/order';
 import { defaultReleasePolicy, validateReleasePolicy } from '../../domain/releases/policy';
@@ -43,38 +43,16 @@ async function allPages<T>(id: string, kind: 'schema' | 'rows', key: 'entries' |
  return results;
 }
 
-function compareBytes(left: Uint8Array, right: Uint8Array) {
- for (let i = 0; i < Math.min(left.length, right.length); i++) if (left[i] !== right[i]) return left[i] - right[i];
- return left.length - right.length;
-}
-function compareCells(a: Row[string], b: Row[string]) {
- const key = (value: Row[string]) => value === null ? 0 : typeof value === 'number' ? 1 : typeof value === 'string' ? 2 : 3;
- const byType = key(a) - key(b);
- if (byType || a === b) return byType;
- if (typeof a === 'number' && typeof b === 'number') return a - b;
- if (typeof a === 'string' && typeof b === 'string') return compareBytes(encoder.encode(a), encoder.encode(b));
- if (a && b && typeof a === 'object' && typeof b === 'object') return compareBytes(unbase64(a.blob), unbase64(b.blob));
- return 0;
-}
-
+/** Pages arrive in the order the rows were written, and a restore keeps it. Releases go in the order the server exports them. */
 function orderRows(tables: Map<string, SavedRow[]>, table: Table) {
  const records = tables.get(table.name) ?? [];
- if (table.name === 'releases') {
-  const key = (project: unknown, release: unknown) => JSON.stringify([project, release]);
-  const seen = new Map((tables.get('release_metadata') ?? []).map(({ row }) => [key(row.project, row.release), row.first_seen]));
-  const policies = new Map((tables.get('release_policies') ?? []).map(({ row }) => [row.project, validateReleasePolicy(JSON.parse(String(row.policy)))]));
-  const describe = (row: Row) => ({ name: String(row.name), seq: Number(row.seq), created: Number(row.created), first_seen: seen.get(key(row.project, row.name)) as number | undefined });
-  return records.sort(({ row: a }, { row: b }) =>
-   compareCells(a.project, b.project) || compareReleases(describe(a), describe(b), (policies.get(a.project) ?? defaultReleasePolicy()).order));
- }
- const keys = table.columns.filter(column => column.pk).sort((a, b) => a.pk - b.pk);
- return records.sort((a, b) => {
-  for (const { name } of keys) {
-   const order = compareCells(a.row[name], b.row[name]);
-   if (order) return order;
-  }
-  return (a.rowid ?? 0) - (b.rowid ?? 0);
- });
+ if (table.name !== 'releases') return records;
+ const key = (project: unknown, release: unknown) => JSON.stringify([project, release]);
+ const seen = new Map((tables.get('release_metadata') ?? []).map(({ row }) => [key(row.project, row.release), row.first_seen]));
+ const policies = new Map((tables.get('release_policies') ?? []).map(({ row }) => [row.project, validateReleasePolicy(JSON.parse(String(row.policy)))]));
+ const describe = (row: Row) => ({ name: String(row.name), seq: Number(row.seq), created: Number(row.created), first_seen: seen.get(key(row.project, row.name)) as number | undefined });
+ return records.sort(({ row: a }, { row: b }) => a.project! < b.project! ? -1 : a.project! > b.project! ? 1
+  : compareReleases(describe(a), describe(b), (policies.get(a.project) ?? defaultReleasePolicy()).order));
 }
 
 async function archiveParts(tables: Table[], contents: Map<string, SavedRow[]>, audit: { name: string; bytes: Uint8Array }, signal: AbortSignal) {
