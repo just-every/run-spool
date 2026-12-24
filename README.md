@@ -21,7 +21,7 @@
 
 <p align="center">
   <img src=".github/assets/media/screen-1.webp" width="800" alt="Spool's issue page for TypeError: Cannot read properties of undefined (reading 'city'): seven occurrences, the stack trace mapped to src/account.ts:42:25, and the evidence packet"><br>
-  <sub>Each error traced to the exact line in your original source.</sub>
+  <sub>With your source maps, each error is traced to the exact line in your original source.</sub>
 </p>
 
 <p align="center">

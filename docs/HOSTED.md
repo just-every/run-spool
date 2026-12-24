@@ -34,7 +34,7 @@ Choose a tagged checkout from [Spool's GitHub Releases](https://github.com/just-
 
    If you already followed the README, work from that `run-spool` checkout and skip the clone, `cd` and installer lines. Run the PATH line in each new terminal, or use `~/.local/bin/rer` wherever this guide says `rer`; the installer does not edit your shell profile.
 
-   Explicit setup prompts for missing required answers in an interactive terminal. With non-TTY input, use `rer setup --answers <private-json-file> --non-interactive`; piping an email alone is not an answer file. Setup stops its temporary app when complete; `rer dev` starts a local server if you need one. To open the hosted workbench with the company's first project already in place, follow [Set up a company from answers](install.md#set-up-a-company-from-answers) and keep the answers file for step 3. Keep mail settings in the hosted environment file.
+   Setup asks nothing. Give it your answers with `rer setup --answers <private-json-file> --non-interactive`; without your address it makes a temporary owner for this computer. Setup stops its temporary app when complete; `rer dev` starts a local server if you need one. To open the hosted workbench with the company's first project already in place, follow [Set up a company from answers](install.md#set-up-a-company-from-answers) and keep the answers file for step 3. Keep mail settings in the hosted environment file.
 
 2. Create the private settings file for this environment. It starts with no alert destinations (`[]`). Leave generated secrets out: `rer deploy` generates the session secret, one-time setup token and alert destination hash key itself.
 

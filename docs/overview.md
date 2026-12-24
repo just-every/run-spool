@@ -11,10 +11,10 @@ Spool records JavaScript, Python and Go exception locations. JavaScript source m
 ## What you get
 
 - **Issues** that put new errors and returning ones first.
-- **Releases** so Spool knows which build an error came from, and reopens a resolved issue if it comes back in a later release.
+- **Releases** so Spool knows which build an error came from, and reopens a resolved issue if the same error comes back in a later release from the same place in your built code.
 - **Read-only agent keys**, so a coding agent can read one project's issues and evidence packets without being able to change anything.
 - **Scrubbing** of common secrets, such as tokens, passwords, emails and card numbers, before anything is saved.
-- **One-file export** of everything, which you can restore into a fresh copy of Spool.
+- **One-file export** of your errors, settings and source maps, which you can restore into a fresh copy of Spool. Keys and sign-ins are left out: create new ones there.
 
 ## Where to start
 

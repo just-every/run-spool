@@ -1598,15 +1598,15 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 | # | Claim | Clauses |
 | --- | --- | --- |
-| 1 | See exactly what broke: Spool catches your JavaScript errors and points to the exact line in your own source. | ERR-001, ERR-005 |
+| 1 | See exactly what broke: Spool catches your JavaScript errors and, with your source maps, points to the exact line in your own source. | ERR-001, ERR-005 |
 | 2 | 100% free, open source alternative to Sentry, Bugsnag and Rollbar. | OPS-001, SDK-001, MIG-001, MIG-003, MIG-004 |
-| 3 | 100% free: open source under the MIT licence, with every feature on your own computer. | OPS-001 |
+| 3 | 100% free: open source under the MIT licence; try it on your own computer, and put it on your own Cloudflare account to catch your customers' errors and get alerts by email. | OPS-001 |
 | 4 | Hand it to your coding agent: a read-only agent key reads that project's issues and evidence, and changes nothing. | ERR-004, ERR-007 |
-| 5 | Know when it comes back: if a resolved issue returns in a later release, Spool opens it again and names that release. | ERR-006 |
+| 5 | Know when it comes back: if a resolved error comes back from the same place in your built code, Spool opens it again and names that release. | ERR-006 |
 | 6 | Your data stays yours: emails, tokens and passwords are scrubbed before anything is saved, and your source maps stay private. | ERR-003, ERR-005 |
-| 7 | Take it all with you: export everything to one file and restore it into a fresh copy of Spool, on any computer. | ERR-009 |
+| 7 | Take it all with you: export your errors, settings and source maps to one file, restore it into a fresh copy of Spool on any computer, then create new keys. | ERR-009 |
 | 8 | Try it beside what you have: add Spool's capture helper next to your current error tracker and compare the two. | ERR-001, MIG-001 |
-| 9 | Running in three commands: Node 22 and pnpm are all you need; setup asks for your email, then dev prints a link that opens Spool. | OPS-001 |
+| 9 | Running in three commands: Node 22 and pnpm are all you need, and the last command prints a link that opens Spool. | OPS-001 |
 | 10 | Spool catches an error on a release, maps it to the line in your original source and has its evidence packet ready to download. | ERR-001, ERR-005, ERR-007 |
 
 ## Retired clauses

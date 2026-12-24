@@ -21,11 +21,15 @@ export function withReleaseInstall(html: string) {
   .replace(`data-copy="${escape(original)}"`, () => `data-copy="${escape(releaseInstall)}"`);
 }
 
+// A copy on this computer never sends mail, whatever provider its settings name.
+const emailNote = '<p class="email-note">This free copy runs only on your computer: nobody else can open it, and it sends no email. To catch your customers’ errors and get alerts by email, <a href="/docs/hosting">put it online on your own Cloudflare account</a>.</p>';
+
 export function spoolRunPage(contract?: SeedContract) {
  const details = `<details class="other-ways"><summary>Other ways to run locally</summary><p class="alt"><span>Clone the latest stable release:</span></p><pre><code>${escape(releaseClone)}</code></pre><p class="alt"><span>Then, with rer already installed:</span></p><pre><code>cd run-spool &amp;&amp; ~/.local/bin/rer dev --host localhost</code></pre><p class="alt"><span>Or with Node 22 or later:</span></p><pre><code>cd run-spool &amp;&amp; npx -y @runeditrun/rer dev --host localhost</code></pre></details>`;
  return withReleaseInstall(runPageHtml(siteIdentity, { ...run, leadLine: `Install the latest stable ${run.name} release on your computer.` }, contract))
   .replaceAll('>rer installs itself<', () => `>Clones ${escape(run.name)}<`)
   .replaceAll(`>Gets ${escape(run.name)}<`, '>Installs rer<')
   .replaceAll(escape(PATHS.self.note), 'Allow several minutes for a first local start. <code>rer dev</code> reports progress about every 20 seconds while setting up the owner and starting the app.')
-  .replace(/<details class="other-ways">.*?<\/details>/, () => details);
+  .replace(/<details class="other-ways">.*?<\/details>/, () => details)
+  .replace(/<p class="email-note">[^<]*<\/p>/, () => emailNote);
 }

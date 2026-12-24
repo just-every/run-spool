@@ -82,8 +82,9 @@ then refresh about every 15 seconds while waiting. From the runnable project
 root, inspect the live queue with
 `node scripts/base-cli/modules/job-queue/cli.mjs status`.
 
-For the real owner mailbox, `setup` can prompt instead of receiving
-`--owner-email` on the command line. Setup builds the app, applies local
+For the real owner mailbox, put `OWNER_EMAIL` in the answers file or pass
+`--owner-email`. Setup asks nothing: without an address it makes a temporary
+owner for this computer. Setup builds the app, applies local
 migrations, prepares the first owner, opens the local owner without email and
 stops its temporary app before it exits. Existing owner data and private
 settings are preserved on a repeated setup.
