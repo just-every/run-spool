@@ -15,8 +15,12 @@ try {
       const { startMcp } = await import('../src/mcp.mjs');
       await startMcp(config);
     } else {
-      const operation = { issues: 'list_issues', packet: 'get_packet', outcomes: 'get_outcomes', propose: 'propose_grouping', proposals: 'list_grouping_proposals' }[options.command];
-      const input = options.command === 'propose' ? await readProposal(options) : options;
+      // Only what the tool takes goes out; the key, format and time limit are this command's own.
+      const { issue, state, limit } = options;
+      const [operation, input] = {
+        issues: ['list_issues', { state, ...limit === undefined ? {} : { limit } }], packet: ['get_packet', { issue }], outcomes: ['get_outcomes', {}],
+        propose: ['propose_grouping', options.command === 'propose' && await readProposal(options)], proposals: ['list_grouping_proposals', {}],
+      }[options.command];
       const value = await request(config, operation, input);
       process.stdout.write(options.format === 'json' ? `${JSON.stringify(value, null, 2)}\n` : options.command === 'packet' ? packetMarkdown(value) : markdown(value));
     }
