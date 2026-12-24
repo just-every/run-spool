@@ -3,7 +3,7 @@ import { holdAlerts, expireSnoozes, releaseQuietHours } from './snoozes';
 import type { webhookService } from './webhook.server';
 import { dispatchBoundMail, dispatchMail, recoverMail } from './mail';
 import { blockIntent, blockReason, expandMailIntents } from './mail-expansion';
-import { alertCalls, meterCalls } from '../scheduled/calls';
+import { alertCalls, meterCalls, type RunShare } from '../scheduled/calls';
 import { synchronizeHistory } from './history';
 import { alertBody } from '../stored-text';
 import type { ScheduledDue } from '../scheduled/due';
@@ -148,34 +148,45 @@ async function expandProjectAlerts(env:AlertEnvironment,project:string,intents:P
 }
 
 // D1 calls held back for the run's mail delivery and history; one project's expansion; one webhook attempt.
-const deliveryCalls=6,projectCalls=3,webhookCalls=20;
+const deliveryCalls=6,projectCalls=3,webhookCalls=20,settleCalls=13,ownerCalls=3;
+// Evaluating the metric rules, and what follows for every run: people, the hold, the project list, withdrawn pages and one project's mail.
+const metricCalls=3,sendingCalls=17;
 export type Fits=(unit:string,calls:number)=>boolean;
-/** `spent` hears how many D1 calls this took, private invocations included. */
-export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:ScheduledDue,work:ScheduledAlertWork,spent?:(calls:number)=>void) {
+/** `share` is this run's room, and `spent` hears of the D1 calls that private invocations made: what one may use while
+ * it runs, then the difference to what it used. So the run's count holds even when an invocation fails. */
+export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:ScheduledDue,work:ScheduledAlertWork,share:RunShare,spent:(calls:number)=>void) {
  const started=Date.now(),now=()=>Math.max(Date.now(),scheduledTime+Date.now()-started);
  // Every stage below counts its D1 calls here; private invocations report theirs back.
  const meter=meterCalls(env.DB),metered={...env,DB:meter.db};
  let remote=0;
+ const charge=(calls:number)=>{remote+=calls;spent(calls);};
+ const privately=async<T>(allowance:number,run:(allowance:number)=>Promise<T>,used:(result:T)=>number)=>{
+  charge(allowance);const result=await run(allowance);charge(used(result)-allowance);return result;
+ };
  const left=()=>alertCalls-meter.used()-remote,first=new Set<string>();
- // A stage takes its next unit while that unit and the delivery reserve still fit. The first unit
- // of each kind always runs, so a backlog moves every minute even when one unit alone is larger.
- const fits:Fits=(unit,calls)=>{if(!first.has(unit))return !!first.add(unit);return left()>=calls+deliveryCalls;};
+ const room=share.room('webhooks'),webhookRoom=share.for('webhooks'),oncallRoom=share.for('oncall');
+ // A stage takes its next unit while that unit and the delivery reserve still fit. The first unit of each kind
+ // needs only room in the whole run, so a backlog moves even when one unit alone is larger than the alerts' part.
+ const fits:Fits=(unit,calls)=>{
+  if(first.has(unit)&&left()<calls+deliveryCalls||!(unit==='webhook'?webhookRoom:room)(calls+deliveryCalls))return false;
+  first.add(unit);return true;
+ };
+ // Upkeep steps aside when the run is full: evaluating rules, holding what is snoozed and sending come first.
+ const upkeep=(calls:number)=>share.last(calls+(due.spikes?spikeCalls:0)+(due.metrics?metricCalls:0)+sendingCalls);
  if(due.recoverMail)await recoverMail(metered,now());
- if(due.snoozes)await expireSnoozes(metered,scheduledTime);
- if(due.providerEvents)await (await import('./provider-events.server')).projectProviderEvents(metered);
- if(due.importedRules)await (await import('./import-waiting')).activateImportedAlerts(metered.DB,scheduledTime);
+ if(due.snoozes&&upkeep(3))await expireSnoozes(metered,scheduledTime);
+ if(due.providerEvents&&upkeep(3))await (await import('./provider-events.server')).projectProviderEvents(metered,100);
+ const importing=due.importedRules&&upkeep(2+metricCalls);
+ if(importing)await (await import('./import-waiting')).activateImportedAlerts(metered.DB,scheduledTime);
  let spikesChanged=false;
- if(due.spikes){
-  const spikes=await work.spikes(scheduledTime,due.last_spike_rule,Math.max(spikeCalls,left()-deliveryCalls-projectCalls-1));
-  remote+=spikes.calls;spikesChanged=spikes.changed;
- }
- if(due.transactions)await s(metered.DB,'DELETE FROM sentry_transactions WHERE received<?',Math.floor(scheduledTime/60000)*60000-30*86400000).run();
+ if(due.spikes)spikesChanged=(await privately(Math.max(spikeCalls,left()-deliveryCalls-projectCalls-1),allowance=>work.spikes(scheduledTime,due.last_spike_rule,allowance),spikes=>spikes.calls)).changed;
+ if(due.transactions&&upkeep(1))await s(metered.DB,'DELETE FROM sentry_transactions WHERE received<?',Math.floor(scheduledTime/60000)*60000-30*86400000).run();
  // A newly activated metric has no state and is evaluated in this minute.
- const metricsChanged=(due.metrics||due.importedRules)&&await (await import('./metrics')).evaluateMetrics(metered,scheduledTime);
+ const metricsChanged=(due.metrics||importing)&&await (await import('./metrics')).evaluateMetrics(metered,scheduledTime);
  const peopleRouted=due.people&&await (await oncallPages()).routePeople(metered,now(),()=>fits('people',1));
  const newAlerts=spikesChanged||metricsChanged||peopleRouted;
  // What this releases is sent by the next minute's run.
- const released=due.releaseQuiet&&await releaseQuietHours(metered,scheduledTime);
+ const released=due.releaseQuiet&&upkeep(3)&&await releaseQuietHours(metered,scheduledTime);
  if(due.hold||newAlerts&&due.holdsConfigured)await holdAlerts(metered,scheduledTime);
  const dispatch=due.expand||due.webhooks||newAlerts;
  const projects=dispatch?(await s(metered.DB,`SELECT project FROM (SELECT DISTINCT project FROM alert_intents INDEXED BY alert_intents_unexpanded WHERE expanded=0 AND state IN ('pending','blocked') UNION SELECT DISTINCT project FROM alert_mail_jobs INDEXED BY alert_mail_jobs_active WHERE state IN ('queued','sending') UNION SELECT DISTINCT substr(namespace,7) project FROM integration_deliveries WHERE state IN ('queued','sending')) ORDER BY CASE WHEN project>? THEN 0 ELSE 1 END,project LIMIT 20`,due.last_project).all<{project:string}>()).results:[];
@@ -189,8 +200,7 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
   const mailOnly=intents.length>0&&intents.every((intent): intent is MailExpansionIntent => intent.channel==='mail');
   let result:ProjectExpansion;
   if(mailOnly){
-   result=await work.expandMail(project,intents,scheduledTime,Math.max(projectCalls-1,left()-deliveryCalls),!due.webhooks);
-   remote+=result.calls;
+   result=await privately(Math.max(projectCalls-1,left()-deliveryCalls),allowance=>work.expandMail(project,intents,scheduledTime,allowance,!due.webhooks),expanded=>expanded.calls);
   } else result=await expandProjectAlerts(metered,project,intents,now,service,fits);
   expandedMail ||= result.mail;
   deliveryChanged ||= result.changed;
@@ -209,13 +219,12 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
  if(due.oncall){
   const pages=await oncallPages();
   // A page that is waiting goes first. One webhook and one settlement together would pass the free plan's calls.
-  if(!webhooksSent)await pages.settlePage(metered,now());
-  await pages.tellOwner(metered,now());
+  if(!webhooksSent&&oncallRoom(settleCalls+deliveryCalls))await pages.settlePage(metered,now());
+  if(share.last(ownerCalls+deliveryCalls))await pages.tellOwner(metered,now());
  }
- if(due.mail||expandedMail)remote+=await work.deliverMail(now(),Math.max(deliveryCalls-1,left()-1));
+ if(due.mail||expandedMail)await privately(Math.max(deliveryCalls-1,left()-1),allowance=>work.deliverMail(now(),allowance),calls=>calls);
  const changed=!!(due.history||due.recoverMail||due.providerEvents||due.hold||due.mail||deliveryChanged||released||newAlerts);
  if(changed)await synchronizeHistory(metered,now(),true);
- spent?.(meter.used()+remote);
  return changed;
 }
 // The spike stage's floor: its rule list, one aggregate count and one commit, with room for one measured window.

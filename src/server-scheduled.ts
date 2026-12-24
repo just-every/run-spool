@@ -1,5 +1,5 @@
 import { scheduledDue, scheduledFollowUp } from './domain/scheduled/due';
-import { alertCalls, meterCalls, noticeCalls, runCalls } from './domain/scheduled/calls';
+import { firstPiece, meterCalls, noticeCalls, recordWaiting, shareRun, type Work } from './domain/scheduled/calls';
 import { runtimeBindings, type Bindings } from './auth/bindings';
 import { demoAlertWork } from './server-alert-work';
 import type { AlertEnvironment } from './domain/alerts/types';
@@ -9,60 +9,64 @@ const alertStages = [
  'metrics', 'people', 'releaseQuiet', 'hold', 'expand', 'webhooks', 'oncall', 'mail', 'history',
 ] as const;
 
+/** One minute's work. Every stage asks `share` before it starts a piece, so a run of any size stays within the calls
+ * of one invocation and leaves the rest to the next minute. Only an accepted erasure is not counted. */
 export async function scheduled(event: ScheduledController, bindings: Bindings & AlertEnvironment, execution: ExecutionContext) {
  const env = runtimeBindings(bindings) as Bindings & AlertEnvironment;
  const time = event.scheduledTime;
  const meter = meterCalls(env.DB), metered = {...env, DB: meter.db};
  const due = await scheduledDue(metered.DB, time);
- let alertsChanged = false, alertsUsed = 0;
- const room = (calls: number) => alertsUsed+meter.used()+calls <= runCalls;
+ let alertsChanged = false, privateCalls = 0;
+ const waiting: Work[] = JSON.parse(due.waiting);
+ const share = shareRun(() => meter.used()+privateCalls,
+  waiting.filter(work => work in firstPiece && (work === 'followUp' ? due.followUp || due.close : due[work])));
  // Accepted erasure jobs continue here after the client disconnects, even when
  // an earlier scheduled step fails.
  try {
   try {
-   if (due.deployments) await (await import('./domain/deployments/timeouts')).deploymentTimeouts(metered,time);
-   if (alertStages.some(stage => due[stage])) {
+   const alerts = alertStages.some(stage => due[stage]);
+   if (due.deployments) await (await import('./domain/deployments/timeouts')).deploymentTimeouts(metered,time,
+    share.for('deployments', alerts ? firstPiece.webhooks : 0));
+   if (alerts) {
     alertsChanged = true; // A failed dispatcher may already have committed work.
-    alertsUsed = alertCalls;
     const alertWork = env.RER_DEMO==='1' ? demoAlertWork(env) : execution.exports.SpoolAlertWork;
-    alertsChanged = await (await import('./domain/alerts/dispatch')).runAlerts(env,time,due,alertWork,calls => { alertsUsed = calls; });
+    alertsChanged = await (await import('./domain/alerts/dispatch')).runAlerts(metered,time,due,alertWork,share,calls => { privateCalls += calls; });
    }
-   if (due.replay) {
+   if (due.replay && share.room()(3)) {
     const [{expireReplayCalls},{dropFinishedPayloads}] = await Promise.all([import('./modules/agent-door/erasure'), import('./modules/agent-door/held-payload')]);
-    await expireReplayCalls({options:{db:env.DB},now:()=>time});
-    await dropFinishedPayloads({options:{db:env.DB},now:()=>time});
+    await expireReplayCalls({options:{db:metered.DB},now:()=>time});
+    await dropFinishedPayloads({options:{db:metered.DB},now:()=>time});
    }
   } finally {
    // A broken dispatcher must not prevent independent operator follow-up.
-   if (due.retention) await (await import('./domain/retention-schedule')).scheduledRetention(metered.DB,time,metered,room);
-   if (due.suppression) await (await import('./domain/suppression/schedule')).scheduleSuppression(metered,time);
-   const followUp = due.deployments || alertsChanged || due.retention || due.suppression
+   if (due.retention) await (await import('./domain/retention-schedule')).scheduledRetention(metered.DB,time,metered,share.for('retention'));
+   if (due.suppression) await (await import('./domain/suppression/schedule')).scheduleSuppression(metered,time,share.for('suppression'));
+   const followUp = (due.deployments || alertsChanged || due.retention || due.suppression) && share.last(1)
     ? await scheduledFollowUp(metered.DB,time) : due;
-   if (followUp.followUp || followUp.close) {
+   if ((followUp.followUp || followUp.close) && share.for('followUp')(firstPiece.followUp)) {
     const {scanFollowUp, closeFollowUp} = await import('./domain/follow-up/scan');
-    if (followUp.followUp) await scanFollowUp(metered,time);
+    if (followUp.followUp) await scanFollowUp(metered,time,share.room('followUp'));
     else await closeFollowUp(metered,time);
    }
-   if (due.capacity) await (await import('./domain/alerts/capacity-notices')).queueCapacityNotices(metered,time,room);
-   if (due.digests) await (await import('./domain/alerts/digests')).queueDigests(metered,time);
-   if (due.scheduledMail || due.digests || due.snoozes || due.oncall || due.capacity) {
-    const {scheduledMail,scheduledMailCalls} = await import('./domain/alerts/scheduled-mail');
-    // Reading the queues takes two calls and is of no use without room for a mail.
-    if (room(scheduledMailCalls+2)) await scheduledMail(metered,time,() => room(scheduledMailCalls));
-   }
-   const queueFollowUp = followUp.notices || followUp.followUp;
+   if (due.capacity) await (await import('./domain/alerts/capacity-notices')).queueCapacityNotices(metered,time,share.for('capacity'));
+   if (due.digests) await (await import('./domain/alerts/digests')).queueDigests(metered,time,share.for('digests'));
+   if (due.scheduledMail || due.digests || due.snoozes || due.oncall || due.capacity)
+    await (await import('./domain/alerts/scheduled-mail')).scheduledMail(metered,time,share.for('scheduledMail'));
+   const queueFollowUp = (followUp.notices || followUp.followUp) && share.room('sendNotices')(2);
    if (due.sendNotices || queueFollowUp) {
     const {queueNotices, dispatchNotices} = await import('./domain/follow-up/notices');
     if (queueFollowUp) await queueNotices(metered,time);
     // Notices take what the run has left; the rest go out with the next minute's run.
-    await dispatchNotices(metered,time,undefined,undefined,() => room(noticeCalls));
+    const room = share.for('sendNotices');
+    if (room(firstPiece.sendNotices)) await dispatchNotices(metered,time,undefined,undefined,() => room(noticeCalls));
    }
   }
  } finally {
   try {
-   if (due.browserArchives) await (await import('./domain/archive-pages')).expireBrowserArchives(env.DB,time);
-   if (time % 900000 < 60000 && room(2)) await (await import('./domain/scheduled/auth-limits')).expireAuthLimits(env,time);
-   if (due.staleExports) await (await import('./domain/archive-sweep')).sweepStaleExports(env.DB,time);
+   await recordWaiting(metered.DB,waiting,share.unserved(),time);
+   if (due.browserArchives && share.last(5)) await (await import('./domain/archive-pages')).expireBrowserArchives(metered.DB,time);
+   if (time % 900000 < 60000 && share.last(2)) await (await import('./domain/scheduled/auth-limits')).expireAuthLimits(metered,time,share.last);
+   if (due.staleExports && share.last(10)) await (await import('./domain/archive-sweep')).sweepStaleExports(metered.DB,time);
   } finally {
    if (due.erasure) {
     const [{erasureStanding}, {continueErasures}] = await Promise.all([

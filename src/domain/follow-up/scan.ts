@@ -2,13 +2,15 @@ import { auditCommit, auditContextStatements } from '../audit/context';
 import { auditLabels, serviceBinding, subjectBinding } from '../audit/identity';
 import { s, type Environment } from './types';
 import { whenChanged } from '../work-gates';
+import type { Room } from '../scheduled/calls';
 type Candidate={project:string;source:'alert'|'deployment'|'fix';source_id:string;due:number;state:string;reason:string};
 
 // Each item names two authorities of its own; D1 takes a batch of this many without trouble.
 const remembered=50;
-/** Writes every new item with its own permanent audit fact, for two database calls a batch. */
-async function remember(env:Environment,rows:Candidate[],time:number) {
- for(let from=0;from<rows.length;from+=remembered){
+/** Writes the new items with a permanent audit fact each, for two database calls a batch. A later batch needs `room` for
+ * itself, the updates below and the notices; what is left out is found again by the next minute's scan. */
+async function remember(env:Environment,rows:Candidate[],time:number,room:Room) {
+ for(let from=0;from<rows.length&&(!from||room(7));from+=remembered){
   const page=rows.slice(from,from+remembered);
   const [actor,...labels]=await auditLabels(env.DB,[serviceBinding('alerts'),...page.flatMap(row=>[
    subjectBinding('run',JSON.stringify([row.project,row.source,row.source_id]),row.project),subjectBinding('project',row.project,row.project)])]);
@@ -24,7 +26,7 @@ async function remember(env:Environment,rows:Candidate[],time:number) {
 }
 
 /** One installation-wide scan, independent of the alert dispatch cursor. */
-export async function scanFollowUp(env:Environment,time:number) {
+export async function scanFollowUp(env:Environment,time:number,room:Room=()=>true) {
  if(!Number.isSafeInteger(time)||time<0)throw new Error('Invalid follow-up time');
  const [,,main,additional,teams]=await env.DB.batch<Candidate>([
   s(env.DB,`UPDATE follow_up_attention SET state='canceled',reason='successful_capture_not_loss',updated=?,revision=revision+1
@@ -78,7 +80,7 @@ export async function scanFollowUp(env:Environment,time:number) {
  // Do not bound this scan to the first N failures: durable failures would starve
  // every later source forever. Existing project/workflow admission bounds work.
  const found=new Map([...main.results,...additional.results,...teams.results].reverse().map(row=>[JSON.stringify([row.project,row.source,row.source_id]),row]));
- await remember(env,[...found.values()].reverse(),time);
+ await remember(env,[...found.values()].reverse(),time,room);
  // Reuses the same durable attention identity after an authorized attempt.
  // In particular a queued resend which loses its answer becomes uncertain;
  // it must not sit behind a misleading "queued" label forever.

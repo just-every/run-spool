@@ -42,6 +42,22 @@ export async function activeTeamRecipient(db:D1Database,organization:string,team
      WHERE g.member=m.id AND t.organization=? AND t.team=?))`,member,organization,organization,team).first<{email:string;version:number}>();
 }
 
+/** The member a stored team mail is for, while they may receive the team's mail, and whether they may still read all it
+ * covers. A summary is evidence for precisely its captured projects: a grant or team change cannot turn an old queued
+ * body into authority over retired data. */
+export async function teamMailRecipient(db:D1Database,mail:{organization:string;team:string;member:string;member_version:number;projects:string}) {
+ return s(db,`SELECT m.email,m.version=?4 AND json_valid(?5) AND json_array_length(?5)>0 AND NOT EXISTS(
+   SELECT 1 FROM json_each(?5) p WHERE NOT EXISTS(
+    SELECT 1 FROM spool_project_teams t WHERE t.project=p.value AND t.organization=?2 AND t.team=?3
+     AND (o.role='owner' OR m.role='admin' OR m.role IN ('member','read-only') AND EXISTS(
+      SELECT 1 FROM spool_project_grants g WHERE g.member=m.id AND g.project=t.project)))) scoped
+  FROM spool_members m JOIN oa_operators o ON o.id=m.operator_id
+  WHERE m.id=?1 AND m.organization=?2 AND m.state='active' AND o.status='active'
+   AND (o.role='owner' OR m.role='admin' OR m.role IN ('member','read-only') AND EXISTS(
+    SELECT 1 FROM spool_project_grants g JOIN spool_project_teams t ON t.project=g.project
+     WHERE g.member=m.id AND t.organization=?2 AND t.team=?3))`,mail.member,mail.organization,mail.team,mail.member_version,mail.projects).first<{email:string;scoped:number}>();
+}
+
 export async function activeProjectRecipient(db:D1Database,project:string,member:string) {
  return s(db,`SELECT m.email,m.version FROM spool_members m JOIN oa_operators o ON o.id=m.operator_id
    JOIN spool_project_teams t ON t.organization=m.organization AND t.project=?

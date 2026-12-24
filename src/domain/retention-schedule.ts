@@ -7,7 +7,7 @@ import {readRetentionPolicy,retentionCutoffs,type RetentionWindows} from './rete
 import {serviceActor,auditSubject,projectAuditLabel,runAuditScope,auditedBatch} from './audit';
 export const retentionBatchLimit=50;
 // One project with rows to remove, and what the follow-up, mail and notices of the same run take after it.
-const projectCalls=28;
+const projectCalls=27;
 export async function retentionRemaining(db:D1Database,project:string,c:RetentionWindows){
  const queries=[['events','received<?',[c.events]],['feedback','received<?',[c.feedback]],['health_sessions','updated<?',[c.sessions]],['exposures','last<?',[c.exposures]],['commits','received<? AND expired IS NULL AND COALESCE(message,author_name,author_email) IS NOT NULL',[c.commits]]] as const;
  const counts=await db.batch<{n:number}>(queries.map(([table,where,values])=>db.prepare(`SELECT COUNT(*) n FROM ${table} WHERE project=? AND ${where}`).bind(project,...values)));
@@ -16,7 +16,7 @@ export async function retentionRemaining(db:D1Database,project:string,c:Retentio
 // A minute cron visits at most five due projects, and fewer when the run has little room left. Each visit removes at most
 // fifty rows per type plus linked feedback (project cap 1,000); pending work resumes next cron.
 export async function scheduledRetention(db:D1Database,time:number,env?:Bindings,room:Room=()=>true){
- if(!room(projectCalls))return;
+ if(!room(projectCalls+1))return;
  const day=Math.floor(time/86400000);
  const projects=(await db.prepare(`SELECT p.id FROM projects p LEFT JOIN retention_policies policy ON policy.project=p.id LEFT JOIN retention_runs r ON r.project=p.id
  WHERE COALESCE(policy.held,0)=0 AND (r.last_day IS NULL OR r.last_day<>?) AND COALESCE(r.lease_until,0)<=?

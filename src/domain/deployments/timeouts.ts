@@ -4,13 +4,20 @@ import type { AlertEnvironment } from '../alerts/types';
 import { findDestination } from '../alerts/destinations.server';
 import { sender } from '../alerts/mail-sender';
 import { auditCommit, auditedBatch } from '../audit/context';
-import { auditSubject, projectAuditLabel, serviceActor } from '../audit/identity';
+import { auditLabels, serviceBinding, subjectBinding } from '../audit/identity';
+import type { Room } from '../scheduled/calls';
 const s=(db:D1Database,sql:string,...args:any[])=>db.prepare(sql).bind(...args);
-export async function deploymentTimeouts(env:AlertEnvironment,time:number) {
+// The names one deadline is recorded under, its timeout, a claim, the destination, three calls of the sender and the outcome.
+const deadlineCalls=8;
+/** Takes a deadline only while `room` has space for all of it: a claimed notice is never sent a second time. */
+export async function deploymentTimeouts(env:AlertEnvironment,time:number,room:Room=()=>true) {
+ if(!room(deadlineCalls+1))return;
  const rows=(await s(env.DB,"SELECT r.* FROM deployment_runs r WHERE historical=0 AND deadline<=? AND (SELECT state FROM deployment_steps WHERE project=r.project AND deployment=r.id ORDER BY sequence DESC LIMIT 1) IN ('started','progress','timed_out') AND NOT EXISTS(SELECT 1 FROM deployment_notices n WHERE n.project=r.project AND n.deployment=r.id AND n.state<>'pending') ORDER BY deadline,project,id LIMIT 30",time).all<any>()).results;
  for(const row of rows){
+  if(!room(deadlineCalls))break;
   // The deadline service records the timeout it writes, in the same transaction.
-  const scope={actor:await serviceActor(env.DB,'deployment-deadline'),action:'deployment.timeout' as const,subject:await auditSubject(env.DB,'run',JSON.stringify([row.project,row.id]),row.project),projectLabel:await projectAuditLabel(env.DB,row.project)};
+  const [actor,subject,projectLabel]=await auditLabels(env.DB,[serviceBinding('deployment-deadline'),subjectBinding('run',JSON.stringify([row.project,row.id]),row.project),subjectBinding('project',row.project,row.project)]);
+  const scope={actor:{kind:'service' as const,label:actor},action:'deployment.timeout' as const,subject:{kind:'run' as const,label:subject},projectLabel};
   await auditedBatch(env.DB,[
    s(env.DB,"INSERT INTO deployment_steps SELECT project,id,'timeout',(SELECT MAX(sequence)+1 FROM deployment_steps WHERE project=r.project AND deployment=r.id),'timed_out',(SELECT exposure FROM deployment_steps WHERE project=r.project AND deployment=r.id ORDER BY sequence DESC LIMIT 1),NULL,?,?,'service-deployment-deadline','timeout' FROM deployment_runs r WHERE project=? AND id=? AND historical=0 AND (SELECT state FROM deployment_steps WHERE project=r.project AND deployment=r.id ORDER BY sequence DESC LIMIT 1) IN ('started','progress')",time,time,row.project,row.id),
    auditCommit(env.DB,'changes()=1'),
