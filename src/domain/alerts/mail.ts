@@ -2,7 +2,7 @@ import type { MailAttribution } from './mail-config';
 import { meterCalls } from '../scheduled/calls';
 import { repeatable } from './mail-retry';
 import { statement as s } from './types';
-import type { AlertEnvironment, MailDeliveryWork, QueuedAlertMail } from './types';
+import type { AlertEnvironment, MailDelivery, MailDeliveryWork, QueuedAlertMail } from './types';
 export const mailOutcome=(status:string)=>status==='development'?'suppressed' as const:status==='accepted'?'accepted' as const:status==='uncertain'?'uncertain' as const:'failed' as const;
 export async function recoverMail(env:AlertEnvironment,time:number) {
  if(!await s(env.DB,"SELECT 1 FROM alert_mail_jobs WHERE state='sending' AND claim_until<=? LIMIT 1",time).first())return;
@@ -27,19 +27,20 @@ export async function dispatchMail(env:AlertEnvironment,time:number,only?:string
 }
 // One private invocation sends at most this many messages, so its CPU stays within a Workers Free invocation.
 const sendsPerInvocation=4;
-/** Delivers due mail within `allowance` D1 calls, sending through private invocations; returns the calls used. */
-export async function dispatchBoundMail(env:AlertEnvironment,time:number,work:MailDeliveryWork,allowance:number,only?:string[]) {
+/** Delivers due mail within `allowance` D1 calls, sending through private invocations. A mail that has to go through the
+ * agent door does so beyond that allowance, and only with `ask`. */
+export async function dispatchBoundMail(env:AlertEnvironment,time:number,work:MailDeliveryWork,allowance:number,only?:string[],ask=true):Promise<MailDelivery> {
  const meter=meterCalls(env.DB),metered={...env,DB:meter.db},started=Date.now();
  if(only)await recoverMail(metered,time);
  const jobs=await queuedMail(meter.db,time,only);
- if(!jobs.length)return meter.used();
+ if(!jobs.length)return {calls:meter.used(),asks:false};
  const {deliverMailJobs}=await import('./mail-delivery');
  const delivered=await deliverMailJobs(env,jobs,()=>time+Date.now()-started,allowance-meter.used()-(only?2:0),async items=>{
   const sent=[];for(let k=0;k<items.length;k+=sendsPerInvocation)sent.push(...await work.sendMail(items.slice(k,k+sendsPerInvocation),time,started));
   return sent;
- });
+ },null,ask);
  if(only)await recoverMail(metered,time+Date.now()-started);
- return meter.used()+delivered;
+ return {calls:meter.used()+delivered.calls,asks:delivered.asks};
 }
 // One delivery run claims and records at most this many messages, in queue order, which keeps the minute
 // run's CPU within Workers Free's 10 ms (claiming 20 took it to 11 to 21 ms hosted); the rest wait a minute.

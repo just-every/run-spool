@@ -36,10 +36,10 @@ function waitMessage(db: D1Database, kind: MessageKind, row: Pick<Message, 'id' 
 export async function readyMessage(db: D1Database, kind: MessageKind, row: Message, now: number) {
  if (!row.code || !waitingCodes.includes(row.code)) return;
  if (kind !== 'alert-webhook') await s(db, `UPDATE ${kind === 'followup' ? 'follow_up_notices' : 'alert_mail_jobs'} SET code=NULL,next_at=min(next_at,?) WHERE id=? AND state='queued' AND attempts=?`, now, row.id, row.attempts).run();
- else {
-  await s(db, `UPDATE integration_deliveries SET next_at=min(next_at,?) WHERE namespace='spool.'||? AND id=? AND state='queued' AND attempts=?`, now, row.project, row.id, row.attempts).run();
-  await s(db, 'UPDATE alert_intents SET code=NULL WHERE project=? AND id=?', row.project, row.id).run();
- }
+ else await db.batch([
+  s(db, `UPDATE integration_deliveries SET next_at=min(next_at,?) WHERE namespace='spool.'||? AND id=? AND state='queued' AND attempts=?`, now, row.project, row.id, row.attempts),
+  s(db, 'UPDATE alert_intents SET code=NULL WHERE project=? AND id=?', row.project, row.id),
+ ]);
 }
 /** Makes waiting messages due now, after a new policy, an answer or a yes. */
 export const wakeMessages = (db: D1Database, now: number, project: string | null = null, id: string | null = null): D1PreparedStatement[] => [

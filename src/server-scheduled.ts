@@ -1,5 +1,5 @@
 import { scheduledDue, scheduledFollowUp } from './domain/scheduled/due';
-import { firstPiece, meterCalls, noticeCalls, recordWaiting, shareRun, type Work } from './domain/scheduled/calls';
+import { agentWork, firstPiece, isAgentWork, meterCalls, noticeCalls, recordWaiting, shareRun, takeTurn, type AgentWork, type Work } from './domain/scheduled/calls';
 import { runtimeBindings, type Bindings } from './auth/bindings';
 import { demoAlertWork } from './server-alert-work';
 import type { AlertEnvironment } from './domain/alerts/types';
@@ -9,6 +9,13 @@ const alertStages = [
  'metrics', 'people', 'releaseQuiet', 'hold', 'expand', 'webhooks', 'oncall', 'mail', 'history',
 ] as const;
 
+/** Does one piece of agent work, and says whether there was one. */
+async function agentTurn(env: Bindings & AlertEnvironment, work: AgentWork, time: number): Promise<boolean> {
+ const kind = agentWork[work], turn = takeTurn(env.DB,work);
+ if (kind === 'retention') return (await import('./domain/retention-schedule')).scheduledRetention(env.DB,time,env,undefined,undefined,turn);
+ return (await import('./domain/agent-door/standing')).standingTurn(env,kind,time,turn);
+}
+
 /** One minute's work. Every stage asks `share` before it starts a piece, so a run of any size stays within the calls
  * of one invocation and leaves the rest to the next minute. Only an accepted erasure is not counted. */
 export async function scheduled(event: ScheduledController, bindings: Bindings & AlertEnvironment, execution: ExecutionContext) {
@@ -17,13 +24,17 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
  const meter = meterCalls(env.DB), metered = {...env, DB: meter.db};
  const due = await scheduledDue(metered.DB, time);
  let alertsChanged = false, privateCalls = 0;
- const waiting: Work[] = JSON.parse(due.waiting);
- const share = shareRun(() => meter.used()+privateCalls,
-  waiting.filter(work => work in firstPiece && (work === 'followUp' ? due.followUp || due.close : due[work])));
+ const queue: [Work | AgentWork, number][] = JSON.parse(due.waiting), waiting = queue.map(([work]) => work);
+ const wanted = {...due, followUp: due.followUp || due.close, sendNotices: due.sendNotices || due.notices};
+ const share = shareRun(() => meter.used()+privateCalls, waiting.filter((work): work is Work => work in firstPiece && !!wanted[work as Work]));
+ // The turn of agent work that waited longest. When there is none to do any more, this is a run like any other.
+ const turn = isAgentWork(waiting[0]) && queue[0][1] <= time ? waiting[0] : undefined;
+ let kept = !!turn;
  // Accepted erasure jobs continue here after the client disconnects, even when
  // an earlier scheduled step fails.
  try {
-  try {
+  if (turn) kept = await agentTurn(metered,turn,time);
+  if (!kept) try {
    const alerts = alertStages.some(stage => due[stage]);
    if (due.deployments) await (await import('./domain/deployments/timeouts')).deploymentTimeouts(metered,time,
     share.for('deployments', alerts ? firstPiece.webhooks : 0));
@@ -39,7 +50,7 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
    }
   } finally {
    // A broken dispatcher must not prevent independent operator follow-up.
-   if (due.retention) await (await import('./domain/retention-schedule')).scheduledRetention(metered.DB,time,metered,share.for('retention'));
+   if (due.retention) await (await import('./domain/retention-schedule')).scheduledRetention(metered.DB,time,metered,share.for('retention'),() => share.agent('agentRetention'));
    if (due.suppression) await (await import('./domain/suppression/schedule')).scheduleSuppression(metered,time,share.for('suppression'));
    const followUp = (due.deployments || alertsChanged || due.retention || due.suppression) && share.last(1)
     ? await scheduledFollowUp(metered.DB,time) : due;
@@ -58,12 +69,14 @@ export async function scheduled(event: ScheduledController, bindings: Bindings &
     if (queueFollowUp) await queueNotices(metered,time);
     // Notices take what the run has left; the rest go out with the next minute's run.
     const room = share.for('sendNotices');
-    if (room(firstPiece.sendNotices)) await dispatchNotices(metered,time,undefined,undefined,() => room(noticeCalls));
+    if (room(noticeCalls+2)) await dispatchNotices(metered,time,undefined,undefined,() => room(noticeCalls),() => share.agent('agentNotice'));
    }
   }
  } finally {
   try {
-   await recordWaiting(metered.DB,waiting,share.unserved(),time);
+   // A run kept for agent work leaves all the others their place.
+   const others = waiting.filter(work => work !== turn);
+   await recordWaiting(metered.DB,others,kept ? others : share.unserved(others),time);
    if (due.browserArchives && share.last(5)) await (await import('./domain/archive-pages')).expireBrowserArchives(metered.DB,time);
    if (time % 900000 < 60000 && share.last(2)) await (await import('./domain/scheduled/auth-limits')).expireAuthLimits(metered,time,share.last);
    if (due.staleExports && share.last(10)) await (await import('./domain/archive-sweep')).sweepStaleExports(metered.DB,time);

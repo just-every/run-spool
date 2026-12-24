@@ -16,7 +16,7 @@ import { isOncall } from './oncall';
 import { recordAudit } from '../audit/record';
 import type { AlertEnvironment, Intent } from './types';
 
-export function webhookService(env:AlertEnvironment,project:string,now:()=>number) {
+export function webhookService(env:AlertEnvironment,project:string,now:()=>number,door?:()=>boolean) {
  const repository=new IntegrationsRepository(new D1SqlDatabase(env.DB),namespace(project));
  const claims=new WeakMap<WireRequest,string>(),classified=new WeakMap<WireResponse,Outcome>();
  const protocol=createWebhookProtocol({
@@ -73,6 +73,6 @@ export function webhookService(env:AlertEnvironment,project:string,now:()=>numbe
   }},
  });
  const dispatch=service.dispatch.bind(service);
- service.dispatch=async id=>{if((await dispatchStanding(env as Bindings&AlertEnvironment,'alert-webhook',id,now)).owned)return repository.get(id);return dispatch(id);};
+ service.dispatch=async id=>{if((await dispatchStanding(env as Bindings&AlertEnvironment,'alert-webhook',id,now,undefined,door)).owned)return repository.get(id);return dispatch(id);};
  return service;
 }

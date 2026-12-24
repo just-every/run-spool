@@ -13,7 +13,7 @@ import { lateAfter, mailWindow, repeatable } from './mail-retry';
 import type { MailSend, MailSent } from './mail-send';
 import { meterCalls } from '../scheduled/calls';
 import { statement as s } from './types';
-import type { AlertEnvironment, QueuedAlertMail } from './types';
+import type { AlertEnvironment, MailDelivery, QueuedAlertMail } from './types';
 
 // The destination lookup, the claim with its audit labels and final authority
 // read, the started facts and the finish: four calls for any number of
@@ -27,8 +27,9 @@ type Ready = {job: QueuedAlertMail; claim: string; claimedAt: number};
 /** Delivers queued alert mail in queue order with a fixed number of D1 calls;
  * `send` carries the claimed messages to the provider and returns each result.
  * Jobs for member and team targets are taken while their recipient read fits
- * `allowance`; the rest stay queued. Returns the D1 calls used. */
-export async function deliverMailJobs(env: AlertEnvironment, due: QueuedAlertMail[], clock: () => number, allowance: number, send: (items: MailSend[]) => Promise<MailSent[]>, attribution?: MailAttribution | null) {
+ * `allowance`; the rest stay queued. Without `ask`, a mail that has to go
+ * through the agent door is left queued and reported. */
+export async function deliverMailJobs(env: AlertEnvironment, due: QueuedAlertMail[], clock: () => number, allowance: number, send: (items: MailSend[]) => Promise<MailSent[]>, attribution?: MailAttribution | null, ask = true): Promise<MailDelivery> {
  const meter = meterCalls(env.DB), db = meter.db, metered = {...env, DB: db};
  const lookups = await authorizedMailDestinations(metered, due);
  let kept: Promise<Map<string, Recipient[]>> | undefined;
@@ -36,7 +37,7 @@ export async function deliverMailJobs(env: AlertEnvironment, due: QueuedAlertMai
  const repeats = repeatable(env), ready: QueuedAlertMail[] = [], blocked: D1PreparedStatement[] = [];
  // The agent door loads only when an agent saved one of the rules.
  const agents = due.some(job => job.standing) ? await (await import('./agent-mail')).agentMail(env, db, due, clock, job => lookups.get(mailKey(job))!, async job => (await (kept ??= keptRecipients(db, due))).get(job.id)) : null;
- const jobs = (agents?.own ?? due).slice(0, mailJobsPerRun);
+ const jobs = (agents?.own ?? due).slice(0, mailJobsPerRun), asks = !ask && !!agents?.door;
  blocked.push(...agents?.statements ?? []);
  const fits = (calls: number) => !ready.length || meter.used() + ownerJobs.size + calls + fixedCalls - 1 <= allowance;
  for (const job of jobs) {
@@ -72,8 +73,8 @@ export async function deliverMailJobs(env: AlertEnvironment, due: QueuedAlertMai
  if (!ready.length) {
   if (blocked.length) await db.batch(blocked);
   // Asking a person takes most of a run, so it waits for one that has no mail of its own to send.
-  await agents?.door?.();
-  return meter.used();
+  if (ask) await agents?.door?.();
+  return {calls: meter.used(), asks};
  }
  const service = await auditLabelStatements(db, {kind: 'service', authority: 'mail'});
  const subjects = await Promise.all(ready.map(job => auditLabelStatements(db, subjectBinding('delivery', job.id))));
@@ -140,7 +141,7 @@ export async function deliverMailJobs(env: AlertEnvironment, due: QueuedAlertMai
   finish.push(...finishMail(db, claim, state, code, result.receipt, result.finished, again ? next : null, status === 'uncertain' ? status : state), fact(k, mailOutcome(status), result.finished));
  }
  if (finish.length) await db.batch(finish);
- return meter.used() + sends.filter(({claim}) => ownerJobs.has(claim.job.id)).length;
+ return {calls: meter.used() + sends.filter(({claim}) => ownerJobs.has(claim.job.id)).length, asks};
 }
 
 async function keptRecipients(db: D1Database, jobs: QueuedAlertMail[]) {

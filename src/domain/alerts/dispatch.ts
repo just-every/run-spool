@@ -11,7 +11,7 @@ import { namespace, statement as s } from './types';
 import type { AlertEnvironment, ImmediateAlertWork, Intent, MailExpansionIntent, MailIntent, PendingAlertIntent, ProjectExpansion, ScheduledAlertWork } from './types';
 // Webhook delivery loads its service, the agent door and Slack only when a project has webhook work.
 type WebhookService=ReturnType<typeof webhookService>;
-const webhookServiceFor=(env:AlertEnvironment,project:string,now:()=>number)=>{let service:Promise<WebhookService>|undefined;return ()=>service??=import('./webhook.server').then(m=>m.webhookService(env,project,now));};
+const webhookServiceFor=(env:AlertEnvironment,project:string,now:()=>number,door?:()=>boolean)=>{let service:Promise<WebhookService>|undefined;return ()=>service??=import('./webhook.server').then(m=>m.webhookService(env,project,now,door));};
 const oncallPages=()=>import('./oncall-pages.server');
 const webhookEnvelope=(intent:Intent)=>({id:intent.id,tenant:namespace(intent.project),destinationId:intent.destination,event:intent.event,protocol:'webhook',body:intent.body});
 // Expansion is idempotent: mail jobs and webhook deliveries are keyed by the intent id, and every send first takes a
@@ -194,7 +194,7 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
  // A project left unvisited keeps its place: the scheduler's project cursor moves only past finished projects.
  for(const {project} of projects) {
   if(!fits('project',projectCalls))break;
-  const service=webhookServiceFor(metered,project,now);
+  const service=webhookServiceFor(metered,project,now,()=>share.agent('agentWebhook'));
   if(due.webhooks&&(await (await service()).recoverExpired()).length)deliveryChanged=true;
   const intents=await pendingExpansion(metered.DB,project);
   const mailOnly=intents.length>0&&intents.every((intent): intent is MailExpansionIntent => intent.channel==='mail');
@@ -222,7 +222,10 @@ export async function runAlerts(env:AlertEnvironment,scheduledTime:number,due:Sc
   if(!webhooksSent&&oncallRoom(settleCalls+deliveryCalls))await pages.settlePage(metered,now());
   if(share.last(ownerCalls+deliveryCalls))await pages.tellOwner(metered,now());
  }
- if(due.mail||expandedMail)await privately(Math.max(deliveryCalls-1,left()-1),allowance=>work.deliverMail(now(),allowance),calls=>calls);
+ if(due.mail||expandedMail){
+  const ask=share.mayAsk('agentMail');
+  if((await privately(Math.max(deliveryCalls-1,left()-1),allowance=>work.deliverMail(now(),allowance,ask),mail=>mail.calls)).asks)share.asksLater('agentMail');
+ }
  const changed=!!(due.history||due.recoverMail||due.providerEvents||due.hold||due.mail||deliveryChanged||released||newAlerts);
  if(changed)await synchronizeHistory(metered,now(),true);
  return changed;

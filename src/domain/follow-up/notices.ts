@@ -132,8 +132,9 @@ async function prepare(env:Environment,row:any,time:number,attribution?:MailAttr
  }};
 }
 
-/** `fits` says whether the run has room for one more notice; those left wait for the next run. */
-export async function dispatchNotices(env:Environment,time:number,only?:string[],attribution?:MailAttribution,fits=()=>true) {
+/** `fits` says whether the run has room for one more notice, `door` whether it has room for one through the agent door;
+ * those left wait for a later run. */
+export async function dispatchNotices(env:Environment,time:number,only?:string[],attribution?:MailAttribution,fits=()=>true,door=()=>true) {
  // Mail through a provider that recognizes a repeat is tried again, like the alerts themselves.
  const repeats=repeatable(env),again=repeats?`channel='mail' AND attempts<${mailTries}`:'0';
  const [interrupted,due]=await env.DB.batch<any>([
@@ -151,7 +152,7 @@ export async function dispatchNotices(env:Environment,time:number,only?:string[]
   if(!fits())break;
   const repeated=row.channel==='mail'&&repeats,lastTry=(row.first_try??time)+mailWindow;
   if(repeated&&time>lastTry){await s(env.DB,"UPDATE follow_up_notices SET state='uncertain' WHERE id=? AND state='queued'",row.id).run();continue;}
-  const standing=await dispatchStanding(env as Bindings&Environment,'followup',row.id,()=>time);
+  const standing=await dispatchStanding(env as Bindings&Environment,'followup',row.id,()=>time,undefined,door);
   if(standing.owned)continue;
   let prepared;
   try {

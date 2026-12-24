@@ -8,8 +8,9 @@ export function retentionWindows(value:any):RetentionWindows {
  if(!value||Array.isArray(value)||Object.keys(value).sort().join()!==[...retentionTypes].sort().join()||retentionTypes.some(k=>!Number.isSafeInteger(value[k])||value[k]<30||value[k]>90))throw new Error('Retention windows must be 30 to 90 whole days for every data type');
  return Object.fromEntries(retentionTypes.map(k=>[k,value[k]])) as RetentionWindows;
 }
-export async function readRetentionPolicy(db:D1Database,project:string){
- const row=await db.prepare('SELECT * FROM retention_policies WHERE project=?').bind(project).first<any>();
+export const retentionPolicyRow=(db:D1Database,project:string)=>db.prepare('SELECT * FROM retention_policies WHERE project=?').bind(project);
+export const readRetentionPolicy=async(db:D1Database,project:string)=>retentionPolicyOf(await retentionPolicyRow(db,project).first<any>());
+export function retentionPolicyOf(row:any){
  return row?{revision:row.revision,generation:row.generation,windows:retentionWindows(JSON.parse(row.windows)),held:!!row.held,reason:scrub(row.reason),updated:row.updated}:{revision:0,generation:null,windows:defaultRetentionWindows(),held:false,reason:'',updated:null};
 }
 export const retentionPolicyFence=(db:D1Database,project:string,generation:string|null)=>guard(db,"COALESCE((SELECT generation FROM retention_policies WHERE project=?),'')=?",project,generation??'');

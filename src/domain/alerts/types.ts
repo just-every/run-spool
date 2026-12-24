@@ -39,6 +39,8 @@ export type PendingAlertIntent = Intent & {unresolved_mail:number};
 export type MailIntent = Intent & {channel:'mail'};
 export type MailExpansionIntent = PendingAlertIntent & MailIntent;
 export type ProjectExpansion = {changed:boolean;mail:boolean;webhook:boolean;complete:boolean;calls:number};
+/** The D1 calls a delivery took, and whether it left a mail that has to go through the agent door. */
+export type MailDelivery = {calls:number;asks:boolean};
 export type MailDeliveryWork = {
  sendMail(items: MailSend[], time: number, started: number): Promise<MailSent[]>;
 };
@@ -48,5 +50,6 @@ export type ImmediateAlertWork = MailDeliveryWork & {
 export type ScheduledAlertWork = MailDeliveryWork & {
  spikes(time: number, lastRule: string, allowance: number): Promise<{changed:boolean;calls:number}>;
  expandMail(project: string, intents: MailExpansionIntent[], time: number, allowance: number, advance: boolean): Promise<ProjectExpansion>;
- deliverMail(time: number, allowance: number): Promise<number>;
+ /** With `ask`, the run has room to take one mail through the agent door. */
+ deliverMail(time: number, allowance: number, ask: boolean): Promise<MailDelivery>;
 };

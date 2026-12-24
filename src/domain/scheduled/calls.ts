@@ -12,17 +12,27 @@ export type Room = (calls: number) => boolean;
 
 /** The kinds of work that share a run, each with the calls its first piece needs. */
 export const firstPiece = {
- deployments: 9, webhooks: 28, oncall: 19, retention: 28, suppression: 3, followUp: 9, capacity: 8, digests: 6, scheduledMail: 9, sendNotices: 14,
+ deployments: 9, webhooks: 28, oncall: 19, retention: 28, suppression: 3, followUp: 9, capacity: 8, digests: 6, scheduledMail: 9, sendNotices: 16,
 };
+/** Work that goes through the agent door, which asks a person or counts it. That takes most of a run. Where a run has
+ * no room for it, a later run does one piece of it and nothing else. */
+export const agentWork = {agentMail: 'alert-mail', agentWebhook: 'alert-webhook', agentNotice: 'followup', agentRetention: 'retention'} as const;
+export type AgentWork = keyof typeof agentWork;
+export const isAgentWork = (work?: string): work is AgentWork => !!work && work in agentWork;
+/** The most calls one piece takes from there on, when the door itself sends or removes. Asking takes about ten fewer.
+ * A mail's part includes reading the queue. A counted webhook takes more than a run has, whatever else is in it. */
+const agentCalls: Record<AgentWork, number> = {agentMail: 47, agentWebhook: 50, agentNotice: 44, agentRetention: 46};
 export type Work = keyof typeof firstPiece;
+// Halfway through, a run looks once more for follow-up work, whoever waits for the calls after that.
+const probeCalls = 1;
 /**
  * Shares one run between them. Work that found no room for its first piece is named in `waiting`, longest first,
  * by the next run, which keeps that room free until the work has had it. So no kind waits behind another for good.
  */
 export function shareRun(used: () => number, waiting: Work[]) {
- const served = new Set<Work>(), refused = new Set<Work>(), next = waiting[0];
+ const served = new Set<Work>(), refused = new Set<Work>(), agents = new Set<AgentWork>(), asked = new Set<AgentWork>(), next = waiting[0];
  const fits = (calls: number, work?: Work) =>
-  used() + calls + (next && next !== work && !served.has(next) ? firstPiece[next] : 0) <= runCalls;
+  used() + calls + (next && next !== work && !served.has(next) ? firstPiece[next] + probeCalls : 0) <= runCalls;
  return {
   /** Room beside everything, for work on the way to `work` when that is named. */
   room: (work?: Work): Room => calls => fits(calls, work),
@@ -34,22 +44,37 @@ export function shareRun(used: () => number, waiting: Work[]) {
    if (ok) served.add(work); else refused.add(work);
    return ok;
   },
-  /** The work that is still without its first piece. */
-  unserved: () => [...refused].filter(work => !served.has(work)),
+  /** Room for one piece through the agent door. Without it, the work waits for a run of its own. */
+  agent: (work: AgentWork) => {
+   const ok = fits(agentCalls[work]);
+   (ok ? asked : agents).add(work);
+   return ok;
+  },
+  /** The same for work that a private invocation finds: whether it may, and then that it did not. */
+  mayAsk: (work: AgentWork) => fits(agentCalls[work]),
+  asksLater: (work: AgentWork) => { agents.add(work); },
+  /** The work that is still without its first piece. Agent work of `before` that did not come up keeps its place. */
+  unserved: (before: (Work | AgentWork)[]): (Work | AgentWork)[] => [...new Set([
+   ...before.filter(work => isAgentWork(work) && !asked.has(work)), ...agents, ...[...refused].filter(work => !served.has(work)),
+  ])],
  };
 }
 export type RunShare = ReturnType<typeof shareRun>;
 /** The work gate that says when every digest due by then was last queued. */
 export const digestGate = 'digests';
 const turn = 'turn:';
-/** The waiting work of earlier runs, as the minute probe reads it. */
-export const waitingWork = `(SELECT json_group_array(substr(name,${turn.length + 1})) FROM (SELECT name FROM spool_work_gates WHERE name GLOB '${turn}*' ORDER BY run_at,name))`;
+/** The waiting work of earlier runs, each with the time its turn may come, as the minute probe reads it. */
+export const waitingWork = `(SELECT json_group_array(json_array(substr(name,${turn.length + 1}),run_at)) FROM (SELECT name,run_at FROM spool_work_gates WHERE name GLOB '${turn}*' ORDER BY run_at,name))`;
+// Removing old data can wait for a quiet minute. Only when none comes does it take a run from the alerts.
+const patience = (work: string) => work === 'agentRetention' ? 10 * 60000 : 0;
+/** Part of the first call of a run kept for that work, so a run that fails has had its turn as well. */
+export const takeTurn = (db: D1Database, work: AgentWork) => db.prepare('DELETE FROM spool_work_gates WHERE name=?').bind(turn + work);
 /** Records who waits now, with one call and only when that changed. */
-export async function recordWaiting(db: D1Database, before: string[], now: Work[], time: number) {
- const gone = before.filter(work => !now.includes(work as Work)), added = now.filter(work => !before.includes(work));
+export async function recordWaiting(db: D1Database, before: string[], now: string[], time: number) {
+ const gone = before.filter(work => !now.includes(work)),added = now.filter(work => !before.includes(work));
  if (gone.length || added.length) await db.batch([
   ...gone.map(work => db.prepare('DELETE FROM spool_work_gates WHERE name=?').bind(turn + work)),
-  ...added.map(work => db.prepare('INSERT INTO spool_work_gates(name,pending,done,run_at) VALUES(?,0,0,?) ON CONFLICT(name) DO NOTHING').bind(turn + work, time)),
+  ...added.map(work => db.prepare('INSERT INTO spool_work_gates(name,pending,done,run_at) VALUES(?,0,0,?) ON CONFLICT(name) DO NOTHING').bind(turn + work, time + patience(work))),
  ]);
 }
 

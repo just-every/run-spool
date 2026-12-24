@@ -19,9 +19,9 @@ async function expandMail(env: Environment, project: string, intents: MailExpans
  const {expandProjectMail}=await import('./domain/alerts/dispatch');
  return expandProjectMail(env,project,intents,time,allowance,advance);
 }
-async function deliverMail(env: Environment, work: MailDeliveryWork, time: number, allowance: number) {
+async function deliverMail(env: Environment, work: MailDeliveryWork, time: number, allowance: number, ask: boolean) {
  const {dispatchBoundMail} = await import('./domain/alerts/mail');
- return dispatchBoundMail(env,time,work,allowance);
+ return dispatchBoundMail(env,time,work,allowance,undefined,ask);
 }
 async function sendMail(env: Environment, items: MailSend[], time: number, started: number) {
  const {sendMailMessages} = await import('./domain/alerts/mail-send');
@@ -34,7 +34,7 @@ export function demoAlertWork(env: Environment): ScheduledAlertWork {
  const work: ScheduledAlertWork = {
   spikes: (time,lastRule,allowance) => spikes(env,time,lastRule,allowance),
   expandMail: (project,intents,time,allowance,advance) => expandMail(env,project,intents,time,allowance,advance),
-  deliverMail: (time,allowance) => deliverMail(env,work,time,allowance),
+  deliverMail: (time,allowance,ask) => deliverMail(env,work,time,allowance,ask),
   sendMail: (items,time,started) => sendMail(env,items,time,started),
  };
  return work;
@@ -51,8 +51,8 @@ export class SpoolAlertWork extends WorkerEntrypoint<Environment> implements Sch
  expandMail(project: string, intents: MailExpansionIntent[], time: number, allowance: number, advance: boolean) {
   return expandMail(runtimeBindings(this.env),project,intents,time,allowance,advance);
  }
- deliverMail(time: number, allowance: number) {
-  return deliverMail(runtimeBindings(this.env),this.ctx.exports.SpoolAlertWork,time,allowance);
+ deliverMail(time: number, allowance: number, ask: boolean) {
+  return deliverMail(runtimeBindings(this.env),this.ctx.exports.SpoolAlertWork,time,allowance,ask);
  }
  sendMail(items: MailSend[], time: number, started: number) {
   return sendMail(runtimeBindings(this.env),items,time,started);

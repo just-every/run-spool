@@ -8,7 +8,8 @@ import type { Bindings } from '../../auth/bindings';
 import type { AlertEnvironment } from '../alerts/types';
 import { withAgentAuthority, requestAuthority, type AgentAuthority } from './native-authority';
 import { ownerBatch } from '../owner-authority';
-import { auditActor, auditSubject, projectAuditLabel } from '../audit/identity';
+import { auditLabels, subjectBinding } from '../audit/identity';
+import { currentRoute } from '../follow-up/route';
 import { runAuditScope } from '../audit/context';
 
 type Environment = Bindings & AlertEnvironment;
@@ -78,7 +79,8 @@ export const ruleAttribution=(ruling:Ruling):MailAttribution=>({preparedBy:rulin
 /** `owned` when the agent door dealt with the attempt: it asked a person, counted it, or held the message back.
  * Otherwise Spool sends it on its own path. */
 export type Dispatched={owned:boolean;attribution?:MailAttribution};
-export async function dispatchStanding(env:Environment,kind:Kind,id:string,now:()=>number=Date.now,known?:Ruling):Promise<Dispatched> {
+/** `door` says whether the run has room to go through the agent door; without it the message stays queued as it is. */
+export async function dispatchStanding(env:Environment,kind:Kind,id:string,now:()=>number=Date.now,known?:Ruling,door=()=>true):Promise<Dispatched> {
  if(active.has(env.DB))return {owned:false};
  const row=await job(env,kind,id);if(!row)return {owned:false};
  const ask=async(item:string)=>(await import('./index.server')).spoolAgentDoor(env,undefined,now).invoke(standingTool(kind),{id,item,idempotency_key:row.principal.idempotencyKey},row.principal);
@@ -102,10 +104,28 @@ export async function dispatchStanding(env:Environment,kind:Kind,id:string,now:(
   if(request.state==='open')return settle({code:'approval_pending',until:request.until});
   if(request.state==='ended')return settle({code:request.code});
  }
+ if(!door())return {owned:true};
  const result:CallResult=await ask(itemOf(row));
  if(result.outcome==='pending')return settle({code:'approval_pending',until:Date.parse(result.approval!.expires_at)});
  if(result.outcome!=='done')return settle({code:result.code});
  return {owned:true};
+}
+// A message nobody has said yes to comes first: it may have to ask. One whose rule may send by itself is left to the other runs.
+const due=(table:string,intent:string)=>`SELECT q.id FROM ${table} q ${intent} AND json_extract(c.principal,'$.revision')=i.rule_revision
+ WHERE i.state<>'snoozed' AND q.state='queued' AND q.next_at<=? ORDER BY json_extract(c.principal,'$.yes') IS NOT NULL,q.next_at,q.id LIMIT 3`;
+const dueMessages:Record<MessageKind,string>={
+ 'alert-mail':due('alert_mail_jobs',"JOIN alert_intents i ON i.id=q.id JOIN spool_agent_custody c ON c.kind='alert' AND c.id=i.rule_id AND c.project=i.project"),
+ 'alert-webhook':due('integration_deliveries',"JOIN alert_intents i ON i.id=q.id AND q.namespace='spool.'||i.project JOIN spool_agent_custody c ON c.kind='alert' AND c.id=i.rule_id AND c.project=i.project"),
+ followup:`SELECT q.id FROM follow_up_notices q JOIN spool_agent_custody c ON c.kind='followup' AND c.id=q.project WHERE q.state='queued' AND q.next_at<=? AND ${currentRoute('q')} ORDER BY q.next_at,q.id LIMIT 3`,
+};
+/** Takes one due message of a kind through the agent door, in a run that does nothing else. Says whether there was one. */
+export async function standingTurn(env:Environment,kind:MessageKind,time:number,turn:D1PreparedStatement):Promise<boolean> {
+ const [,rows]=await env.DB.batch<{id:string}>([turn,env.DB.prepare(dueMessages[kind]).bind(time)]);
+ for(const {id} of rows.results){
+  let asked=false;await dispatchStanding(env,kind,id,()=>time,undefined,()=>asked=true);
+  if(asked)return true;
+ }
+ return false;
 }
 /** The people or place one message goes to. A team's message keeps the members it was prepared for. */
 async function messageAudience(env:Environment,kind:MessageKind,row:{id:string;project:string;channel:string;destination:string}) {
@@ -156,7 +176,8 @@ export function standingTools(env:Environment):ToolDefinition[] {
    return withAgentAuthority(request,env,ctx,{id:crypto.randomUUID(),tool:`spool.workers.${kind.replaceAll('-','_')}`,project:row.project,target:String(args.id)},async()=>{
     const actor=await requestAuthority(request,env);if(!actor||actor.kind!=='agent')throw new ToolRefusal('not_found');
     const db=workerDatabase(env.DB,actor),workerEnv={...env,DB:db};active.add(db);
-    const scope={actor:await auditActor(env.DB,{kind:'agent',authority:ctx.agent.id,owner:ctx.person.id,project:row.project}),action:kind==='retention'?'retention.scheduled' as const:'private.action' as const,subject:await auditSubject(env.DB,'project',row.project,row.project),projectLabel:await projectAuditLabel(env.DB,row.project)};
+    const [agent,subject,projectLabel]=await auditLabels(env.DB,[{kind:'agent',authority:ctx.agent.id,owner:ctx.person.id,project:row.project},subjectBinding('project',row.project,row.project),subjectBinding('project',row.project,row.project)]);
+    const scope={actor:{kind:'agent' as const,label:agent},action:kind==='retention'?'retention.scheduled' as const:'private.action' as const,subject:{kind:'project' as const,label:subject},projectLabel};
     try {await runAuditScope(scope,async()=>{
      if(kind!=='retention')await readyMessage(db,kind,row,ctx.now());
      if(kind==='alert-mail'){const {dispatchMail}=await import('../alerts/mail');await dispatchMail(workerEnv,ctx.now(),[String(args.id)],{preparedBy:ctx.actor,approvers:ctx.approvers});}
@@ -164,7 +185,7 @@ export function standingTools(env:Environment):ToolDefinition[] {
      else if(kind==='followup'){const {dispatchNotices}=await import('../follow-up/notices');await dispatchNotices(workerEnv,ctx.now(),[String(args.id)],{preparedBy:ctx.actor,approvers:ctx.approvers});}
      else {const {readRetentionPolicy,retentionCutoffs}=await import('../retention-policy');const {applyRetention}=await import('../retention');const {retentionBatchLimit}=await import('../retention-schedule');
       const policy=await readRetentionPolicy(db,row.project);if(policy.held||policy.revision!==row.revision)throw new ToolRefusal('revision_conflict');
-      const cutoffs=retentionCutoffs(policy.windows,ctx.now());await applyRetention(db,row.project,cutoffs.events,cutoffs,retentionBatchLimit);
+      const cutoffs=retentionCutoffs(policy.windows,ctx.now());await applyRetention(db,row.project,cutoffs.events,cutoffs,retentionBatchLimit,policy);
      }
     });return {result:{id:String(args.id),item:String(args.item),state:'attempted'}};
     }finally{active.delete(db);}

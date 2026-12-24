@@ -45,8 +45,9 @@ async function erase(db: D1Database, source: string, table: OccurrenceTable, row
  return jobs;
 }
 
-export async function applyRetention(db: D1Database, project: string, cutoff: number, cutoffs?: RetentionWindows, limit?: number) {
- const policy=await readRetentionPolicy(db,project);
+/** `known` is a policy the caller has just read; the write below proves that it still holds, whoever read it. */
+export async function applyRetention(db: D1Database, project: string, cutoff: number, cutoffs?: RetentionWindows, limit?: number, known?: Awaited<ReturnType<typeof readRetentionPolicy>>) {
+ const policy=known??await readRetentionPolicy(db,project);
  if(policy.held)throw new AuthError('Retention is paused by a legal hold',409);
  const windows=cutoffs??{events:cutoff,artifacts:cutoff,feedback:cutoff,exposures:cutoff,commits:cutoff,sessions:cutoff};
  const before = await state(db), auditId = crypto.randomUUID();
