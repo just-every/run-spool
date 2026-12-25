@@ -62,7 +62,9 @@ native invitation first changes its source review version, fencing import undo
 before any outbound action. Native project grants and service scopes also fence
 project deletion by undo. A sender failure can leave a review in `inviting`:
 inspect Members and use the ordinary native invitation controls after reviewing
-the result; the import cannot retry mail or roll native authority back.
+the result; the import cannot retry mail or roll native authority back. If the
+email had left, that invitation saves the member and sends no second email while
+the first link works. Choose the role and projects again there.
 
 Ownership retains the original raw text, complete schema, owner IDs and source
 timestamps as disabled proposals. Preview uses an explicit, deterministic

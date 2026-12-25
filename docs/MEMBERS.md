@@ -17,6 +17,17 @@ and needs a fresh invitation to rejoin. A browser that already received the
 owner gate retains that separate owner authority; use a fresh browser for a
 member-only session.
 
+Spool says what it knows about each invitation email:
+
+- **The mail service refused it.** The member is saved, and the owner gets the
+  link to send themselves. It works once.
+- **The mail service did not answer.** The member is saved, and the email may
+  have arrived. If it does not, remove the member and invite the address again.
+- **The email left, but the member could not be saved.** Invite the same
+  address again, with the role and projects you want. Spool saves the member
+  and sends no second email while the first link works. If that link has
+  expired or was withdrawn, a new email goes out.
+
 The owner retains installation custody, imports and erasure. Organization admins
 manage members and all organization projects. Billing accounts see usage and the
 availability of budgets and invoices, with no project evidence. A project

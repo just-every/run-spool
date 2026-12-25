@@ -2,7 +2,9 @@ import { useState } from 'react';
 import { Field } from '../workbench/shared';
 import { alertApi } from './client';
 
-const testNotice = (test: {state:string;message:string}) => test.state !== 'passing'
+const testNotice = (test: {state:string;message:string}) => test.state === 'uncertain'
+ ? 'Your email service did not confirm the test, so it may have arrived. Check your inbox.'
+ : test.state !== 'passing'
  ? 'The test email failed. Check the address and try again.'
  : test.message.startsWith('Local development suppresses mail')
  ? 'No test email was sent, and none will be: this copy runs on your computer.'
@@ -14,7 +16,7 @@ export function EmailAlert({project,tested,refresh}:{project:string;tested?:any;
  const [address,setAddress]=useState(tested?.recipient??''),[destination,setDestination]=useState(tested?.id??'');
  const [test,setTest]=useState<any>(tested?{...tested.test,message:tested.test.detail}:null);
  const [busy,setBusy]=useState(false),[error,setError]=useState(''),[saved,setSaved]=useState('');
- const remaining=!address.trim()?'Enter your email address.':!test?'Send a test email first.':test.state!=='passing'?'The test failed. Check the address and try again.':'Check the test result below, then turn on your alert.';
+ const remaining=!address.trim()?'Enter your email address.':!test?'Send a test email first.':test.state==='uncertain'?'Alerts turn on after a confirmed test. You can send another in a minute.':test.state!=='passing'?'The test failed. Check the address and try again.':'Check the test result below, then turn on your alert.';
  async function sendTest(){
   setBusy(true);setError('');setSaved('');setTest(null);
   try{

@@ -72,7 +72,13 @@ async function accessJourney(app){
  await app.json('/api/organization','POST',{name:'Harbour Goods'});
  for(const [id,name] of [['shop-web','Shop website'],['ledger','Ledger'],['stock','Stock service'],['old-shop','Shop website'],['mail','Mail sender']])await app.json('/api/projects','POST',{id,name});
  const email=['morgan','spool.test'].join('@');
- const {id}=await app.json('/api/organization/invites','POST',{email,name:'Morgan Vale',role:'member',grants:[{project:'shop-web',role:'member'},{project:'ledger',role:'member'},{project:'mail',role:'member'}]});
+ const invitation={email,name:'Morgan Vale',role:'member',grants:[{project:'shop-web',role:'member'},{project:'ledger',role:'member'},{project:'mail',role:'member'}]};
+ // The mail leaves before the member is saved. When the saving fails, inviting again saves the member and mails nobody twice.
+ await app.DB.prepare("CREATE TRIGGER synthetic_member_unsaved BEFORE INSERT ON spool_members BEGIN SELECT RAISE(ABORT,'synthetic record failure'); END").run();
+ const unsaved=await app.request('/api/organization/invites','POST',invitation);assert.equal(unsaved.status,503);assert.equal((await unsaved.json()).uncertain,true);
+ await app.DB.prepare('DROP TRIGGER synthetic_member_unsaved').run();
+ const {id}=await app.json('/api/organization/invites','POST',invitation);
+ assert.equal((await app.mail()).filter(row=>row.to?.includes(email)).length,1);
  const person=async()=>{const all=await app.json('/api/organization');return {...all.members.find(row=>row.id===id),grants:all.grants.filter(row=>row.member===id).map(({project,role})=>({project,role})).sort((a,b)=>a.project<b.project?-1:1)};};
  await app.adopt(heldPolicy());
  const ask=async(role,grants)=>{

@@ -16,7 +16,7 @@ export function OncallDestinations({project,rows,refresh,onReviewed}:{project:st
   const moved=editing&&saved.id!==editing;clear();
   return moved?'Oncall connection changed. Its rules are off until the new connection passes a reviewed test.':'Oncall saved. Test it, review the result, then choose it in a rule.';
  });
- const test=(id:string)=>act(async()=>(await alertApi(`${root}/${id}/test`,'POST',{})).message);
+ const test=(id:string)=>act(async()=>{try{return (await alertApi(`${root}/${id}/test`,'POST',{})).message}catch(e){refresh();throw e}});
  const review=(row:any)=>act(async()=>{const {reviewedAt}=await alertApi(`${root}/${row.id}/review`,'POST',{testId:row.test.id});onReviewed(row.id,row.test.id,reviewedAt);return 'Test reviewed. Rules can now page through this destination.'});
  const remove=(row:any)=>{if(window.confirm(`Remove ${row.label}? Its rules turn off, and pages already open in Oncall must be closed there.`))void act(async()=>{await alertApi(`${root}/${row.id}`,'DELETE');clear();return 'Oncall destination removed. Its rules are off.'})};
  return <section className="evidence" id="oncall-destinations" aria-label="Oncall destinations"><h2>Oncall</h2>

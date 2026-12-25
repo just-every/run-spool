@@ -72,5 +72,7 @@ const answers:Record<string,string>={
  oncall_incomplete:'it took the page as incomplete',oncall_http_401:'it refused the key',oncall_http_403:'it refused the key for this service',oncall_http_404:'it does not know this address',
  oncall_http_429:'it is taking no more events for now',oncall_http_400:'it refused the event; check the service and environment',
 };
+/** Oncall may have taken the event although its answer never came back. */
+export const oncallUnanswered=(code:string)=>/^oncall_(unreachable|timeout|http_5\d\d)$/.test(code);
 export const oncallAnswer=(code:string|null|undefined)=>!code?'no attempt could be made':answers[code]??(code.startsWith('oncall_http_')?`it answered HTTP ${code.slice(12)}`:'the send could not be completed');
 export const oncallIssueUrl=(origin:string|undefined,project:string,issue:string)=>issueLink(publicOrigin(origin),project,issue);

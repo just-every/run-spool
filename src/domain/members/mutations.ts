@@ -7,6 +7,7 @@ import { operatorAuth } from '../../auth/session.server';
 import { ownerBatch } from '../owner-authority';
 import { auditCommit } from '../audit/context';
 import { fields, name, role, version, grants, check } from './input';
+import { mailedInvitation, unsavedInvitation, withdrawUnsentInvitation } from './unsaved-invitation';
 import { s, type TeamSession } from './model';
 import type { NativeAuthority } from '../agent-door/native-authority';
 import type { Bindings } from '../../auth/bindings';
@@ -34,29 +35,42 @@ export async function invite(request: Request, env: Bindings, session: NativeAut
   await ownerBatch(env.DB,session,[s(env.DB,'INSERT OR REPLACE INTO oa_invitation_cancellations(operator_id,operator_version) SELECT id,version FROM oa_operators WHERE id=? AND status=\'inactive\'',native.id)]);
  }
  const inviteId=crypto.randomUUID();
- const captured: { local: Awaited<ReturnType<typeof localInvitation>> } = { local: null };
- if (native?.status!=='active') {
+ const captured: { local: Awaited<ReturnType<typeof localInvitation>>; answer?: string } = { local: null };
+ const earlier=!mailSuppressed(env)&&await mailedInvitation(env.DB,native);
+ let sent: { delivery?: string; inviteUrl?: string } | null = null;
+ if (native?.status!=='active'&&!earlier) {
   const sender=operatorMail(env);
-  await operatorAuth(env,true,sender && {async send(message: MailMessage) {
+  sent=await operatorAuth(env,true,sender && {async send(message: MailMessage) {
    const result=await sender.send(message);
+   captured.answer=result.status;
    if(result.status==='development')captured.local=await localInvitation(env,session,inviteId,message);
    return result;
   }}).invite(request,{email,displayName,role:'member',returnTo:'/'});
  }
- const { local }=captured;
- const person=await s(env.DB,'SELECT id,status FROM oa_operators WHERE email=?',email).first<any>();
- if (!person) throw new AuthError('Invitation not confirmed',503);
- const id=existing?.id??crypto.randomUUID(), time=Date.now();
- await ownerBatch(env.DB,session,[
-  check(env.DB,"EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status IN ('invited','active'))",person.id),
-  s(env.DB,`INSERT INTO spool_members(id,organization,operator_id,email,name,role,state,version,created) VALUES(?,?,?,?,?,?,'active',1,?)
-   ON CONFLICT(id) DO UPDATE SET operator_id=excluded.operator_id,name=excluded.name,role=excluded.role,state='active',version=spool_members.version+1`,id,organization,person.id,email,displayName,memberRole,time),
-  s(env.DB,'DELETE FROM spool_project_grants WHERE member=?',id),
-  ...access.map(g=>s(env.DB,'INSERT INTO spool_project_grants VALUES(?,?,?,?)',id,g.project,g.role,time)),
-  s(env.DB,'INSERT INTO spool_member_invites VALUES(?,?,?,?)',inviteId,id,time,person.status==='active'?'accepted':'invited'),
-  ...(local ? [s(env.DB,'INSERT INTO spool_local_invite_links VALUES(?,?,?,?)',inviteId,local.tokenId,session.operator.id,local.envelope)] : []),auditCommit(env.DB),
- ]);
- return {id,status:person.status==='active'?'accepted':'invited'};
+ const { local }=captured, id=existing?.id??crypto.randomUUID();
+ const save=async()=>{
+  const person=await s(env.DB,'SELECT id,status FROM oa_operators WHERE email=?',email).first<any>();
+  if (!person) throw new AuthError('Invitation not confirmed',503);
+  const time=Date.now();
+  await ownerBatch(env.DB,session,[
+   check(env.DB,"EXISTS(SELECT 1 FROM oa_operators WHERE id=? AND status IN ('invited','active'))",person.id),
+   s(env.DB,`INSERT INTO spool_members(id,organization,operator_id,email,name,role,state,version,created) VALUES(?,?,?,?,?,?,'active',1,?)
+    ON CONFLICT(id) DO UPDATE SET operator_id=excluded.operator_id,name=excluded.name,role=excluded.role,state='active',version=spool_members.version+1`,id,organization,person.id,email,displayName,memberRole,time),
+   s(env.DB,'DELETE FROM spool_project_grants WHERE member=?',id),
+   ...access.map(g=>s(env.DB,'INSERT INTO spool_project_grants VALUES(?,?,?,?)',id,g.project,g.role,time)),
+   s(env.DB,'INSERT INTO spool_member_invites VALUES(?,?,?,?)',inviteId,id,time,person.status==='active'?'accepted':'invited'),
+   ...(local ? [s(env.DB,'INSERT INTO spool_local_invite_links VALUES(?,?,?,?)',inviteId,local.tokenId,session.operator.id,local.envelope)] : []),auditCommit(env.DB),
+  ]);
+  return person.status==='active'?'accepted':'invited';
+ };
+ const status=await save().catch(async error=>{
+  if(earlier||captured.answer==='accepted'||captured.answer==='uncertain')throw unsavedInvitation();
+  if(sent)await withdrawUnsentInvitation(env.DB,email).catch(()=>{});
+  throw error;
+ });
+ if(sent?.delivery==='failed')return {id,status,delivery:'failed',inviteUrl:sent.inviteUrl};
+ // The sign-in module answers alike for a confirmed mail and for one whose answer was lost.
+ return {id,status,...(earlier?{delivery:'earlier'}:captured.answer==='uncertain'?{delivery:'uncertain'}:{})};
 }
 
 export async function updateMember(env: Bindings, session: NativeAuthority, organization: string, id: string, input: any, remove: boolean) {
