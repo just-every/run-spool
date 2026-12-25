@@ -1,3 +1,43 @@
+## 0.7.88 — 2026-12-26
+
+An invitation email that has left is not sent a second time because Spool could not save the member. And Spool now says what it knows when a mail service, Slack, a webhook or Oncall gave no answer.
+
+**Invitations**
+
+- **One invitation, one email.** If saving the member fails after the email left, invite the same address again with the role and projects you want. Spool saves the member and sends no second email while the first link works. If that link has expired, was withdrawn, or came from somebody who may no longer invite, a new email goes out.
+- **A refused email says so.** The member is saved, and the owner gets the link to send. It works once. This also holds for people brought in from Sentry.
+- **No answer is not called sent.** If your mail service did not confirm the email, Spool says it may have arrived, and what to do if it did not.
+
+**Tests of a destination**
+
+- **A test without an answer reads "uncertain", not "failing".** Spool says that it may have arrived and where to look before you test again. This holds for email, Slack, webhooks and Oncall. Only a passing test can turn on a rule, as before.
+- **A refused test says that nothing was sent.**
+- **"Try again" no longer hides the reason.** If a test or an invitation may have gone out but could not be saved, the screen says that instead of "Spool is unavailable. Try again."
+
+**Agents**
+
+- `spool.alerts.test` can answer with the state `uncertain`. The test may have arrived: ask the people it goes to before you send another. The tools and their arguments are the same.
+
+**What stays as it was**
+
+- The sign-in page and the pages that confirm an address or an ownership transfer answer the same whether your mail service confirmed the email or gave no answer. If the email arrives, its link works.
+- A webhook that answers with an error, such as HTTP 504, still reads "failing". The message shows the answer; the receiver may have taken the test.
+
+**Not tried yet:** real mail, a real Slack or Oncall account, and this version on a hosted copy.
+
+### Updating from 0.7.87
+
+Make a backup and keep it, as before every update. Preserve the Worker and bindings, and deploy 0.7.88 over the same stores. There is no migration, no new setting and no change to your data. On a local copy of a 0.7.87 store no row was lost, and backups load in both directions.
+
+- **Your agent policy, approved rules and waiting requests stay valid.** You do not have to save or ask again.
+- **An invitation that 0.7.87 mailed but could not save** is recovered the same way: invite the address again.
+
+### Returning to 0.7.87
+
+Restore the 0.7.87 Worker and bindings over the same stores. We checked the update, the way back and the update again on a local store: no row was lost, approved rules kept sending, and the agent policy was accepted at each step. A test that reads "uncertain" keeps that word and can be sent again.
+
+After the return, inviting an address again whose member could not be saved mails a second time.
+
 ## 0.7.87 — 2026-12-24
 
 Spool now gets through a busy night on Cloudflare's free plan: digests, alerts and clean-up share one limit, and what does not fit goes out in the next minutes.
