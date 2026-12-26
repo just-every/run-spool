@@ -2639,7 +2639,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "f6ee9198461d39e79fe47609eb4078463a6be2a06c9b916dd79fc09e6f2e9ce0",
+      "sha256": "a0c968ce28ca116306cd9f1daedff2f56199ac84bad66038686abe65e3fdbc77",
       "executable": false
     },
     "ACCESSIBILITY.md": {
@@ -2671,7 +2671,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a8a2f2c7b41cf21850f22d3822e01aa16a640fe2097e825aaf82487387a6e666",
+      "sha256": "a4c798be5232ef6d1d4267ba27d11afd92c43b7ffb0b9e0f8a8781f7519f48c5",
       "executable": false
     },
     "DEMO.md": {
@@ -2907,7 +2907,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "6eac4d99467f951b83868b03815a2b22c578e6c1e8cb32593a7e33206a50342e",
+      "sha256": "35a51266bfaadf91cedd5e682f291ae1856cd45fd714ae72cd9378bd7b62618a",
       "executable": false
     },
     "docs/agents.md": {
@@ -7263,7 +7263,7 @@
       "executable": false
     },
     "src/domain/packet.ts": {
-      "sha256": "2b726fa2b23eb148f100acfcb816ebabe22e634eadcd4798d1ddf6221eba6dd5",
+      "sha256": "f266296fac743a12670cadda143cb4d608a5a29d537fee21ef77a3c31a3a8551",
       "executable": false
     },
     "src/domain/path-mappings.ts": {
@@ -7383,7 +7383,7 @@
       "executable": false
     },
     "src/domain/repairs/projection.ts": {
-      "sha256": "00bdeb76827c18577bb27e1b43ade664f042fd3055c2317d9d0927bdaeb72779",
+      "sha256": "6d2902680662dd006e242e60e3576173fe8477aa71b0455f10ccde76e3faabef",
       "executable": false
     },
     "src/domain/repairs/routes.ts": {
@@ -7391,7 +7391,7 @@
       "executable": false
     },
     "src/domain/repairs/view.ts": {
-      "sha256": "8295ec658e74a4bed6b337f672e1ffbaa4bddd69a550f67625f4adeb6f5d6e58",
+      "sha256": "77a9838c42000922a2cf94dc1e09a4c2c90b857b4a9a2d38ef47b4fb8141b833",
       "executable": false
     },
     "src/domain/report-dialog/client.ts": {
@@ -12323,7 +12323,7 @@
       "executable": false
     },
     "tests/agent-door.mjs": {
-      "sha256": "8762b759a2c3d555ff1cf1216fa6978232518133a9de6b43807bb750af6d644c",
+      "sha256": "544400bd3986f9593f2141271a822eacc93574f4773a1f17050c1a789b1ac850",
       "executable": false
     },
     "tests/agent-door/access-approval.mjs": {

@@ -105,6 +105,9 @@ try{
  assert.equal(code(await app.call('spool.proposals.create',{...proposal,rationale:'different'})),'idempotency_conflict');
  assert.deepEqual(await app.json(`/api/projects/${project}/issues`),before);
  assert.equal((await app.json(`/api/projects/${project}/grouping-proposals`)).length,1);
+ // Mix owner and agent claims so each packet has both sources and an omitted repair.
+ const recordAsOwner=link=>app.json(`/api/projects/${project}/repairs`,'POST',{issue,link});
+ await recordAsOwner('https://github.com/just-every/run-spool/pull/41');
  const repair=done(await app.call('spool.repairs.record',{project,issue,link:'https://github.com/just-every/run-spool/pull/42',note:'Claim only; capture loss remains unknown.',idempotency_key:randomUUID()}));
  assert.match(repair.recordedBy,/Agent door conformance for Dana Engineer/);assert.notEqual(repair.observation.verdict,'fixed');
  const checked=done(await app.call('spool.repairs.check',{project,id:repair.id,revision:repair.revision,name:'Agent reported unit check',outcome:'passed',note:'Asserted, not an independent observation.',idempotency_key:randomUUID()}));
@@ -113,12 +116,29 @@ try{
  const longNote=await app.call('spool.repairs.record',{project,issue,link:'https://github.com/just-every/run-spool/pull/43',note:'x'.repeat(1001),idempotency_key:randomUUID()});
  assert.equal(code(longNote),'invalid_arguments');assert.deepEqual([longNote._meta['com.runeditrun/error'].field,longNote._meta['com.runeditrun/error'].limit],['note',1000],'The refusal names the field and the limit');assert.match(longNote._meta['com.runeditrun/error'].reason,/Note must be 0 to 1000 characters/);
  assert.equal(code(await app.call('spool.repairs.check',{project,id:repair.id,revision:checked.revision,name:'Over the limit',outcome:'passed',note:'x'.repeat(301),idempotency_key:randomUUID()})),'invalid_arguments');
- assert.equal(done(await app.call('spool.repairs.record',{project,issue,link:'https://github.com/just-every/run-spool/pull/44',note:'x'.repeat(1000),idempotency_key:randomUUID()})).note.length,1000);
+ const ownerRepair=await recordAsOwner('https://github.com/just-every/run-spool/pull/43');
+ const newest=done(await app.call('spool.repairs.record',{project,issue,link:'https://github.com/just-every/run-spool/pull/44',note:'x'.repeat(1000),idempotency_key:randomUUID()}));
+ assert.equal(newest.note.length,1000);
  const nativeLong=await app.request(`/api/projects/${project}/repairs`,'POST',{issue,link:'https://github.com/just-every/run-spool/pull/45',note:'x'.repeat(1001)});
  assert.equal(nativeLong.status,400,'The native repair route refuses an oversize note as a client error, not a failure');assert.equal((await nativeLong.json()).error,'Note must be 0 to 1000 characters');
  const selectedRepair=done(await app.call('spool.repairs.read',{project,issue,id:repair.id}));
  assert.equal(selectedRepair.repairs[0].revision,checked.revision,'The selected native repair exposes its current revision for subsequent claims');
  assert.equal(code(await app.call('spool.repairs.read',{project,issue,id:'not-a-repair'})),'not_found','A selected missing repair has no record projection');
+ for(const detail of ['summary','full']){
+  const evidence=done(await app.call('spool.packets.read',{project,issue,detail}));
+  assert.deepEqual(evidence.repairs.map(r=>[r.id,r.recordedBy,r.trust,r.revision]),[
+   [newest.id,'agent',newest.trust,newest.revision],
+   [ownerRepair.id,'owner',ownerRepair.trust,ownerRepair.revision],
+   [repair.id,'agent',selectedRepair.repairs[0].trust,checked.revision],
+  ]);
+  assert.equal(evidence.verification.repair,newest.id);
+  const gap=evidence.gaps.find(g=>g.code==='repairs_omitted');
+  assert.deepEqual([gap.included,gap.available],[evidence.repairs.length,4]);
+  assert.doesNotMatch(gap.reason,/owner|agent/i);
+  const serialized=JSON.stringify(evidence);
+  assert.doesNotMatch(serialized,/Agent door conformance|Dana Engineer/);
+  for(const identity of [app.context.agentId,app.context.person.sub,app.context.person.email])assert.ok(!serialized.includes(identity));
+ }
  const destination=await app.json(`/api/projects/${project}/alerting/destinations`,'POST',{label:'Triage test recipient',recipient:'triage-test@synthetic.invalid'});
  const testedDestination=done(await app.call('spool.alerts.test',{project,id:destination.id,idempotency_key:randomUUID()}));
  const testMail=(await app.mail()).find(message=>message.deliveryId===testedDestination.id);assert.ok(testMail,'Native external test reaches the provider edge');

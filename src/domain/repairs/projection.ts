@@ -1,6 +1,6 @@
 import { RESTORED_WORK_REASON } from '../restored-work';
 import { number, text } from '../agent-projection';
-import { issueRepairs, REPAIR_TRUST } from './view';
+import { issueRepairs } from './view';
 
 // The packet carries the newest repairs so the next attempt starts informed.
 // Leaves are selected and scrubbed again; links and notes stay untrusted data.
@@ -11,7 +11,9 @@ function repair(row: any) {
  const o = row.observation, e = o.evidence;
  return {
   ...(row.historical?{historical:true}:{}),
-  id: text(row.id), recordedBy: 'owner', trust: REPAIR_TRUST, revision: number(row.revision), link: text(row.link, 2048), note: text(row.note, 1000), created: number(row.created),
+  // Keep the claim's source without disclosing the agent or sponsor name to packet readers.
+  id: text(row.id), recordedBy: row.recordedBy === 'owner' ? 'owner' : 'agent', trust: text(row.trust),
+  revision: number(row.revision), link: text(row.link, 2048), note: text(row.note, 1000), created: number(row.created),
   snapshot: { issueRevision: number(row.snapshot.issueRevision), releaseSequence: number(row.snapshot.releaseSequence), events: row.snapshot.events.map((item: any) => ({ id: text(item.id), state: text(item.state) })) },
   facts: { proposed: number(row.facts.proposed), approved: number(row.facts.approved), merged: number(row.facts.merged),
    deployed: row.facts.deployed && { release: text(row.facts.deployed.release), sequence: number(row.facts.deployed.sequence), at: number(row.facts.deployed.at) },

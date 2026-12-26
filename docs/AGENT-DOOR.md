@@ -628,6 +628,12 @@ inventory and checksum checks. Restore adds only the historical person-owned
 defaults: repairs are recorded by `owner`, and grouping proposals have no agent
 preparer. It does not create consent, credentials or permission to resume work.
 
+Both sizes of `spool.packets.read` include the newest three repairs. For each,
+`recordedBy` tells you who first recorded the claim (`owner` or `agent`) without
+naming the recorder or sponsor. Read `trust` alongside it. This label does not
+identify who added later checks or facts. A `repairs_omitted` gap gives the
+included and available counts.
+
 Repair links, notes, checks and merge/deploy facts are attributed claims. They do
 not replace independent capture, release, cohort, recurrence or exposure evidence.
 Quiet or lost telemetry remains inconclusive. `spool.repairs.read` can select a
