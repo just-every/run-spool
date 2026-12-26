@@ -644,7 +644,10 @@ Links, notes, checks and facts are claims. Use `observation` for the measured
 outcome and its limits. A restored repair's observation is historical.
 `verification` describes current proof for the newest entry. Quiet or lost
 telemetry remains inconclusive. A new occurrence with the same event ID does
-not restore expired evidence in a repair snapshot.
+not restore expired evidence in an occurrence-bound repair snapshot. Older
+string IDs rely on receipt time and can be ambiguous under clock skew. See
+[returning to 0.7.88 with repair history](../OPERATIONS.md#returning-to-0788-with-repair-history)
+before switching builds or restoring an older backup.
 
 `spool.repairs.read` can select a
 repair by native ID within its issue and returns its current revision;

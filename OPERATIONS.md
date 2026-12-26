@@ -51,6 +51,86 @@ Reset requires `--yes`, refuses active or unsafe state, and displays its exact i
 
 Project erasure under ERASE-001 (the Base BASE-DATA-003 duty) is implemented: Settings → Erase this project (or `GET`/`POST /api/projects/:project/erasure`, owner session, same origin) shows a count-only preview, requires the typed project identifier and returns a receipt with counts and times. It deletes the project and everything recorded for it in one fenced cascade (see docs/PROJECT-ERASURE.md), and a Sentry-imported project's import custody and original export bytes in the same import-kit batch. Do not treat retention as project erasure. Take a private archive first if you may need the data: an archive made before the erasure is refused by this installation afterwards. Scope exceptions and external-copy limits are in [CONTRACT.md](CONTRACT.md).
 
+### Returning to 0.7.88 with repair history
+
+**Do not run released 0.7.88 against the upgraded store.** This local test compared
+`b2dde0af32c81e758d8f6b4b9a819798a108d7c3` versus candidate
+`20e996e5cc507db7cebcc1d4f377d1064119e23b`. Both report 0.7.88 and have
+the same migrations. The old importer stops accepting a repair archive as
+soon as it contains a nonempty snapshot of `{id, occurrence}` pairs or a
+`reportedBy` field in a fact or check audit entry. Even updating a repair
+created before upgrade can cross that boundary.
+
+| What was tried locally | What to expect on released 0.7.88 |
+| --- | --- |
+| Reopen with only string IDs and later reports | The packet still reads. It labels an agent entry as owner, omits later reporter categories and counts a reused event ID as retained. |
+| Reopen with a structured snapshot | The repair list and a packet including it returned 503. A check posted to that repair committed despite the 503. Repeating the same revision returned 409. Even a successful export from this build can carry unreadable rows. |
+| Restore into empty storage | Owner HTTP refused six archives with 400 `Invalid repair archive` (fact, check, both reports, structured snapshot, mixed history and the old build's re-export). Exported domain rows, source, epoch and journal stayed unchanged. The released CLI refused mixed history with exit 1. |
+
+**If you have already switched back**, stop writes and stop the old runtime.
+Keep the store and ledger together. Reopen them with the candidate. Check the
+repair ID, revision, facts and checks before retrying any uncertain write.
+In the read-only round trip both repairs and both checks survived. In the
+write trial the second repair went from revision 1 to 2. Retain the latest
+permitted private export. To recover elsewhere, restore that export into
+an empty candidate installation using the [transfer steps above](#data-movement-and-retention).
+Check restored repairs as historical, with current verification inconclusive.
+A new approval by a person and check by an agent kept their categories. An
+older check went from `agent` locally to `unknown` because its private actor
+link stays behind. Packets omit recorder identity. The private archive retains
+the original repair label, which can name the agent and sponsor. Run setup
+if needed and issue fresh project grants only after checking the restore.
+
+**If 0.7.88 is essential**, freeze intake and writes before upgrading, stop
+dev and export to a new private file. Test the return in a separate empty
+0.7.88 installation before resuming writes. Keep the original store intact.
+Only return to that backup if you can discard everything since it was taken
+and have accounted for every later deletion. With a later archive of the
+same installation, use its journal on the stopped, empty destination.
+Keep both files private (mode 0600) and follow your deletion policy.
+
+```sh
+# Stopped source, before upgrade
+rer export --target local --output exports/before.jsonl
+# Stopped source, before attempting rollback
+rer export --target local --output exports/latest.jsonl
+# Separate empty released checkout, with both private files available
+rer import --target local --input exports/before.jsonl --journal exports/latest.jsonl --yes
+```
+
+With no intervening deletion, the released CLI restored the original repair
+and check. The journal added no later work. With the later cutoff it returned
+exit 4 (`erased_row`), and after end-user deletion it returned exit 4
+(`erasure_epoch`). **Stop on refusal.** Never drop the journal, strip fields,
+reset the original or merge divergent histories. If deletion history is
+uncertain, recover with a current post-deletion backup on the candidate.
+
+A fresh store given the earlier backup
+alone brought back **both** an expired occurrence and an explicitly deleted
+event with its identity. It also lost the second repair, approval and later
+check. The source and a destination carrying the later checkpoint refused
+stale restores with `erasure_epoch`.
+
+A reused event ID is new evidence. After one cutoff and one end-user deletion
+the candidate kept four snapshot gaps across two repairs even after both IDs
+were accepted again. The state `removed_by_retention` marks missing evidence
+in both cases. Check erasure receipts separately. New snapshots compare the
+occurrence as well as the public ID. Old string snapshots can only exclude
+receipts later than repair creation. An equal or earlier receipt time can
+mislead them, as reproduced with the Worker clock ahead of D1.
+
+To reproduce the local journey, use Node 22.20.0 in the candidate checkout
+and a new worktree for the released build. The test uses emitted Workers,
+disposable local D1 stores and an isolated copy of the released CLI checkout.
+
+```sh
+git worktree add --detach ../spool-88 b2dde0af32c81e758d8f6b4b9a819798a108d7c3
+(cd ../spool-88 && corepack pnpm@10.12.4 install --frozen-lockfile && corepack pnpm@10.12.4 run build)
+corepack pnpm@10.12.4 install --frozen-lockfile
+corepack pnpm@10.12.4 run build
+node tests/repair-recovery/rollback.mjs ../spool-88/dist/server/wrangler.json
+```
+
 ## Owner-account deployment
 
 ### Sentry intake, artifacts and historical import

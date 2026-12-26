@@ -2907,7 +2907,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "76313349304533ea5b6c1a2ab293051bf5573771092a676de7e8913f2e1f1d10",
+      "sha256": "fd5349d25f54ec870188d3800ce9dcbd333ca4ae3316a5799d4acdb08f98c78f",
       "executable": false
     },
     "docs/agents.md": {
@@ -4351,7 +4351,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "ef32aff76945ddcdb9e45a6c041f8b76fe483a5ce281742f141dfd401ef7a3c2",
+      "sha256": "4379ff3920bb02e6be810e24a077692038b654b81d419c2259a0ee11ebd7f8c3",
       "executable": false
     },
     "package.json": {
@@ -13252,6 +13252,14 @@
     },
     "tests/repair-recovery/recording.mjs": {
       "sha256": "14ab9adbc670c04ce4aca5fe29140ca4525d748cd24dad26629a5b3b3df4916c",
+      "executable": false
+    },
+    "tests/repair-recovery/rollback-cli.mjs": {
+      "sha256": "39ffd8480d929678f35666b4133c8104627bec9e72ce0169f568099b52cae943",
+      "executable": false
+    },
+    "tests/repair-recovery/rollback.mjs": {
+      "sha256": "1c84cebb45ba54d77e8f322edb6b3a621c9d3eca53264cb1db4174cf9cae53ff",
       "executable": false
     },
     "tests/repair-recovery/state.mjs": {
