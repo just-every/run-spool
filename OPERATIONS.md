@@ -51,6 +51,47 @@ Reset requires `--yes`, refuses active or unsafe state, and displays its exact i
 
 Project erasure under ERASE-001 (the Base BASE-DATA-003 duty) is implemented: Settings → Erase this project (or `GET`/`POST /api/projects/:project/erasure`, owner session, same origin) shows a count-only preview, requires the typed project identifier and returns a receipt with counts and times. It deletes the project and everything recorded for it in one fenced cascade (see docs/PROJECT-ERASURE.md), and a Sentry-imported project's import custody and original export bytes in the same import-kit batch. Do not treat retention as project erasure. Take a private archive first if you may need the data: an archive made before the erasure is refused by this installation afterwards. Scope exceptions and external-copy limits are in [CONTRACT.md](CONTRACT.md).
 
+### Reading a repair evidence snapshot
+
+On the issue, open **Details** under a repair to see **Evidence snapshot**.
+Agents can inspect each
+`snapshot.events[].state` in `spool.repairs.read` or `spool.packets.read`.
+The same repair can have different states for different events.
+
+| State | What the snapshot proves |
+| --- | --- |
+| `retained` | The saved event ID and occurrence still match in this project. |
+| `removed_by_retention` | The ID is absent or the saved occurrence no longer matches. This includes end-user deletion. Check erasure receipts for the cause. |
+| `legacy_unverified` | The ID is present but the repair saved only the ID. The original may still be there or the ID may have been reused. Treat this as a gap. |
+
+A later read can change a missing string ID to `legacy_unverified` if intake
+accepts that ID again. Never substitute the current event for the original.
+Receipt and repair times come from different clocks. At
+`615676a870dd245f6b16595943cd1d0fa8080fd7`, a retry stamped before repair
+creation appeared retained even after restart and private archive transfer.
+An untouched receipt stamped after creation appeared missing. Even equal
+times cannot identify an occurrence. No read can reconstruct the missing
+binding. New repairs save both identifiers. Restored history remains
+historical regardless of the state of its snapshots.
+
+**Adopt or undo this read change locally.** Record `date -u` and
+`git rev-parse HEAD`. Stop the active runtime (`rer dev --stop` or
+`rer preview --stop`) and keep the store, WAL and ledger together. In the
+same clean checkout, select the reviewed fix commit, run
+`corepack pnpm@10.12.4 install --frozen-lockfile` with Node 22.20.0,
+then `corepack pnpm@10.12.4 run build` and `rer dev --host localhost`.
+Recheck the same issue and repair ID in the list and packet. No migration,
+snapshot rewrite or restore is needed. To undo on the exact base, stop dev,
+select `615676a870dd245f6b16595943cd1d0fa8080fd7` and repeat the install,
+build and start steps on the same store. This brings back the unreliable
+time comparison and the private recorder label on the agent repair read.
+Treat string-ID evidence as unverified there. Record the revision and UTC
+time again. The released build below is a separate, unsafe downgrade.
+
+On 26 December 2026 UTC, switching a disposable store to that exact base
+and back reproduced the false retention claim only on the base. The
+exported repairs, checks, events, erasure epoch and journal stayed identical.
+
 ### Returning to 0.7.88 with repair history
 
 **Do not run released 0.7.88 against the upgraded store.** This local test compared
@@ -111,13 +152,10 @@ event with its identity. It also lost the second repair, approval and later
 check. The source and a destination carrying the later checkpoint refused
 stale restores with `erasure_epoch`.
 
-A reused event ID is new evidence. After one cutoff and one end-user deletion
-the candidate kept four snapshot gaps across two repairs even after both IDs
-were accepted again. The state `removed_by_retention` marks missing evidence
-in both cases. Check erasure receipts separately. New snapshots compare the
-occurrence as well as the public ID. Old string snapshots can only exclude
-receipts later than repair creation. An equal or earlier receipt time can
-mislead them, as reproduced with the Worker clock ahead of D1.
+After one cutoff and one end-user deletion, both repairs showed both
+occurrences missing. Once both IDs were accepted again, the corrected
+candidate kept two exact gaps and showed two unverified string IDs.
+The current occurrences did not fill any of the four gaps.
 
 To reproduce the local journey, use Node 22.20.0 in the candidate checkout
 and a new worktree for the released build. The test uses emitted Workers,

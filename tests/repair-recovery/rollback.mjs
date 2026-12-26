@@ -66,6 +66,39 @@ try {
  assert.deepEqual(JSON.parse(old.data.repairs[0].snapshot_events), [...ids].reverse());
  assert.deepEqual(old.data.events.map(row => row.id).sort(), [...ids].sort());
  await app.restart(current);
+ const unverified = 'legacy_unverified', retained = 'retained', gap = 'removed_by_retention';
+ // Each snapshot recorded the same two IDs, newest first. Check the entire
+ // projection so neither a replacement occurrence nor private details sneak in.
+ async function expectSnapshots(target, expected, historical = false) {
+  const check = (rows, entries) => {
+   assert.deepEqual(rows.map(r => [r.id, r.snapshot.events]), entries.map(([repair, first, second]) =>
+    [repair, [{id: ids[1], state: first}, {id: ids[0], state: second}]]));
+   assert.ok(rows.every(r => !!r.historical === historical));
+  };
+  check((await target.json(listPath)).repairs, expected);
+  for (const [name, args] of [['repairs.read', {}], ['repairs.read', {id}], ['packets.read', {detail:'summary'}], ['packets.read', {detail:'full'}]]) {
+   const result = await target.call('spool.' + name, {project, issue, ...args});
+   assert.ok(!result.isError, result._meta?.['com.runeditrun/error']?.code);
+   const value = result.structuredContent;
+   const listed = args.id ? expected.filter(([repair]) => repair === id) : expected;
+   check(value.repairs, args.detail ? listed.slice(0, 3) : listed);
+   for (const row of value.repairs) assert.equal(row.recordedBy, row.id === id ? 'agent' : 'owner');
+   const serialized = JSON.stringify(value);
+   for (const identity of [app.context.agentId, app.context.person.sub, app.context.person.email, 'Dana Engineer', 'Agent door conformance', email]) {
+    assert.ok(!serialized.includes(identity), 'private identity in ' + name);
+   }
+   if (args.detail) {
+    assert.ok(Buffer.byteLength(serialized) <= 256 * 1024);
+    if (expected.length > 3) {
+     const omitted = value.gaps.find(g => g.code === 'repairs_omitted');
+     assert.deepEqual([omitted.included, omitted.available], [3, expected.length]);
+    }
+    if (historical) assert.equal(value.verification.state, 'inconclusive');
+   }
+  }
+ }
+ const untouched = [id, unverified, unverified];
+ await expectSnapshots(app, [untouched]);
  const upgraded = (await packet(app)).repairs[0];
  assert.equal(upgraded.recordedBy, 'agent');
  assert.equal(upgraded.checks[0].reportedBy, 'agent');
@@ -98,7 +131,8 @@ try {
   await send(ids[0]);
   assert.equal(await state(), 'retained');
   await app.restart(current);
-  assert.equal(await state(), 'removed_by_retention');
+  assert.equal(await state(), unverified);
+  await expectSnapshots(app, [untouched]);
  });
  const newer = await app.json(repairs, 'POST', { issue, link: link + '2' });
  const mixed = await archive(app);
@@ -146,7 +180,16 @@ try {
  });
  console.log('Downgraded check: 503 after commit, stale retry 409, one new check on return.');
 
- // Remove one occurrence by cutoff and one by explicit end-user erasure.
+ // No deletion. The older receipt ties the Worker clock and the newer
+ // receipt appears to be in the future. Neither identifies the occurrence.
+ await app.withRetainedBuild(released, current, async () => {
+  await app.setTime(events[1].received);
+  const tied = await app.json(repairs, 'POST', { issue, link: link + '3' });
+  assert.equal(tied.created, events[1].received);
+  assert.ok(tied.created < events[0].received);
+  await app.restart(current);
+  await expectSnapshots(app, [[newer.id, retained, retained], untouched, [tied.id, unverified, unverified]]);
+ });
  // D1 stamps receipts independently. Skew the Worker clock on a separate
  // branch, so a real later retry predates BOTH repair creation timestamps.
  await app.withRetainedBuild(released, current, async () => {
@@ -156,17 +199,38 @@ try {
   await app.restart(current);
   await app.setTime(ahead + 1);
   const exact = await app.json(repairs, 'POST', { issue, link: link + '4' });
+  await app.restart(current);
+  const legacyRow = [legacy.id, unverified, unverified];
+  await expectSnapshots(app, [[exact.id, retained, retained], legacyRow, [newer.id, retained, retained], untouched]);
   assert.equal((await app.json(root + '/retention', 'POST', { cutoff, apply: true })).events, 1);
+  const exactGap = [exact.id, retained, gap];
+  await expectSnapshots(app, [exactGap, [legacy.id, unverified, gap], [newer.id, retained, gap], [id, unverified, gap]]);
   await send(ids[0]);
   const retried = await packet(app);
   const retry = retried.events.find(row => row.id === ids[0]);
   assert.notEqual(retry.occurrence, events[1].occurrence);
   assert.ok(retry.received < legacy.created && retry.received < exact.created);
   const state = repair => retried.repairs.find(r => r.id === repair.id).snapshot.events.find(e => e.id === retry.id).state;
-  assert.equal(state(legacy), 'retained');
-  assert.equal(state(exact), 'removed_by_retention');
+  assert.ok(retry.received > original.created);
+  assert.equal(state(legacy), unverified);
+  assert.equal(state(exact), gap);
+  const expected = [exactGap, legacyRow, [newer.id, retained, gap], untouched];
+  await expectSnapshots(app, expected);
+  await app.restart(current);
+  await expectSnapshots(app, expected);
+  const copy = await archive(app);
+  const target = await fresh(current);
+  try {
+   await restore(target, copy);
+   await target.adopt();
+   await expectSnapshots(target, expected, true);
+   const roundtrip = await archive(target);
+   for (const table of ['repairs','repair_checks','events']) assert.deepEqual(roundtrip.data[table], copy.data[table]);
+  } finally { await target.stop(); }
  });
- console.log('Worker clock ahead of D1: reused ID fools the string snapshot only.');
+ console.log('Agent reads after ID reuse, restart and restore: legacy unverified, exact missing, untouched exact retained.');
+
+ // Remove one occurrence by cutoff and one by explicit end-user erasure.
  const apply = await app.json(root + '/retention', 'POST', { cutoff, apply: true });
  assert.equal(apply.events, 1);
  const expired = await archive(app);
@@ -181,8 +245,9 @@ try {
  assert.equal(erased.data.events.length, 0);
  await restore(app, expired, 'erasure_epoch');
  const states = async target => (await packet(target)).repairs.map(r => r.snapshot.events.map(e => e.state));
- const gap = 'removed_by_retention', missing = [[gap,gap],[gap,gap]];
+ const missing = [[gap,gap],[gap,gap]];
  assert.deepEqual(await states(app), missing);
+ await expectSnapshots(app, [[newer.id, gap, gap], [id, gap, gap]]);
  for (const event of ids) await send(event);
  const latest = await archive(app);
  assert.equal(latest.data.events.length, 2);
@@ -190,11 +255,13 @@ try {
   assert.ok(event.received > newer.created);
   assert.notEqual(event.occurrence, events.find(e => e.id === event.id).occurrence);
  }
- assert.deepEqual(await states(app), missing);
+ const reused = [[gap,gap],[unverified,unverified]];
+ assert.deepEqual(await states(app), reused);
+ await expectSnapshots(app, [[newer.id, gap, gap], untouched]);
  assert.deepEqual(latest.data.repairs, mixed.data.repairs);
  assert.deepEqual(latest.data.repair_checks, mixed.data.repair_checks);
  assert.ok(!latest.text.includes(email));
- console.log('One expiry, one deletion, two ID retries: four gaps.');
+ console.log('One expiry, one deletion, two ID retries: two exact gaps and two unverified IDs.');
 
  await journalProof(released, {old, mixed, expired, latest});
  const dest = await fresh(released);
@@ -242,7 +309,7 @@ try {
    assert.deepEqual(second.checks.map(c => c.reportedBy), ['unknown','agent']);
    assert.deepEqual(restored.repairs.map(r => r.snapshot), (copy === latest ? await packet(app) : before).repairs.map(r => r.snapshot));
    if (copy === latest) {
-    assert.deepEqual(await states(target), missing);
+    assert.deepEqual(await states(target), reused);
     await restore(target, old, 'erasure_epoch');
    }
    const roundtrip = await archive(target);

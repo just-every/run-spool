@@ -643,9 +643,16 @@ restore. Never assume an unknown reporter was the original recorder.
 Links, notes, checks and facts are claims. Use `observation` for the measured
 outcome and its limits. A restored repair's observation is historical.
 `verification` describes current proof for the newest entry. Quiet or lost
-telemetry remains inconclusive. A new occurrence with the same event ID does
-not restore expired evidence in an occurrence-bound repair snapshot. Older
-string IDs rely on receipt time and can be ambiguous under clock skew. See
+telemetry remains inconclusive.
+
+In `spool.repairs.read` and both packet sizes, trust a snapshot event as the
+original only when `snapshot.events[].state` is `retained`. That requires
+the same event ID and occurrence. `removed_by_retention` means the original
+is missing, including after deletion. `legacy_unverified` means an older
+snapshot saved only an ID and an event with that ID exists today. It may
+be a replacement. Treat it as a gap even if its receipt time precedes or
+equals the repair time. Never attach the current payload as historical proof.
+The repair read uses the same recorder categories as the packet. See
 [returning to 0.7.88 with repair history](../OPERATIONS.md#returning-to-0788-with-repair-history)
 before switching builds or restoring an older backup.
 

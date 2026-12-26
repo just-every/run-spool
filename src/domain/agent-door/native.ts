@@ -172,6 +172,10 @@ export async function nativeCall(env: Bindings, route:string,method:string,args:
   const repair=value.repairs.find((row:any)=>row.id===a.id);if(!repair)throw new ToolRefusal('not_found');
   value={available:1,repairs:[repair]};
  }
+ // As in packets, expose the recorder category without the private agent and sponsor label.
+ if(route==='repairs'&&method==='GET'){
+  for(const repair of value.repairs)repair.recordedBy=repair.recordedBy==='owner'?'owner':'agent';
+ }
  if(route==='affected-users'){const {rows,...counts}=value;value=counts;}
  if(route==='projects'&&method==='POST'){const {ingestKey,dsn,...safe}=value;value=safe;}
  if(route==='projects'&&method==='GET')value=await withDsn(env,value);

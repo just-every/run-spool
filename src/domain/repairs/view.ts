@@ -12,16 +12,17 @@ export async function repairView(db: D1Database, row: any) {
  const ids = events.map(event => typeof event === 'string' ? event : event.id);
  const [checks, retained, observation] = await Promise.all([
   query(db, 'SELECT id,name,outcome,note,recorded FROM repair_checks WHERE project=? AND repair=? ORDER BY recorded,id', row.project, row.id).all<any>(),
-  ids.length ? query(db, `SELECT id,occurrence,received FROM events WHERE project=? AND id IN (${ids.map(() => '?').join(',')})`, row.project, ...ids).all<any>() : Promise.resolve({ results: [] as any[] }),
+  ids.length ? query(db, `SELECT id,occurrence FROM events WHERE project=? AND id IN (${ids.map(() => '?').join(',')})`, row.project, ...ids).all<any>() : Promise.resolve({ results: [] as any[] }),
   observe(db, row),
  ]);
- const present = new Map(retained.results.map(event => [event.id, event]));
- // A retry can reuse an expired ID. Older snapshots carry only IDs, so
- // exclude receipts that could not yet have been in the original snapshot.
+ const present = new Map(retained.results.map(event => [event.id, event.occurrence]));
+ // The Worker and database clocks can disagree in either direction. A
+ // released snapshot has no occurrence to distinguish the original from a retry.
  const snapshot = events.map((event, index) => {
-  const id = ids[index], current = present.get(id);
-  const matches = current && (typeof event === 'string' ? current.received <= row.created : current.occurrence === event.occurrence);
-  return { id, state: matches ? 'retained' : 'removed_by_retention' };
+  const id = ids[index];
+  if (!present.has(id)) return { id, state: 'removed_by_retention' };
+  if (typeof event === 'string') return { id, state: 'legacy_unverified' };
+  return { id, state: present.get(id) === event.occurrence ? 'retained' : 'removed_by_retention' };
  });
  const reports = await repairReporters(db, row, checks.results);
  const recordedBy = row.recorded_by ?? 'owner';

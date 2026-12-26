@@ -2907,7 +2907,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "fd5349d25f54ec870188d3800ce9dcbd333ca4ae3316a5799d4acdb08f98c78f",
+      "sha256": "86d6d2a66def92752ca5dbbaf3761b5b8567b0690eadf405187e450c545cbdb9",
       "executable": false
     },
     "docs/agents.md": {
@@ -4351,7 +4351,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "4379ff3920bb02e6be810e24a077692038b654b81d419c2259a0ee11ebd7f8c3",
+      "sha256": "88fd2e0c183cad2a727dd0addd0ec051fd5c47bb0d956d181f326915d5f8c268",
       "executable": false
     },
     "package.json": {
@@ -5999,7 +5999,7 @@
       "executable": false
     },
     "src/domain/agent-door/native.ts": {
-      "sha256": "3e0044d80d9a43cd64c734fb87eefac529ed8e82010a2ed04f0596a824170b8e",
+      "sha256": "25277a70759b524a6c40b6c3e131bd8312f39d95ad9cd0b70d4a650ab14673ab",
       "executable": false
     },
     "src/domain/agent-door/packet-summary.ts": {
@@ -7395,7 +7395,7 @@
       "executable": false
     },
     "src/domain/repairs/view.ts": {
-      "sha256": "c1db9b558c7aa34e88f8b6518cb120f2708eb397a014327cae7ff7b87545bd7f",
+      "sha256": "de5bf39300dd56d3e34d72d4cafbed90471379918ee2382f073ffdf4312927e1",
       "executable": false
     },
     "src/domain/report-dialog/client.ts": {
@@ -12115,7 +12115,7 @@
       "executable": false
     },
     "src/ui/workbench/RepairPanel.tsx": {
-      "sha256": "f29cb6b266af8e07f5ac2e5c37fddd19026c72fe9de6a024bcc12296bd153320",
+      "sha256": "cf1ee411b1d0c47f678ec97d2f17433fe844fbed9841913d1024d7e8ba5b4727",
       "executable": false
     },
     "src/ui/workbench/Reports.css": {
@@ -13259,7 +13259,7 @@
       "executable": false
     },
     "tests/repair-recovery/rollback.mjs": {
-      "sha256": "1c84cebb45ba54d77e8f322edb6b3a621c9d3eca53264cb1db4174cf9cae53ff",
+      "sha256": "251eaa0b77cad83e70c0cf120bd728e5f31b41981149ecbc08b1354a781355fe",
       "executable": false
     },
     "tests/repair-recovery/state.mjs": {

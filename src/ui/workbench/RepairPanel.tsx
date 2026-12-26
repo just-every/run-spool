@@ -5,6 +5,11 @@ import { date, Field, type Request, type Run } from './shared';
 import './RepairPanel.css';
 
 const verdicts: Record<string, string> = { recurred: 'Recurred', inconclusive: 'Inconclusive', no_recurrence_after_exercise: 'No recurrence after the flow was exercised' };
+const snapshotStates: Record<string, string> = {
+  retained: 'Original occurrence retained',
+  removed_by_retention: 'Original occurrence missing',
+  legacy_unverified: 'Original occurrence unverified. This repair saved only the event ID, which can be reused.',
+};
 const outcomes: Record<string, string> = { passed: 'Passed', failed: 'Failed', not_run: 'Not run' };
 const base = (project: string) => `/api/projects/${encodeURIComponent(project)}/repairs`;
 type Props = { initial?: Promise<any[]>; project: string; issue: any; busy: boolean; request: Request; run: Run; refresh: () => void };
@@ -81,6 +86,9 @@ function RepairRecord({ project, repair, releases, busy, write, request }: { pro
       <Field label="Check note" maxLength={300} value={check.note} onChange={event => setCheck({ ...check, note: event.target.value })} />
       <button className="text-button" disabled={busy}>Add check</button>
     </form>
-    <Details title="Evidence snapshot"><p>Issue revision {repair.snapshot.issueRevision}, release sequence {repair.snapshot.releaseSequence} when the repair was recorded.</p><ul>{repair.snapshot.events.map((event: any) => <li key={event.id}><code>{event.id}</code>{event.state === 'removed_by_retention' ? ' (removed by retention)' : ''}</li>)}</ul></Details>
+    <Details title="Evidence snapshot">
+      <p>Issue revision {repair.snapshot.issueRevision}, release sequence {repair.snapshot.releaseSequence} when the repair was recorded.</p>
+      <ul>{repair.snapshot.events.map((event: any) => <li key={event.id}><code>{event.id}</code> {snapshotStates[event.state]}</li>)}</ul>
+    </Details>
   </article>;
 }
