@@ -119,6 +119,9 @@ try{
  const ownerRepair=await recordAsOwner('https://github.com/just-every/run-spool/pull/43');
  const newest=done(await app.call('spool.repairs.record',{project,issue,link:'https://github.com/just-every/run-spool/pull/44',note:'x'.repeat(1000),idempotency_key:randomUUID()}));
  assert.equal(newest.note.length,1000);
+ // The original recorder does not stand for whoever added later claims.
+ const ownerChecked=done(await app.call('spool.repairs.check',{project,id:ownerRepair.id,revision:ownerRepair.revision,name:'Build',outcome:'passed',idempotency_key:randomUUID()}));
+ const approved=await app.json(`/api/projects/${project}/repairs/${newest.id}/facts`,'POST',{fact:'approved',revision:newest.revision});
  const nativeLong=await app.request(`/api/projects/${project}/repairs`,'POST',{issue,link:'https://github.com/just-every/run-spool/pull/45',note:'x'.repeat(1001)});
  assert.equal(nativeLong.status,400,'The native repair route refuses an oversize note as a client error, not a failure');assert.equal((await nativeLong.json()).error,'Note must be 0 to 1000 characters');
  const selectedRepair=done(await app.call('spool.repairs.read',{project,issue,id:repair.id}));
@@ -127,11 +130,14 @@ try{
  for(const detail of ['summary','full']){
   const evidence=done(await app.call('spool.packets.read',{project,issue,detail}));
   assert.deepEqual(evidence.repairs.map(r=>[r.id,r.recordedBy,r.trust,r.revision]),[
-   [newest.id,'agent',newest.trust,newest.revision],
-   [ownerRepair.id,'owner',ownerRepair.trust,ownerRepair.revision],
+   [newest.id,'agent',newest.trust,approved.revision],
+   [ownerRepair.id,'owner',ownerRepair.trust,ownerChecked.revision],
    [repair.id,'agent',selectedRepair.repairs[0].trust,checked.revision],
   ]);
+  assert.equal(evidence.repairs[0].facts.reportedBy.approved,'person');
+  assert.equal(evidence.repairs[1].checks[0].reportedBy,'agent');
   assert.equal(evidence.verification.repair,newest.id);
+  assert.equal(evidence.verification.state,'inconclusive','A reported check and approval establish no recovery');
   const gap=evidence.gaps.find(g=>g.code==='repairs_omitted');
   assert.deepEqual([gap.included,gap.available],[evidence.repairs.length,4]);
   assert.doesNotMatch(gap.reason,/owner|agent/i);

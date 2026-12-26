@@ -2907,7 +2907,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "35a51266bfaadf91cedd5e682f291ae1856cd45fd714ae72cd9378bd7b62618a",
+      "sha256": "76313349304533ea5b6c1a2ab293051bf5573771092a676de7e8913f2e1f1d10",
       "executable": false
     },
     "docs/agents.md": {
@@ -7367,7 +7367,7 @@
       "executable": false
     },
     "src/domain/repairs/archive.ts": {
-      "sha256": "1a35ca81b0dc27909b4d4de8cd806d7d65bb2120e4a2f9bff427057a0167ffbc",
+      "sha256": "0a18b39c4bcaecf47df3d3db2dd6e55ce7179a600151192dcde92629ed1c9770",
       "executable": false
     },
     "src/domain/repairs/evidence.ts": {
@@ -7383,15 +7383,19 @@
       "executable": false
     },
     "src/domain/repairs/projection.ts": {
-      "sha256": "6d2902680662dd006e242e60e3576173fe8477aa71b0455f10ccde76e3faabef",
+      "sha256": "78ec9213302c68758d2b93563c24c685017fe32bfefa6abe5d499cb0940c079d",
+      "executable": false
+    },
+    "src/domain/repairs/reporters.ts": {
+      "sha256": "d3119b0af0bab0d53673c4cba21c0cd3cdbe1f02a7423d1b44466cf15737b05e",
       "executable": false
     },
     "src/domain/repairs/routes.ts": {
-      "sha256": "0f7e2aab964ecdee6dec3bb5bddfa27da8dc0f148e62076a5dc573cde716af3b",
+      "sha256": "552452c990cdae44686419e1fa1af3829941bf9995854006b8177582287a05d4",
       "executable": false
     },
     "src/domain/repairs/view.ts": {
-      "sha256": "77a9838c42000922a2cf94dc1e09a4c2c90b857b4a9a2d38ef47b4fb8141b833",
+      "sha256": "c1db9b558c7aa34e88f8b6518cb120f2708eb397a014327cae7ff7b87545bd7f",
       "executable": false
     },
     "src/domain/report-dialog/client.ts": {
@@ -12323,7 +12327,7 @@
       "executable": false
     },
     "tests/agent-door.mjs": {
-      "sha256": "544400bd3986f9593f2141271a822eacc93574f4773a1f17050c1a789b1ac850",
+      "sha256": "d878495e8b42da49bcc632581aafc6fc80d5e18d6e7460b2ed5e86f818d7bb2a",
       "executable": false
     },
     "tests/agent-door/access-approval.mjs": {
@@ -13235,7 +13239,7 @@
       "executable": false
     },
     "tests/repair-recovery/archive.mjs": {
-      "sha256": "096f85958f602b015ac7cf62171ad0bc884cf388e343835aff46c4ef40a82a31",
+      "sha256": "f77614d2feacf90ecf6f70e5edb909ad62d90ecc1a6830e3e45f6bfd453d8b47",
       "executable": false
     },
     "tests/repair-recovery/capture.mjs": {

@@ -97,6 +97,9 @@ export async function archiveProof(app,{issue,repair,cutoff,credentials}){
  const {historical,...restoredHistory}=after;assert.equal(historical,true,'restore labels preserved repair evidence as historical');
  assert.deepEqual(stable(restoredHistory),stable(before),'restored repair, checks and computed historical verdict');
  const packet=await app.json(`/api/projects/a/issues/${issue}/packet`);assert.equal(packet.repairs.find(row=>row.id===repair.id).historical,true);
+ const restoredClaim=packet.repairs.find(row=>row.id===repair.id);
+ assert.deepEqual(restoredClaim.checks.map(row=>row.reportedBy),['person','person']);
+ assert.deepEqual(restoredClaim.facts.reportedBy,{approved:'person',merged:'person',deployed:'person',exercised:'person'});
  assert.equal(packet.verification.state,'inconclusive');assert.match(packet.verification.reason,/Restored history has no current repair proof/);
  const denied=async(path,options)=>{const response=await app.request(path,'GET',undefined,options);assert.equal(response.status,401,'source authority is not restored');await response.body?.cancel();};
  for(const cookie of [originalCookie,cliCookie])await denied('/api/projects',{headers:{Cookie:cookie}});
@@ -117,5 +120,14 @@ export async function archiveProof(app,{issue,repair,cutoff,credentials}){
  assert.ok(retained.observation.evidence.recurrence.events.length>0,'a retained recurrence still witnesses the failed repair');
  assert.ok(retained.observation.evidence.recurrence.events.every(row=>retainedArchive.data.events.some(event=>event.id===row.id&&event.received>=cutoff)),'the recurrence is backed by retained evidence after cutoff');
  assert.equal(retained.observation.verdict,'recurred');
+ // The same public event ID can be admitted again beyond the dedup horizon.
+ // Its new occurrence cannot fill a gap in a previously recorded snapshot.
+ const removed=restored.data.events.find(row=>row.project==='a'&&expired.has(row.id)&&before.snapshot.events.some(event=>event.id===row.id));
+ const ingest=await app.json('/api/projects/a/keys','POST',{kind:'ingest'});
+ const retry=await app.json('/api/ingest/a','POST',JSON.parse(removed.payload),{agent:ingest.key});
+ assert.equal(retry.outcome,'accepted');
+ const reread=await app.json(`/api/projects/a/issues/${issue}/packet`);
+ assert.notEqual(reread.events.find(event=>event.id===removed.id).occurrence,removed.occurrence);
+ assert.deepEqual(reread.repairs.find(row=>row.id===repair.id).snapshot,retained.snapshot);
  return {restoredTables:Object.keys(source.data).length,repairs:source.data.repairs.length,checks:source.data.repair_checks.length,snapshot:retained.snapshot.events};
 }
