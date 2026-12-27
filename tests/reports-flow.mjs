@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import {followErasure} from './project-erasure/follow.mjs';
 import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
+import {importSource} from './source-import.mjs';
 import {startTestWorker} from './worker.mjs';
 import {signIn} from './auth.mjs';
 
@@ -82,9 +83,107 @@ async function reportWorkbench(origin,project,from,to,expected){
  }finally{await browser.close()}
 }
 
+// Offline report ledger. One project has repeated cycles while the same
+// identifier in the other project has no reliable lifetime at all.
+export async function reportHistoryFlow(){
+ const source=name=>importSource(new URL('../src/domain/'+name+'.ts',import.meta.url));
+ const {reportHistory}=await source('reports/history');
+ const {reportWindow,reportBuckets,reportBucketAt}=await source('reports/window');
+ const {historySummary}=await source('reports/history-summary');
+ const {reportExport,historyCsv,HistoryExportError}=await source('reports/export');
+ const {itemExport}=await source('dashboards/export');
+ const from=Date.parse('2026-03-07T05:00:00Z'),hour=3600000,at=h=>from+h*hour;
+ const window=reportWindow({from,to:at(71),timeZone:'America/New_York'});
+ const facts={issues:[],history:[],alerts:[],reviews:[],corrections:[]};
+ function issue(project,id,birth,state,changes){
+  facts.issues.push({project,id,first_seen:at(birth),state});
+  if(!changes)return;
+  facts.history.push({project,kind:'capture_history_started',detail:JSON.stringify({issue:id}),created:at(birth)});
+  for(const [h,change] of changes){
+   if(change==='regression')facts.alerts.push({project,issue:id,kind:change,created:at(h)});
+   else facts.history.push({project,kind:'triage',detail:JSON.stringify({issue:id,state:change}),created:at(h)});
+  }
+ }
+ issue('north','repeat',1,'resolved',[[5,'resolved'],[25,'regression'],[26,'resolved'],[27,'resolved'],[46,'regression'],[47,'acknowledged'],[49,'resolved']]);
+ issue('north','open',-12,'open',[]);
+ issue('north','earlier',-30,'resolved',[[0,'resolved']]);
+ issue('south','repeat',2,'open',null);
+ issue('south','settled',-20,'resolved',[[-15,'resolved']]);
+ issue('south','waiting',47,'open',[]);
+ facts.reviews.push({project:'south',issue:'waiting',reviewed:at(49)});
+ const receipts=[['north','repeat',1],['south','repeat',2],['north','repeat',25],['north','repeat',46],['south','waiting',47]];
+ function calculate(projects){
+  const selected=Object.fromEntries(Object.entries(facts).map(([key,rows])=>[key,rows.filter(row=>projects.includes(row.project))]));
+  const buckets=reportBuckets(window),events=receipts.filter(([p])=>projects.includes(p));
+  for(const [,,h] of events)reportBucketAt(buckets,at(h)).events++;
+  const volume={events:events.length,issues:new Set(events.map(([p,id])=>p+'/'+id)).size};
+  return {window,buckets,scope:{projects},volume,...reportHistory(selected,window,buckets)};
+ }
+ const report={...calculate(['north','south']),omission:{projects:0}};
+ const before=structuredClone(report),download=await reportExport(report,'json').json();
+ const summary=historySummary(download),{acknowledgement:ack,resolution}=summary;
+ assert.deepEqual(report.buckets.map(r=>[(r.to-r.from)/hour,r.events,r.newIssues,r.regressions,r.resolutions]),[[24,2,1,0,2],[23,2,0,2,1],[24,1,1,0,1]]);
+ assert.deepEqual(summary.totals,{events:5,newIssues:2,regressions:2,resolutions:4});
+ assert.deepEqual([report.backlog.regressedIssues,report.backlog.resolvedIssues,summary.cycles],[1,2,4]);
+ assert.deepEqual([report.backlog.start,report.backlog.end].map(r=>[r.open,r.resolved,r.excluded]),[[2,1,0],[2,3,1]]);
+ assert.deepEqual([ack.count,ack.missing,ack.medianMs,ack.p90Ms],[1,3,hour,hour]);
+ assert.deepEqual([resolution.count,resolution.missing,resolution.medianMs,resolution.p90Ms],[3,1,3*hour,4*hour]);
+ const affected=groups=>groups.flatMap(g=>g.entries.map(r=>[r.project,r.issue,r.count]));
+ assert.deepEqual(affected(ack.reasons),[['north','repeat',2],['south','waiting',1]]);
+ assert.deepEqual(affected(summary.unavailable),[['south','repeat',1]]);
+ const records=text=>{
+  const [header,...lines]=text.split('\r\n'),keys=header.split(',');
+  return lines.map(line=>Object.fromEntries(Array.from(line.matchAll(/"((?:[^"]|"")*)"(?:,|$)/g),([,value],index)=>[keys[index],value.replaceAll('""','"')])));
+ };
+ const sheet=records(await historyCsv(download).text());
+ assert.deepEqual(sheet.filter(r=>r.record==='day').map(r=>[+r.events,+r.cycles_started,+r.resolutions]),[[2,1,2],[2,2,1],[1,1,1]]);
+ assert.deepEqual(sheet.filter(r=>r.record==='timing').map(r=>[+r.count,+r.missing_cycles,+r.median_ms]),[[1,3,hour],[3,1,3*hour]]);
+ assert.deepEqual(sheet.filter(r=>r.record==='missing_time').map(r=>[r.project,r.issue,+r.missing_cycles]),[['north','repeat',2],['south','waiting',1],['south','waiting',1]]);
+ assert.deepEqual(sheet.filter(r=>r.record==='history_unavailable').map(r=>[r.project,r.issue,r.reason]),[['south','repeat',report.backlog.excludedIssues[0].reason]]);
+ assert.deepEqual(download,{...before,bounds:download.bounds});
+ assert.throws(()=>historyCsv({...download,bounds:{...download.bounds,complete:false}}),HistoryExportError);
+ assert.deepEqual(report,before);
+ const ordinary=Object.fromEntries(records(await reportExport(report,'csv').text()).map(r=>[r.field,r.value]));
+ assert.equal(+ordinary['backlog.regressedIssues'],1);assert.equal(+ordinary['backlog.regressions'],2);
+ assert.equal(+ordinary['durations.repair.count'],3);assert.equal(+ordinary['bounds.rows'],Object.keys(ordinary).length);
+
+ const widgets=['north','south'].map(project=>({project,name:'Team, weekly',config:window,data:calculate([project])}));
+ const savedDownload=await itemExport({kind:'report',name:'Two projects',omittedProjects:0,widgets},'json').json();
+ const combined=records(await historyCsv(savedDownload).text());
+ assert.deepEqual(combined.filter(r=>r.record==='window').map(r=>[r.projects,+r.cycles_started,+r.regressed_issues,+r.resolutions]),[['north',3,1,4],['south',1,0,0]]);
+ assert.deepEqual(combined.filter(r=>r.record==='timing'&&r.projects==='south').map(r=>[r.median_ms,r.p90_ms,+r.missing_cycles]),[['','',1],['','',1]]);
+
+ // The last complete 30-day slice has room for one more open issue when
+ // saved, because the direct export counts its own bounds as fields.
+ const month=reportWindow({from:Date.UTC(2026,0,1),to:Date.UTC(2026,0,31),timeZone:'UTC'});
+ const open={issues:[],history:[],alerts:[],reviews:[],corrections:[]};
+ for(let n=1;n<=1627;n++){
+  const id='open-'+n;
+  open.issues.push({project:'north',id,first_seen:month.from,state:'open'});
+  open.history.push({project:'north',kind:'capture_history_started',detail:JSON.stringify({issue:id}),created:month.from});
+  if(n<1625)continue;
+  const buckets=reportBuckets(month),data={window:month,buckets,...reportHistory(open,month,buckets)};
+  const saved={kind:'report',name:'Month',omittedProjects:0,widgets:[{project:'north',name:'North',config:month,data}]};
+  for(const format of ['csv','json']){
+   const direct=reportExport(data,format);
+   if(n===1625){
+    assert.ok(direct.ok);
+    const exported=format==='json'?(await direct.json()).backlog.newIssues:records(await direct.text()).find(r=>r.field==='backlog.newIssues').value;
+    assert.equal(+exported,n);
+   }else{
+    assert.equal(direct.status,413);assert.ok(!direct.headers.has('content-disposition'));
+    const problem=await direct.json();assert.ok(problem.matched>problem.limit);
+   }
+   if(n<=1626)assert.ok(itemExport(saved,format).ok);
+   else assert.throws(()=>itemExport(saved,format),error=>error.status===413);
+  }
+ }
+}
+
 // Fixture timestamps are relocated only after real public writes have produced
 // events and their actual history. No app clock, transport or database is mocked.
 export async function reportsFlow(context){
+ await reportHistoryFlow();
  let worker;
  try{
   if(!context){

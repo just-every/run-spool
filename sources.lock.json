@@ -7415,7 +7415,11 @@
       "executable": false
     },
     "src/domain/reports/export.ts": {
-      "sha256": "0485888e81f09a66d6b4da11de64a095536a0e15be21e85c8c261aa4aa9f12b1",
+      "sha256": "addac63c9cf31516a739f4f34a451f2d12b223b33e800a3fb75dc85a9ff0d43f",
+      "executable": false
+    },
+    "src/domain/reports/history-summary.ts": {
+      "sha256": "1a3473120d9ac68e845d2d72f07d4d8e37db802ebf6477d2d951759cbc34cf85",
       "executable": false
     },
     "src/domain/reports/history.ts": {
@@ -12119,7 +12123,7 @@
       "executable": false
     },
     "src/ui/workbench/Reports.css": {
-      "sha256": "5b7b31588c703b1b5dd975e27a123806346cb797a70a4cd73ce8a19a5832d566",
+      "sha256": "bf2c26ba61df9ceff7c2547b8edc2a52074dd9382ddaf833772cf21ad42322ff",
       "executable": false
     },
     "src/ui/workbench/ReportsConfiguration.tsx": {
@@ -12127,7 +12131,15 @@
       "executable": false
     },
     "src/ui/workbench/ReportsDashboard.tsx": {
-      "sha256": "1530d241da75bd6a2365ea044e28567abcafd5310aeb6ae24a21efe918a93d67",
+      "sha256": "d91cb3bb67473495756bb9e5a68ddb6eae0b7db463d9c889aaa7c38e7e635219",
+      "executable": false
+    },
+    "src/ui/workbench/ReportsDownloads.tsx": {
+      "sha256": "8386bb36e101d2d422d41ba73aae74778c2ea8a38e367d6c102b6849eceb7e2c",
+      "executable": false
+    },
+    "src/ui/workbench/ReportsHistory.tsx": {
+      "sha256": "8b3333f7e54bf42958e207a7afa907c7bf3806b3356a516945c7cdb781f90a00",
       "executable": false
     },
     "src/ui/workbench/ReportsQueryTable.tsx": {
@@ -12135,11 +12147,11 @@
       "executable": false
     },
     "src/ui/workbench/ReportsSummary.tsx": {
-      "sha256": "70fddac1f5a69fa9df8929e9449a9cb1cf91c16d95ffa410e0abd6f883b8fcc3",
+      "sha256": "4704f448eaef0effaafe5180135e81b2e0521cb070e1cd235864633e82b48690",
       "executable": false
     },
     "src/ui/workbench/ReportsView.tsx": {
-      "sha256": "fe1cb2375758e2fec5dc6c0fb6dba386882d8ba3cfc11090455f9818f78d91b0",
+      "sha256": "079f2c4f31b31a48e791e3e3d4b27f262d099a479ec311e194661e89dccf61a7",
       "executable": false
     },
     "src/ui/workbench/ReportsWidgetEditor.tsx": {
@@ -12147,7 +12159,7 @@
       "executable": false
     },
     "src/ui/workbench/ReportsWindow.tsx": {
-      "sha256": "195a769b6aecaecb700f913cbd3301cd269572c88b45a2cc1793babdf4e960ac",
+      "sha256": "b55252f5339e5000300aecd2f06b27827d77f6b139d5d8b562076b507c22c805",
       "executable": false
     },
     "src/ui/workbench/RepositoryLinkLog.tsx": {
@@ -13279,7 +13291,7 @@
       "executable": false
     },
     "tests/reports-flow.mjs": {
-      "sha256": "ab4a4e251412b2311b596c0a0efc556ca040244c4d3cac97f9c09bbc9531aa89",
+      "sha256": "51a3f27eda0553812489d9dc675b74c3901f59201b9ba45938198f555fbc1c52",
       "executable": false
     },
     "tests/repository-source-flow.mjs": {
