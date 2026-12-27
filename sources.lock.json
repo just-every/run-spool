@@ -7419,7 +7419,7 @@
       "executable": false
     },
     "src/domain/reports/history.ts": {
-      "sha256": "34e9e9695198785715bc770efea159010b146e30df4bd398a2a844c4d8f05b86",
+      "sha256": "5b54927ba9e87d6107b0196abb6317a578b8df7e0caa05e5df7aa5f0f3a5fcff",
       "executable": false
     },
     "src/domain/reports/index.ts": {
@@ -7439,7 +7439,7 @@
       "executable": false
     },
     "src/domain/reports/types.ts": {
-      "sha256": "a7919bba24abe9be3c4a774bcaff924a79bc21e1922a63937d82c45fe92ba7b6",
+      "sha256": "acd277ddd0c2caa10b34147782d193907fccc39fb47405afc0bc1a01cfc44ef6",
       "executable": false
     },
     "src/domain/reports/users.ts": {
@@ -7451,7 +7451,7 @@
       "executable": false
     },
     "src/domain/reports/window.ts": {
-      "sha256": "c175fe42764453fb529a37c091dbe808ba8ba4bad54fcaeb8fff094e5d4764fa",
+      "sha256": "65969842e64f5284353825c2c4c1ffafe3ccddddb3dacebe7104b66b08233bc8",
       "executable": false
     },
     "src/domain/repository-links.ts": {
@@ -12119,7 +12119,7 @@
       "executable": false
     },
     "src/ui/workbench/Reports.css": {
-      "sha256": "5b7b31588c703b1b5dd975e27a123806346cb797a70a4cd73ce8a19a5832d566",
+      "sha256": "a47bc0c68e974ee5bcbbfb950f78deed1c9736fbd27ab4470607546e9cbb62fc",
       "executable": false
     },
     "src/ui/workbench/ReportsConfiguration.tsx": {
@@ -12135,7 +12135,7 @@
       "executable": false
     },
     "src/ui/workbench/ReportsSummary.tsx": {
-      "sha256": "70fddac1f5a69fa9df8929e9449a9cb1cf91c16d95ffa410e0abd6f883b8fcc3",
+      "sha256": "d469864fcf3b35ffb0dca61730125b201312260ce16b896d7963ba4dea1b3e37",
       "executable": false
     },
     "src/ui/workbench/ReportsView.tsx": {
@@ -12147,7 +12147,7 @@
       "executable": false
     },
     "src/ui/workbench/ReportsWindow.tsx": {
-      "sha256": "195a769b6aecaecb700f913cbd3301cd269572c88b45a2cc1793babdf4e960ac",
+      "sha256": "e145528e097c19afa879dc2059a52f36365e91d0de97566a4cb45879e3477df6",
       "executable": false
     },
     "src/ui/workbench/RepositoryLinkLog.tsx": {
@@ -13279,7 +13279,7 @@
       "executable": false
     },
     "tests/reports-flow.mjs": {
-      "sha256": "ab4a4e251412b2311b596c0a0efc556ca040244c4d3cac97f9c09bbc9531aa89",
+      "sha256": "d0d82a77f17c5def1cfe08f0f6d07d1eeecd65df7a30ddd7481de11cc3684780",
       "executable": false
     },
     "tests/repository-source-flow.mjs": {

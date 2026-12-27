@@ -1,4 +1,5 @@
 import {mkdir} from 'node:fs/promises';
+import {importSource} from './source-import.mjs';
 import {launchBrowser} from './browser-launch.mjs';
 import AxeBuilder from '@axe-core/playwright';
 import {followErasure} from './project-erasure/follow.mjs';
@@ -82,9 +83,62 @@ async function reportWorkbench(origin,project,from,to,expected){
  }finally{await browser.close()}
 }
 
+// The repeated 01:30 in London represents two different cycles. Exercise the
+// same report projection without a clock override, database or browser.
+export async function reportCycles(){
+ const {reportHistory}=await importSource(new URL('../src/domain/reports/history.ts',import.meta.url));
+ const {reportWindow,reportBuckets}=await importSource(new URL('../src/domain/reports/window.ts',import.meta.url));
+ const from=Date.parse('2026-10-24T23:00Z'),to=Date.parse('2026-10-26T00:00Z'),minute=60000;
+ const at=offset=>from+offset*minute;
+ const facts={issues:[],history:[],alerts:[],reviews:[],events:[],corrections:[],outcomes:[]};
+ function issue(project,id,start,state,changes){
+  facts.issues.push({project,id,state,first_seen:at(start)});
+  for(const [offset,action] of changes){
+   const created=at(offset);
+   if(action==='regression')facts.alerts.push({project,issue:id,kind:action,created});
+   else {
+    const kind=action==='capture_history_started'||action==='commit_resolution'?action:'triage';
+    facts.history.push({project,created,kind,detail:JSON.stringify({issue:id,state:kind==='triage'?action:undefined})});
+   }
+  }
+ }
+ issue('north','A',0,'resolved',[
+  [0,'capture_history_started'],[5,'acknowledged'],[20,'resolved'],[25,'resolved'],
+  [90,'regression'],[110,'commit_resolution'],[150,'regression'],[1500,'resolved'],
+ ]);
+ issue('south','A',30,'resolved',[[30,'capture_history_started'],[100,'acknowledged'],[160,'resolved']]);
+ issue('north','carry',-60,'resolved',[[-60,'capture_history_started'],[60,'acknowledged'],[61,'resolved']]);
+ issue('north','review',120,'open',[[120,'capture_history_started']]);
+ facts.reviews.push({project:'north',issue:'review',reviewed:at(140)});
+ issue('north','legacy',50,'open',[]);
+
+ function read(timeZone){
+  const window=reportWindow({from,to,timeZone}),days=reportBuckets(window);
+  const {backlog:b,durations:d}=reportHistory(facts,window,days);
+  const states=row=>[row.open,row.acknowledged,row.resolved,row.suppressed,row.total,row.excluded];
+  assert.deepEqual(states(b.start),[1,0,0,0,1,0]);
+  assert.deepEqual(states(b.end),[2,0,2,0,4,1]);
+  assert.deepEqual([b.newIssues,b.regressedIssues,b.regressions,b.acknowledgedIssues,b.acknowledgements,b.resolvedIssues,b.resolutions],[3,1,2,3,3,3,4]);
+  assert.deepEqual([d.cycleIssueCount,d.cycleCount],[3,5]);
+  const coverage=m=>[m.count,m.includedIssueCount,m.incompleteCycleCount,m.incompleteIssueCount,m.medianMs/minute,m.p90Ms/minute];
+  // Timed acknowledgements took 5 and 70 min. Recorded resolutions took
+  // 20, 20 and 130 min. The carry-in actions contribute to daily counts only.
+  assert.deepEqual(coverage(d.acknowledge),[2,2,3,2,37.5,70]);
+  assert.deepEqual(coverage(d.repair),[3,2,2,2,20,130]);
+  const exclusions=m=>m.excludedIssues.map(r=>[r.project,r.issue,r.cycle?.started]);
+  assert.deepEqual(exclusions(d.acknowledge),[['north','A',at(90)],['north','A',at(150)],['north','review',at(120)],['north','legacy',undefined]]);
+  assert.deepEqual(exclusions(d.repair),[['north','A',at(150)],['north','review',at(120)],['north','legacy',undefined]]);
+  return days.map(r=>[(r.to-r.from)/minute,r.newIssues,r.regressions,r.regressedIssues,
+   r.acknowledgements,r.acknowledgedIssues,r.acknowledgeSamples,r.resolutions,r.resolvedIssues,r.repairSamples]);
+ }
+ assert.deepEqual(read('Europe/London'),[[1500,3,2,1,3,3,2,4,3,3]]);
+ assert.deepEqual(read('UTC'),[[60,2,0,0,1,1,1,1,1,1],[1440,1,2,1,2,2,1,3,3,2]]);
+}
+
 // Fixture timestamps are relocated only after real public writes have produced
 // events and their actual history. No app clock, transport or database is mocked.
 export async function reportsFlow(context){
+ await reportCycles();
  let worker;
  try{
   if(!context){

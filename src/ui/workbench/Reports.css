@@ -32,3 +32,6 @@
 
 .reports-widget .reports-metrics{grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){.reports[aria-label="Report results"]>.reports-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.reports-daily tfoot{border-top:var(--rule);font-weight:600}
+.reports-daily .muted{font-weight:400}
+@media(max-width:760px){.reports-daily tfoot{display:block}.reports-daily tfoot th{grid-column:1/-1}}
