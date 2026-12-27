@@ -19,9 +19,12 @@ export function reportBuckets(window:ReturnType<typeof reportWindow>):ReportBuck
  while(start<window.to){
   const label=date(start);let low=start,high=Math.min(start+3600000,window.to);
   while(high<window.to&&date(high)===label){low=high;high=Math.min(high+3600000,window.to)}
-  if(date(high-1)===label&&high===window.to){rows.push({from:start,to:high,label,events:0,newIssues:0,regressions:0,resolutions:0});break}
-  while(high-low>1){const middle=Math.floor((low+high)/2);if(date(middle)===label)low=middle;else high=middle}
-  rows.push({from:start,to:high,label,events:0,newIssues:0,regressions:0,resolutions:0});start=high;
+  if(high!==window.to||date(high-1)!==label){
+   while(high-low>1){const middle=Math.floor((low+high)/2);if(date(middle)===label)low=middle;else high=middle}
+  }
+  rows.push({from:start,to:high,label,events:0,newIssues:0,regressions:0,regressedIssues:0,
+   acknowledgements:0,acknowledgedIssues:0,acknowledgeSamples:0,resolutions:0,resolvedIssues:0,repairSamples:0});
+  start=high;
  }
  return rows;
 }

@@ -1,15 +1,11 @@
 import {fail} from './input';
+import {reportColumns,visitReportRows} from '../reports/export';
 
 const limit=10000,maxBytes=8*1024*1024;
 const cell=(value:any)=>{
  const text=String(value??'');
  return '"'+(/^[\s\p{Cc}]*[=+\-@]/u.test(text)?"'"+text:text).replaceAll('"','""')+'"';
 };
-function flatten(value:any,path:string,rows:any[]){
- if(value===null||typeof value!=='object')rows.push({field:path,value});
- else for(const [key,child] of Object.entries(value))flatten(child,path?`${path}.${key}`:key,rows);
- if(rows.length>limit)fail('reporting_export_limit: more than 10000 export rows; narrow the query, project scope or window',413);
-}
 export function itemExport(item:any,format:string){
  if(!['csv','json'].includes(format))fail('Export format must be json or csv');
  const rows:any[]=[];
@@ -21,12 +17,16 @@ export function itemExport(item:any,format:string){
    rows.push({...common,metric:widget.data.metric,group:null,value:widget.data.value,matchedEvents:widget.data.matchedEvents,unattributed:widget.data.unattributed??null});
    for(const group of widget.data.groups)rows.push({...common,metric:widget.data.metric,...group});
   }else{
-   const facts:any[]=[];flatten(widget.data,'',facts);for(const fact of facts)rows.push({...common,...fact});
+   visitReportRows(widget.data,fact=>{
+    if(rows.length>=limit)fail('reporting_export_limit: more than 10000 export rows; narrow the query, project scope or window',413);
+    rows.push({...common,...fact});
+   });
   }
  }
  if(rows.length>limit)fail('reporting_export_limit: more than 10000 export rows; narrow the query, project scope or window',413);
  const bounds={limit,rows:rows.length,complete:true,notice:'Only the explicit per-widget windows and currently accessible projects are exported. Occurrence rows contain safe metadata only; all user metrics are count-only.'};
- const safe={...item,shares:undefined,bounds},keys=[...new Set(rows.flatMap(row=>Object.keys(row)))];
+ const safe={...item,shares:undefined,bounds};
+ const keys=item.kind==='report'?['kind','item','widget','project','from','to',...reportColumns]:[...new Set(rows.flatMap(row=>Object.keys(row)))];
  // CSV includes a metadata row even for empty results, so bounds and omissions
  // remain explicit outside the application as they do in JSON.
  const csvRows=[{record:'metadata',item:item.name,omittedProjects:item.omittedProjects,bounds:JSON.stringify(bounds),windows:JSON.stringify(item.widgets.map((w:any)=>({widget:w.name,from:w.config.from,to:w.config.to}))),coverage:JSON.stringify(item.widgets.map((w:any)=>({widget:w.name,noReleaseEvents:w.data.noReleaseEvents??null,metadata:w.data.metadata,definition:w.data.definition,bounds:w.data.bounds})))},...rows.map(row=>({record:'data',...row}))];
