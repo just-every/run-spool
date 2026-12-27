@@ -11,6 +11,30 @@ const agentVisible={
  exceptions:joined(`SELECT json_remove(x.value,'$.stacktrace') v FROM json_each(e.payload,'$.sentry.exceptions') x UNION ALL ${frames("json_each(e.payload,'$.sentry.exceptions') x,json_each(x.value,'$.stacktrace.frames')")}`),
  stacktrace:joined(frames("json_each(e.payload,'$.sentry.stacktrace.frames')")),
 };
+
+const quoted = /^"[^"]*"$/;
+const unquote = (word: string) => word.replace(/^"|"$/g, '');
+const titleMatch = "instr(lower(json_extract(e.payload,'$.type')||': '||json_extract(e.payload,'$.message')),lower(?))=1";
+
+// A space after the colon distinguishes a pasted exception from key:value.
+// Only consume the message up to the next filter. Quoting keeps a title together.
+function exceptionTitle(terms: string[], index: number) {
+ const literal = quoted.test(terms[index]);
+ let head = literal ? unquote(terms[index]) : terms[index];
+ if (!literal && terms[index + 1] === ':') { head += ':'; index++; }
+ const match = /^(\w*(?:Error|Exception|Fault))\s*:(?:\s+(.+))?$/i.exec(head);
+ if (!match) return;
+ const words = match[2] ? [match[2]] : [];
+ while (!literal && index + 1 < terms.length) {
+  const next = terms[index + 1];
+  if (next === '""' || (/^[^":]*:/.test(next) && !/^\d+:\d/.test(next))) break;
+  words.push(terms[++index]);
+ }
+ if (!words.length) return;
+ const message = words.join(' ');
+ return { value: match[1] + ': ' + (quoted.test(message) ? unquote(message) : message), last: index };
+}
+
 /** All event predicates must match the same occurrence, not different events in a group. */
 export function eventQuery(query: string, agent = false) {
  if(query.length>1000)throw new Error('Search is limited to 1000 characters');
@@ -21,13 +45,22 @@ export function eventQuery(query: string, agent = false) {
  const issuePriorities:string[]=[];
  const {exceptions,stacktrace}=agent?agentVisible:stored;
  const contains=(sql:string,value:string)=>{clauses.push(`instr(lower(COALESCE(${sql},'')),lower(?))>0`);args.push(value)};
- for(const term of terms){
-  const split=term.indexOf(':'),key=split<0?'text':term.slice(0,split),value=(split<0?term:term.slice(split+1)).replace(/^"|"$/g,'');
+ for(let i=0;i<terms.length;i++){
+  const term=terms[i],title=exceptionTitle(terms,i);
+  if(title){
+   // The current issue title can come from a later event. Match the whole
+   // type and the beginning of the message on this one receipt.
+   clauses.push(titleMatch);args.push(title.value);
+   titles.push('instr(lower(i.title),lower(?))=1');titleArgs.push(title.value);
+   i=title.last;continue;
+  }
+  const split=quoted.test(term)?-1:term.indexOf(':'),key=split<0?'text':term.slice(0,split),value=unquote(split<0?term:term.slice(split+1));
   if(!value)throw new Error(`Search value required for ${key}`);
   switch(key){
    case 'priority':if(!priorities.includes(value as typeof priorities[number]))throw new Error('Priority requires high, medium or low');issuePriorities.push(value);break;
    case 'review':if(value!=='pending'||agent)throw new Error('Owner review:pending is the only review filter');reviewPending=true;break;
    case 'text': contains(`json_extract(e.payload,'$.message')||' '||json_extract(e.payload,'$.type')||' '||e.issue||' '||json_extract(e.payload,'$.frames')||' '||COALESCE(${exceptions},'')`,value);
+    if(value.includes(':')){clauses.push(`(${clauses.pop()} OR ${titleMatch})`);args.push(value)}
     // TEAM-004: an exact short ID or alias, in any case, finds the issue it resolves to.
     // An imported issue's Sentry short ID finds it too, through its own first ID, so it follows a merge,
     // or finds the live issues that continue it. Each event looks up its own issue's IDs: the other

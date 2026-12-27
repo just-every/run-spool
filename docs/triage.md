@@ -23,6 +23,18 @@ an archive condition. The **New or reopened** filter includes both kinds of
 unacknowledged issue. Read-only access leaves the saved view and bulk action
 controls hidden. You can still use **Copy search link**.
 
+## Find a title from an earlier shift
+
+Paste `GateError: Feed gate stuck` into **Search issues**, including the colon
+and space. Open the result and repeat the search in **All Events** to check
+the message, time and release. An older event can match even if the row now
+says `GateError: Latch travel blocked`. The row counts all retained occurrences
+of that issue.
+
+For handover, copy the short ID beside the title. Clear the filters and
+search for the ID alone in any case to return to the issue. To keep the
+original search, use **Filters → Copy search link**.
+
 ## Check what was seen and reviewed
 
 - **Unseen here** means this browser has yet to load evidence for the active

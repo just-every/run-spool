@@ -30,6 +30,7 @@ await build({
     export { issueProjection } from './src/domain/agent-projection';
     export { issueAttentionSql, decodeIssueAttention } from './src/domain/issue-attention';
     export { pendingReview, reviewQuery } from './src/domain/review/model';
+    export { eventQuery } from './src/domain/investigation/query';
   ` },
   bundle: true, platform: 'node', packages: 'external', jsx: 'automatic', format: 'esm', loader: { '.css': 'empty' }, outfile,
 });
@@ -96,6 +97,36 @@ test('an unanswered query never looks like an empty review queue', () => {
   const loading = text(render(el(view.IssueList, { project, rows: [], unseen: () => false, readOnly: true, revision: 0 })));
   assert.match(loading, /Loading issues/);
   assert.doesNotMatch(loading, /0 pending review|0 not viewed/);
+});
+
+test('a pasted title finds the earlier receipt while the short ID finds the whole issue', () => {
+  const title = `${first.type}: ${first.message}`;
+  const [settings, layout] = corpus.cases.find(c => c.id === 'distinct-entry-names').events.map(row => row.event);
+  const receipts = [
+    ...events.map(({ event }) => ({ issue, short: base.short_id, event })),
+    { issue: 'settings', short: base.short_id + '0', event: { ...settings, message: 'Cannot read card width' } },
+    { issue: 'layout', short: 'CARDS-8', event: { ...layout, type: 'Other' + first.type, message: first.message } },
+  ];
+  const db = new DatabaseSync(':memory:');
+  try {
+    const find = q => {
+      const { sql, args } = view.eventQuery(q);
+      return db.prepare(`WITH e AS (SELECT key position, ? project, value->>'issue' issue, value->>'short' short_id,
+          value->'event' payload, value->>'$.event.release' release FROM json_each(?)),
+        issue_short_ids AS (SELECT project, issue, issue assigned, short_id FROM e),
+        audit(project,kind,detail,created,rowid) AS (SELECT NULL,NULL,NULL,NULL,NULL WHERE 0),
+        sentry_import_targets(kind,id,source) AS (SELECT NULL,NULL,NULL WHERE 0)
+        SELECT e.issue, e.payload->>'eventId' id FROM e WHERE ${sql} ORDER BY e.position`
+      ).all(project, JSON.stringify(receipts), ...args).map(row => [row.issue, row.id]);
+    };
+    for (const q of [title, `"${title}"`, title.toLowerCase().replaceAll(' ', '   '), `release:${first.release} ${title}`]) {
+      assert.deepEqual(find(q), [[issue, first.eventId]], q);
+    }
+    assert.deepEqual(find(`${title} release:${returned.release}`), []);
+    assert.deepEqual(find(base.title), [[issue, late.eventId]]);
+    assert.deepEqual(find(base.short_id.toLowerCase()), events.map(({ id }) => [issue, id]));
+    for (const q of ['release:', 'unknown: value', 'error.type:']) assert.throws(() => view.eventQuery(q));
+  } finally { db.close(); }
 });
 
 test('the group, the release that reopened it and the last incoming release are distinct', () => {

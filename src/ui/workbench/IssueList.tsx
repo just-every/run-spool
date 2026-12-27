@@ -13,6 +13,17 @@ import { attentionLabel, issueAlert, issueStatusGroup, issueStatusLabel, occurre
 import { date, stateLabel, states, useDraft } from './shared';
 type IssuePage = { rows: Issue[]; unseen: (alert?: Alert) => boolean };
 
+// Keep quoted titles and field values intact when reading or replacing the filter.
+function environmentFilter(search: string) {
+  let environment: string | undefined;
+  const rest = search.replace(/"[^"]*"|(?:^|\s)environment:("[^"]*"|\S+)/g, (term, value?: string) => {
+    if (value === undefined) return term;
+    environment ??= value.replace(/^"|"$/g, '');
+    return '';
+  });
+  return { environment: environment ?? 'all', withoutEnvironment: rest.trim() };
+}
+
 export function IssueList({ project, rows, unseen, revision, onRefresh, onConnect, readOnly = false }: IssuePage & {
   project: string; revision: number; onRefresh: () => void; onConnect: () => void; readOnly?: boolean;
 }) {
@@ -30,7 +41,7 @@ export function IssueList({ project, rows, unseen, revision, onRefresh, onConnec
   const selection=useBulkSelection();
   const reset=()=>{setCursors(['']);selection.clear();setCopied(false)};
   const count=(value:string)=>result?.facets.statuses.find((row:any)=>row.value===value)?.count??0;
-  const environment=/(?:^|\s)environment:("[^"]*"|\S+)/.exec(search)?.[1]?.replace(/^"|"$/g,'')??'all';
+  const { environment, withoutEnvironment } = environmentFilter(search);
   if (!loading && !failed && !total && !search && state==='all' && release==='all' && assignee==='all') return <EmptyCapture onConnect={onConnect} />;
   return <section className="evidence issue-browser" aria-labelledby="issue-browser-heading" aria-busy={loading}>
     <h2 id="issue-browser-heading" className="visually-hidden">Issues</h2>
@@ -41,7 +52,7 @@ export function IssueList({ project, rows, unseen, revision, onRefresh, onConnec
       <div className="issue-filters">
         <label className="form-field">Status<select aria-label="Status" value={state} onChange={e=>{setState(e.target.value);reset()}}><option value="all">All statuses</option>{states.map(value=><option key={value} value={value}>{issueStatusGroup(value)}</option>)}</select></label>
         <label className="form-field">Assignee<select aria-label="Assignee" value={assignee} onChange={e=>{setAssignee(e.target.value);reset()}}><option value="all">Anyone</option><option value="me">Assigned to me</option></select></label>
-        <label className="form-field">Environment<select aria-label="Environment" value={environment} onChange={e=>{const q=search.replace(/(?:^|\s)environment:("[^"]*"|\S+)/g,'').trim();setSearch((q+(e.target.value==='all'?'':` environment:${JSON.stringify(e.target.value)}`)).trim());reset()}}><option value="all">All environments</option><FacetOptions value={environment} items={result?.facets.environments}/></select></label>
+        <label className="form-field">Environment<select aria-label="Environment" value={environment} onChange={e=>{setSearch((withoutEnvironment+(e.target.value==='all'?'':` environment:${JSON.stringify(e.target.value)}`)).trim());reset()}}><option value="all">All environments</option><FacetOptions value={environment} items={result?.facets.environments}/></select></label>
         <label className="form-field">Release<select aria-label="Release" value={release} onChange={e=>{setRelease(e.target.value);reset()}}><option value="all">All releases</option><FacetOptions value={release} items={result?.facets.releases} label={releaseLabel}/></select></label>
         <label className="form-field">Sort<select aria-label="Sort" value={sort} onChange={e=>{setSort(e.target.value);reset()}}><option value="priority">Highest priority</option><option value="latest">Latest received</option><option value="occurrences">Most occurrences</option></select></label>
       </div>
@@ -54,12 +65,13 @@ export function IssueList({ project, rows, unseen, revision, onRefresh, onConnec
         <p>Unseen here counts active alerts on this page. Loading an issue’s evidence marks its current alert viewed in this browser. Resolved and ignored issues have no active badge.</p>
         <p>Pending review covers all matching issues, even resolved ones. Mark reviewed records review of the latest new or regression alert. It leaves status unchanged. An ordinary repeat can arrive after review. A new regression needs review again.</p>
         <button className="text-button" onClick={()=>{setSearch(/(^|\s)review:pending(?=\s|$)/.test(search)?search:(search+' review:pending').trim());reset()}}>Show pending review</button>
-        <p>Search covers all retained issues in this project. Try <code>priority:high environment:production</code> or a short ID or alias in any case. Narrow with <code>error.type:TypeError function:checkout after:2026-01-01</code>. Quote values containing spaces. Other keys can match retained tags. User identity fields are unavailable.</p>
+        <p>Search covers all retained issues in this project. Paste a title like <code>GateError: Feed gate stuck</code> or enter a short ID or alias in any case. Narrow with <code>priority:high environment:production</code> or <code>error.type:TypeError function:checkout after:2026-01-01</code>. Quote values containing spaces. Other keys can match retained tags. User identity fields are unavailable.</p>
         <p>Event filters must match one occurrence. The title and release describe the last receipt. Occurrences count the whole issue. Use All Events to inspect individual matches.</p>
         <p>Saved views and search links keep the filters and order. Links require access. Exports include all matching issue aggregates up to 10,000 issues. Larger exports are refused.</p>
       </Details>
     </div></details></div>
     {loading?<p role="status">Loading issues…</p>:failed?refusal?<p role="alert">{refusal} <button className="text-button" onClick={()=>{setSearch('');reset()}}>Clear search</button></p>:<p role="alert">Issue search is unavailable. <button className="text-button" onClick={onRefresh}>Retry search</button></p>:<>
+      {search.trim() && visible.some(row => row.count > 1) && <p className="muted">An earlier event can match. Rows show the last event’s title and release. Occurrences count the whole issue. Repeat the search in <strong>All Events</strong> to see which events matched.</p>}
       {visible.length ? <IssueTable project={project} rows={visible} unseen={unseen} selection={selection} readOnly={readOnly} refreshing={query.refreshing}/>:<div className="issue-filter-empty"><p>No issues match these filters.</p><button className="text-button" onClick={()=>{setSearch('');setState('all');setRelease('all');setAssignee('all');reset()}}>Clear filters</button></div>}
       {(cursors.length>1||result?.next)&&<nav className="pagination" aria-label="Issue pages"><button className="text-button" disabled={cursors.length===1} onClick={()=>{selection.clear();setCursors(values=>values.slice(0,-1))}}>Previous</button><span>Page {cursors.length} · {total} issues</span><button className="text-button" disabled={!result?.next} onClick={()=>{selection.clear();setCursors(values=>[...values,result.next])}}>Next</button></nav>}
     </>}

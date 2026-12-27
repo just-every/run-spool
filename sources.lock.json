@@ -3043,7 +3043,7 @@
       "executable": false
     },
     "docs/INVESTIGATION.md": {
-      "sha256": "009960e0fecb824c975902c4e52111475ab82fcd977a3f4f06b59794f89397aa",
+      "sha256": "6acea9ec17f7bf6b14c5e3e529d89c73b997bac24b4a486e6c2bc40aad27ec48",
       "executable": false
     },
     "docs/KEY-RATE-LIMITS.md": {
@@ -3759,7 +3759,7 @@
       "executable": false
     },
     "docs/triage.md": {
-      "sha256": "d802419e3b7034a43607736e126f741b5e8bb913f413086cdc4af7fffe77e333",
+      "sha256": "766370bf6415cabac4e001a4ee3b2c5c1e7e8c066ef33de44d06b81e43e2ccde",
       "executable": false
     },
     "docs/USER-IDENTITY.md": {
@@ -6991,7 +6991,7 @@
       "executable": false
     },
     "src/domain/investigation/query.ts": {
-      "sha256": "87c879a5431f7a984d9f4e2c7d326f4d39d4cac624d01233cdc316390d0d51fa",
+      "sha256": "f21d3f208d0567139a3d7b58bc64167c97ce7e351ed75b0c970f5ce09769a144",
       "executable": false
     },
     "src/domain/investigation/records.ts": {
@@ -11983,7 +11983,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueList.tsx": {
-      "sha256": "402dc550a7dd5563fc22d4072c235ddec5a73521059ce749166751001fa4aacd",
+      "sha256": "c63b536f7c6fde1e17aa98f3fa5c7827af2ce29a489d7dcd62c8c5ce3670f97c",
       "executable": false
     },
     "src/ui/workbench/issuePanels.ts": {
@@ -13799,7 +13799,7 @@
       "executable": false
     },
     "tests/triage-display.mjs": {
-      "sha256": "a068efcaeee0de86616075946cb54d7792d346a42272cb30aaacac316d1f7993",
+      "sha256": "c8aa439f8e0b92ceb566f77b8b1a17e93d8def18c82b4bd859e2cde6dc9ae638",
       "executable": false
     },
     "tests/triage-journey.mjs": {
