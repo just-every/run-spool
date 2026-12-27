@@ -4,6 +4,7 @@ import { ReviewViews } from './ReviewViews';
 import { useState } from 'react';
 import { BulkTriage, useBulkSelection } from './BulkTriage';
 import { useIssueSearch } from './useIssueSearch';
+import { pasteTitle, titleSuggestion, titleWords } from './titleSearch';
 import { Link } from '@tanstack/react-router';
 import { Details } from './Details';
 import { ShortId } from './ShortId';
@@ -12,6 +13,17 @@ import { hrefFor } from './location';
 import { attentionLabel, issueAlert, issueStatusGroup, issueStatusLabel, occurrences, type Alert, type Issue } from './attention';
 import { date, stateLabel, states, useDraft } from './shared';
 type IssuePage = { rows: Issue[]; unseen: (alert?: Alert) => boolean };
+
+// The environment filter, read and removed without touching text inside a quoted value.
+function environmentFilter(search: string) {
+  let environment = 'all';
+  const rest = search.replace(/(^|\s)environment:("[^"]*"|\S+)|"[^"]*"/g, (term, _space, value?: string) => {
+    if (value === undefined) return term;
+    if (environment === 'all') environment = value.replace(/^"|"$/g, '');
+    return '';
+  });
+  return { environment, rest: rest.trim() };
+}
 
 export function IssueList({ project, rows, unseen, revision, onRefresh, onConnect, readOnly = false }: IssuePage & {
   project: string; revision: number; onRefresh: () => void; onConnect: () => void; readOnly?: boolean;
@@ -30,18 +42,21 @@ export function IssueList({ project, rows, unseen, revision, onRefresh, onConnec
   const selection=useBulkSelection();
   const reset=()=>{setCursors(['']);selection.clear();setCopied(false)};
   const count=(value:string)=>result?.facets.statuses.find((row:any)=>row.value===value)?.count??0;
-  const environment=/(?:^|\s)environment:("[^"]*"|\S+)/.exec(search)?.[1]?.replace(/^"|"$/g,'')??'all';
+  const {environment,rest}=environmentFilter(search);
+  const suggestion=!loading&&(refusal||!failed&&!total)?titleSuggestion(search):null;
+  const words=!loading&&!failed&&!total&&!suggestion?titleWords(search):null,offer=suggestion||words;
+  const searchTitle=offer&&<>{suggestion?'Search for it as an issue title:':'Search all event text and imported titles for its words:'} <button className="text-button" onClick={()=>{setSearch(offer);reset()}}><code>{offer}</code></button></>;
   if (!loading && !failed && !total && !search && state==='all' && release==='all' && assignee==='all') return <EmptyCapture onConnect={onConnect} />;
   return <section className="evidence issue-browser" aria-labelledby="issue-browser-heading" aria-busy={loading}>
     <h2 id="issue-browser-heading" className="visually-hidden">Issues</h2>
     <p className="issue-count-line" role="status">{loading?'Loading issues…':failed?'Issue counts unavailable':`${total} ${total===1?'issue':'issues'}${search||state!=='all'||release!=='all'||assignee!=='all'?' matching your filters':''} · ${count('open')} New or reopened · ${count('acknowledged')} Open · ${count('resolved')} Resolved · ${count('suppressed')} Ignored`}</p>
     {!loading && !failed && <ReviewCounts rows={visible} unseen={unseen} pending={result.reviewPending} />}
-    <div className="issue-search-bar"><label className="form-field">Search issues<input type="search" value={search} onChange={e=>{setSearch(e.target.value);reset()}}/></label>
+    <div className="issue-search-bar"><label className="form-field">Search issues<input type="search" value={search} onChange={e=>{setSearch(e.target.value);reset()}} onPaste={e=>pasteTitle(e,search,query=>{setSearch(query);reset()})}/></label>
     <details className="issue-filter-panel"><summary>Filters</summary><div className="issue-filter-content">
       <div className="issue-filters">
         <label className="form-field">Status<select aria-label="Status" value={state} onChange={e=>{setState(e.target.value);reset()}}><option value="all">All statuses</option>{states.map(value=><option key={value} value={value}>{issueStatusGroup(value)}</option>)}</select></label>
         <label className="form-field">Assignee<select aria-label="Assignee" value={assignee} onChange={e=>{setAssignee(e.target.value);reset()}}><option value="all">Anyone</option><option value="me">Assigned to me</option></select></label>
-        <label className="form-field">Environment<select aria-label="Environment" value={environment} onChange={e=>{const q=search.replace(/(?:^|\s)environment:("[^"]*"|\S+)/g,'').trim();setSearch((q+(e.target.value==='all'?'':` environment:${JSON.stringify(e.target.value)}`)).trim());reset()}}><option value="all">All environments</option><FacetOptions value={environment} items={result?.facets.environments}/></select></label>
+        <label className="form-field">Environment<select aria-label="Environment" value={environment} onChange={e=>{setSearch((rest+(e.target.value==='all'?'':` environment:${JSON.stringify(e.target.value)}`)).trim());reset()}}><option value="all">All environments</option><FacetOptions value={environment} items={result?.facets.environments}/></select></label>
         <label className="form-field">Release<select aria-label="Release" value={release} onChange={e=>{setRelease(e.target.value);reset()}}><option value="all">All releases</option><FacetOptions value={release} items={result?.facets.releases} label={releaseLabel}/></select></label>
         <label className="form-field">Sort<select aria-label="Sort" value={sort} onChange={e=>{setSort(e.target.value);reset()}}><option value="priority">Highest priority</option><option value="latest">Latest received</option><option value="occurrences">Most occurrences</option></select></label>
       </div>
@@ -54,13 +69,14 @@ export function IssueList({ project, rows, unseen, revision, onRefresh, onConnec
         <p>Unseen here counts active alerts on this page. Loading an issue’s evidence marks its current alert viewed in this browser. Resolved and ignored issues have no active badge.</p>
         <p>Pending review covers all matching issues, even resolved ones. Mark reviewed records review of the latest new or regression alert. It leaves status unchanged. An ordinary repeat can arrive after review. A new regression needs review again.</p>
         <button className="text-button" onClick={()=>{setSearch(/(^|\s)review:pending(?=\s|$)/.test(search)?search:(search+' review:pending').trim());reset()}}>Show pending review</button>
-        <p>Search covers all retained issues in this project. Try <code>priority:high environment:production</code> or a short ID or alias in any case. Narrow with <code>error.type:TypeError function:checkout after:2026-01-01</code>. Quote values containing spaces. Other keys can match retained tags. User identity fields are unavailable.</p>
+        <p>Search covers all retained issues in this project. Paste an issue title such as <code>GateError: Feed gate stuck</code> and it becomes <code>error.type:GateError message:"Feed gate stuck"</code>. You can also try <code>priority:high environment:production</code> or a short ID or alias in any case. Narrow with <code>error.type:TypeError function:checkout after:2026-01-01</code>. Quote values containing spaces. Other keys can match retained tags. User identity fields are unavailable.</p>
         <p>Event filters must match one occurrence. The title and release describe the last receipt. Occurrences count the whole issue. Use All Events to inspect individual matches.</p>
         <p>Saved views and search links keep the filters and order. Links require access. Exports include all matching issue aggregates up to 10,000 issues. Larger exports are refused.</p>
       </Details>
     </div></details></div>
-    {loading?<p role="status">Loading issues…</p>:failed?refusal?<p role="alert">{refusal} <button className="text-button" onClick={()=>{setSearch('');reset()}}>Clear search</button></p>:<p role="alert">Issue search is unavailable. <button className="text-button" onClick={onRefresh}>Retry search</button></p>:<>
-      {visible.length ? <IssueTable project={project} rows={visible} unseen={unseen} selection={selection} readOnly={readOnly} refreshing={query.refreshing}/>:<div className="issue-filter-empty"><p>No issues match these filters.</p><button className="text-button" onClick={()=>{setSearch('');setState('all');setRelease('all');setAssignee('all');reset()}}>Clear filters</button></div>}
+    {loading?<p role="status">Loading issues…</p>:failed?refusal?<p role="alert">{refusal} <button className="text-button" onClick={()=>{setSearch('');reset()}}>Clear search</button>{searchTitle&&<><br/>{searchTitle}</>}</p>:<p role="alert">Issue search is unavailable. <button className="text-button" onClick={onRefresh}>Retry search</button></p>:<>
+      {/(^|\s)message:/.test(search)&&visible.some(row=>row.count>1)&&<p className="muted">An earlier event can match. Rows show each issue’s newest title. Paste the same title into All Events to find the event.</p>}
+      {visible.length ? <IssueTable project={project} rows={visible} unseen={unseen} selection={selection} readOnly={readOnly} refreshing={query.refreshing}/>:<div className="issue-filter-empty"><p>No issues match these filters.</p>{searchTitle&&<p>{searchTitle}</p>}<button className="text-button" onClick={()=>{setSearch('');setState('all');setRelease('all');setAssignee('all');reset()}}>Clear filters</button></div>}
       {(cursors.length>1||result?.next)&&<nav className="pagination" aria-label="Issue pages"><button className="text-button" disabled={cursors.length===1} onClick={()=>{selection.clear();setCursors(values=>values.slice(0,-1))}}>Previous</button><span>Page {cursors.length} · {total} issues</span><button className="text-button" disabled={!result?.next} onClick={()=>{selection.clear();setCursors(values=>[...values,result.next])}}>Next</button></nav>}
     </>}
   </section>;
