@@ -1,63 +1,138 @@
 # Investigating an issue
 
-Open **Issues** to load up to 100 retained groups for the selected project.
-Active regressions are selected first, then active new issues, then other groups,
-with the most recently received first within each priority. More groups may exist.
-The list has 25 groups per page, status and release filters, search, and a choice
-of priority, latest receipt, or occurrence count. These controls apply only to the
-loaded selection. Occurrence counts include retained events, not people affected.
-When one error repeats quickly, the SDK sends some of it and counts the rest:
-`8 · 28 more not sent` means at least 36 failures. The last few repeats are counted
-only once the error happens there again.
+Choose your project and open **Issues**. On a local copy, look here even if you
+received no email. Local Spool sends none.
 
-An issue is named by the message of its newest event, here, in alerts and for agents.
-The message is no part of what makes an issue: a function that starts failing for
-another reason keeps its issue and shows the new reason. Each event keeps its own message.
+## Pick the next failure
 
-New issues and genuine regressions have visible badges. With **Priority first**
-selected, unseen alerts sort first within the loaded groups, with regressions
-before new issues within each viewing status. Opening an issue and successfully
-loading its evidence marks its current alert as viewed in this browser. Opening
-the list or alert feed does not. List and navigation unseen counts cover only the
-loaded selection before filters and pagination; they are not project-wide totals.
-Viewing state is local to this browser and is retained when browser storage is
-available; without storage it lasts for this session.
-Viewing does not acknowledge or resolve an issue. A resolved or suppressed issue
-has no active attention badge.
+1. Start with **Filters → Sort → Highest priority**. Within high, medium and low,
+   active regressions come first, then active new alerts, then other issues.
+   The latest receipt breaks ties. **Most occurrences** helps find volume, and
+   **Latest received** helps find recent activity.
+2. Choose a query under **Filters → Saved views**, or type
+   `environment:production` into **Search issues**. Add `review:pending` to
+   find outstanding alert reviews. Remove it to include reviewed issues that
+   still need a fix. Clear other filters if a known issue is missing.
+3. Open a row. Compare **Regressed in**, **Occurrence shown**, and
+   **Issue impact → Release history** before deciding which release is affected.
+   Check affected users and missing coverage alongside event volume.
 
-Each issue response includes its latest new or regression fact, independently of
-the 100-entry alert feed. Later spike alerts cannot remove that issue's badge or
-change whether it has been viewed. Direct issue URLs carry the same fact.
+**New** and **Reopened** await acknowledgment. **Open** means acknowledged.
+**Resolved** follows a reopening rule. **Ignored** still collects events under
+an archive condition. The **New or reopened** filter includes both kinds of
+unacknowledged issue. Read-only access leaves the saved view and bulk action
+controls hidden. You can still use **Copy search link**.
 
-To tick off a mended error, choose **Resolve**, then when it should reopen:
+## Check what was seen and reviewed
 
-- **Resolved · reopens on the next event**, already chosen, reopens it the next time
-  the error happens, in any release. Keep this one if you are unsure.
-- **In current release** ignores repeats from the newest release this error has happened
-  in and older ones, for example from pages still open, and reopens on a later release.
-- **In next release** ignores repeats from every release you have registered so far, for a
-  repair that is not out yet, and reopens on the release after them.
-- **In a named release** reopens when the error happens in that release or a later one.
+- **Unseen here** means this browser has yet to load evidence for the active
+  new or regression alert. Loading the issue packet marks that alert **Viewed here**,
+  including via a direct link. The list and alert feed leave it unseen.
+  Browser storage keeps the alert ID across reloads when available. Without
+  storage, viewing lasts only in memory. Resolved and ignored issues have no
+  active alert badge.
+- **Pending review** means the latest new or regression alert still needs
+  explicit review, even if the issue has since been resolved or ignored.
+  **Alert reviewed** can appear on an unresolved issue that is unseen in this
+  browser. A later regression needs fresh review. Ordinary repeats and spikes
+  leave the review in place.
+- To check a particular issue, search for its short ID with other filters
+  cleared. You can also use **Filters → Details → Show pending review**.
+  A missing review label alone proves nothing. Spool does not certify who
+  inspected a particular occurrence, or whether someone read a repeat that
+  arrived after review.
 
-With the last three, a repeat that names no release is counted but does not reopen the
-issue.
+To record a review, select the issue or **Select this page** under **Filters**.
+Choose **Bulk action → Mark reviewed**, then **Preview triage**. Check the rows
+and choose **Apply** to complete the review. Preview alone changes nothing.
+Rows marked **No pending review** will stay unchanged.
+If the selection changed, refresh, reselect and preview again. Reviewing leaves
+status, assignment and events unchanged. See the [review inbox](REVIEW-INBOX.md).
 
-A resolved issue that reopens this way is a regression: it shows **Reopened** and,
-when the event names a release, **Regressed in** that release. The
-badge names the release saved in that alert, so an older release arriving later
-cannot relabel it. Register releases in the order used for comparison. Registering
-a release does not prove that it was deployed.
+## Trace a return across releases
 
-An issue URL identifies its project and group, for example
-`/projects/storefront/issues/<issue-id>`. **Copy link** copies that destination.
-Every issue also has a short ID such as `STOREFRONT-1A3`, shown in the list and
-on the issue: search for it, or open `/projects/storefront/issues/STOREFRONT-1A3`.
-After a merge the absorbed issue's short ID opens the surviving issue. A commit
-whose message says `Fixes STOREFRONT-1A3`, registered with a release, links here
-and resolves the issue in that release ([short IDs and commits](SHORT-IDS.md)).
-Refresh and browser Back/Forward preserve it. Anyone opening it needs the owner
-session for this installation; sign-in returns to the requested page. A project
-read grant reads API evidence and does not grant owner access to the UI.
+Suppose you chose **In current release** for a failure in `r7`. It returned in
+`r8`, then an old tab on `r6` reported a different message from the same
+function. **Regressed in r8** identifies the return. **Last event release** can
+say `r6` and the title can show the new message. An older release reporting
+late cannot relabel the alert.
+
+For default native grouping, the exception type and contributing file, function
+and line matter. A changed message or release alone can stay in the same group.
+Check **Grouping information** and the individual stacks before assuming the
+same cause. Custom rules and other event formats can group differently.
+
+In **All Events**, search for `release:r8 environment:production`. All event
+conditions must match one occurrence. **Recommended** favors detailed evidence
+among the latest 100 matches and can be older than **Latest**. Clear event
+filters and choose **Latest** for the newest retained receipt across releases.
+Use **Oldest** or **Browse** to compare the original message and build.
+If the query has no matches, an occurrence still on screen belongs to the
+group but falls outside that search. A failed read leaves the count unknown.
+`!has:release` finds events without a release. Registration alone cannot confirm
+deployment, and silence cannot confirm a repair.
+
+## Reconcile counts
+
+- **Issues** searches the project's full retained queue, 25 groups per page.
+  Status counts and pending reviews cover all matches. Unseen counts and
+  **Select this page** concern just the current page. A change of page or
+  filter clears the selection.
+- **Occurrences** counts all retained events of the matching group, including
+  other releases. Use **All Events** with the same filters for matching events.
+  `3 · 19 more not sent` means at least 22 failures at that location. Only
+  three have individual evidence. The SDK reports skipped repeats on later
+  events, so some may never be counted. These numbers cannot tell you how many
+  people were affected.
+- **Evidence packet** includes up to ten recent events within its byte limit.
+  **Alerts → Alert feed** shows up to 100 recent alert records. Several can
+  concern one issue. A burst of spikes can push a regression out of the feed
+  while the issue keeps its badge.
+- The separate `GET /api/projects/:project/issues` list returns up to 100
+  groups, or fewer with `limit`. It takes active regressions first, then new
+  alerts, then other groups. Its loaded selection does not limit the
+  [Issues search](INVESTIGATION.md).
+
+## Return after an interruption
+
+**Filters → Save current view** keeps a query for this project. Select it again
+to undo temporary narrowing. **Copy search link** keeps the current filters
+and sort, starting on page one. Copy it again after editing. Reload reads the
+URL, so a draft filter or page position can be lost. The results reflect current
+evidence. A saved view is private, and a link grants no access.
+
+**Copy link** on an issue points to `/projects/<project>/issues/<issue-id>`.
+You can also open `/projects/storefront/issues/STOREFRONT-1A3` or search for
+the short ID in any case. A merged issue's alias opens the survivor. For a
+particular occurrence, keep the address after the event loads, including both
+`event` and `occurrence`. The event must still be retained. A link does not keep
+an event search, review stamp or selection frozen.
+
+## Understand a resolution
+
+**Resolve** offers four reopening rules. Check which one was used.
+
+- **Resolved · reopens on the next event** is the default in the issue form.
+  The next eligible event reopens it, even in an older release or with no release.
+- **In current release** uses the latest release observed for this issue,
+  falling back to the latest project release if needed. A later release
+  reopens it. Same-release repeats stay resolved by default and follow the
+  project's recurrence setting.
+- **In next release** uses the latest project release when resolved. A failure
+  in a release ordered after that boundary reopens the issue.
+- **In a named release** reopens on the first occurrence in a previously unseen
+  target or in a later release. If the issue already occurred in the target,
+  repeats there follow the project's recurrence setting.
+
+With the last three choices, older releases and events without a release count
+without reopening the issue. If there is no release yet, **current** and
+**next** reopen on the first eligible event with a release. Check the recorded
+resolution on the issue. The latest receipt alone cannot tell you the rule.
+Native releases use registration order. For
+[Sentry releases](SENTRY-RELEASES.md), check the project's ordering rule.
+[Commit citations](SHORT-IDS.md) can also resolve an issue in a named release.
+
+## Inspect the source and capture
 
 Mapped stacks put the original file, line and column first. **Generated source**
 means no original position was found for that frame. One missing-map message leads

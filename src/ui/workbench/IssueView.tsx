@@ -27,6 +27,7 @@ import { ExecutionPanel } from './ExecutionPanel';
 import { attentionLabel, issueStatusLabel, notSent, trackerName, type Alert } from './attention';
 import { plural } from './readable';
 import { hrefFor } from './location';
+import type { Envelope } from '../../domain/privacy';
 import { innermostFirst } from '../../domain/sentry/frame-order';
 import { date, displayFile, download, states, useDraft, Field, type Request, type Run } from './shared';
 // Match the bounded diagnostic projection back to its retained SDK frames in order.
@@ -52,10 +53,21 @@ function hiddenSourceRows(event: any) {
 }
 const resolutionNotes: Record<string, string> = {
   plain: 'Reopens the next time this error happens, in any release. Keep this one if you are unsure.',
-  current: 'Ignores repeats from the newest release this error has happened in and older ones. Reopens in a later release. A repeat that names no release does not reopen it.',
+  current: 'Reopens in a later release. Same-release repeats follow the project recurrence policy. Older releases and events without a release do not reopen it.',
   next: 'Ignores repeats from every release you have now. Reopens in the release after them. For a repair that is not out yet. A repeat that names no release does not reopen it.',
-  named: 'Reopens when this error happens in the release you choose or a later one. A repeat that names no release does not reopen it.',
+  named: 'Reopens in a later release or the first time this error occurs in the selected release. If already seen there, repeats follow the project recurrence policy. An event without a release does not reopen it.',
 };
+function resolutionSummary(group: { resolution_mode?: string; resolution_release?: string | null; resolved_seq?: number | null },
+  commit?: { release: string; sha: string; citation: string }) {
+  const { resolution_mode: mode, resolution_release: release } = group;
+  if (commit) return `Resolved in ${commit.release} by commit ${commit.sha.slice(0,12)} (“${commit.citation}”). The first event in a future target reopens it. Repeats in an observed target follow the project recurrence policy.`;
+  if (mode === 'plain') return 'Resolved · reopens on the next event.';
+  if (mode === 'named') return `Resolved for ${release || 'the selected release'}. ${resolutionNotes.named}`;
+  if (mode !== 'current' && mode !== 'next') return 'Resolved. Reopening rule unavailable in this packet.';
+  if (!release) return group.resolved_seq === 0 ? 'Resolved until the first event with a release.' : 'Resolved. Release unavailable in this packet.';
+  if (mode === 'next') return `Resolved until an event from a release after ${release}.`;
+  return `Resolved in ${release}. ${resolutionNotes.current}`;
+}
 // Browsers report script URLs. A path on disk or a Node.js module ran on a server, usually as it was written, so without
 // a debug ID it is not evidence of a missing source map.
 const ranOnServer = (frame: any, sentry?: any) => frame.status === 'missing_debug_id' &&
@@ -87,7 +99,7 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
   return <>
     <div className="issue-toolbar"><Link className="text-button" to={hrefFor(project) as any}>All issues</Link><button className="text-button" onClick={() => void run(async () => { await navigator.clipboard.writeText(new URL(hrefFor(project, 'issues', group.id), location.origin).href); setCopied(true); })}>{copied ? 'Link copied' : 'Copy link'}</button></div>
     <section className="issue">
-      <div className="issue-summary"><div className="issue-body"><div className="issue-status"><ShortId issue={group}/><span className={`state-chip ${group.state}`}>{issueStatusLabel(group.state, alert)}</span>{readOnly&&<Priority {...{project,request,run,busy,refresh,readOnly}} issue={group}/>}{alert?.kind!=='new_issue' && alert && <span className={`attention-badge ${alert.kind}`}>{attentionLabel(alert)}</span>}</div><p className="metadata">{event ? `Occurrence shown · ${releaseLabel(event.event.release)} · ${event.event.environment}` : 'Occurrence evidence deleted by retention'}</p></div><p className="issue-count">{group.sentry_count === undefined ? <><strong>{group.count}</strong> <span>{plural(group.count, 'event')}</span>{group.client_dropped > 0 && <span className="not-sent">{notSent(group)}</span>}</> : <><strong>{group.sentry_count.toLocaleString('en-US')}</strong> <span>in Sentry · {group.count.toLocaleString('en-US')} {group.imported_issue ? 'received here' : 'copied'}</span></>}</p>
+      <div className="issue-summary"><div className="issue-body"><div className="issue-status"><ShortId issue={group}/><span className={`state-chip ${group.state}`}>{issueStatusLabel(group.state, alert)}</span>{readOnly&&<Priority {...{project,request,run,busy,refresh,readOnly}} issue={group}/>}{alert?.kind!=='new_issue' && alert && <span className={`attention-badge ${alert.kind}`}>{attentionLabel(alert)}</span>}</div><p className="metadata">{event ? `Occurrence shown · ${releaseLabel(event.event.release)} · ${event.event.environment}` : 'No occurrence in this packet'}</p></div><p className="issue-count">{group.sentry_count === undefined ? <><strong>{group.count}</strong> <span>{plural(group.count, 'event')}</span>{group.client_dropped > 0 && <span className="not-sent">{notSent(group)}</span>}</> : <><strong>{group.sentry_count.toLocaleString('en-US')}</strong> <span>in Sentry · {group.count.toLocaleString('en-US')} {group.imported_issue ? 'received here' : 'copied'}</span></>}</p>
       </div>
       {(group.sentry_user_count!==undefined||group.sentry_assignee) && <p className="metadata">{[group.sentry_user_count!==undefined?`Affected users in Sentry: ${group.sentry_user_count}`:null,group.sentry_assignee?`Assigned in Sentry: ${group.sentry_assignee}`:null].filter(Boolean).join(' · ')}</p>}
       {group.imported_issue && <p className="metadata">This error was already known in {trackerName(project)}. <Link to={hrefFor(project, 'issues', group.imported_issue) as any}>Open its {trackerName(project)} history</Link></p>}
@@ -107,11 +119,12 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
           <ResolutionPicker project={project} value={resolution} release={resolutionRelease} disabled={busy} onChange={(mode,release)=>{setResolution(mode);setResolutionRelease(release)}}/>
           <p className="resolution-note resolution-choice" aria-live="polite">{resolutionNotes[resolution]}</p>
           <button className="primary-button" disabled={busy||resolution==='named'&&!resolutionRelease}>Confirm resolve</button><button type="button" className="text-button" onClick={()=>setResolving(false)}>Cancel</button>
-        </form> : group.state!=='resolved'&&<p className="resolution-note">When resolved: reopen if it happens again.</p>}
-        <Details title="Issue controls"><Priority {...{project,request,run,busy,refresh,readOnly}} issue={group}/><p>New means you have not acknowledged the issue. Open means you have acknowledged it. Resolved follows your chosen reopening rule. Ignored keeps collecting events under its archive condition.</p></Details>
+        </form> : group.state!=='resolved'&&<p className="resolution-note">Resolve lets you choose when this issue reopens.</p>}
+        <Details title="Issue controls"><Priority {...{project,request,run,busy,refresh,readOnly}} issue={group}/><p>New and Reopened await acknowledgment. Open means acknowledged. Resolved follows the chosen reopening rule. Ignored keeps collecting events under its archive condition. Viewing evidence and marking an alert reviewed leave status unchanged.</p></Details>
       </div>}
       {sample&&group.state==='resolved'&&!readOnly&&<section className="resolved-test"><Field label="Project ingest key" type="password" autoComplete="off" value={testKey} onChange={e=>setTestKey(e.target.value)}/><SendTestError {...{project,request}} release={event.event.release} build={event.event.build} ingestKey={testKey} buttonLabel="Send the test error again" onReceived={refresh}/></section>}
-      {group.state==='resolved'&&<p className="metadata">{commitResolution?`Resolved in ${commitResolution.release} by commit ${commitResolution.sha.slice(0,12)} (“${commitResolution.citation}”) · the first event in a future target regresses it; repeats in an observed target follow the project recurrence policy.`:group.resolution_mode==='plain'?'Resolved · reopens on the next event.':group.resolution_mode==='next'?(group.resolution_release ? `Resolved for the next release after ${group.resolution_release}.` : 'Resolved until the first event with a release.'):group.resolution_mode==='named'?`Resolved for ${group.resolution_release??'the selected release'} · repeats follow the project recurrence policy; future target events and later releases reopen it.`:'Resolved in its current release · older events and events without a release do not reopen it.'}</p>}{!!group.seen_without_release&&<p className="callout">{group.seen_without_release} seen with no release after resolve. Inspect these occurrences in All Events with !has:release.</p>}
+      {group.state==='resolved' && <p className="metadata">{resolutionSummary(group, commitResolution)}</p>}
+      {!!group.seen_without_release&&<p className="callout">{group.seen_without_release} seen with no release after resolve. Inspect these occurrences in All Events with !has:release.</p>}
       {packet.shortIdRequest?.alias && <p className="callout" role="status">{packet.shortIdRequest.requested} is an alias of {group.short_id}: that issue was merged here, and every link to it opens this issue.</p>}
       {group.sentry_short_id && group.short_id && <p className="metadata short-id-aliases">{branding.name} short ID {group.short_id}.</p>}
       {!!group.short_id_aliases?.length && <p className="metadata short-id-aliases">Also answers to {group.short_id_aliases.join(', ')}.</p>}
@@ -148,10 +161,28 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
     <AffectedUsers project={project} issue={group.id} {...{request}} refresh={packet}/>
     {!readOnly && <SuspectChanges project={project} issue={group.id} {...{request,run,busy}} refresh={group.id}/>}
     {manageOrganization && <FeedbackPanel key={`feedback:${project}:${group.id}`} project={project} issue={group.id} {...{request,run,busy}}/>}
-    <section className="evidence recent-occurrence"><h2>Recent occurrence</h2><dl className="issue-facts"><div><dt>Language</dt><dd>{language ?? event?.event.sentry?.platform ?? 'javascript'}</dd></div><div><dt>Release</dt><dd>{releaseLabel(event?.event.release)}</dd></div><div><dt>Build</dt><dd>{buildLabel(event?.event.build)}</dd></div><div><dt>Environment</dt><dd>{event?.event.environment ?? 'Unavailable'}</dd></div><div><dt>Last received</dt><dd>{date(group.last_seen)}</dd></div>{group.client_dropped > 0 && <div><dt>Not sent by the SDK</dt><dd>{group.client_dropped} more errors at this place in your code. When one error repeats quickly, the SDK sends some and counts the rest.</dd></div>}</dl></section>
+    {event && <OccurrenceFacts occurrence={event} dropped={group.client_dropped} />}
     <section className="evidence"><h2>Observed deployments</h2><Details title="Observed deployments"><p>First and last events by receipt time. Deployment details are supplied by you or your deploy key.</p></Details>{(['first','last'] as const).map(key=>{const d=packet.deployments?.[key];return <div key={key}><h3>{key==='first'?'First seen':'Last seen'}</h3><p>{d?`${releaseLabel(d.release)} · ${d.environment}`:'No retained occurrence'}</p>{d?.manifest?<p><a href={d.manifest.repository} rel="noreferrer" target="_blank">Repository</a> · <code>{d.manifest.commit_sha}</code> · {date(d.manifest.deployed_at)}</p>:<p>Deployment and commit unknown for this environment.</p>}</div>})}</section>
     {manageProject && <OperatorPanel initial={panels?.operator} project={project} packet={{...packet,issue:group}} busy={busy} request={request} run={run} refresh={refresh}/>}
     {manageOrganization && <RepairPanel initial={panels?.repairs} project={project} issue={group} busy={busy} request={request} run={run} refresh={refresh} />}
     {manageOrganization && <ExecutionPanel initial={panels?.execution} project={project} issue={group} event={event} busy={busy} request={request} run={run} />}
   </>;
+}
+
+// The recommended event or a direct link can be older than the group's last receipt.
+export function OccurrenceFacts({ occurrence, dropped }: {
+  occurrence: { received: number; event: Pick<Envelope, 'language' | 'sentry' | 'release' | 'build' | 'environment'> };
+  dropped?: number;
+}) {
+  const { event, received } = occurrence;
+  return <section className="evidence recent-occurrence"><h2>Occurrence shown</h2>
+    <dl className="issue-facts">
+      <div><dt>Language</dt><dd>{event.language ?? event.sentry?.platform ?? 'javascript'}</dd></div>
+      <div><dt>Release</dt><dd>{releaseLabel(event.release)}</dd></div>
+      <div><dt>Build</dt><dd>{buildLabel(event.build)}</dd></div>
+      <div><dt>Environment</dt><dd>{event.environment ?? 'Unavailable'}</dd></div>
+      <div><dt>Received</dt><dd>{date(received)}</dd></div>
+    </dl>
+    {!!dropped && <p>The SDK counted {dropped.toLocaleString('en-US')} additional failures across this issue. It sent no individual events for them.</p>}
+  </section>;
 }

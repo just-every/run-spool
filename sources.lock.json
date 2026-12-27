@@ -2939,7 +2939,7 @@
       "executable": false
     },
     "docs/BULK-TRIAGE.md": {
-      "sha256": "cd6b58e81c7f448bef22b6c2ac1bd22895be73a8a24be5261bb264d05c8fa146",
+      "sha256": "cdb47476b7a426dfcf8cb20bc8acd871aff554c654deaeb28f985750790df87f",
       "executable": false
     },
     "docs/BUSINESS-IMPORT-TRUST.md": {
@@ -3043,7 +3043,7 @@
       "executable": false
     },
     "docs/INVESTIGATION.md": {
-      "sha256": "f7e4bba5aeca00abd8798d184b47bfc309fd4548aec07f03ae356b5292018a5f",
+      "sha256": "009960e0fecb824c975902c4e52111475ab82fcd977a3f4f06b59794f89397aa",
       "executable": false
     },
     "docs/KEY-RATE-LIMITS.md": {
@@ -3699,7 +3699,7 @@
       "executable": false
     },
     "docs/REVIEW-INBOX.md": {
-      "sha256": "e8e61b3f32c90f9da21a198f7c145d5e4a173e53ea252ff161ecfdc0d48ef568",
+      "sha256": "a722e4276312ab0aee49123e47d7b9cb5298e17e3c64c1c32d5574b80e3c5bfc",
       "executable": false
     },
     "docs/ROLLBAR-MIGRATION.md": {
@@ -3719,7 +3719,7 @@
       "executable": false
     },
     "docs/SENTRY-RELEASES.md": {
-      "sha256": "874f424624348f8ab6926288c014969e8b8b25d3553dafd93b9b8e958198c709",
+      "sha256": "2a59bc130951a77e45cf131e08212daf0ae4ff72e5aad6d77e7b3b25792f97a2",
       "executable": false
     },
     "docs/SENTRY-ROSTER-IMPORT.md": {
@@ -3759,7 +3759,7 @@
       "executable": false
     },
     "docs/triage.md": {
-      "sha256": "4eab1f5d1157098171ce8000ad10270f9e7b97497eb6d93c8ed45466fb00b9d8",
+      "sha256": "d802419e3b7034a43607736e126f741b5e8bb913f413086cdc4af7fffe77e333",
       "executable": false
     },
     "docs/USER-IDENTITY.md": {
@@ -3787,7 +3787,7 @@
       "executable": false
     },
     "ISSUE-BROWSING.md": {
-      "sha256": "0530f62dcc8a7bf2b5ea7b8d892862b29a9886407ebb36dfbb3e3592c7d4b513",
+      "sha256": "b671a77bec892319b9a0d584b8eb33926b6d8d9e5d446542e5654466dc3e35e6",
       "executable": false
     },
     "LICENSE": {
@@ -4651,7 +4651,7 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "33e6acceec0844d2436ec8067243f26907a70c2a86fe3bf5f01dcdb7ffedcb4d",
+      "sha256": "4a79350db63da825e091dedf907879729acc0484ae2ece3fbf365975d4605f0a",
       "executable": false
     },
     "release-history/0.6.0.json": {
@@ -11779,7 +11779,7 @@
       "executable": false
     },
     "src/ui/workbench/attention.ts": {
-      "sha256": "f87c21e2aac11abc6cc902039a6954dd2684da4ba17a27708a1497b76c3d39b3",
+      "sha256": "f1c0ba678dca5a4897d82437991c435feb220a79683a82ae9f0c843d08bd0b06",
       "executable": false
     },
     "src/ui/workbench/AuditHistory.tsx": {
@@ -11795,7 +11795,7 @@
       "executable": false
     },
     "src/ui/workbench/BulkTriage.tsx": {
-      "sha256": "96029cfdb7387c93ed9c839dff09649be71913fdb0123ce34575112587e46679",
+      "sha256": "20520754e6b9734375b73da970c71f5caf28bfd0b096eee34d5529c347aba597",
       "executable": false
     },
     "src/ui/workbench/BusinessImports.tsx": {
@@ -11891,11 +11891,11 @@
       "executable": false
     },
     "src/ui/workbench/EventExplorer.tsx": {
-      "sha256": "7df8f3fad3991778ffc62edb48f8f1ecf02968ab77f1c083127a654e4f183df3",
+      "sha256": "f86a8ee042ba65f10535680b0f734bc684a2397e486125ba16ed80edd11aaacf",
       "executable": false
     },
     "src/ui/workbench/EvidenceRail.tsx": {
-      "sha256": "289a53f7ebc985a33cda3289bfa835440b3d14f66b78aa9f5b4cfbfa548e0377",
+      "sha256": "a84baf87b9729793a6daa36f4bdc1668f54d9e8ffe5070852c0e0477d699d65e",
       "executable": false
     },
     "src/ui/workbench/ExecutionPanel.css": {
@@ -11983,7 +11983,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueList.tsx": {
-      "sha256": "bf717ba18be558711f20b35e61f8958da14ccf448b955711414a78f09b76dcde",
+      "sha256": "402dc550a7dd5563fc22d4072c235ddec5a73521059ce749166751001fa4aacd",
       "executable": false
     },
     "src/ui/workbench/issuePanels.ts": {
@@ -11991,7 +11991,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueView.tsx": {
-      "sha256": "ee5e8f14cb6202af7a0a96ebdbf7d087fa0ac581b18c32e46e91260b05ce1a4d",
+      "sha256": "c37adc77eec4746300836bee214dd706a55ae7f6b330557ac83559b606b9773b",
       "executable": false
     },
     "src/ui/workbench/KeyName.tsx": {
@@ -12179,7 +12179,7 @@
       "executable": false
     },
     "src/ui/workbench/ReviewViews.tsx": {
-      "sha256": "b0bdcc437b7b1bd40ffc07dec6915ac6021cc9c65731c6c1e0eba42ed9cc0707",
+      "sha256": "de0602b767de690c62040cd9b7603c7e3c5aa3bf66fb63cedc2fe64a25b6bdd6",
       "executable": false
     },
     "src/ui/workbench/SaveMarks.tsx": {
@@ -12275,7 +12275,7 @@
       "executable": false
     },
     "src/ui/workbench/useIssueSearch.ts": {
-      "sha256": "aa523d9795cca36dce7d49bf5149b168dd8f65383f6f4913f697cd05095455f0",
+      "sha256": "585aecec3e5454ec072ed779ed0933a648608ee8d8c0d2e08095b1fc41eec2a1",
       "executable": false
     },
     "src/ui/workbench/useLiveRead.ts": {
@@ -12307,7 +12307,7 @@
       "executable": false
     },
     "src/ui/workbench/WorkspaceView.tsx": {
-      "sha256": "d621252baf6e0f530b3c305d26841426183a2538cab8ac7503c3eb709ae909af",
+      "sha256": "d093da4f466964c87879d15f4a3b5bdc312be6cabeaa6013b4b2814b2fd6ad03",
       "executable": false
     },
     "TARGET.md": {
@@ -13796,6 +13796,10 @@
     },
     "tests/triage-auth.mjs": {
       "sha256": "07509c7dd716e144de307726c8a974b5455d9db4de6f2f107a9708110c706857",
+      "executable": false
+    },
+    "tests/triage-display.mjs": {
+      "sha256": "a068efcaeee0de86616075946cb54d7792d346a42272cb30aaacac316d1f7993",
       "executable": false
     },
     "tests/triage-journey.mjs": {

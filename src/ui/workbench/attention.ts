@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { stateLabel } from './shared';
 export type IssuePriority = 'high' | 'medium' | 'low';
-export interface Issue { imported_issue?: string; continued_in?: string; id: string; project: string; title: string; state: string; count: number; first_seen: number; last_seen: number; revision: number; priority: IssuePriority; assignee?: string | null; releases?: string[]; last_release?: string; attention?: Alert | null; short_id?: string | null; sentry_short_id?: string; sentry_count?: number; client_dropped?: number }
+export interface Issue { imported_issue?: string; continued_in?: string; id: string; project: string; title: string; state: string; count: number; first_seen: number; last_seen: number; revision: number; priority: IssuePriority; assignee?: string | null; releases?: string[]; last_release?: string; attention?: Alert | null; review_pending?: 0 | 1; short_id?: string | null; sentry_short_id?: string; sentry_count?: number; client_dropped?: number }
 export interface Alert { id: string; issue: string; kind: string; created: number; payload?: { release?: { name: string; build: string; sequence: number } } | null }
 export function issueAlert(issue: Issue) {
   if (issue.state === 'resolved' || issue.state === 'suppressed') return undefined;
@@ -9,6 +9,10 @@ export function issueAlert(issue: Issue) {
 }
 export function issueStatusLabel(state: string, alert?: Alert) {
   return state === 'open' && alert?.kind === 'regression' ? 'Reopened' : stateLabel(state);
+}
+// A filter or bulk preview only has the stored state, without the alert that distinguishes a regression.
+export function issueStatusGroup(state: string) {
+  return state === 'open' ? 'New or reopened' : stateLabel(state);
 }
 export function attentionLabel(alert?: Alert) {
   if (!alert) return '';

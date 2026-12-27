@@ -1,6 +1,6 @@
 # Spool issue browsing
 
-The dedicated Issues view uses the existing approved layout and real retained groups. Search, filters, counts, facets and ordering now run over the full project corpus through the versioned, authorized investigation API. Each page contains 25 groups; cursor order is active attention, latest receipt or occurrence count, with deterministic receipt/ID ties. Browser-local unseen facts describe only the current page and do not acknowledge an issue.
+The [Issues view](docs/triage.md) searches and sorts all retained groups in the project, up to 25 per page. **Highest priority** orders issues from high to medium to low. Within each level, active regressions precede new alerts, then other groups. **Latest received** and **Most occurrences** are separate sorts. Latest receipt and issue ID break ties. Status and pending review counts cover all matches. Unseen counts cover active alerts on this page in this browser. Viewing an alert leaves its review and issue status unchanged.
 
 Search and export semantics, supported fields, bounds and permission rules are in [INVESTIGATION.md](docs/INVESTIGATION.md). All occurrence predicates in a query must match one occurrence. Counts shown on a matching group remain its whole retained occurrence count. JSON/CSV exports either include every matching group within the documented bound or refuse the query explicitly. The older array issue API remains available to existing clients with its original 100-row bound.
 

@@ -37,6 +37,8 @@ Public source: [just-every/run-spool](https://github.com/just-every/run-spool). 
 
 Run Spool on your computer without a Cloudflare account or mail provider, or deploy it to your own Cloudflare Worker and D1 database. The [first-release jobs and verification requirements](ACCEPTANCE.md) describe what to expect.
 
+Already have a busy queue? [Investigate an issue](docs/triage.md) to find pending reviews, compare a regression with a late report from an older release and save your place.
+
 ## Run it on your computer
 
 macOS, Linux or Windows with WSL2. git is required; rer brings Node and pnpm. This one-line install, also on the [Run page](https://run-spool.com/run), finds the newest stable release tag, prints it, checks out the release commit and starts Spool:
@@ -139,7 +141,7 @@ An approved Business agent brings eligible active Sentry members into the native
 
 ## Operating limits and privacy
 
-Spool is intended for bounded error evidence. Each project retains at most 10,000 occurrences and admits at most 120 new occurrences per minute, plus up to 20 first occurrences of errors it holds no other occurrence of, so a flood of one error does not hide a new one; recorded rejections can reduce the remaining admission budget. The issue list and its filters cover the latest 100 groups, and packets include the latest 10 occurrences. Maps are private uploads. The upload service and current checkout CLI accept flat or indexed V3 maps up to 4 MiB each. The prepared-map picker on **Releases** accepts flat V3 maps up to 4 MiB, and the published npm SDK 0.1.0 CLI only flat V3 maps up to 256 KiB. There is no lifetime map count; all paths respect the optional project artifact-storage byte cap. The larger/indexed CLI support is in the unpublished 0.2.0 source, not npm 0.1.0. Spool never fetches source URLs. Ingest requests are limited to 32 KiB, 30 frames and 20 breadcrumbs.
+Spool is intended for bounded error evidence. Each project retains at most 10,000 occurrences and admits at most 120 new occurrences per minute, plus up to 20 first occurrences of errors it holds no other occurrence of, so a flood of one error does not hide a new one; recorded rejections can reduce the remaining admission budget. The Issues screen searches all retained groups in the project, 25 per page. The separate `/api/projects/:project/issues` list returns up to 100 groups. Packets include up to 10 recent occurrences within their byte limit. Maps are private uploads. The upload service and current checkout CLI accept flat or indexed V3 maps up to 4 MiB each. The prepared-map picker on **Releases** accepts flat V3 maps up to 4 MiB, and the published npm SDK 0.1.0 CLI only flat V3 maps up to 256 KiB. There is no lifetime map count; all paths respect the optional project artifact-storage byte cap. The larger/indexed CLI support is in the unpublished 0.2.0 source, not npm 0.1.0. Spool never fetches source URLs. Ingest requests are limited to 32 KiB, 30 frames and 20 breadcrumbs.
 
 The SDK and server scrub common emails, tokens and passwords, but free text can contain personal data those patterns do not recognize. Inspect event and packet previews. There is no durable offline queue, automatic retry or guaranteed unload flush; errors lost before reaching Spool are unknown. Firefox and Safari stack parsing is implemented but has not been tested in those browsers. See [supported languages](docs/SUPPORTED-LANGUAGES.md) for exact Python and Go support and symbolication limits.
 
