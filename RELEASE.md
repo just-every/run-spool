@@ -1,42 +1,55 @@
-# Spool 0.7.88
+# Spool 0.7.89
 
-An invitation email that has left is not sent a second time because Spool could not save the member. And Spool now says what it knows when a mail service, Slack, a webhook or Oncall gave no answer.
+Agents can now tell a repair somebody reported from a result Spool measured. And the Issues screen shows every regression that still needs a review, apart from what this browser has not opened yet.
 
-**Invitations**
+**Repairs**
 
-- **One invitation, one email.** If saving the member fails after the email left, invite the same address again with the role and projects you want. Spool saves the member and sends no second email while the first link works. If that link has expired, was withdrawn, or came from somebody who may no longer invite, a new email goes out.
-- **A refused email says so.** The member is saved, and the owner gets the link to send. It works once. This also holds for people brought in from Sentry.
-- **No answer is not called sent.** If your mail service did not confirm the email, Spool says it may have arrived, and what to do if it did not.
+- **Who said it.** A repair, and each check, approval, merge, deployment and test of the flow on it, now says whether a person or an agent reported it. Before, a packet named the owner for every repair, also when an agent had recorded it. Older entries that no longer show their reporter read "unknown".
+- **A claim stays a claim.** A passed check or an approval that somebody entered does not prove the repair. Only the observation is measured by Spool.
+- **The evidence is the original, or a gap.** A new repair remembers the exact occurrences it was based on. If one is deleted and the same event ID arrives again, the new event no longer counts as the old evidence. Repairs recorded before 0.7.89 saved only the event ID. Where that ID is present they read "unverified", because Spool cannot tell.
 
-**Tests of a destination**
+**Issues**
 
-- **A test without an answer reads "uncertain", not "failing".** Spool says that it may have arrived and where to look before you test again. This holds for email, Slack, webhooks and Oncall. Only a passing test can turn on a rule, as before.
-- **A refused test says that nothing was sent.**
-- **"Try again" no longer hides the reason.** If a test or an invitation may have gone out but could not be saved, the screen says that instead of "Spool is unavailable. Try again."
+- **Pending review** counts all matching issues on every page. **Unseen here** counts only this page in this browser. Each row shows both, so an issue can be reviewed but not opened here, or opened here but still pending.
+- **A late report from an older release does not hide the regression.** The issue keeps the release it came back in. The last event release is shown next to it.
+- **A failed search no longer looks like an empty queue,** and trying again reads again. A saved view no longer looks selected after you change its filters.
+- The guide [Investigating an issue](https://github.com/just-every/run-spool/blob/v0.7.89/docs/triage.md) explains order, counts, reviews and reopening rules.
 
 **Agents**
 
-- `spool.alerts.test` can answer with the state `uncertain`. The test may have arrived: ask the people it goes to before you send another. The tools and their arguments are the same.
+- `spool.packets.read` and `spool.repairs.read`: `recordedBy` is `owner` or `agent`. `spool.repairs.read` no longer returns the name of the agent and its sponsor.
+- New: `checks[].reportedBy` and `facts.reportedBy`, with `person`, `agent` or `unknown`.
+- `snapshot.events[].state` can also be `legacy_unverified`. Treat it as a gap. The tools and their arguments are the same.
+- An answer of 503 does not prove that a check was not saved. Read the repair again by its saved ID before you send it again. If two equal checks are there, Spool cannot tell which request made which.
 
-**What stays as it was**
+**Not tried yet:** this version on a hosted copy or with real customers' data. A review says that the alert was reviewed, not who read which event.
 
-- The sign-in page and the pages that confirm an address or an ownership transfer answer the same whether your mail service confirmed the email or gave no answer. If the email arrives, its link works.
-- A webhook that answers with an error, such as HTTP 504, still reads "failing". The message shows the answer; the receiver may have taken the test.
+### Updating from 0.7.88
 
-**Not tried yet:** real mail, a real Slack or Oncall account, and this version on a hosted copy.
+**Read "Going back" first: after this update, 0.7.88 must not run on the same data again.**
 
-### Updating from 0.7.87
+Make a private backup and keep it. Preserve the Worker and bindings, and deploy 0.7.89 over the same stores. There is no migration, no new setting and no change to stored data. Agent policy, rules, reviews and saved views stay as they are.
 
-Make a backup and keep it, as before every update. Preserve the Worker and bindings, and deploy 0.7.88 over the same stores. There is no migration, no new setting and no change to your data. On a local copy of a 0.7.87 store no row was lost, and backups load in both directions.
+### Going back
 
-- **Your agent policy, approved rules and waiting requests stay valid.** You do not have to save or ask again.
-- **An invitation that 0.7.87 mailed but could not save** is recovered the same way: invite the address again.
+**Do not put 0.7.88 or an earlier version back on data that 0.7.89 has used.** It cannot read the new repairs: the repair list and the packet answer 503. A check sent to such a repair can be saved although the answer is 503. It also names the owner for an agent's repair and accepts a returned event ID as the original evidence.
 
-### Returning to 0.7.87
+**Do not go back with an older backup or a database rewind either.** That brings back events and people who were deleted since, and loses later work.
 
-Restore the 0.7.87 Worker and bindings over the same stores. We checked the update, the way back and the update again on a local store: no row was lost, approved rules kept sending, and the agent policy was accepted at each step. A test that reads "uncertain" keeps that word and can be sent again.
+To withdraw the new Issues screens, use the build made for it: commit `8a73260bbb97d100ed63b1766231010daf516609` in this repository. It reads and writes the same repair records.
 
-After the return, inviting an address again whose member could not be saved mails a second time.
+1. Stop writes: people, agents and incoming events. Note the IDs and revisions of repairs that are in progress.
+2. Stop Spool. Keep the database and everything beside it as they are.
+3. Check out that commit, install and build it, and start it on the same data. A hosted copy keeps the same Worker, bindings and stores. This build still calls itself 0.7.88, so go by the commit, not by the number.
+4. Open the same repairs and compare the IDs, revisions, checks and facts. Then allow writes again.
+
+Return to 0.7.89 with the same steps. On a local copy we went there and back with new events, repairs, checks, a review and an erased person in between. Nothing was lost, and nothing deleted came back.
+
+That commit is as far back as you can go. It keeps the new repair records. If you need those withdrawn too, ask the publisher and stay on one of these two builds until then.
+
+**If 0.7.88 already ran on this data:** stop writes and stop it. Keep the same data and open it with 0.7.89. Find each repair by its saved ID and compare its revision, checks and facts before you send anything again. Leave two equal checks as uncertain. Do not merge data from two copies.
+
+**If you must recover in another place:** restore the newest backup you may keep, made after the last deletion, into an empty 0.7.89. If a backup is refused because of a later deletion, stop there. Restored repairs are history: they do not prove that anything works today. More in [Operations](https://github.com/just-every/run-spool/blob/v0.7.89/OPERATIONS.md#returning-to-0788-with-repair-history).
 
 ### Known limits
 
@@ -58,4 +71,4 @@ After the return, inviting an address again whose member could not be saved mail
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-26 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-27 (UTC).
