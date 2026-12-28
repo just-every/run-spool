@@ -44,7 +44,15 @@ The existing `POST /api/projects/:project/releases` accepts an optional `manifes
 
 The commit is a full lowercase 40- or 64-digit SHA. Repository URLs must be canonical HTTPS without userinfo, query or fragment; they are never fetched. Deployment time is a canonical ISO UTC timestamp. A `(project,release,environment)` binding is immutable: identical retries are idempotent and changed identity conflicts. A manifest may be added to an already registered release; another environment can have a separate binding. Register a distinct release identity for a second deployment of the same code to the same environment if its deployed-at time differs.
 
-Packets and the Issue view show the first and last retained occurrence's exact release and environment and its matching manifest, ordered by receipt time then event ID. Unknown manifests are explicitly unknown. Registering manifests out of order cannot replace this event ordering, and a rollback's later event points to the older release's binding. Manifests are owner/deploy-key records, not independent provider deployment proof. Existing release registration sequence continues to control admission/build identity, regression and repair observation; this change does not silently redefine those contracts.
+Packets and the Issue view show the first and last retained occurrence's exact release and environment and its matching manifest, ordered by receipt time then event ID. Unknown manifests are explicitly unknown. Registering manifests out of order cannot replace this event ordering, and a rollback's later event points to the older release's binding. Manifests are owner/deploy-key records, not independent provider deployment proof. Native v1 events use registration order for regression and repair observation. Sentry events follow the [project release rule](SENTRY-RELEASES.md).
+
+## Did the repair hold?
+
+**Repairs** checks occurrences received since the repair release was registered. A repeat in that release or a later one counts as a recurrence. Older releases appear separately. Missing release information or uncertain ordering makes the result inconclusive unless another occurrence proves a recurrence.
+
+Editing the project rule affects later intake. When the previous order is unknown, Spool can still confirm a recurrence if the original regression alert identifies the exact occurrence and the resolution in effect then named the repair release as its boundary. A plain resolution can reopen on any event. A regression against a different boundary cannot establish that the repair failed.
+
+Check the original regression alert for the reopening build. Use **Releases** to see how many sessions still report older versions. A quiet repair window says nothing about users who have yet to try the changed flow.
 
 ## Custody and boundaries
 

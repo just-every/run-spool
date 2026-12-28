@@ -3059,7 +3059,7 @@
       "executable": false
     },
     "docs/OPERATOR-CORRECTIONS.md": {
-      "sha256": "9eb7d6636fada9cf881fe55191916cc5728d2d975b1418ad81ac5c21ecfdb6ae",
+      "sha256": "d4675443661952242228f50e4d1216d4fd850d578196a0a82c5eaaef1d6ec0fe",
       "executable": false
     },
     "docs/OTLP-INTAKE.md": {
@@ -7371,7 +7371,7 @@
       "executable": false
     },
     "src/domain/repairs/evidence.ts": {
-      "sha256": "7800e107825adb6e0378b4917900648a7fd6c14bf664eb51ba894aaa3572b928",
+      "sha256": "e7e618d70b8e6185b212923cebc13e73fa32d1b1bb7f77a5b1b7e65f4817e268",
       "executable": false
     },
     "src/domain/repairs/input.ts": {
@@ -7379,7 +7379,7 @@
       "executable": false
     },
     "src/domain/repairs/observation.ts": {
-      "sha256": "c38ca22f38792fe956813183033b9ffe81cb952df51dd2969956f3b370a5fbbe",
+      "sha256": "3c17284ce115e9f87ba4a3257125c8b81fb3bd5513a9d280c921cda5866dc0f0",
       "executable": false
     },
     "src/domain/repairs/projection.ts": {
@@ -13264,6 +13264,10 @@
     },
     "tests/repair-recovery/recording.mjs": {
       "sha256": "14ab9adbc670c04ce4aca5fe29140ca4525d748cd24dad26629a5b3b3df4916c",
+      "executable": false
+    },
+    "tests/repair-recovery/release-recurrence.mjs": {
+      "sha256": "1140e53ec694e76dbf176bbda623fdb02bad4338a69c02931ced49b44229e904",
       "executable": false
     },
     "tests/repair-recovery/rollback-cli.mjs": {

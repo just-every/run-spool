@@ -1,3 +1,4 @@
+import { releaseComparisonSql } from '../releases/order';
 import { correctionMembership, originalMembership } from '../operators/provenance';
 
 export const LOSS_REASONS = ['unauthorized', 'invalid', 'oversized', 'rejected', 'rate_limited','key_rate_limited', 'budget', 'storage_failure', 'unregistered_release_or_build', 'missing_release_register_required'];
@@ -21,6 +22,8 @@ export type RepairEvidenceRow = {
  recurrence_events: string;
  older_count: number;
  older_events: string;
+ missing_release_count: number;
+ uncertain_order_count: number;
  release_events: number;
  map_stored: number;
  loss: string;
@@ -28,22 +31,61 @@ export type RepairEvidenceRow = {
  grouping_changed: number;
 };
 
-function eventEvidence(name: 'recurrence' | 'older', sequence: '>=' | '<') {
- // Keep admission and repair-lifetime membership, even after corrections move an occurrence.
- const matching = `FROM events e WHERE e.project=r.project
-  AND (e.issue=r.issue OR ${originalMembership('e', 'r.issue')} OR ${correctionMembership('e', 'r.issue', 'r.created')})
-  AND e.historical=0 AND e.received>=l.created AND e.release_seq${sequence}l.seq`;
+function eventEvidence(name: 'recurrence' | 'older') {
+ const matching = `FROM observed e WHERE e.repair=r.id AND e.kind='${name}'`;
  return `(SELECT COUNT(*) ${matching}) AS ${name}_count,
   (SELECT json_group_array(json_object('id',id,'release',release,'sequence',release_seq,'received',received))
    FROM (SELECT e.id,e.release,e.release_seq,e.received ${matching} ORDER BY e.received,e.id LIMIT ${EVIDENCE_LIMIT})) AS ${name}_events`;
 }
 
+// A regression proves order only for the release boundary it crossed. Match
+// the exact occurrence to the last resolution before its alert, rejecting ties.
+// Later triage can replace issue_resolutions, but the activity is historical.
+const crossedRepairBoundary = `EXISTS(
+ SELECT 1 FROM alerts a JOIN issue_activity z ON z.project=a.project AND z.issue=a.issue
+ WHERE a.project=r.project AND a.issue=r.issue AND a.kind='regression'
+  AND json_extract(a.payload,'$.trigger.event')=e.id
+  AND json_extract(a.payload,'$.trigger.occurrence')=e.occurrence
+  AND z.kind='resolution' AND z.created<a.created
+  AND json_extract(z.detail,'$.mode') IN ('current','named','next')
+  AND json_extract(z.detail,'$.release')=l.name
+  AND NOT EXISTS(SELECT 1 FROM issue_activity other
+   WHERE other.project=z.project AND other.issue=z.issue AND other.kind='resolution'
+    AND other.created BETWEEN z.created AND a.created AND other.id<>z.id))`;
+
 function evidence(db: D1Database, selection: string, ...bindings: (string | number | null)[]) {
  const minute = 'CAST(l.created/60000.0 AS INTEGER)*60000';
- return db.prepare(`WITH selected(${columns}) AS (${selection})
+ // Policy edits apply to future captures. The audit dates the first change
+ // away from the default but stores only digests of subsequent rules.
+ const firstSeen = `(${releaseComparisonSql('captured', 'l', "'first_seen'")})`;
+ const semver = `(${releaseComparisonSql('captured', 'l', "'semver'")})`;
+ const registered = '(e.release_seq>l.seq)';
+ const order = "COALESCE(json_extract(p.policy,'$.order'),'sentry')";
+ // Classify each retained occurrence once, including membership before corrections.
+ return db.prepare(`WITH selected(${columns}) AS (${selection}), observed AS MATERIALIZED (
+   SELECT r.id repair,e.id,e.release,e.release_seq,e.received,
+    CASE WHEN e.release='' THEN 'missing'
+     WHEN e.release_seq=l.seq THEN 'recurrence'
+     WHEN json_extract(e.payload,'$.sentry') IS NULL THEN CASE WHEN ${registered} THEN 'recurrence' ELSE 'older' END
+     WHEN p.updated>e.received AND (p.revision=1 OR EXISTS(
+      SELECT 1 FROM audit first WHERE first.project=r.project AND first.kind='release_policy_changed'
+       AND json_extract(first.detail,'$.revision')=1 AND first.created>e.received))
+      THEN CASE WHEN ${firstSeen} THEN 'recurrence' ELSE 'older' END
+     WHEN p.updated>=e.received AND (${registered}<>${firstSeen} OR ${registered}<>${semver})
+      THEN CASE WHEN ${crossedRepairBoundary} THEN 'recurrence' ELSE 'uncertain' END
+     WHEN ${releaseComparisonSql('captured', 'l', order)} THEN 'recurrence'
+     ELSE 'older' END kind
+   FROM selected r JOIN releases l ON l.project=r.project AND l.name=r.deployed_release
+   JOIN events e ON e.project=r.project AND e.historical=0 AND e.received>=l.created
+   LEFT JOIN releases captured ON captured.project=e.project AND captured.name=e.release
+   LEFT JOIN release_policies p ON p.project=r.project
+   WHERE e.issue=r.issue OR ${originalMembership('e', 'r.issue')} OR ${correctionMembership('e', 'r.issue', 'r.created')}
+  )
   SELECT r.id,l.name,l.seq,l.build,l.created AS registered,
-   ${eventEvidence('recurrence', '>=')},
-   ${eventEvidence('older', '<')},
+   ${eventEvidence('recurrence')},
+   ${eventEvidence('older')},
+   (SELECT COUNT(*) FROM observed WHERE repair=r.id AND kind='missing') AS missing_release_count,
+   (SELECT COUNT(*) FROM observed WHERE repair=r.id AND kind='uncertain') AS uncertain_order_count,
    (SELECT COUNT(*) FROM events WHERE project=r.project AND release=l.name AND historical=0) AS release_events,
    EXISTS(SELECT 1 FROM artifacts WHERE project=r.project AND release=l.name AND build=l.build) AS map_stored,
    (SELECT json_group_array(json_object('reason',reason,'count',count)) FROM (
