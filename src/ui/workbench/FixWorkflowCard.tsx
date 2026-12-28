@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Exposure } from './Exposure';
 import { FixDecision } from './FixDecision';
 import { hrefFor } from './location';
 import { Details } from './Details';
@@ -9,8 +10,6 @@ const statusLabel: Record<string, string> = {
   delegated: 'Standing draft permission available to the preparing agent', historical: 'Restored history; no active grant', proposed: 'Proposed, waiting for your approval', approved_awaiting_connection: 'Approved, awaiting connection', approved: 'Approved', grant_expired: 'Grant expired',
   pull_request_open: 'Draft pull request open', merged: 'Merged', deployed: 'Deployed',
 };
-const verdictLabel: Record<string, string> = { reached: 'Reached the affected users', recurred: 'Recurred after the deploy', inconclusive: 'Inconclusive' };
-const percent = (value: number | null) => value === null ? 'unknown' : `${(value * 100).toFixed(1)}%`;
 type Props = { project: string; workflow: any; busy: boolean; write: (work: () => Promise<unknown>) => Promise<void>; request: Request };
 
 export function FixWorkflowCard({ project, workflow, busy, write, request }: Props) {
@@ -72,21 +71,4 @@ export function FixWorkflowCard({ project, workflow, busy, write, request }: Pro
       {workflow.receipts.length ? <ol className="receipts">{workflow.receipts.map((receipt: any) => <li key={receipt.id}><strong>{receipt.step}</strong> {receipt.method} <code>{receipt.target}</code>: {receipt.outcome}{receipt.status ? ` (HTTP ${receipt.status})` : ''}, {date(receipt.at)}<pre>{JSON.stringify(receipt.detail)}</pre></li>)}</ol> : <p>No external effect yet.</p>}
     </Details>
   </article>;
-}
-
-function Exposure({ proof }: { proof: any }) {
-  const d = proof.denominators;
-  return <div className={`callout verdict exposure ${proof.verdict}`}>
-    <strong>After the deploy: {verdictLabel[proof.verdict]}</strong>
-    <ul>{proof.reasons.map((reason: any) => <li key={reason.code}>{reason.reason}</li>)}</ul>
-    <dl className="execution-facts">
-      <div><dt>Affected users (cohort)</dt><dd>{d.cohort.affectedUsers} before the deploy; {d.cohort.reachedOnFixedRelease} reached the fixed flow; {d.cohort.unattributedEvents} events without a client</dd></div>
-      <div><dt>Rollout</dt><dd>{d.rollout.onFixedRelease} of {d.rollout.usersSinceDeploy} active users on the fixed release ({percent(d.rollout.share)})</dd></div>
-      <div><dt>Traffic</dt><dd>{d.traffic.sessionReportsOnFixedRelease} session reports on the fixed release</dd></div>
-      <div><dt>Instrumentation ({d.instrumentation.flow})</dt><dd>{d.instrumentation.withCapture} exposed with capture, {d.instrumentation.withoutCapture} without; before the fix {d.instrumentation.baselineFailed} of {d.instrumentation.baselineExposed} failed ({percent(d.instrumentation.baselineRate)})</dd></div>
-      <div><dt>Capture gap</dt><dd>{d.captureGap.loss.length ? d.captureGap.loss.map((row: any) => `${row.reason} ${row.count}`).join(', ') : 'No server-side loss'}; {d.captureGap.usersWithoutCapture} exposed users without capture</dd></div>
-      <div><dt>If the fix changed nothing</dt><dd>{d.expectedFailuresIfUnfixed === null ? 'No baseline' : `at a rate of at least ${percent(d.instrumentation.baselineRateLowerBound)} (95% lower bound), about ${d.expectedFailuresIfUnfixed.toFixed(1)} failures expected; chance of none ${percent(d.chanceOfNoFailureIfUnfixed)}`}</dd></div>
-    </dl>
-    <p>{proof.limits}</p>
-  </div>;
 }

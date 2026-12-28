@@ -4,7 +4,8 @@ import { authorityGuard } from '../owner-authority';
 import { delegationOffer, repositoryProof } from './delegation';
 import type { NativeAuthority } from '../agent-door/native-authority';
 import { hash, scrub } from '../privacy';
-import { exposureProof, type Deployment } from '../exposure/proof';
+import type { Deployment } from '../exposure/evidence';
+import { exposureProof } from '../exposure/proof';
 import { reproducerView } from '../reproducers/view';
 import { connection, publicConnection } from './connection';
 import { reproducerFile } from './grant';
@@ -85,7 +86,7 @@ export async function workflowView(db: D1Database, env: any, row: any, viewer:Na
   },
   ci: checks ? { at: checks.at, head: checks.target.split('/commits/')[1]?.split('/')[0] ?? null, ...checks.detail } : null,
   receipts: rows.map(r => ({ id: r.id, step: r.step, method: r.method, target: r.target, outcome: r.outcome, status: r.status, detail: r.detail, at: r.at })),
-  exposure: deployed ? await exposureProof(db, row.project, row.issue, row.flow, deployed) : null,
+  exposure: deployed ? await exposureProof(db, row.project, row.issue, row.flow, deployed, row.proposed, now) : null,
  };
 }
 

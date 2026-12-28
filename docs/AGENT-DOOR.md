@@ -592,6 +592,15 @@ carries that text, so never put the value itself in it. See
    workflow `id` for a fresh decision. The first page includes active work,
    `capacity` and up to ten historical workflows. Pass `next` as `cursor` for
    older history. Read `activity`, `nextAction`, `states` and `receipts`.
+   After deployment, read [exposure](REPRODUCE-AND-FIX.md#3-who-tried-the-fix-and-what-did-they-report-last)
+   separately from `spool.repairs.read`. A `reached` verdict meets the exposure
+   criterion only. In `exposure.denominators`, `rollout.share` counts anyone who
+   ever reported the fixed release or later in the window. Compare
+   `cohort.reachedOnFixedRelease` (affected clients who reported the flow with
+   capture) with `cohort.affectedUsers`. Read `latestSessions.all`, `.affected`
+   and `.affectedWithCapture` for each group's last session receipts, including
+   ties and missing reports. Report `currentUse` as unknown. The operator
+   decides whether the evidence supports closure.
 3. With both scopes, the preparing Business agent can discover a usable
    `proofReference` and `permission.kind` on the workflow. For `exact`, a
    person approved the saved grant on the issue card, subject to its expiry.

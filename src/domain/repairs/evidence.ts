@@ -53,17 +53,27 @@ const crossedRepairBoundary = `EXISTS(
    WHERE other.project=z.project AND other.issue=z.issue AND other.kind='resolution'
     AND other.created BETWEEN z.created AND a.created AND other.id<>z.id))`;
 
-function evidence(db: D1Database, selection: string, ...bindings: (string | number | null)[]) {
- const minute = 'CAST(l.created/60000.0 AS INTEGER)*60000';
+export const groupingChangedSql = `(EXISTS(SELECT 1 FROM grouping_corrections c,json_each(c.plan,'$.moves') m WHERE c.project=r.project AND c.state IN ('applied','undone')
+     AND r.issue IN (json_extract(m.value,'$.from'),json_extract(m.value,'$.to')))
+    OR EXISTS(SELECT 1 FROM audit WHERE project=r.project AND kind='grouping_rules_changed' AND created>=r.created))`;
+
+// Both reports classify the same release boundary at capture. Repairs observe
+// every environment from registration. Exposure also needs earlier occurrences
+// for its baseline, restricted to the environment in the deployment manifest.
+export function observedEventsSql(scope: 'repair' | 'exposure') {
+ const exposure = scope === 'exposure';
  // Policy edits apply to future captures. The audit dates the first change
  // away from the default but stores only digests of subsequent rules.
  const firstSeen = `(${releaseComparisonSql('captured', 'l', "'first_seen'")})`;
  const semver = `(${releaseComparisonSql('captured', 'l', "'semver'")})`;
  const registered = '(e.release_seq>l.seq)';
  const order = "COALESCE(json_extract(p.policy,'$.order'),'sentry')";
+ // Match the TEXT affinity of exposures.client so SQLite can look up the
+ // complete (client, release, build) key even when one build has many clients.
+ const client = "CAST(json_extract(e.payload,'$.client') AS TEXT)";
  // Classify each retained occurrence once, including membership before corrections.
- return db.prepare(`WITH selected(${columns}) AS (${selection}), observed AS MATERIALIZED (
-   SELECT r.id repair,e.id,e.release,e.release_seq,e.received,
+ return `SELECT e.id,e.release,e.release_seq,e.received,
+    ${exposure ? `e.occurrence,e.build,${client} client,e.received>=r.deployed_at since_deploy` : 'r.id repair'},
     CASE WHEN e.release='' THEN 'missing'
      WHEN e.release_seq=l.seq THEN 'recurrence'
      WHEN json_extract(e.payload,'$.sentry') IS NULL THEN CASE WHEN ${registered} THEN 'recurrence' ELSE 'older' END
@@ -76,11 +86,15 @@ function evidence(db: D1Database, selection: string, ...bindings: (string | numb
      WHEN ${releaseComparisonSql('captured', 'l', order)} THEN 'recurrence'
      ELSE 'older' END kind
    FROM selected r JOIN releases l ON l.project=r.project AND l.name=r.deployed_release
-   JOIN events e ON e.project=r.project AND e.historical=0 AND e.received>=l.created
+   JOIN events e ON e.project=r.project AND e.historical=0 AND ${exposure ? 'e.environment=r.environment AND e.received<=r.observed' : 'e.received>=l.created'}
    LEFT JOIN releases captured ON captured.project=e.project AND captured.name=e.release
    LEFT JOIN release_policies p ON p.project=r.project
-   WHERE e.issue=r.issue OR ${originalMembership('e', 'r.issue')} OR ${correctionMembership('e', 'r.issue', 'r.created')}
-  )
+   WHERE e.issue=r.issue OR ${originalMembership('e', 'r.issue')} OR ${correctionMembership('e', 'r.issue', 'r.created')}`;
+}
+
+function evidence(db: D1Database, selection: string, ...bindings: (string | number | null)[]) {
+ const minute = 'CAST(l.created/60000.0 AS INTEGER)*60000';
+ return db.prepare(`WITH selected(${columns}) AS (${selection}), observed AS MATERIALIZED (${observedEventsSql('repair')})
   SELECT r.id,l.name,l.seq,l.build,l.created AS registered,
    ${eventEvidence('recurrence')},
    ${eventEvidence('older')},
@@ -94,9 +108,7 @@ function evidence(db: D1Database, selection: string, ...bindings: (string | numb
      AND (reason IN (${LOSS_REASONS.map(() => '?').join(',')}) OR reason GLOB 'client_discarded:error:*')
     GROUP BY reason ORDER BY reason)) AS loss,
    EXISTS(SELECT 1 FROM audit WHERE project=r.project AND kind='retention_gap' AND json_extract(detail,'$.cutoff')>l.created) AS retention_gap,
-   (EXISTS(SELECT 1 FROM grouping_corrections c,json_each(c.plan,'$.moves') m WHERE c.project=r.project AND c.state IN ('applied','undone')
-     AND r.issue IN (json_extract(m.value,'$.from'),json_extract(m.value,'$.to')))
-    OR EXISTS(SELECT 1 FROM audit WHERE project=r.project AND kind='grouping_rules_changed' AND created>=r.created)) AS grouping_changed
+   ${groupingChangedSql} AS grouping_changed
   FROM selected r JOIN releases l ON l.project=r.project AND l.name=r.deployed_release`).bind(...bindings, ...LOSS_REASONS);
 }
 

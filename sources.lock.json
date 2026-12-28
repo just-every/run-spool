@@ -2907,7 +2907,7 @@
       "executable": false
     },
     "docs/AGENT-DOOR.md": {
-      "sha256": "86d6d2a66def92752ca5dbbaf3761b5b8567b0690eadf405187e450c545cbdb9",
+      "sha256": "d781f672aa6b59616d4c0eb0ae043d3d81949f9df584d8611038af2b5945542c",
       "executable": false
     },
     "docs/agents.md": {
@@ -3091,7 +3091,7 @@
       "executable": false
     },
     "docs/REPRODUCE-AND-FIX.md": {
-      "sha256": "23f9dd92e5d3776b4288c83882ae5bf68b9aa890c7bbdde9b44853867f9c1211",
+      "sha256": "cb891a078b082bb23343eef0abaaad077abe627697cbc0d13ee85abdfee4d1e8",
       "executable": false
     },
     "docs/retained-verification/ai005/agent-handoff-1440.png": {
@@ -6702,12 +6702,16 @@
       "sha256": "9e662cfdb78da365a8b61e83ea355574f378f939d39df77c7c8a6ce3ed646ed8",
       "executable": false
     },
+    "src/domain/exposure/evidence.ts": {
+      "sha256": "c45cefcdbd4da05bde40552c9f0adde38fcbab7c77545c9f9cd30941581c3ec7",
+      "executable": false
+    },
     "src/domain/exposure/intake.ts": {
       "sha256": "df65b8c2ddaaa4e0c77bdafb3154f174b277e199d6f94e8644845854cf0f9d09",
       "executable": false
     },
     "src/domain/exposure/proof.ts": {
-      "sha256": "aba960c1fd22cb7b7a839360c439549461a742c2288f3aa2662dcb4705bbb15f",
+      "sha256": "e4c945afd310e44f2b876b7974cce635ddc45b5fc9ee32562a244416200a46b7",
       "executable": false
     },
     "src/domain/exposure/report.ts": {
@@ -6843,7 +6847,7 @@
       "executable": false
     },
     "src/domain/fixes/workflow.ts": {
-      "sha256": "ed29afc71ef0c7b04742b776a78f52eda374efc42a49960efa7bcacecdf1e28b",
+      "sha256": "69ae6ebcaef639a5c6acb85ccbacaed7a8fdffe8f592e3fed68620d765447348",
       "executable": false
     },
     "src/domain/follow-up/actions.ts": {
@@ -7371,7 +7375,7 @@
       "executable": false
     },
     "src/domain/repairs/evidence.ts": {
-      "sha256": "e7e618d70b8e6185b212923cebc13e73fa32d1b1bb7f77a5b1b7e65f4817e268",
+      "sha256": "329a3f853fcddbcf3480e19627e8dac5980c1baf5cf4116ea181763bffc3e2ac",
       "executable": false
     },
     "src/domain/repairs/input.ts": {
@@ -11907,7 +11911,7 @@
       "executable": false
     },
     "src/ui/workbench/ExecutionPanel.css": {
-      "sha256": "ebe26e213d57ad9d41a71fc1576ec0c65b290eaaeb29697177e9658147f40041",
+      "sha256": "5c6e7de7845578f16196d746ba905445bb9755a736496ca5799d481031e762bb",
       "executable": false
     },
     "src/ui/workbench/ExecutionPanel.tsx": {
@@ -11916,6 +11920,10 @@
     },
     "src/ui/workbench/exportArchive.ts": {
       "sha256": "52219787bd9cf751fccf28cd0da4f637bba3ef649230fd6a503932246be38eda",
+      "executable": false
+    },
+    "src/ui/workbench/Exposure.tsx": {
+      "sha256": "69ad509d2e27b518ea1cb04b07a1fe6fa51bffd566849b680f1e5f8f82badc2c",
       "executable": false
     },
     "src/ui/workbench/feedback.css": {
@@ -11931,7 +11939,7 @@
       "executable": false
     },
     "src/ui/workbench/FixWorkflowCard.tsx": {
-      "sha256": "94a3b4a4fa097ef3ae03e4fdc0455e62c3bd7de1990d2b65d1f833a53fd01399",
+      "sha256": "03559582c3a6c1d2f5db563283873bc445cd28bc6bc76c6b7a93931d93575892",
       "executable": false
     },
     "src/ui/workbench/GeneralSettings.tsx": {
@@ -12846,8 +12854,12 @@
       "sha256": "c4a816c43d6d3607c451b2a3a21d18e03d71c46e4b7715866554ff5e27b460a0",
       "executable": false
     },
+    "tests/execution/exposure-window.mjs": {
+      "sha256": "f4e91926ece1f7c2d6b6f7d349316b0d08f52147c81241d3abaefc9eb1628a39",
+      "executable": false
+    },
     "tests/execution/exposure.mjs": {
-      "sha256": "0ad351bae99cff04d0d0caa8e728802b537609e8e5281a22b7292c54ece71d44",
+      "sha256": "548d48ac4b3e74b680199bd50944d25f7aaf14dd9dbeed6477920644e077b87e",
       "executable": false
     },
     "tests/execution/fix.mjs": {
@@ -12875,7 +12887,7 @@
       "executable": false
     },
     "tests/execution/ui.mjs": {
-      "sha256": "0e9fb2104a6a19fecbab723624260e060fd7ba67725ddcda25d190d43534133a",
+      "sha256": "69d5e4798680e0923615494954e334add2339d59312033b5b8bcebcf162a516c",
       "executable": false
     },
     "tests/feedback-flow.mjs": {

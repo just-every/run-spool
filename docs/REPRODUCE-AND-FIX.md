@@ -1,6 +1,6 @@
 # Reproduce, fix and measure
 
-The issue page's **Reproduce and fix** section takes one captured failure through three steps: run it again in isolation, carry a fix through a reviewable branch under a grant you approve, and measure after the deploy whether the fix reached the users who hit it. Each step reports what it could not establish.
+The issue page's **Reproduce and fix** section takes one captured failure through three steps: run it again in isolation, carry a fix through a reviewable branch under a grant you approve, and compare earlier failures with the flow and session reports received after deployment. Each step reports what it could not establish.
 
 ## 1. Reproduce in the sandbox
 
@@ -110,7 +110,7 @@ A recorded merge frees the slot once work settles. Refreshing checks on a
 completed workflow temporarily needs a slot. **Show older workflows** reads
 retained history. Restored history has no authority and takes no slots.
 
-## 3. Did the fix reach the affected users?
+## 3. Who tried the fix, and what did they report last?
 
 Exposure needs two SDK signals, both in `@just-every/spool` 0.2.0 or later. As of 2026-10-15, SDK 0.2.0 is owner-held and unpublished on npm; `npm install @just-every/spool` installs 0.1.0, which cannot send these signals. The app release does not publish the SDK. The example below requires a separately supplied 0.2.0 SDK artifact or a future authorized npm release; it is not available from the current npm install. See the [SDK release notes](../packages/sdk/CHANGELOG.md).
 
@@ -124,15 +124,21 @@ spool.exposure('checkout'); // when the page reaches the checkout flow
 
 Reports go to `POST /api/ingest/<project>/exposure` with the ingest key: `{"version":1,"release","build","environment","client","flows":[…],"capture":true}`. A refused report is counted (`exposure_invalid`, `exposure_unregistered`, `exposure_budget`) because lost exposure is a capture gap. A project keeps at most 20,000 exposure rows.
 
-Once the fix is deployed, Spool computes from stored events and reports, in the deployment's environment:
+**Read the exposure result and the latest sessions together.** A quiet flow can meet the statistical criterion with just 1 of 6 previously affected clients represented. If all 12 reporting clients tried the fix and later reported an older release, the historical share is still 12 of 12 (100%). The latest sessions show 0 of 12 on the fixed release or later. Reports can arrive out of order or stop. Neither measure establishes current use. Check continued use, coverage of affected clients and the separate repair history before deciding whether to close an incident.
 
-- **cohort**: users who hit the failure before the deploy, how many reached the fixed flow, and events without a client;
-- **rollout**: users active since the deploy and the share on the fixed release or later;
-- **traffic**: session reports on the fixed release;
-- **instrumentation**: users who reached the affected flow on the fixed release with and without capture installed, and the pre-fix failure rate among users who reached it before;
-- **capture gap**: server-side event and exposure loss since the deploy, and exposed users without capture.
+The window starts at the manifest deployment time and covers that environment through the read. Spool counts distinct random client IDs in retained reports. An ID need not represent one person. The [repair view](OPERATOR-CORRECTIONS.md#did-the-repair-hold) starts at release registration across all environments. Both use registered sequence for native errors and the project rule at capture for Sentry errors. Native session and flow reports use registered sequence. A later registration alone cannot prove what code is running.
 
-The verdict is **Recurred** when the failure arrives from the fixed release after the deploy. It is **Reached the affected users** only when previously affected users reached the flow with capture, there is a pre-fix rate, no loss since the deploy, and the chance that the old failure rate would produce no failure among the exposed users is below 5%. That rate is the lower end of the exact (Clopper-Pearson) 95% interval for the baseline, so a small baseline counts for little: one affected user who was the whole baseline supports a rate of only 2.5%. Otherwise it is **Inconclusive** with each missing denominator named, however quiet the feed. Users without a client identifier or flow reports, failures lost in the client before transport, and failures grouped differently after a rebuild are outside these denominators.
+- **Previously affected** counts identified clients whose errors arrived on older releases before deployment. Earlier errors without a client ID appear separately. Check how many affected clients reported the flow on the fixed release or later and how many consistently reported error capture.
+- **Ever reported fix or later** counts each client with any session on the fixed release or later since deployment. Compare previously affected clients with all reporting clients. A session need not include the affected flow.
+- **Latest session per client** compares each client's newest session receipts on either side of the release boundary. Receipts at the same latest time on both sides are tied. Clients with no retained session in the window have no report. Neither case establishes which release they used last.
+- **Traffic** counts confirmed session reports on the fixed release or later. Each aggregate keeps only its first and last receipt times. If it spans deployment, intermediate reports have unknown timing.
+- **Capture gaps** include project-wide event and exposure loss and clients without consistent capture. Lost errors before transport and failures grouped differently after a rebuild may be invisible.
+
+A late older flow report can change the baseline without adding any fixed-release clients. A failure in the baseline needs an error received before deployment from the same client, release and build as the older flow report. Each client counts once. Receipt times cannot establish when an attempt happened or which attempt failed.
+
+**Exposure criterion met** (`reached`) describes the retained sample. At least one affected client reported the flow with capture on the fixed release or later. No recurrence was observed in that window, the baseline supports a failure rate, and no known loss or other blocking gap invalidates the comparison. Assuming comparable, independent clients, the chance of no failures at the lower end of the exact 95% Clopper–Pearson interval for the baseline is below 5%. This probability describes the sample under an unchanged rate. It cannot tell you the probability that the repair worked.
+
+**Failure recurred** takes precedence when an error for this issue arrives on the fixed release or later in the window, even with other gaps. Otherwise insufficient evidence, including uncertain release order, grouping changes or retention gaps, can leave the comparison **inconclusive**.
 
 ## Archives and erasure
 

@@ -15,6 +15,10 @@
 .execution pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:var(--font-small);margin:4px 0}
 .execution .fix-status{font-size:var(--font-small);margin:0 0 8px}
 .execution .fix-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.execution .exposure{overflow-wrap:anywhere}
+.execution .exposure .data-table{margin-top:12px}
+.execution .exposure .data-table td:last-child{text-align:left}
+.execution .exposure .data-table td span{display:block;color:var(--spool-muted);margin-top:4px}
 .execution .verdict.recurred{border-left:3px solid #a13719}
 .execution a:focus-visible{outline:2px solid #a7471e;outline-offset:3px}
 

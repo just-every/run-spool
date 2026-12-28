@@ -98,7 +98,7 @@ export async function executionPanel(app,browser,directory,issue,reproducer){
    await context.addCookies([{name:app.cookie.slice(0,app.cookie.indexOf('=')),value:app.cookie.slice(app.cookie.indexOf('=')+1),url:app.origin}]);
    const page=await context.newPage();await page.goto(`${app.origin}/projects/shop/issues/${issue}`);
    const section=page.locator('section.execution');await section.getByRole('heading',{name:'Reproduce and fix'}).waitFor();
-   await section.getByText('After the deploy: Reached the affected users').waitFor();
+   await section.locator('.exposure.reached').getByRole('table').waitFor();
    const card=section.locator('article.reproducer').filter({hasText:'Exact input'}).filter({hasText:'lineCount(…)'}).first();
    const before=await card.locator('.run.reproduced').count();
    await card.getByRole('button',{name:'Queue sandbox run'}).click();
