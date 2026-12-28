@@ -10,6 +10,10 @@ Read the intake summary below **New issues**. Accepted errors can recur on exist
 
 Hand off the project, UTC endpoints, new and regressed issue counts, accepted count, refusal reasons and counts, last receipt and any gaps. In the JSON export, use `metadata.outcomes` and the single-project `metadata.intake`. Times are Unix milliseconds. `lastReceived` is the latest retained live error before the end. `lastRefusedMinute` is the start of the latest refusal minute in the counter window. Either can be null.
 
+**If interrupted, run each project again for the same closed UTC day.** Keep one row per project and day. Replace the partial row with the complete result, even if its counts fell. Adding the two reads counts the same receipts twice. Check the project list for missing rows. A rolling 24-hour view or the next day's first minute covers a different window.
+
+Check **Users and observed session health** separately. A stored session update can change an earlier day's crash count. A single aggregate can describe many sessions. Zero observed sessions leaves crash-free health unknown, and error receipts alone cannot establish alert delivery.
+
 Keep **unknown** for partial minutes, incomplete history, overlapping retention gaps or truncated results. If the report exceeds a limit, retry in smaller windows. An empty issue list, a capped page or a day without receipts cannot establish app health.
 
 ## Coverage and limits

@@ -21,9 +21,9 @@ export async function reportCoverage(db:D1Database,projects:string[],data:Report
  }
  return {bounds:{retainedInputRows:reportScopeLimit,complete:true,definition:'A report above the retained-input row budget is refused with report_scope_limit; no input rows are silently truncated. Choose fewer projects or a narrower window.'},
   sampling:'Every retained event in the requested receipt-time window is counted; no server query sampling. Upstream SDK sampling and losses before receipt are unknown. These are observed retained counts, not an estimate of all real failures.',
-  intake:projects.length===1?{
+  ...(projects.length===1?{intake:{
    lastReceived:data.lastReceived,lastRefusedMinute,historicalEvents:data.events.reduce((n,e)=>n+e.historical,0),
-  }:undefined,
+  }}:{}),
   retention,outcomes:data.outcomes.map(({project,reason,count})=>({project,reason,count})),dropped:{
    serverRefused:count(serverRefusal),
    clientDiscardedErrors:count(r=>r.startsWith('client_discarded:error:')),
