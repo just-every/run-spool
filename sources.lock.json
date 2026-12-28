@@ -11991,7 +11991,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueList.tsx": {
-      "sha256": "b50bcc0751c20d7f710ebe1fb747821e6e840509bf4a5d82948d9890c2e70f82",
+      "sha256": "598ecfada01dead6bd5b3bc9feec1cf5c5e7b66f4207643749379e8945a899c6",
       "executable": false
     },
     "src/ui/workbench/issuePanels.ts": {
@@ -12307,7 +12307,7 @@
       "executable": false
     },
     "src/ui/workbench/useProjectIssues.ts": {
-      "sha256": "d068182770c37e0bfd25860116dcf4051c1b732fe486c5f313f7a6cc9be41dcb",
+      "sha256": "5b9662899a70dcc6e0dd57a46d69ab098e4be6eb34e7cdd091bdf4cecd62f893",
       "executable": false
     },
     "src/ui/workbench/useSettingDoc.ts": {
@@ -13004,6 +13004,10 @@
     },
     "tests/investigation-flow.mjs": {
       "sha256": "1132e045ec9939f28abb54d03f6761e67e83b503fb55d8648b82ebb2ba796f31",
+      "executable": false
+    },
+    "tests/issue-queue.mjs": {
+      "sha256": "13e39508eca35039695bfaaae7d032568fbd9499d1346b78a1c57e96a41b4215",
       "executable": false
     },
     "tests/key-rate-limit-flow.mjs": {

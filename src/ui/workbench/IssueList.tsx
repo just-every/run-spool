@@ -1,7 +1,7 @@
 import { unavailableMessage } from './client';
 import { releaseLabel } from './releaseLabels';
 import { ReviewViews } from './ReviewViews';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BulkTriage, useBulkSelection } from './BulkTriage';
 import { useIssueSearch } from './useIssueSearch';
 import { pasteTitle, titleSuggestion, titleWords } from './titleSearch';
@@ -25,31 +25,53 @@ function environmentFilter(search: string) {
   return { environment, rest: rest.trim() };
 }
 
+// A copied link can be the entire handoff. Keep its filters in the same
+// project draft as typed edits, even if the first action is opening a row.
+function useIssueFilter(project: string, params: URLSearchParams, name: string, fallback: string) {
+  const initial = params.get(name);
+  const [draft, setDraft] = useDraft<string | null>(`${project}.issue-${name}`, null);
+  useEffect(() => {
+    if (draft === null && initial !== null) setDraft(initial);
+  }, [draft, initial]);
+  return [draft ?? initial ?? fallback, setDraft] as const;
+}
+
 export function IssueList({ project, rows, unseen, revision, onRefresh, onConnect, readOnly = false }: IssuePage & {
   project: string; revision: number; onRefresh: () => void; onConnect: () => void; readOnly?: boolean;
 }) {
   const initial = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
-  const [search, setSearch] = useDraft(`${project}.issue-search`, initial.get('q') ?? '');
-  const [state, setState] = useDraft(`${project}.issue-state`, initial.get('status') ?? 'all');
-  const [release, setRelease] = useDraft(`${project}.issue-release`, initial.get('release') ?? 'all'), [sort, setSort] = useDraft(`${project}.issue-sort`, initial.get('sort') ?? 'priority');
-  const [assignee,setAssignee]=useDraft(`${project}.issue-assignee`,initial.get('assignee')??'all');
+  const [search, setSearch] = useIssueFilter(project, initial, 'q', '');
+  const [state, setState] = useIssueFilter(project, initial, 'status', 'all');
+  const [release, setRelease] = useIssueFilter(project, initial, 'release', 'all');
+  const [sort, setSort] = useIssueFilter(project, initial, 'sort', 'priority');
+  const [assignee, setAssignee] = useIssueFilter(project, initial, 'assignee', 'all');
   const [cursors,setCursors]=useState<string[]>(['']),[copied,setCopied]=useState(false);
   const params=new URLSearchParams({q:search,status:state,release,sort,assignee,cursor:cursors.at(-1)!});
   const query=useIssueSearch(project,params.toString(),rows,revision),result=query.result;
-  const loading=query.loading,failed=!!query.failed;
+  // A state change can remove the last row past this cursor while earlier
+  // matches remain. Restart the same search before reporting an empty result.
+  const restart = cursors.length > 1 && !query.failed && result?.rows.length === 0;
+  const loading = query.loading || restart, failed = !!query.failed;
   const refusal=query.failed&&!query.failed.startsWith(unavailableMessage) && !query.failed.startsWith('You are offline')?query.failed:'';
   const visible:Issue[]=result?.rows??[],total=result?.total??0;
   const selection=useBulkSelection();
   const reset=()=>{setCursors(['']);selection.clear();setCopied(false)};
+  useEffect(() => { if (restart) reset(); }, [restart]);
+  const filtered = !!search || state !== 'all' || release !== 'all' || assignee !== 'all';
+  const scope = filtered ? 'matching your filters' : 'in this project';
+  const pageSize = total > visible.length ? ` (${visible.length} on this page)` : '';
   const count=(value:string)=>result?.facets.statuses.find((row:any)=>row.value===value)?.count??0;
   const {environment,rest}=environmentFilter(search);
   const suggestion=!loading&&(refusal||!failed&&!total)?titleSuggestion(search):null;
   const words=!loading&&!failed&&!total&&!suggestion?titleWords(search):null,offer=suggestion||words;
   const searchTitle=offer&&<>{suggestion?'Search for it as an issue title:':'Search all event text and imported titles for its words:'} <button className="text-button" onClick={()=>{setSearch(offer);reset()}}><code>{offer}</code></button></>;
-  if (!loading && !failed && !total && !search && state==='all' && release==='all' && assignee==='all') return <EmptyCapture onConnect={onConnect} />;
+  if (!loading && !failed && !total && !filtered) return <EmptyCapture onConnect={onConnect} />;
   return <section className="evidence issue-browser" aria-labelledby="issue-browser-heading" aria-busy={loading}>
     <h2 id="issue-browser-heading" className="visually-hidden">Issues</h2>
-    <p className="issue-count-line" role="status">{loading?'Loading issues…':failed?'Issue counts unavailable':`${total} ${total===1?'issue':'issues'}${search||state!=='all'||release!=='all'||assignee!=='all'?' matching your filters':''} · ${count('open')} New or reopened · ${count('acknowledged')} Open · ${count('resolved')} Resolved · ${count('suppressed')} Ignored`}</p>
+    <p className="issue-count-line" role="status">
+      {loading ? 'Loading issues…' : failed ? 'Issue counts unavailable' :
+        `${total} ${total === 1 ? 'issue' : 'issues'} ${scope}${pageSize} · ${count('open')} New or reopened · ${count('acknowledged')} Open · ${count('resolved')} Resolved · ${count('suppressed')} Ignored`}
+    </p>
     {!loading && !failed && <ReviewCounts rows={visible} unseen={unseen} pending={result.reviewPending} />}
     <div className="issue-search-bar"><label className="form-field">Search issues<input type="search" value={search} onChange={e=>{setSearch(e.target.value);reset()}} onPaste={e=>pasteTitle(e,search,query=>{setSearch(query);reset()})}/></label>
     <details className="issue-filter-panel"><summary>Filters</summary><div className="issue-filter-content">
@@ -77,7 +99,7 @@ export function IssueList({ project, rows, unseen, revision, onRefresh, onConnec
     {loading?<p role="status">Loading issues…</p>:failed?refusal?<p role="alert">{refusal} <button className="text-button" onClick={()=>{setSearch('');reset()}}>Clear search</button>{searchTitle&&<><br/>{searchTitle}</>}</p>:<p role="alert">Issue search is unavailable. <button className="text-button" onClick={onRefresh}>Retry search</button></p>:<>
       {/(^|\s)message:/.test(search)&&visible.some(row=>row.count>1)&&<p className="muted">An earlier event can match. Rows show each issue’s newest title. Paste the same title into All Events to find the event.</p>}
       {visible.length ? <IssueTable project={project} rows={visible} unseen={unseen} selection={selection} readOnly={readOnly} refreshing={query.refreshing}/>:<div className="issue-filter-empty"><p>No issues match these filters.</p>{searchTitle&&<p>{searchTitle}</p>}<button className="text-button" onClick={()=>{setSearch('');setState('all');setRelease('all');setAssignee('all');reset()}}>Clear filters</button></div>}
-      {(cursors.length>1||result?.next)&&<nav className="pagination" aria-label="Issue pages"><button className="text-button" disabled={cursors.length===1} onClick={()=>{selection.clear();setCursors(values=>values.slice(0,-1))}}>Previous</button><span>Page {cursors.length} · {total} issues</span><button className="text-button" disabled={!result?.next} onClick={()=>{selection.clear();setCursors(values=>[...values,result.next])}}>Next</button></nav>}
+      {(cursors.length>1||result?.next)&&<nav className="pagination" aria-label="Issue pages"><button className="text-button" disabled={cursors.length===1} onClick={()=>{selection.clear();setCursors(values=>values.slice(0,-1))}}>Previous</button><span>Page {cursors.length} · {total} {filtered ? 'matching issues' : 'issues'}</span><button className="text-button" disabled={!result?.next} onClick={()=>{selection.clear();setCursors(values=>[...values,result.next])}}>Next</button></nav>}
     </>}
   </section>;
 }
