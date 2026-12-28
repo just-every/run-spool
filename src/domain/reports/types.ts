@@ -1,6 +1,6 @@
 export interface ReportInput { from:number; to:number; timeZone:string; team?:string }
 export interface ReportBucket { from:number; to:number; label:string; events:number; newIssues:number; regressions:number; resolutions:number }
-export interface ReportEvent { project:string; issue:string; received:number; release:string; user_key:string|null; dropped:number|null }
+export interface ReportEvent { project:string; issue:string; received:number; historical:number; release:string; user_key:string|null; dropped:number|null }
 export interface ReportIssue { project:string; id:string; state:string; first_seen:number; last_seen:number; algorithm:string; label:string|null }
 export interface HistoryRow { project:string; kind:string; detail:string; created:number }
 export interface AttentionRow { project:string; issue:string; id:string; kind:string; created:number }
@@ -10,5 +10,6 @@ export interface StateCounts { open:number; acknowledged:number; resolved:number
 export interface ReportRead {
  events:ReportEvent[]; issues:ReportIssue[]; history:HistoryRow[]; alerts:AttentionRow[]; reviews:ReviewRow[];
  corrections:{project:string; state:string; plan:string}[];
- outcomes:{project:string; reason:string; count:number}[];
+ outcomes:{project:string; reason:string; count:number; lastMinute:number|null}[];
+ lastReceived?:number|null;
 }

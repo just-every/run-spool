@@ -1,12 +1,49 @@
+import branding from '../../branding.json';
+import { intakeSummary, type IntakeReport } from '../../domain/reports/intake';
+import { receiptLabel } from './CaptureReceipts';
 import { evidenceText, plural } from './readable';
 import { SessionRates } from './SessionRates';
 import { ReportsHistory } from './ReportsHistory';
 import { date } from './dates';
 
 const count = (value: number | null | undefined) => value == null ? <span className="reports-unavailable">Unavailable</span> : value.toLocaleString();
+
+const intakeHeadings = {
+  repeats: 'Accepted errors on existing issues',
+  mixed: `${branding.name} accepted repeats and refused other errors`,
+  refused: `${branding.name} refused intake and accepted no errors`,
+  retries: 'Duplicate retries without new occurrences',
+  silent: 'No error receipts in this window',
+  unknown: 'Error intake unknown',
+};
+
+function ReportIntake({ report }: { report: IntakeReport }) {
+  const summary = intakeSummary(report);
+  if (!summary) return null;
+  const { status, gap, accepted, refusals, retries, intake } = summary;
+  const { timeZone, from } = report.window;
+  const { filtered, clientDiscardedErrors, nativeClientDropped } = report.metadata.dropped;
+  const counters = [
+    accepted && `${accepted.toLocaleString()} accepted`,
+    ...refusals.map(row => `${row.count.toLocaleString()} refused (${receiptLabel(row.reason)})`),
+    retries && `${retries.toLocaleString()} duplicate ${plural(retries, 'retry', 'retries')}`,
+    filtered && `${filtered.toLocaleString()} filtered`,
+    clientDiscardedErrors && `${clientDiscardedErrors.toLocaleString()} discarded by SDKs`,
+    nativeClientDropped && `${nativeClientDropped.toLocaleString()} dropped by clients`,
+  ].filter(Boolean);
+  return <div className="callout reports-intake" role="region" aria-label="Error intake">
+    <strong>{intakeHeadings[status]}</strong>
+    {gap && <p>{gap}</p>}
+    {counters.length > 0 && <p>{counters.join(' · ')}</p>}
+    {intake?.lastReceived != null && <p>Last retained error receipt{intake.lastReceived < from ? ' before this window' : ''} · {date(intake.lastReceived, timeZone, 'second')}</p>}
+    {intake?.lastRefusedMinute != null && <p>Last refusal minute · {date(intake.lastRefusedMinute, timeZone)}</p>}
+    <p className="muted">Zero new issues cannot confirm app health. Errors can be lost before they reach {branding.name}.</p>
+  </div>;
+}
+
 export function ReportsSummary({ report }: { report: any }) {
   return <div className="reports" aria-label="Report results">
-    <p className="reports-note">{date(report.window.from, report.window.timeZone)} – {date(report.window.to, report.window.timeZone)} · {report.scope.projects.join(', ')}</p>
+    <p className="reports-note">{date(report.window.from, report.window.timeZone)} – {date(report.window.to, report.window.timeZone)} (end excluded) · {report.scope.projects.join(', ')}</p>
     <dl className="reports-metrics">
       <div><dt>Events received</dt><dd>{count(report.volume.events)}<small>{report.volume.ratePerHour.toFixed(2)} per hour · {count(report.volume.issues)} distinct {plural(report.volume.issues, 'issue')}</small></dd></div>
       <div><dt>Affected users</dt><dd>{count(report.users.affectedUsers)}<small>{count(report.users.unattributedEvents)} unattributed {plural(report.users.unattributedEvents, 'event')}</small></dd></div>
@@ -17,6 +54,7 @@ export function ReportsSummary({ report }: { report: any }) {
       <div><dt>Distinct resolved issues</dt><dd>{count(report.backlog.resolvedIssues)}<small>{count(report.backlog.resolutions)} recorded {plural(report.backlog.resolutions, 'resolution')}</small></dd></div>
       <div><dt>Unowned issues</dt><dd>{count(report.ownership.unowned)}<small>All states</small></dd></div>
     </dl>
+    <ReportIntake report={report} />
     <ReportsHistory report={report} />
     <h3>Team ownership</h3><p>{report.ownership.method}</p>{report.ownership.rows.map((row: any) => <div className="reports-summary" key={row.project}><div><strong>{row.project} · {row.team || 'No team assigned'}</strong><p>{row.issues} {plural(row.issues, 'issue')} · {row.owned} owned · {row.unowned} unowned</p>{row.labels.length > 0 && <p>{row.labels.map((label: any) => `${label.label}: ${label.issues}`).join(' · ')}</p>}</div></div>)}
     <h3>Named release errors</h3><p>Events without a release are counted separately above.</p>{report.releaseStability.errorRows.length ? <ul className="reports-breakdown">{report.releaseStability.errorRows.map((row: any) => <li key={`${row.project}:${row.release}`}>{row.project} · {row.release}: {row.events} {plural(row.events, 'event')}</li>)}</ul> : <p>No named-release events in this window.</p>}<h3>Users and observed session health</h3><p>{evidenceText(report.users.definition)}</p><p>{evidenceText(report.releaseStability.method)}</p><p>{report.releaseStability.noReleaseEvents} event{report.releaseStability.noReleaseEvents === 1 ? ' has' : 's have'} no release. “No release” remains a separate bucket.</p>{report.releaseStability.rows.length ? <SessionRates rows={report.releaseStability.rows.map((row: any) => ({ ...row, release: `${row.project} · ${row.release || 'No release'}` }))} /> : <p>No observed release sessions in this window. Session rates are unavailable.</p>}

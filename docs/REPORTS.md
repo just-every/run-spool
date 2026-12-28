@@ -2,6 +2,18 @@
 
 Reports live in the workbench’s Reports view; administrators and project maintainers configure dashboards, saved reports and event tables under Settings. A report selects accessible projects or a TEAM-001 project team, explicit UTC window endpoints and an IANA time zone. Daily calendar boundaries follow that zone, including daylight saving. The underlying instant window and totals stay fixed when the zone changes.
 
+## Daily check when new issues are zero
+
+In **Reports**, choose **Current project**. For yesterday in UTC, enter yesterday at 00:00 as the start and today at 00:00 as the end, set the report time zone to UTC and select **Run report**. The start is included and the end is excluded. This read needs no test event or saved view.
+
+Read the intake summary below **New issues**. Accepted errors can recur on existing issues. Check **Distinct regressed issues** too. Report refusals by reason even when Spool also accepted errors. An identical retry is a duplicate. A receipt marked **before this window** contributes nothing to the day's counts.
+
+Hand off the project, UTC endpoints, new and regressed issue counts, accepted count, refusal reasons and counts, last receipt and any gaps. In the JSON export, use `metadata.outcomes` and the single-project `metadata.intake`. Times are Unix milliseconds. `lastReceived` is the latest retained live error before the end. `lastRefusedMinute` is the start of the latest refusal minute in the counter window. Either can be null.
+
+Keep **unknown** for partial minutes, incomplete history, overlapping retention gaps or truncated results. If the report exceeds a limit, retry in smaller windows. An empty issue list, a capped page or a day without receipts cannot establish app health.
+
+## Coverage and limits
+
 Error totals count retained occurrences, including errors without a release. Named-release rows exclude those errors and disclose their count. SDK-008 supplies the one affected-user definition and unattributed-event count; cross-project totals sum project-scoped identities, without joining people across projects. SDK-005 supplies observed session health, its uncertainty and denominators. SDK sampling before receipt is unknown. Each result carries current retention cutoffs, recorded retention gaps and receipt-minute loss counters; overlapping counter reasons must not be added into one loss estimate.
 
 Backlog reconstructs proven native lifetimes from capture history, triage and commit-resolution audit, and regression alerts. Missing, imported, regrouped or inconsistent history is excluded with issue identifiers and reasons. Acknowledge and repair durations measure the first explicit acknowledgement or resolution of a new/regressed cycle within the window. Review alone is separate. Resolution time does not establish a successful repair. Incomplete cycles are named rather than treated as zero. Ownership shows current team and assignment responsibility, not historical ownership.

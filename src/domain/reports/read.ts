@@ -40,7 +40,7 @@ export async function readReport(db:D1Database,projects:string[],input:ReportInp
  // A single read batch gives the event, state and history computations the same
  // database snapshot. Projection never includes raw user fields or payloads.
  const rows=await db.batch([
-  db.prepare(`SELECT e.project,e.issue,e.received,e.release,json_extract(e.payload,'$.dropped') dropped,
+  db.prepare(`SELECT e.project,e.issue,e.received,e.historical,e.release,json_extract(e.payload,'$.dropped') dropped,
    ${eventUserKeySql()} user_key
    FROM events e LEFT JOIN event_identities x ON x.project=e.project AND x.event=e.id AND x.occurrence=e.occurrence
    WHERE e.${scope} AND e.received>=? AND e.received<? ORDER BY e.received,e.project,e.id`).bind(ids,input.from,input.to),
@@ -49,7 +49,12 @@ export async function readReport(db:D1Database,projects:string[],input:ReportInp
   db.prepare(`SELECT project,issue,id,kind,created FROM alerts WHERE ${scope} AND kind IN ('new_issue','regression') ORDER BY created,rowid`).bind(ids),
   db.prepare(`SELECT project,issue,alert,reviewed FROM review_stamps WHERE ${scope}`).bind(ids),
   db.prepare(`SELECT project,state,plan FROM grouping_corrections WHERE ${scope} AND state<>'preview'`).bind(ids),
-  db.prepare(`SELECT project,reason,SUM(count) count FROM outcomes WHERE ${scope} AND window>=? AND window<? GROUP BY project,reason ORDER BY project,reason`).bind(ids,Math.floor(input.from/60000)*60000,input.to),
+  db.prepare(`SELECT project,reason,SUM(count) count,MAX(CASE WHEN count>0 THEN window END) lastMinute FROM outcomes WHERE ${scope} AND window>=? AND window<? GROUP BY project,reason ORDER BY project,reason`).bind(ids,Math.floor(input.from/60000)*60000,input.to),
+  // One indexed lookup for context when a project goes quiet. A later error
+  // must not move the last receipt of a historical report past its end.
+  ...(projects.length===1?[db.prepare('SELECT MAX(received) lastReceived FROM events WHERE project=? AND historical=0 AND received<?').bind(projects[0],input.to)]:[]),
  ]);
- return {events:rows[0].results,issues:rows[1].results,history:rows[2].results,alerts:rows[3].results,reviews:rows[4].results,corrections:rows[5].results,outcomes:rows[6].results} as unknown as ReportRead;
+ const receipt=rows[7]?.results[0] as Pick<ReportRead,'lastReceived'>|undefined;
+ return {events:rows[0].results,issues:rows[1].results,history:rows[2].results,alerts:rows[3].results,reviews:rows[4].results,corrections:rows[5].results,outcomes:rows[6].results,
+  lastReceived:receipt?.lastReceived} as unknown as ReportRead;
 }
