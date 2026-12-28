@@ -1,52 +1,38 @@
-# Spool 0.7.90
+# Spool 0.7.91
 
-The project and team report now keeps apart three things that were easy to mix up: how many different issues there were, how often they changed, and how many of those changes have a time. A new **Export history CSV** button puts the same facts in one table. The two ordinary exports are the same files as in 0.7.89.
+A Sentry error could reopen an issue while **Repairs** still reported a quiet repair. Spool now keeps the original reopening in the repair and the issue packet when a later edit changes the project’s release rule.
 
-**Do not put 0.7.88 or an earlier version back on data that 0.7.89 or later has used.** That warning from 0.7.89 still stands. 0.7.89 itself can go back. See "Going back".
+### Did the repair hold?
 
-**What the report shows now**
+If 1.10.0 registered before 1.9.0, a project using semantic version order can still see 1.10.0 reopen an issue resolved against 1.9.0. Spool checks the exact occurrence, regression and resolution in effect at the time. A later pattern edit or another resolution leaves that evidence intact. Native v1 events continue to use registration order.
 
-- **Issues and changes.** "Distinct regressed issues: 1" now says "2 regressions" below it. Resolved issues do the same.
-- **Response times.** Each new issue starts a cycle, and each regression starts another. The table shows how many cycles have a time, out of how many, and how many are missing. You can open the list of missing ones by issue.
-- **Uncertain history stays uncertain.** Issues with missing or inconsistent history have their own count and reason. They are left out of the backlog changes and the times, because Spool cannot tell how many cycles they had.
-- **Daily activity** adds the cycles started, a total row, and how long each day was. A day can be 23 or 25 hours when the clocks change.
-- **Times are exact.** 240 ms reads "240 ms", not "0 sec". One and a half hours reads "1 hr 30 min", not "1.5 hr".
+A missing release or an uncertain order can leave the verdict **inconclusive**. A plain resolution or a resolution against a different release cannot settle an uncertain comparison. One confirmed recurrence still counts. Check adoption separately in **Releases**. Users still on older versions may never have exercised the repair.
 
-**What it does not tell you**
+### When new issues are zero
 
-- A recorded resolution does not prove that the repair worked.
-- A cycle that started before the window can close inside it. It counts as a resolution there, but adds no time.
+Choose **Reports → Current project**. For yesterday, use midnight UTC to midnight UTC, excluding the end. Check for regressions, accepted repeats, refusals by reason and duplicate retries. An earlier receipt is dated separately. A day without receipts tells you nothing about app health on its own. Check session starts and crashes separately.
 
-**Exports**
+On return, replace each partial row with the complete read for that project and UTC day. Adding both reads double-counts activity. Keep gaps and incomplete history marked unknown. The [daily guide](https://github.com/just-every/run-spool/blob/v0.7.91/docs/REPORTS.md) explains what to hand off.
 
-- **Report CSV and JSON have not changed:** the same fields, the same two CSV columns, the same limits of 10,000 fields for a report and 10,000 rows or 8 MiB for a saved view. Scripts that read them keep working.
-- **Export history CSV** is a separate file, `spool-history.csv`, with its own columns. The `record` column says what a row is: the whole window, a day, a timing, a missing time, the backlog or an issue with uncertain history. A saved report with several windows keeps them apart. Do not add its rows together: the window row already contains the days.
-- It is made in your browser from the JSON export, so it has the same limits. If the JSON export refuses a report, there is no history file either. In our 30-day test that was above about 1,600 issues that nobody had acknowledged or resolved, as in 0.7.89.
-- **A refused export of a report now stays on the page** and says why, so you can choose a shorter window and try again. Before, an error replaced the page. No partial file is saved.
+Single-project reports add three fields under `metadata.intake` in JSON and the corresponding rows in CSV. They give the last retained live error before the end, the latest refusal minute in the counter window and the count of historical events in the report window. Allow for these fields in export readers and near the existing size limits. Narrow the window if an export is refused.
 
-Nothing changes in capture, grouping, alerts, search, agent tools, SDKs or stored data.
+### Find an earlier error
 
-**Not tried yet:** this version on a hosted copy or with real customers' data.
+Paste `GateError: Feed gate stuck` in **Search issues** or **All Events → Search events**. The box shows `error.type:GateError message:"Feed gate stuck"`. The type matches exactly. The message can match part of a longer message, including an earlier event whose issue title has since changed. Check the event and release before acting. A typed title can be converted with the offered button. Use the filters directly in APIs and report queries.
 
-### Updating from 0.7.89
+### Updating from 0.7.90
 
-Make a private backup and keep it. Preserve the Worker and bindings, and deploy 0.7.90 over the same stores. There is no migration, no new setting and no change to stored data. Saved reports and dashboards stay as they are.
-
-If you come from 0.7.88 or earlier, read "Going back" first: after this update, 0.7.88 must not run on the same data again.
+Make and keep a private backup. Pause writes, stop Spool and put 0.7.91 over the same stores, keeping the Worker and its bindings. Start Spool and compare the same repairs, searches and reports before resuming. There are no migrations, new settings, SDK changes or changes to intake or delivery. These checks used local builds and fictional data. Hosted performance and delivery remain unverified.
 
 ### Going back
 
-**To 0.7.89:** stop Spool, put 0.7.89 back over the same data and start it. Only the report screen and the history file go away. Return to 0.7.90 the same way. On a local copy we went there and back with events, repairs, checks, a saved report and an erased person. Every stored row was the same after each switch, and nothing deleted came back.
+To return to **0.7.90**, pause writes, record the IDs and revisions of active repairs, stop Spool and run 0.7.90 on the same stores. Check the IDs, facts, checks and saved views. Return to 0.7.91 the same way. The converted searches remain readable in 0.7.90, including in saved views and dashboards. The paste shortcut and intake summary go away. Allow for the missing report fields.
 
-**0.7.89 is as far back as you can go from here.** Do not put 0.7.88 or an earlier version back on this data. It cannot read the repairs that 0.7.89 and 0.7.90 save: the repair list and the packet answer 503, and a check sent to such a repair can be saved although the answer is 503.
+**On 0.7.90 a confirmed Sentry recurrence may look quiet again.** Keep the original regression and its release with the repair. Avoid closing it on that older verdict. Return to 0.7.91 to check it.
 
-**Do not go back with an older backup or a database rewind either.** That brings back events and people who were deleted since, and loses later work.
+**Do not run 0.7.88 or earlier on data used by 0.7.89 or later.** Older versions can fail to read repairs and can save a check despite returning 503. If that happened, stop writes and reopen the same store in 0.7.91. After any unclear answer, read the repair by its saved ID and compare revisions, checks and facts before another write. Leave duplicate checks uncertain.
 
-**After an unclear answer, do not send the write again.** An answer of 503 does not prove that nothing was saved. Read the repair by its saved ID and compare its revision, checks and facts first. If two equal checks are there, leave them as uncertain.
-
-**If 0.7.88 already ran on this data:** stop writes and stop it. Keep the same data and open it with 0.7.90. Find each repair by its saved ID and compare it before you send anything again. Do not merge data from two copies.
-
-**If you must recover in another place:** restore the newest backup you may keep, made after the last deletion, into an empty 0.7.90. If a backup is refused because of a later deletion, stop there. Restored repairs are history: they do not prove that anything works today. More in [Operations](https://github.com/just-every/run-spool/blob/v0.7.90/OPERATIONS.md#returning-to-0788-with-repair-history).
+Never rewind the database or restore an older backup to roll back. That can bring back erased people and discard newer work. For recovery elsewhere, use the newest permitted backup made after the last deletion and an empty destination. Respect deletion fences. Restored repairs describe history. See [Operations](https://github.com/just-every/run-spool/blob/v0.7.91/OPERATIONS.md#returning-to-0788-with-repair-history).
 
 ### Known limits
 
