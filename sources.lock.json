@@ -2663,7 +2663,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "14b4d44b4a1b7ce450fb6e4924ca0902567abf387c03283d59fd89b1d9b2452e",
+      "sha256": "04b8ba18a290dc3bc489c5710fbd14a8f6e74b4373b8deb57cf5ab659da22a4b",
       "executable": false
     },
     "CLAUDE.md": {
@@ -3083,7 +3083,7 @@
       "executable": false
     },
     "docs/REPORTS.md": {
-      "sha256": "5cde3cc0856b1f6aeaa32a71273c4289d20c944f5444f84d2d4c6e48bedbb528",
+      "sha256": "4b51791a98f36d0aa544bdde3836446ad12a32de423458c4ee22429c3e8c9dcf",
       "executable": false
     },
     "docs/REPOSITORY-SOURCE.md": {
@@ -4355,7 +4355,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "891a137935ede58eab25903ab0eee9c27d6ab250c465a7209532a16abb237180",
+      "sha256": "435616efcadf1bbc94596c5d4ec9a795af401bdebb2be1b4e960e9aeff11dd68",
       "executable": false
     },
     "packages/agent/bin/spool-agent.mjs": {
@@ -4687,11 +4687,11 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "a2c47babed1e70c57ca9282d45347403d834133808ba905a07f1b4b5c3f7bd99",
+      "sha256": "0aaa92ae495f434e7cabf6bc83e3805b025bc69c3cd5fb35333f4e144a0dfb5c",
       "executable": false
     },
     "RELEASE.md": {
-      "sha256": "fbb41c8db222857e529679b5fda73f941d8453d37eeabd81153c9185483136ee",
+      "sha256": "e17d8482e5d8665714fd8dba96110a1439438364dff35a5fbceeda1d2d29d991",
       "executable": false
     },
     "rer-project.json": {
@@ -5623,7 +5623,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "4e4f467656b4ec6a4260a00cf59c2854105030725cea4cb6ce3b818c0dde9243",
+      "sha256": "4b3a1d1fe02bdb51d42f61d28066c9e38a035380e01cd8d37518c7b73a20b5d1",
       "executable": false
     },
     "src/archive-evidence.d.ts": {
@@ -7411,7 +7411,7 @@
       "executable": false
     },
     "src/domain/reports/coverage.ts": {
-      "sha256": "b1c71180be8e01c9828a5255a3949e2a0fb81b9715a2939fc8e422bd0746a6e8",
+      "sha256": "c970a5dff163d1f5a82875c31c3e5982c5d5a7d3bd4f0bcd370db40d717038a3",
       "executable": false
     },
     "src/domain/reports/export.ts": {
