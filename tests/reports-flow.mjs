@@ -83,9 +83,50 @@ async function reportWorkbench(origin,project,from,to,expected){
  }finally{await browser.close()}
 }
 
+// Daily report facts use the same completed minute boundaries as the form.
+export async function reportIntakeFlow(){
+ const {intakeSummary}=await importSource(new URL('../src/domain/reports/intake.ts',import.meta.url));
+ const from=Date.UTC(2026,4,1),to=from+86400000,project='paper';
+ const report=(accepted=0,refused=0,duplicate=0)=>({
+  scope:{projects:[project]},window:{from,to},generatedAt:to,
+  backlog:{newIssues:0,excludedIssues:[],end:{excluded:0}},volume:{events:accepted,issues:accepted?1:0},
+  metadata:{bounds:{complete:true},outcomeWindow:{from,to},retention:[{appliedCutoff:null}],
+   intake:{lastReceived:accepted?to-1:from-1,lastRefusedMinute:refused?from:null,historicalEvents:0},
+   outcomes:Object.entries({accepted,unregistered_release_or_build:refused,duplicate}).filter(([,n])=>n).map(([reason,count])=>({project,reason,count})),
+   dropped:{serverRefused:refused,filtered:0,clientDiscardedErrors:0,nativeClientDropped:0}},
+ });
+ const silent=intakeSummary(report());
+ assert.equal(silent.status,'silent');assert.equal(silent.intake.lastReceived,from-1);
+ const empty=report();empty.metadata.intake.lastReceived=null;
+ assert.equal(intakeSummary(empty).status,'silent');
+ empty.metadata.outcomes.push({project,reason:'session_stored',count:1});
+ assert.equal(intakeSummary(empty).status,'unknown','a session receipt cannot establish error intake');
+ assert.equal(intakeSummary(report(2)).status,'repeats');
+ assert.equal(intakeSummary(report(0,1)).status,'refused');
+ assert.equal(intakeSummary(report(0,0,1)).status,'retries');
+ const mixed=intakeSummary(report(2,1));
+ assert.equal(mixed.status,'mixed');assert.equal(mixed.accepted,2);
+ assert.deepEqual(mixed.refusals,[{project,reason:'unregistered_release_or_build',count:1}]);
+ for(const change of [
+  r=>r.metadata.bounds.complete=false,r=>r.bounds={complete:false},r=>r.bounds={complete:true,rows:2,limit:1},
+  r=>r.omission={projects:1},r=>r.metadata.dropped.serverRefused++,r=>r.metadata.intake.lastReceived=to,
+  r=>r.generatedAt=to-1,r=>r.window.from++,r=>r.metadata.retention[0].appliedCutoff=from+1,
+  r=>r.backlog.end.excluded++,r=>r.metadata.intake.historicalEvents++,r=>r.volume.events--,
+  r=>r.metadata.dropped.clientDiscardedErrors++,r=>r.metadata.dropped.filtered++,
+ ]){
+  const partial=report(2,1);change(partial);
+  const result=intakeSummary(partial);
+  assert.equal(result.status,'unknown',String(change));assert.equal(result.refusals.length,1);
+ }
+ const missing=report();delete missing.metadata.outcomes;assert.equal(intakeSummary(missing).status,'unknown');
+ const first=report(1);first.backlog.newIssues=1;assert.equal(intakeSummary(first),null);
+ const team=report(2,1);team.scope.projects.push('ink');assert.equal(intakeSummary(team),null);
+}
+
 // Offline report ledger. One project has repeated cycles while the same
 // identifier in the other project has no reliable lifetime at all.
 export async function reportHistoryFlow(){
+ await reportIntakeFlow();
  const source=name=>importSource(new URL('../src/domain/'+name+'.ts',import.meta.url));
  const {reportHistory}=await source('reports/history');
  const {reportWindow,reportBuckets,reportBucketAt}=await source('reports/window');

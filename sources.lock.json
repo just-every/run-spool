@@ -3083,7 +3083,7 @@
       "executable": false
     },
     "docs/REPORTS.md": {
-      "sha256": "35f88c747b913d95c6f6201ffa611a260c2efb8ad50a44715a16af8a51472f5f",
+      "sha256": "5cde3cc0856b1f6aeaa32a71273c4289d20c944f5444f84d2d4c6e48bedbb528",
       "executable": false
     },
     "docs/REPOSITORY-SOURCE.md": {
@@ -7411,7 +7411,7 @@
       "executable": false
     },
     "src/domain/reports/coverage.ts": {
-      "sha256": "61011a90f2b84bd0e9ea2966d3b1bb7ed2dc5176bd63fcf40074638516e19764",
+      "sha256": "b1c71180be8e01c9828a5255a3949e2a0fb81b9715a2939fc8e422bd0746a6e8",
       "executable": false
     },
     "src/domain/reports/export.ts": {
@@ -7430,12 +7430,16 @@
       "sha256": "7536b7bafd16263d555b187d62f1785708c4b02fecb2b5f281c287d174b19955",
       "executable": false
     },
+    "src/domain/reports/intake.ts": {
+      "sha256": "84a10f3c8b58c6ca16e2466c307cf00274931d7c9a7621e50a3ab5b89ace46ca",
+      "executable": false
+    },
     "src/domain/reports/ownership.ts": {
       "sha256": "f565a04038b1cc3d6b8f074e2f777dbdf81e287225a51e79e2810969f327cc71",
       "executable": false
     },
     "src/domain/reports/read.ts": {
-      "sha256": "d655df0f81659bd54ec0715beafb4d6a32bf9f8059a9ef6ca0f1eff757a4f047",
+      "sha256": "ba88ebebded490efc0ebd7eb7e8f56d4ef933afe20c9861964eb315ad456e34f",
       "executable": false
     },
     "src/domain/reports/routes.ts": {
@@ -7443,7 +7447,7 @@
       "executable": false
     },
     "src/domain/reports/types.ts": {
-      "sha256": "a7919bba24abe9be3c4a774bcaff924a79bc21e1922a63937d82c45fe92ba7b6",
+      "sha256": "c5d9924fcf8971261c75178442157e85f607e8cffcca888375d754dd7f30e98c",
       "executable": false
     },
     "src/domain/reports/users.ts": {
@@ -12147,7 +12151,7 @@
       "executable": false
     },
     "src/ui/workbench/ReportsSummary.tsx": {
-      "sha256": "4704f448eaef0effaafe5180135e81b2e0521cb070e1cd235864633e82b48690",
+      "sha256": "43fbc8551a42595cbe4de55b38ef1734d7697a209a61d024cb14d68786c16aa3",
       "executable": false
     },
     "src/ui/workbench/ReportsView.tsx": {
@@ -13295,7 +13299,7 @@
       "executable": false
     },
     "tests/reports-flow.mjs": {
-      "sha256": "51a3f27eda0553812489d9dc675b74c3901f59201b9ba45938198f555fbc1c52",
+      "sha256": "b4bd4b802049e4a42ff6d987ae1b2ee5dd22289c57cf381ae891c9b868cd4dd5",
       "executable": false
     },
     "tests/repository-source-flow.mjs": {
