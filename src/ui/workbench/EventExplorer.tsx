@@ -4,6 +4,7 @@ import {useEffect, useState} from 'react';
 import {api} from './client';
 import {Details} from './Details';
 import {date} from './shared';
+import {pasteTitle,titleSuggestion} from './titleSearch';
 import './event-explorer.css';
 
 export function EventExplorer({project,issue,refresh,onSelect}:{project:string;issue:string;refresh:unknown;onSelect:(event:any)=>void}) {
@@ -24,12 +25,15 @@ export function EventExplorer({project,issue,refresh,onSelect}:{project:string;i
  },[root,list,listing,target,q,onSelect]);
  const choose=(value:any)=>{setError('');setTarget(value)};
  const filter=(value:string)=>{setQ(value);setCursors(['']);setTarget(null)};
+ const suggestion=error||list?.query===q&&!list.total?titleSuggestion(q):null;
+ const searchTitle=suggestion&&<p>Search for it as an issue title: <button className="text-button" onClick={()=>filter(suggestion)}><code>{suggestion}</code></button></p>;
  const keys=[...new Set<string>((list?.tags.rows??[]).map((r:any)=>r.key))];
  return <section className="evidence event-explorer" aria-labelledby="all-events-title">
   <h2 id="all-events-title">All Events</h2>
   <Details title="Browse events"><p>Filters match one event. Tag percentages cover all events in this issue.</p></Details>
-  <div className="event-filters"><label className="form-field">Search events<input type="search" placeholder="environment:production release:latest" value={q} onChange={e=>filter(e.target.value)}/></label><label className="form-field">Event order<select value={order} onChange={e=>{setOrder(e.target.value);setCursors([''])}}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label></div>
+  <div className="event-filters"><label className="form-field">Search events<input type="search" placeholder="environment:production release:latest" value={q} onChange={e=>filter(e.target.value)} onPaste={e=>pasteTitle(e,q,filter)}/></label><label className="form-field">Event order<select value={order} onChange={e=>{setOrder(e.target.value);setCursors([''])}}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label></div>
   {error&&<p role="alert">Events could not be loaded. {error} <button className="text-button" onClick={()=>{setTarget(null);setCursors([...cursors])}}>Retry events</button></p>}
+  {searchTitle}
   {listing && error ? null : loading || !list || list.query !== q ? <p role="status">Loading events…</p> : <>
    <p role="status">{list.total} matching {plural(list.total, 'event')}{reading?' · Loading selected event…':''}</p>
    {!!list?.total&&<>

@@ -3043,7 +3043,7 @@
       "executable": false
     },
     "docs/INVESTIGATION.md": {
-      "sha256": "009960e0fecb824c975902c4e52111475ab82fcd977a3f4f06b59794f89397aa",
+      "sha256": "f403af9f4a6ee600ad0c8c19affbb032ecf0ac943a28ce17413549df1ae39737",
       "executable": false
     },
     "docs/KEY-RATE-LIMITS.md": {
@@ -3759,7 +3759,7 @@
       "executable": false
     },
     "docs/triage.md": {
-      "sha256": "d802419e3b7034a43607736e126f741b5e8bb913f413086cdc4af7fffe77e333",
+      "sha256": "9de14d791174e33e7730afc2b797ca5c5f6a37ff13a05bfd8241abbcf706bb2a",
       "executable": false
     },
     "docs/USER-IDENTITY.md": {
@@ -11899,7 +11899,7 @@
       "executable": false
     },
     "src/ui/workbench/EventExplorer.tsx": {
-      "sha256": "f86a8ee042ba65f10535680b0f734bc684a2397e486125ba16ed80edd11aaacf",
+      "sha256": "3118d1cee9aa910f6652f33b4dd0287419ffa6f91b7fff170cf48bc285f7a3ef",
       "executable": false
     },
     "src/ui/workbench/EvidenceRail.tsx": {
@@ -11991,7 +11991,7 @@
       "executable": false
     },
     "src/ui/workbench/IssueList.tsx": {
-      "sha256": "402dc550a7dd5563fc22d4072c235ddec5a73521059ce749166751001fa4aacd",
+      "sha256": "b50bcc0751c20d7f710ebe1fb747821e6e840509bf4a5d82948d9890c2e70f82",
       "executable": false
     },
     "src/ui/workbench/issuePanels.ts": {
@@ -12284,6 +12284,10 @@
     },
     "src/ui/workbench/testSample.ts": {
       "sha256": "63da9d49d2aa45678b020cf14be49cb08782ba8d8e2f4dc477edcb0dd36b22e1",
+      "executable": false
+    },
+    "src/ui/workbench/titleSearch.ts": {
+      "sha256": "598e35a6f55d0cb74bdf499f3ef4d4ebcb0a620d37758a05c9a2d2f3d3eb8425",
       "executable": false
     },
     "src/ui/workbench/UndeliveredAlerts.tsx": {
@@ -13819,7 +13823,7 @@
       "executable": false
     },
     "tests/triage-display.mjs": {
-      "sha256": "a068efcaeee0de86616075946cb54d7792d346a42272cb30aaacac316d1f7993",
+      "sha256": "3e279e73d58aad6aa7c0eaf7fc99fdca8dc179c48643db67d1862bce43660093",
       "executable": false
     },
     "tests/triage-journey.mjs": {

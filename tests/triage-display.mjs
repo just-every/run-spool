@@ -30,6 +30,8 @@ await build({
     export { issueProjection } from './src/domain/agent-projection';
     export { issueAttentionSql, decodeIssueAttention } from './src/domain/issue-attention';
     export { pendingReview, reviewQuery } from './src/domain/review/model';
+    export { eventQuery } from './src/domain/investigation/query';
+    export { titleQuery, titleSuggestion, titleWords } from './src/ui/workbench/titleSearch';
   ` },
   bundle: true, platform: 'node', packages: 'external', jsx: 'automatic', format: 'esm', loader: { '.css': 'empty' }, outfile,
 });
@@ -96,6 +98,25 @@ test('an unanswered query never looks like an empty review queue', () => {
   const loading = text(render(el(view.IssueList, { project, rows: [], unseen: () => false, readOnly: true, revision: 0 })));
   assert.match(loading, /Loading issues/);
   assert.doesNotMatch(loading, /0 pending review|0 not viewed/);
+});
+
+test('a pasted title becomes an ordinary query that finds its own occurrence after the title changes', () => {
+  const title = `${first.type}: ${first.message}`, query = view.titleQuery(title);
+  const db = new DatabaseSync(':memory:');
+  try {
+    const receipts = [...events.map(row => row.event), { ...first, eventId: 'lookalike', type: 'Other' + first.type }];
+    const find = q => {
+      const { sql, args } = view.eventQuery(view.reviewQuery({ q }).q);
+      return db.prepare(`WITH e AS (SELECT key position, value payload, value->>'release' release, value->>'environment' environment FROM json_each(?))
+        SELECT payload->>'eventId' id FROM e WHERE ${sql} ORDER BY position`).all(JSON.stringify(receipts), ...args).map(row => row.id);
+    };
+    assert.deepEqual(find(query), [first.eventId]);
+    assert.deepEqual(find(view.titleSuggestion(`release:${first.release} ${title}`)), [first.eventId]);
+    assert.deepEqual(find(view.titleSuggestion(`${title} release:${returned.release}`)), []);
+    receipts[0] = { ...first, message: 'Tray "left side" is 5" short: see 10:17' };
+    assert.deepEqual(find(view.titleQuery(`${first.type}: ${receipts[0].message}`)), [first.eventId]);
+  } finally { db.close(); }
+  for (const q of ['Caption missing', 'CARDS-7', 'environment:production', 'message: hello', 'user.email: someone', 'GateError:', '', query]) assert.equal(view.titleQuery(q), null, q);
 });
 
 test('the group, the release that reopened it and the last incoming release are distinct', () => {
