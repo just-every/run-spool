@@ -1,3 +1,21 @@
+## 0.7.94 — 2026-12-29
+
+An error saved offline can reach Spool after a repair. If the device dates it before the repair release was registered or after Spool received it, **Repairs** now shows the apparent repeat under **Uncertain timing**. A newly seen release can still reopen the issue. That report alone leaves the repair **Inconclusive**, even after retries. A separate fresh failure on the fixed release or later can establish a recurrence. Exposure uses deployment in the selected environment as its starting point.
+
+### Which event proves the failure?
+
+Follow the event ID from **Repairs**. In **All Events**, compare the release, build, **Client time** and **Received**. The Sentry event timestamp comes from an unverified clock. A bad clock and a delayed upload can look alike. A retry can change the envelope send time. Identical retries keep the first receipt. **Latest**, filters and retention still use receipt time.
+
+Older records without a client timestamp stay unknown. The release rule still applies when the time is missing or invalid, so an old delayed error can still look fresh. In exports, keep the row with the event. A null `reportedAt` means `event.timestamp` uses receipt time. Otherwise `reportedAt` is the client time in milliseconds and the event timestamp is in seconds. Unmatched historical releases keep sequence zero.
+
+### Updating from 0.7.93
+
+Stop intake, writers, schedules and cleanup. Isolate outbound delivery, drain workers and stop Spool. Keep the complete stopped installation privately, including SQLite WAL files, bindings, settings and installer state. Install the complete signed 0.7.94 on the same bindings. There is no new migration. Compare retained event IDs, builds, receipts and repair evidence before resuming. Check earlier release instructions if starting before 0.7.93.
+
+### Going back
+
+Use signed 0.7.93 only on an isolated copy of the stopped pre-update installation with writers, schedules and outbound delivery disabled. It can misread a late report as a new failure. Keep the original and all later state separately. After any write or deletion, preserve the newest complete state, reconcile changes by ID and fix forward. Never restore over newer work, replay deliveries or revive erased data. A portable archive omits private authority and active work and cannot replace a full stopped copy.
+
 ## 0.7.93 — 2026-12-29
 
 A **No** or an expired request now ends that attempt to send an agent’s alert email, webhook or follow-up. Changing policy later must not bring it back. Spool keeps the outcome on the queue and drops the temporary link to the question. If it can tell that a decision is missing, it holds the message as `approval_unavailable`. Check the original request and destination history before deciding on any new work. Never replay the old attempt.
