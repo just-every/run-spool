@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { stateLabel } from './shared';
+import { releaseLabel } from './releaseLabels';
 export type IssuePriority = 'high' | 'medium' | 'low';
 export interface Issue { imported_issue?: string; continued_in?: string; id: string; project: string; title: string; state: string; count: number; first_seen: number; last_seen: number; revision: number; priority: IssuePriority; assignee?: string | null; releases?: string[]; last_release?: string; attention?: Alert | null; review_pending?: 0 | 1; short_id?: string | null; sentry_short_id?: string; sentry_count?: number; client_dropped?: number }
 export interface Alert { id: string; issue: string; kind: string; created: number; payload?: { release?: { name: string; build: string; sequence: number } } | null }
@@ -14,9 +15,10 @@ export function issueStatusLabel(state: string, alert?: Alert) {
 export function issueStatusGroup(state: string) {
   return state === 'open' ? 'New or reopened' : stateLabel(state);
 }
-export function attentionLabel(alert?: Alert) {
+export function attentionLabel(alert?: Alert, uncertainTiming = false) {
   if (!alert) return '';
   if (alert.kind === 'new_issue') return 'New';
+  if (uncertainTiming) return `Reopening report · ${releaseLabel(alert.payload?.release?.name)}`;
   return alert.payload?.release?.name ? `Regressed in ${alert.payload.release.name}` : 'Regressed';
 }
 export function useAttention(project: string, issues: Issue[]) {

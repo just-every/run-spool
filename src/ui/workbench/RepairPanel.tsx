@@ -1,6 +1,9 @@
 import branding from '../../branding.json';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Details } from './Details';
+import { EventTime } from './EventTime';
+import { hrefFor } from './location';
+import { buildLabel, releaseLabel } from './releaseLabels';
 import { date, Field, type Request, type Run } from './shared';
 import './RepairPanel.css';
 
@@ -46,6 +49,14 @@ export function RepairPanel({ project, issue, busy, request, run, refresh, initi
   </section>;
 }
 
+function RepairEvents({ project, sample }: { project: string; sample: { count: number; events: any[] } }) {
+  return <ul>{sample.events.map(event => <li key={event.occurrence}>
+    {releaseLabel(event.release, 'Release ')} · {buildLabel(event.build, 'Build ')}<br/>
+    <a href={`${hrefFor(project, 'issues', event.issue)}?${new URLSearchParams({ event: event.id, occurrence: event.occurrence })}`}><code>{event.id}</code></a><br/>
+    Client time <EventTime value={event.reportedAt} precise/><br/>Received <EventTime value={event.received} precise/>
+  </li>)}{sample.count > sample.events.length && <li>{sample.count - sample.events.length} more</li>}</ul>;
+}
+
 function RepairRecord({ project, repair, releases, busy, write, request }: { project: string; repair: any; releases: any[]; busy: boolean; write: (work: () => Promise<unknown>) => Promise<void>; request: Request }) {
   const [release, setRelease] = useState(''), [exercise, setExercise] = useState('');
   const [check, setCheck] = useState({ name: '', outcome: 'passed', note: '' });
@@ -59,16 +70,18 @@ function RepairRecord({ project, repair, releases, busy, write, request }: { pro
     {repair.historical && <p className="callout">Restored history is preserved here. It does not establish current repair proof in this installation; record a new repair for current verification.</p>}
     <div className={`callout verdict ${o.verdict}`}><strong>{repair.historical ? 'Historical verdict' : 'Verdict'}: {verdicts[o.verdict] ?? o.verdict}</strong>
       <ul>{o.reasons.map((reason: any) => <li key={reason.code}>{reason.reason}</li>)}</ul>
-      {!!o.evidence.recurrence.count && <p>Recurring events: {o.evidence.recurrence.events.map((event: any) => `${event.id} (release ${event.release})`).join(', ')}{o.evidence.recurrence.count > o.evidence.recurrence.events.length ? ` and ${o.evidence.recurrence.count - o.evidence.recurrence.events.length} more` : ''}.</p>}
-      {!!o.evidence.olderReleaseEvents.count && <p>Not counted: {o.evidence.olderReleaseEvents.count} event{o.evidence.olderReleaseEvents.count === 1 ? '' : 's'} from releases older than {o.evidence.release?.name} ({o.evidence.olderReleaseEvents.events.map((event: any) => event.id).join(', ')}).</p>}
+      {o.evidence.release && <p>Receipts since {o.evidence.release.name} was registered at <EventTime value={o.evidence.release.registered} precise/>.</p>}
+      {!!o.evidence.recurrence.count && <><strong>Recurring events</strong><RepairEvents project={project} sample={o.evidence.recurrence}/></>}
+      {o.evidence.timeConflicts && <><strong>Uncertain timing</strong><RepairEvents project={project} sample={o.evidence.timeConflicts}/></>}
+      {!!o.evidence.olderReleaseEvents.count && <><p>Not counted: {o.evidence.olderReleaseEvents.count} event{o.evidence.olderReleaseEvents.count === 1 ? '' : 's'} from releases older than {o.evidence.release?.name}.</p><RepairEvents project={project} sample={o.evidence.olderReleaseEvents}/></>}
       <p>{o.limits}</p>
     </div>
     <dl className="repair-facts">
       <div><dt>Proposed</dt><dd>{date(facts.proposed)}</dd></div>
       <div><dt>Approved</dt><dd>{facts.approved ? date(facts.approved) : <button className="text-button" disabled={busy} onClick={() => void fact('approved')}>Mark approved</button>}</dd></div>
       <div><dt>Merged</dt><dd>{facts.merged ? date(facts.merged) : <button className="text-button" disabled={busy} onClick={() => void fact('merged')}>Mark merged</button>}</dd></div>
-      <div><dt>Deployed</dt><dd>{facts.deployed ? `${facts.deployed.release} (sequence ${facts.deployed.sequence}), ${date(facts.deployed.at)}` : 'Not recorded'}</dd></div>
-      <div><dt>Flow exercised</dt><dd>{facts.exercised ? `${date(facts.exercised.at)}: ${facts.exercised.note}` : 'Not recorded'}</dd></div>
+      <div><dt>Deployed</dt><dd>{facts.deployed ? <>{facts.deployed.release} (sequence {facts.deployed.sequence}), <EventTime value={facts.deployed.at} precise/></> : 'Not recorded'}</dd></div>
+      <div><dt>Flow exercised</dt><dd>{facts.exercised ? <><EventTime value={facts.exercised.at} precise/> · {facts.exercised.note}</> : 'Not recorded'}</dd></div>
     </dl>
     <form className="form-grid" onSubmit={event => { event.preventDefault(); void fact('deployed', { release }); }}>
       <label className="form-field">Deployed in release<select required value={release} onChange={event => setRelease(event.target.value)}><option value="">Choose a registered release</option>{releases.map(row => <option key={row.name} value={row.name}>{row.name} (sequence {row.seq})</option>)}</select></label>

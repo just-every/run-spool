@@ -4,8 +4,8 @@ import { EXPOSURE_DISCARDED, EXPOSURE_LOSS } from './report';
 export type Deployment = { release: string; sequence: number; environment: string; at: number };
 
 const lossReasons = [...LOSS_REASONS, ...EXPOSURE_LOSS];
-const sample = (kind: 'older' | 'recurrence') => `(SELECT json_group_array(json_object(
- 'id',id,'occurrence',occurrence,'release',release,'received',received))
+const sample = (kind: 'older' | 'recurrence' | 'conflict') => `(SELECT json_group_array(json_object(
+ 'id',id,'occurrence',occurrence,'release',release,'build',build,'received',received,'reportedAt',reported_at))
  FROM (SELECT * FROM arrivals WHERE kind='${kind}' ORDER BY received,id LIMIT 10))`;
 
 // Read a single snapshot. A late flow report can complete an older release's
@@ -86,6 +86,7 @@ export function exposureEvidence(db: D1Database, project: string, issue: string,
    (SELECT COUNT(*) FROM fixed WHERE capture=1) capturing,
    (SELECT COUNT(*) FROM arrivals WHERE kind='missing') missing,
    (SELECT COUNT(*) FROM arrivals WHERE kind='uncertain') uncertain,
+   (SELECT COUNT(*) FROM arrivals WHERE kind='conflict') conflicts,${sample('conflict')} conflict_sample,
    (SELECT COUNT(*) FROM arrivals WHERE kind='older') older,${sample('older')} older_sample,
    (SELECT COUNT(*) FROM arrivals WHERE kind='recurrence') recurrences,${sample('recurrence')} recurrence_sample,
    (SELECT COUNT(DISTINCT client) FROM arrivals WHERE kind='recurrence') recurring_users,
@@ -103,6 +104,7 @@ type ExposureEvidence = {
  affected: number; unattributed: number; early: number;
  baseline: number; late: number; failed: number; exposed: number; capturing: number; reached: number;
  missing: number; uncertain: number; older: number; older_sample: string;
+ conflicts: number; conflict_sample: string;
  recurrences: number; recurrence_sample: string; recurring_users: number; recurring_affected: number;
  last_captured: number | null; grouping_changed: number; retention_gap: number; loss: string;
 };

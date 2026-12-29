@@ -390,20 +390,26 @@ the two tools.
    described. One fitting row is good evidence. Several fitting issues, or
    none, means the report is not matched. Ask the person for the time or the
    error reference. Receipt time can trail the failure when a device was
-   offline.
+   offline. Widen the receipt window through reconnection. Check the
+   occurrence's own release and build. Compare the reported time with
+   `reportedAt`, the client's unverified event time in Unix milliseconds.
+   A null value leaves it unknown.
 4. Put the link to the report and your reason in `spool.issues.comment`. Record
    the occurrence and issue short id beside the report too, because issue
    search does not cover notes. Write times as ISO dates. Long digit runs
    are stored as `[number]`. Leave out names, addresses and message text.
 5. Record the change with `spool.repairs.record`, then each fact you have
    evidence for with `spool.repairs.record_fact`. Resolve the issue with
-   `resolution: {"mode":"named","release":"2.4.1"}` so an old open tab does not
-   reopen it.
+   `resolution: {"mode":"named","release":"2.4.1"}` so a tab on a release
+   ordered before the fix cannot reopen it.
 6. After release, call `spool.occurrences.list` with `issue`, the fixed
    `release` and `from`. Zero rows means something only if that release is in
    use: repeat the call without `issue`. Read `spool.repairs.read` for the
    observed outcome and `spool.notifications.read` for a return, on each
-   round, before you tell anyone it is fixed.
+   round, before you tell anyone it is fixed. Check
+   [delayed events](OPERATOR-CORRECTIONS.md#did-the-repair-hold) in
+   `observation.evidence.timeConflicts` when present. Reopening follows the
+   release rule and alone cannot date the failure.
 
 Many people meet an error without reporting it. `spool.affected.read` counts
 them. Spool does not say who they are.

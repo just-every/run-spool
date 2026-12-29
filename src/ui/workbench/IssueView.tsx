@@ -3,6 +3,7 @@ import { AssignmentPicker } from './AssignmentPicker';
 import { ShortId } from './ShortId';
 import { SendTestError } from './SdkSetup';
 import { releaseLabel, buildLabel } from './releaseLabels';
+import { EventTime } from './EventTime';
 import {IssueImpact} from './IssueImpact';
 import {Suppression} from './Suppression';
 import {Discussion} from './Discussion';
@@ -95,12 +96,16 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
   const nativeJava = ['java','android'].includes(event?.event.sentry?.platform);
   const imported = event?.historical === true;
   const sample = event?.event.environment === 'spool-test';
+  const uncertainTiming = alert?.kind === 'regression' && !!packet.repairs?.[0]?.observation.evidence.timeConflicts?.count;
   const commitResolution = group.resolution_mode === 'named' ? packet.commits?.rows?.find((row: any) => row.release === group.resolution_release) : null;
   return <>
     <div className="issue-toolbar"><Link className="text-button" to={hrefFor(project) as any}>All issues</Link><button className="text-button" onClick={() => void run(async () => { await navigator.clipboard.writeText(new URL(hrefFor(project, 'issues', group.id), location.origin).href); setCopied(true); })}>{copied ? 'Link copied' : 'Copy link'}</button></div>
     <section className="issue">
-      <div className="issue-summary"><div className="issue-body"><div className="issue-status"><ShortId issue={group}/><span className={`state-chip ${group.state}`}>{issueStatusLabel(group.state, alert)}</span>{readOnly&&<Priority {...{project,request,run,busy,refresh,readOnly}} issue={group}/>}{alert?.kind!=='new_issue' && alert && <span className={`attention-badge ${alert.kind}`}>{attentionLabel(alert)}</span>}</div><p className="metadata">{event ? `Occurrence shown · ${releaseLabel(event.event.release)} · ${event.event.environment}` : 'No occurrence in this packet'}</p></div><p className="issue-count">{group.sentry_count === undefined ? <><strong>{group.count}</strong> <span>{plural(group.count, 'event')}</span>{group.client_dropped > 0 && <span className="not-sent">{notSent(group)}</span>}</> : <><strong>{group.sentry_count.toLocaleString('en-US')}</strong> <span>in Sentry · {group.count.toLocaleString('en-US')} {group.imported_issue ? 'received here' : 'copied'}</span></>}</p>
+      <div className="issue-summary"><div className="issue-body"><div className="issue-status"><ShortId issue={group}/><span className={`state-chip ${group.state}`}>{issueStatusLabel(group.state, alert)}</span>{readOnly&&<Priority {...{project,request,run,busy,refresh,readOnly}} issue={group}/>}
+        {alert?.kind!=='new_issue' && alert && <span className={`attention-badge ${alert.kind}`}>{attentionLabel(alert, uncertainTiming)}</span>}
+      </div><p className="metadata">{event ? `Occurrence shown · ${releaseLabel(event.event.release)} · ${event.event.environment} · ${buildLabel(event.event.build, 'Build ')}` : 'No occurrence in this packet'}</p></div><p className="issue-count">{group.sentry_count === undefined ? <><strong>{group.count}</strong> <span>{plural(group.count, 'event')}</span>{group.client_dropped > 0 && <span className="not-sent">{notSent(group)}</span>}</> : <><strong>{group.sentry_count.toLocaleString('en-US')}</strong> <span>in Sentry · {group.count.toLocaleString('en-US')} {group.imported_issue ? 'received here' : 'copied'}</span></>}</p>
       </div>
+      {uncertainTiming && <p className="callout">The release rule reopened this issue. At least one client time conflicts with the repair window.{manageOrganization && <> See <a href="#repairs-title">Repairs</a> for which events count.</>}</p>}
       {(group.sentry_user_count!==undefined||group.sentry_assignee) && <p className="metadata">{[group.sentry_user_count!==undefined?`Affected users in Sentry: ${group.sentry_user_count}`:null,group.sentry_assignee?`Assigned in Sentry: ${group.sentry_assignee}`:null].filter(Boolean).join(' · ')}</p>}
       {group.imported_issue && <p className="metadata">This error was already known in {trackerName(project)}. <Link to={hrefFor(project, 'issues', group.imported_issue) as any}>Open its {trackerName(project)} history</Link></p>}
       {group.continued_in && <p className="metadata">Imported from {trackerName(project)}. <Link to={hrefFor(project, 'issues', group.continued_in) as any}>Open the issue that receives new events</Link></p>}
@@ -129,7 +134,9 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
       {group.sentry_short_id && group.short_id && <p className="metadata short-id-aliases">{branding.name} short ID {group.short_id}.</p>}
       {!!group.short_id_aliases?.length && <p className="metadata short-id-aliases">Also answers to {group.short_id_aliases.join(', ')}.</p>}
       {group.short_id_resolves_to && <p className="callout">{group.short_id} now resolves to {group.short_id_resolves_to}, where these occurrences were merged.</p>}
-      {selectedEvent&&<p className="metadata" data-event-id={selectedEvent.id}>{date(selectedEvent.received)} · {selectedEvent.event.type}: {selectedEvent.event.message}</p>}
+      {selectedEvent&&<p className="metadata">Received <span className="metadata" data-event-id={selectedEvent.id}>
+        <EventTime value={selectedEvent.received} precise={selectedEvent.reportedAt != null}/> · Client time <EventTime value={selectedEvent.reportedAt} precise/> · {selectedEvent.event.type}: {selectedEvent.event.message}
+      </span></p>}
       <CheckInLink checkIns={event?.checkIns}/>
       {event?.event.sentry&&<SentryEvent key={`${project}:${group.id}:${event.id}:${event.occurrence}`} data={event.event.sentry} grouping={selectedEvent?.grouping??event.originalGrouping} lookupPath={!imported&&!language&&['javascript',undefined].includes(event.event.sentry.platform)?`/api/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(group.id)}/events/${encodeURIComponent(event.id)}/mapped-frames?${new URLSearchParams({occurrence:event.occurrence})}`:undefined}/>}
       {event&&!event.event.sentry&&<Details title="Event grouping information" triggerLabel="Grouping information"><GroupingFacts grouping={selectedEvent?.grouping ?? event.originalGrouping} event={event.event} /></Details>}
@@ -171,7 +178,7 @@ export function IssueView({ project, packet, panels, status, alert, busy, reques
 
 // The recommended event or a direct link can be older than the group's last receipt.
 export function OccurrenceFacts({ occurrence, dropped }: {
-  occurrence: { received: number; event: Pick<Envelope, 'language' | 'sentry' | 'release' | 'build' | 'environment'> };
+  occurrence: { received: number; reportedAt?: number | null; event: Pick<Envelope, 'language' | 'sentry' | 'release' | 'build' | 'environment'> };
   dropped?: number;
 }) {
   const { event, received } = occurrence;
@@ -181,7 +188,8 @@ export function OccurrenceFacts({ occurrence, dropped }: {
       <div><dt>Release</dt><dd>{releaseLabel(event.release)}</dd></div>
       <div><dt>Build</dt><dd>{buildLabel(event.build)}</dd></div>
       <div><dt>Environment</dt><dd>{event.environment ?? 'Unavailable'}</dd></div>
-      <div><dt>Received</dt><dd>{date(received)}</dd></div>
+      <div><dt>Received</dt><dd><EventTime value={received} precise={occurrence.reportedAt != null}/></dd></div>
+      <div><dt>Client time</dt><dd><EventTime value={occurrence.reportedAt} precise/></dd></div>
     </dl>
     {!!dropped && <p>The SDK counted {dropped.toLocaleString('en-US')} additional failures across this issue. It sent no individual events for them.</p>}
   </section>;

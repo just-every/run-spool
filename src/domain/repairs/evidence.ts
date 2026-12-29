@@ -22,6 +22,8 @@ export type RepairEvidenceRow = {
  recurrence_events: string;
  older_count: number;
  older_events: string;
+ conflict_count: number;
+ conflict_events?: string;
  missing_release_count: number;
  uncertain_order_count: number;
  release_events: number;
@@ -31,11 +33,16 @@ export type RepairEvidenceRow = {
  grouping_changed: number;
 };
 
-function eventEvidence(name: 'recurrence' | 'older') {
+function eventEvidence(name: 'recurrence' | 'older' | 'conflict', live: boolean) {
  const matching = `FROM observed e WHERE e.repair=r.id AND e.kind='${name}'`;
- return `(SELECT COUNT(*) ${matching}) AS ${name}_count,
-  (SELECT json_group_array(json_object('id',id,'release',release,'sequence',release_seq,'received',received))
-   FROM (SELECT e.id,e.release,e.release_seq,e.received ${matching} ORDER BY e.received,e.id LIMIT ${EVIDENCE_LIMIT})) AS ${name}_events`;
+ const count = `(SELECT COUNT(*) ${matching}) AS ${name}_count`;
+ // Stored proposal snapshots have a fixed archive shape. Only live reads
+ // carry the additional occurrence details. Both use the same verdict.
+ if (!live && name === 'conflict') return count;
+ const details = live ? ",'issue',issue,'occurrence',occurrence,'build',build,'reportedAt',reported_at" : '';
+ return `${count},
+  (SELECT json_group_array(json_object('id',id,'release',release,'sequence',release_seq,'received',received${details}))
+   FROM (SELECT * ${matching} ORDER BY e.received,e.id LIMIT ${EVIDENCE_LIMIT})) AS ${name}_events`;
 }
 
 // A regression proves order only for the release boundary it crossed. Match
@@ -71,9 +78,16 @@ export function observedEventsSql(scope: 'repair' | 'exposure') {
  // Match the TEXT affinity of exposures.client so SQLite can look up the
  // complete (client, release, build) key even when one build has many clients.
  const client = "CAST(json_extract(e.payload,'$.client') AS TEXT)";
- // Classify each retained occurrence once, including membership before corrections.
- return `SELECT e.id,e.release,e.release_seq,e.received,
-    ${exposure ? `e.occurrence,e.build,${client} client,e.received>=r.deployed_at since_deploy` : 'r.id repair'},
+ const window = exposure
+  ? `${client} client,e.received>=r.deployed_at since_deploy,r.deployed_at window_start`
+  : 'r.id repair,l.created window_start';
+ // Keep the release rule and receipt window intact. A conflicting device
+ // clock cannot prove a new failure or a clean window. In particular a
+ // buffered event may introduce its release after the fix was registered.
+ return `SELECT classified.*, CASE WHEN release_kind='recurrence' AND received>=window_start
+    AND (reported_at<window_start OR reported_at>received) THEN 'conflict' ELSE release_kind END kind
+   FROM (SELECT e.id,e.issue,e.occurrence,e.release,e.release_seq,e.build,e.received,
+    json_extract(e.payload,'$.sentry.reportedAt') reported_at,${window},
     CASE WHEN e.release='' THEN 'missing'
      WHEN e.release_seq=l.seq THEN 'recurrence'
      WHEN json_extract(e.payload,'$.sentry') IS NULL THEN CASE WHEN ${registered} THEN 'recurrence' ELSE 'older' END
@@ -84,20 +98,21 @@ export function observedEventsSql(scope: 'repair' | 'exposure') {
      WHEN p.updated>=e.received AND (${registered}<>${firstSeen} OR ${registered}<>${semver})
       THEN CASE WHEN ${crossedRepairBoundary} THEN 'recurrence' ELSE 'uncertain' END
      WHEN ${releaseComparisonSql('captured', 'l', order)} THEN 'recurrence'
-     ELSE 'older' END kind
+     ELSE 'older' END release_kind
    FROM selected r JOIN releases l ON l.project=r.project AND l.name=r.deployed_release
    JOIN events e ON e.project=r.project AND e.historical=0 AND ${exposure ? 'e.environment=r.environment AND e.received<=r.observed' : 'e.received>=l.created'}
    LEFT JOIN releases captured ON captured.project=e.project AND captured.name=e.release
    LEFT JOIN release_policies p ON p.project=r.project
-   WHERE e.issue=r.issue OR ${originalMembership('e', 'r.issue')} OR ${correctionMembership('e', 'r.issue', 'r.created')}`;
+   WHERE e.issue=r.issue OR ${originalMembership('e', 'r.issue')} OR ${correctionMembership('e', 'r.issue', 'r.created')}) classified`;
 }
 
-function evidence(db: D1Database, selection: string, ...bindings: (string | number | null)[]) {
+function evidence(db: D1Database, live: boolean, selection: string, ...bindings: (string | number | null)[]) {
  const minute = 'CAST(l.created/60000.0 AS INTEGER)*60000';
  return db.prepare(`WITH selected(${columns}) AS (${selection}), observed AS MATERIALIZED (${observedEventsSql('repair')})
   SELECT r.id,l.name,l.seq,l.build,l.created AS registered,
-   ${eventEvidence('recurrence')},
-   ${eventEvidence('older')},
+   ${eventEvidence('recurrence', live)},
+   ${eventEvidence('older', live)},
+   ${eventEvidence('conflict', live)},
    (SELECT COUNT(*) FROM observed WHERE repair=r.id AND kind='missing') AS missing_release_count,
    (SELECT COUNT(*) FROM observed WHERE repair=r.id AND kind='uncertain') AS uncertain_order_count,
    (SELECT COUNT(*) FROM events WHERE project=r.project AND release=l.name AND historical=0) AS release_events,
@@ -113,14 +128,14 @@ function evidence(db: D1Database, selection: string, ...bindings: (string | numb
 }
 
 export function repairEvidence(db: D1Database, repair: RepairObservationInput) {
- return evidence(db, 'VALUES (?,?,?,?,?)', repair.id, repair.project, repair.issue, repair.created, repair.deployed_release);
+ return evidence(db, true, 'VALUES (?,?,?,?,?)', repair.id, repair.project, repair.issue, repair.created, repair.deployed_release);
 }
 
 export function proposalRepairReads(db: D1Database, project: string, issueIds: string) {
  const scope = 'FROM repairs WHERE project=? AND issue IN (SELECT value FROM json_each(?))';
  return [
   db.prepare(`SELECT ${columns},exercised ${scope} ORDER BY created,id`).bind(project, issueIds),
-  evidence(db, `SELECT ${columns} ${scope}`, project, issueIds),
+  evidence(db, false, `SELECT ${columns} ${scope}`, project, issueIds),
   db.prepare(`SELECT created,kind FROM audit WHERE project=? AND kind IN ('grouping_applied','grouping_undone')
    AND created >= (SELECT MIN(created) ${scope}) ORDER BY created,id`).bind(project, project, issueIds),
  ];

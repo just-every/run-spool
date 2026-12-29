@@ -6,7 +6,8 @@ import { issueRepairs } from './view';
 // Leaves are selected and scrubbed again; links and notes stay untrusted data.
 export const PACKET_REPAIR_LIMIT = 3;
 const NO_REPAIR = { state: 'inconclusive', reason: 'No independently measured workflow exposure or postdeploy proof' };
-const event = (row: any) => ({ id: text(row.id), release: text(row.release), sequence: number(row.sequence), received: number(row.received) });
+const event = (row: any) => ({ id: text(row.id), issue: text(row.issue), occurrence: text(row.occurrence), release: text(row.release), build: text(row.build),
+ sequence: number(row.sequence), received: number(row.received), reportedAt: number(row.reportedAt) });
 function repair(row: any) {
  const o = row.observation, e = o.evidence;
  return {
@@ -24,6 +25,7 @@ function repair(row: any) {
     window: e.window && { start: number(e.window.start), end: number(e.window.end) },
     recurrence: { count: number(e.recurrence.count), events: e.recurrence.events.map(event) },
     olderReleaseEvents: { count: number(e.olderReleaseEvents.count), counted: false, events: e.olderReleaseEvents.events.map(event) },
+    ...(e.timeConflicts ? { timeConflicts: { count: number(e.timeConflicts.count), events: e.timeConflicts.events.map(event) } } : {}),
     releaseEvents: number(e.releaseEvents), mapStored: e.mapStored === true, loss: e.loss.map((item: any) => ({ reason: text(item.reason), count: number(item.count) })) } },
  };
 }

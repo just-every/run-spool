@@ -101,9 +101,11 @@ With another SDK, switch one app at a time.
 
 **Installed copies go on reporting here.** A version that holds the Spool DSN keeps sending to Spool after you go back. Keep this installation running for as long as you support that version, and repeat step 3 with `since` set to the last `received` you have. Leave out each `id` you already sent.
 
+For a buffered error, `received` is when Spool first accepted it. `reportedAt` is the unverified client time in Unix milliseconds, or `null` if unknown. The exported `event.timestamp` uses that client time in seconds when available. Otherwise it uses receipt time for compatibility. Keep the row alongside the event to preserve that distinction.
+
 **What Spool cannot give back.**
 
-- It never kept request bodies, cookies and environment, attachments, replays, traces, logs, or the time the app gave an error. The event's time is when Spool received it. `trimmed` names what else was left out of one error.
+- It never kept request bodies, cookies and environment, attachments, replays, traces or logs. `trimmed` names what else was left out of one error.
 - What your privacy rules masked stays masked.
 - Errors that a filter, a limit or a full quota turned away were only counted.
 - An agent is not told who the user was. What your user identity policy kept is in the owner's [private archive](USER-IDENTITY.md).

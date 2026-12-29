@@ -63,9 +63,10 @@ function eventGaps(events: any[]): Gap[] {
   return gaps;
  });
 }
+const releaseOrigin = '(SELECT auto_created FROM release_metadata m WHERE m.project=e.project AND m.release=e.release) auto_created';
 function release(row: any) {
- return row ? { name: text(row.release), sequence: number(row.release_seq), build: text(row.build),
-  registration: row.historical === 1 ? 'imported_history' : 'owner_registered' } : null;
+ return row?.release ? { name: text(row.release), sequence: number(row.release_seq), build: text(row.build),
+  registration: row.historical === 1 ? 'imported_history' : row.auto_created ? 'auto_created' : 'owner_registered' } : null;
 }
 
 function issueStatement(db:D1Database,project:string,id:string,extra=''){
@@ -105,10 +106,10 @@ export async function issuePacket(db: D1Database, project: string, id: string, r
   ...(showSourceRoster&&decoded.sentry_user_count!==undefined?{sentry_user_count:decoded.sentry_user_count}:{}),
   ...(showSourceRoster&&decoded.sentry_assignee?{sentry_assignee:decoded.sentry_assignee}:{})};
  const reads = db.batch<any>([
-  query(db, 'SELECT e.*,g.original_issue,g.algorithm original_algorithm,g.basis original_basis,g.fingerprint original_fingerprint,g.correction,g.direction,x.reasons suppression_reasons FROM events e LEFT JOIN event_grouping g ON g.project=e.project AND g.event=e.id AND g.occurrence=e.occurrence LEFT JOIN event_suppressions x ON x.project=e.project AND x.event=e.id AND x.occurrence=e.occurrence WHERE e.project=? AND e.issue=? ORDER BY e.received DESC,e.id DESC LIMIT ?', project, id, EVENT_LIMIT),
+  query(db, `SELECT e.*,${releaseOrigin},g.original_issue,g.algorithm original_algorithm,g.basis original_basis,g.fingerprint original_fingerprint,g.correction,g.direction,x.reasons suppression_reasons FROM events e LEFT JOIN event_grouping g ON g.project=e.project AND g.event=e.id AND g.occurrence=e.occurrence LEFT JOIN event_suppressions x ON x.project=e.project AND x.event=e.id AND x.occurrence=e.occurrence WHERE e.project=? AND e.issue=? ORDER BY e.received DESC,e.id DESC LIMIT ?`, project, id, EVENT_LIMIT),
   query(db, 'SELECT * FROM grouping_routes WHERE project=?', project),
-  query(db, 'SELECT release,release_seq,build,historical,environment FROM events WHERE project=? AND issue=? ORDER BY received,id LIMIT 1', project, id),
-  query(db, 'SELECT release,release_seq,build,historical,environment FROM events WHERE project=? AND issue=? ORDER BY received DESC,id DESC LIMIT 1', project, id),
+  query(db, `SELECT release,release_seq,build,historical,environment,${releaseOrigin} FROM events e WHERE project=? AND issue=? ORDER BY received,id LIMIT 1`, project, id),
+  query(db, `SELECT release,release_seq,build,historical,environment,${releaseOrigin} FROM events e WHERE project=? AND issue=? ORDER BY received DESC,id DESC LIMIT 1`, project, id),
   query(db, 'SELECT COUNT(*) available,COALESCE(SUM(CASE WHEN historical=0 THEN 1 ELSE 0 END),0) live FROM events WHERE project=? AND issue=?', project, id),
   query(db, 'SELECT project,window,reason,count FROM outcomes WHERE project=? ORDER BY window DESC,reason LIMIT 100', project),
   query(db, 'SELECT reason,SUM(count) count FROM outcomes WHERE project=? AND window>=? GROUP BY reason ORDER BY reason LIMIT 100', project, Date.now() - 86400000),
@@ -140,7 +141,7 @@ export async function issuePacket(db: D1Database, project: string, id: string, r
   const {grouping:nativePolicy,...nativeEvent}=event;
   const projectedEvent=event.sentry?{...event,sentry:agentSentryEvidence(event.sentry)}:nativeEvent;
   return { originalGrouping:{...(!event.sentry?grouping(event):{}),ruleRevision:event.sentry?.grouping?.revision??event.grouping?.revision??0,issue:row.original_issue??row.issue,algorithm:row.original_algorithm??(row.historical?issue.algorithm:grouping(event).algorithm),basis:row.historical?null:JSON.parse(basis),fingerprint},currentGrouping:{issue:row.issue,correction:row.correction??null,direction:row.direction??null},suppression:row.suppression_reasons?JSON.parse(row.suppression_reasons).map((r:any)=>({id:text(r.id),revision:number(r.revision),field:text(r.field),mode:text(r.mode),value:text(r.value,160)})):[],occurrence:row.occurrence, id: text(row.id), received: number(row.received), historical: row.historical === 1, digest: text(row.digest), event:projectedEvent, atAdmission, currentLookup,
-   repositorySources: await repositoryLinks(event,currentLookup,row.historical === 1),
+   reportedAt: event.sentry?.reportedAt ?? null, repositorySources: await repositoryLinks(event,currentLookup,row.historical === 1),
    release: release(row), build: text(row.build), environment: text(row.environment) };
  })));
  const [events, evidence, repairs, deployments, sharing, retentionPolicy, identity] = await Promise.all([
@@ -183,7 +184,7 @@ export async function issuePacket(db: D1Database, project: string, id: string, r
    : { algorithm: issue.algorithm, basis: 'language (JavaScript legacy basis preserved) + exception type + first file/function/line; message and release excluded', bundleRouting: 'JavaScript content-hash suffixes use a persisted stable file key; reported frames and original issue anchors are preserved', limitations: 'other path, function or line changes can split groups; no semantic merge claim' },
   deployments: {first:deployments[0],last:deployments[1]},
   retentionPolicy: {windows:retentionPolicy.windows,held:retentionPolicy.held,note:retentionPolicy.held?'Legal hold pauses expiry only; erasure remains available.':'Project windows govern expiry; historical comparisons across cutoffs are incomplete.'},
-  releaseHistory: { basis: 'retained events ordered by received time, then event id; not the original history before retention or import', first: release(first), last: release(last) },
+  releaseHistory: { basis: 'Retained events ordered by receipt time, then event ID. History before retention or import may be incomplete. reportedAt is the unverified client time in Unix milliseconds or null if unknown. Registration describes the current release record. It cannot prove deployment.', first: release(first), last: release(last) },
   links: { issue: `/projects/${encodeURIComponent(project)}/issues/${encodeURIComponent(id)}`, packet: `${root}/issues/${encodeURIComponent(id)}/packet`, outcomes: `${root}/outcomes` },
   bounds: { byteCap: PACKET_BYTE_CAP, eventLimit: EVENT_LIMIT, availableEvents: totals.available, includedEvents: events.length, omittedEvents: 0, order: 'newest received first; oldest removed first' },
   gaps: [] as Gap[],

@@ -46,7 +46,7 @@ async function records(c: any, feedback: boolean) {
  const from = feedback ? 'feedback f LEFT JOIN events e ON e.project=f.project AND e.id=f.event_id AND e.occurrence=f.occurrence' : 'events e';
  const where = `${table}.project=?${issue ? ' AND e.issue=?' : ''}${feedback ? '' : ` AND (${query.sql})${clauses}`}`;
  const args = [project, ...issue ? [issue] : [], ...feedback ? [] : [...query.args, ...windowArgs]];
- const columns = feedback ? 'f.id,f.message,f.received,f.event_id,f.occurrence,e.issue' : "e.id,e.occurrence,e.issue,e.received,e.release,e.build,e.environment,json_extract(e.payload,'$.type') type,json_extract(e.payload,'$.message') message" + (agent ? ",json_extract(e.payload,'$.frames[0].function') fn,json_extract(e.payload,'$.frames[0].file') file,json_extract(e.payload,'$.breadcrumbs') crumbs" : '');
+ const columns = feedback ? 'f.id,f.message,f.received,f.event_id,f.occurrence,e.issue' : "e.id,e.occurrence,e.issue,e.received,json_extract(e.payload,'$.sentry.reportedAt') reportedAt,e.release,e.build,e.environment,json_extract(e.payload,'$.type') type,json_extract(e.payload,'$.message') message" + (agent ? ",json_extract(e.payload,'$.frames[0].function') fn,json_extract(e.payload,'$.frames[0].file') file,json_extract(e.payload,'$.breadcrumbs') crumbs" : '');
  const [page, total] = await Promise.all([
   c.env.DB.prepare(`SELECT ${columns} FROM ${from} WHERE ${where}${cursor ? ` AND (${table}.received,${table}.id)${comparison}(?,?)` : ''} ORDER BY ${table}.received ${direction},${table}.id ${direction} LIMIT 26`).bind(...args, ...cursor ? [cursor.received, cursor.id] : []).all(),
   c.env.DB.prepare(`SELECT COUNT(*) total FROM ${from} WHERE ${where}`).bind(...args).first(),

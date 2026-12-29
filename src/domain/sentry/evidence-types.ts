@@ -16,6 +16,7 @@ export interface SentryException {
 }
 export interface SentryEvidence {
  grouping?: import('../grouping/rules').GroupingSnapshot;
+ reportedAt?: number;
  version: 1; exceptions: SentryException[]; truncation: Truncation[];
  platform?: string; stacktrace?: SentryStack;
  threads?: { id?: Json; name?: string; crashed?: boolean; current?: boolean; state?: Json; stacktrace?: SentryStack }[];

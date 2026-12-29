@@ -57,6 +57,7 @@ export async function exposureProof(db: D1Database, project: string, issue: stri
   instrumentation: { flow, exposedOnFixedRelease: exposed, withCapture: capturing, lastCapturedReport: row.last_captured, withoutCapture: exposed - capturing, baselineExposed: baseline, baselineFirstReportedSinceDeploy: row.late, baselineFailed: failed, baselineRate: rate, baselineRateLowerBound: bound },
   captureGap: { loss, groupingChanged: !!row.grouping_changed, retentionInWindow: !!row.retention_gap, usersWithoutCapture: exposed - capturing, unattributedEvents: unattributed, missingReleaseEvents: row.missing, uncertainOrderEvents: row.uncertain },
   olderReleaseEvents: { events: row.older, sample: JSON.parse(row.older_sample) },
+  timeConflicts: { events: row.conflicts, sample: JSON.parse(row.conflict_sample) },
   recurrence: { events: row.recurrences, users: row.recurring_users, previouslyAffected: row.recurring_affected, sample: JSON.parse(row.recurrence_sample) },
   expectedFailuresIfUnfixed: bound === null ? null : bound * capturing, chanceOfNoFailureIfUnfixed: chance,
  };
@@ -68,6 +69,7 @@ export async function exposureProof(db: D1Database, project: string, issue: stri
  if (row.retention_gap) reasons.push({ code: 'retention_in_window', reason: 'Project retention removed errors with a cutoff after deployment. Coverage of this window is uncertain.' });
  if (row.missing) reasons.push({ code: 'missing_release', reason: `${row.missing} error${row.missing === 1 ? '' : 's'} arrived without a release since deployment. Whether the build included the fix is unknown.` });
  if (row.uncertain) reasons.push({ code: 'release_order_unknown', reason: 'A release policy edit obscures the order at capture. At least one occurrence could be from an older or a later release.' });
+ if (row.conflicts) reasons.push({ code: 'event_time_conflict', reason: `Excluded ${row.conflicts} possible recurrence${row.conflicts === 1 ? '' : 's'} with client time before deployment or after receipt. Delayed delivery or a clock error could explain the difference.` });
  if (row.recurrences) return result('recurred', [{ code: 'recurred', reason: `${row.recurrences} event${row.recurrences === 1 ? '' : 's'} of this failure arrived from release ${deployed.release} or later in ${deployed.environment} since deployment.` }, ...reasons]);
  if (!capturing) reasons.push({ code: 'no_exposure', reason: `No client with error capture has reported reaching ${flow} on ${deployed.release} or later since the deploy.` });
  if (rate === null) reasons.push({ code: 'no_baseline', reason: `There is no pre-fix failure rate for ${flow}. ${baseline ? 'No pre-deploy failure matches a flow report from the same client, release and build.' : 'No client reported reaching it on an older release.'}` });

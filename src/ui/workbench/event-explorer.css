@@ -5,3 +5,9 @@
 
 .event-diagnostic>h2{margin-top:28px}/* the section top spacing .evidence headings get from their padding */
 .event-diagnostic-actions{display:flex;flex-wrap:wrap;gap:.5rem 1rem}
+.event-table th{text-align:left}
+.event-table tbody th{font-weight:400;font-size:var(--font-small)}
+.event-table th .text-button{display:block;text-align:left;font-size:inherit}
+.event-table td,.event-table th{padding:.5rem;vertical-align:top}
+.event-table tbody tr+tr{border-top:1px solid var(--border,#ccc)}
+.event-table .selected-event-label{font-weight:600}

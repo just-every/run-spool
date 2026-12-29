@@ -60,7 +60,7 @@ export function Exposure({ proof }: { proof: Proof }) {
       <div><dt>If the fix changed nothing</dt><dd>{!counts.withCapture ? 'No captured flow reports to compare' : d.expectedFailuresIfUnfixed === null ? 'No supported failure rate' : `At the 95% lower bound of ${percent(counts.baselineRateLowerBound)}, about ${d.expectedFailuresIfUnfixed.toFixed(1)} failures expected. Chance of none ${chance(d.chanceOfNoFailureIfUnfixed)}.`}</dd></div>
       <div><dt>Traffic</dt><dd>{d.traffic.sessionReportsOnFixedRelease} confirmed session reports on the fix or later.{d.traffic.reportsWithUnknownTiming > 0 && ` Another ${d.traffic.reportsWithUnknownTiming} could fall on either side of deployment.`}</dd></div>
       {cohort.fixedOrLaterEventsBeforeDeploy > 0 && <div><dt>Errors before deployment</dt><dd>{cohort.fixedOrLaterEventsBeforeDeploy} on the fix or later, excluded from the baseline and recurrence count</dd></div>}
-      <div><dt>Errors since deployment</dt><dd>{d.recurrence.events} on the fix or later, {d.olderReleaseEvents.events} on older releases</dd></div>
+      <div><dt>Errors since deployment</dt><dd>{d.recurrence.events} on the fix or later, {d.olderReleaseEvents.events} on older releases{d.timeConflicts?.events > 0 && `, ${d.timeConflicts.events} with uncertain timing`}</dd></div>
       <div><dt>Capture gaps</dt><dd>{d.captureGap.loss.length ? d.captureGap.loss.map(row => `${row.reason} ${row.count}`).join(', ') : 'No refused or discarded reports recorded'}</dd></div>
     </dl>
     <p className="execution-meta">{proof.receiptLimits} Repairs check all environments from release registration.</p>

@@ -19,5 +19,5 @@ export function packetSummary(packet: Row) {
 }
 // The admission lookup repeats the current one unless a map arrived late, which gaps names.
 const latest = ({originalGrouping: _original, atAdmission: _admission, ...event}: Row) => event;
-const line = ({id, received, release, build, environment, event}: Row) =>
- ({id, received, release, build, environment, event: {type: event.type, message: event.message}});
+const line = ({id, received, reportedAt, release, build, environment, event}: Row) =>
+ ({id, received, reportedAt, release, build, environment, event: {type: event.type, message: event.message}});

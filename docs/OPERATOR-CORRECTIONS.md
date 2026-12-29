@@ -48,7 +48,11 @@ Packets and the Issue view show the first and last retained occurrence's exact r
 
 ## Did the repair hold?
 
-**Repairs** checks occurrences received since the repair release was registered. A repeat in that release or a later one counts as a recurrence. Older releases appear separately. Missing release information or uncertain ordering makes the result inconclusive unless another occurrence proves a recurrence.
+**Repairs** checks occurrences received since the repair release was registered. A repeat in that release or one ordered later counts as a recurrence. Older releases appear separately. Missing release information or uncertain ordering makes the result inconclusive unless another occurrence proves a recurrence.
+
+For a device that was offline, compare **Client time** with **Received** in **All Events**. The Sentry event's `timestamp` is the device's claim. Its envelope's `sent_at` can change on retry. Spool keeps the first receipt for an identical replay. **Latest**, date filters and retention use receipts. A missing or invalid timestamp, a native v1 capture or an older record without the field leaves client time unknown. The release rule still applies.
+
+A delayed report can introduce a release for the first time and reopen the issue under first-seen ordering. If the client time precedes registration of the repair release or follows receipt, **Uncertain timing** lists that apparent recurrence separately. A delay and a bad clock can look alike. The verdict stays **Inconclusive** until there is independent evidence of recurrence. Follow an event ID in **Repairs** to compare that occurrence's release and build with the repair. The report that reopened the issue and the newest receipt can both differ from the event that proves recurrence.
 
 Editing the project rule affects later intake. When the previous order is unknown, Spool can still confirm a recurrence if the original regression alert identifies the exact occurrence and the resolution in effect then named the repair release as its boundary. A plain resolution can reopen on any event. A regression against a different boundary cannot establish that the repair failed.
 

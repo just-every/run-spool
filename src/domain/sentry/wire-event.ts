@@ -20,7 +20,7 @@ function ownTags(sentry: SentryEvidence) {
 }
 
 /** What Sentry's SDK sent, with the parts Spool kept back under the names the SDK gives them. */
-function fromSentry({ version: _version, truncation: _truncation, grouping: _grouping, _meta, exceptions, threads, breadcrumbs, ...kept }: SentryEvidence, tags: Record<string, string>) {
+function fromSentry({ version: _version, truncation: _truncation, grouping: _grouping, reportedAt: _reportedAt, _meta, exceptions, threads, breadcrumbs, ...kept }: SentryEvidence, tags: Record<string, string>) {
  return {
   ...kept, tags,
   ...exceptions.length ? { exception: { values: exceptions } } : {},
@@ -47,8 +47,8 @@ function fromNative(event: Envelope) {
 export function wireEvent(event: Envelope, stored: { eventId: string; received: number; issue: string }) {
  return {
   event_id: stored.eventId,
-  // Spool keeps when it received an error, not the time the app gave it.
-  timestamp: stored.received / 1000,
+  // The export row distinguishes a client timestamp from the v1 receipt fallback.
+  timestamp: (event.sentry?.reportedAt ?? stored.received) / 1000,
   ...event.sentry ? fromSentry(event.sentry, { ...ownTags(event.sentry), 'spool.issue': stored.issue }) : { ...fromNative(event), tags: { 'spool.issue': stored.issue } },
   environment: event.environment,
   ...event.release ? { release: event.release } : {},

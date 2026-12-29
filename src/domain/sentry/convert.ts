@@ -3,6 +3,7 @@ import { normalize, sdkSessionReference, type Envelope, type Frame } from '../pr
 import { sanitizeSentry, javascriptPlatform } from './evidence';
 import { SentryWireError, isErrorEventType, type WireObject } from './wire.ts';
 import { innermostFirst } from './frame-order';
+import { reportedEventTime } from './event-time.ts';
 import { sentryDistBuild } from '../releases/build.ts';
 export { absentDist } from '../releases/build.ts';
 // This boundary contains only synchronous payload conversion. Policy reads,
@@ -27,7 +28,8 @@ function convertEvent(value: WireObject, envelopeId?: unknown,identityReason?:st
  // sentry-go sends `exception` as the bare array the protocol also allows; other SDKs wrap it in `values`.
  const exceptions=Array.isArray(value.exception?.values)?value.exception.values:Array.isArray(value.exception)?value.exception:[];
  const crumbs=Array.isArray(value.breadcrumbs)?value.breadcrumbs:value.breadcrumbs?.values;
- const sentry=sanitizeSentry({...value,...sampleRate!==undefined?{sdk:{...value.sdk,sample_rate:sampleRate}}:{},user:undefined,grouping:undefined,release:releaseIdentity.name||undefined,version:1,environment:value.environment??'production',level:value.level??(exceptions.length?'error':'info'),exceptions,threads:Array.isArray(value.threads)?value.threads:value.threads?.values,breadcrumbs:Array.isArray(crumbs)?crumbs:[],truncation:[...releaseIdentity.note?[{path:'release',reason:releaseIdentity.note}]:[],...value.user!==undefined?[{path:'user',reason:identityReason??'identity_policy_unavailable'}]:[]]});
+ const sentry=sanitizeSentry({...value,reportedAt:imported?undefined:reportedEventTime(value.timestamp),
+  ...sampleRate!==undefined?{sdk:{...value.sdk,sample_rate:sampleRate}}:{},user:undefined,grouping:undefined,release:releaseIdentity.name||undefined,version:1,environment:value.environment??'production',level:value.level??(exceptions.length?'error':'info'),exceptions,threads:Array.isArray(value.threads)?value.threads:value.threads?.values,breadcrumbs:Array.isArray(crumbs)?crumbs:[],truncation:[...releaseIdentity.note?[{path:'release',reason:releaseIdentity.note}]:[],...value.user!==undefined?[{path:'user',reason:identityReason??'identity_policy_unavailable'}]:[]]});
  // Retain only the typed SDK reference beside the scrubbed event. Generic
  // session context stays redacted; packet projection excludes this reference.
  const sdkSession=sdkSessionReference(value.contexts?.session?.sid);

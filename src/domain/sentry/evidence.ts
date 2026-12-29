@@ -2,6 +2,7 @@ import { validateGroupingSnapshot } from '../grouping/rules.ts';
 import { framePath } from '../frame-path.ts';
 import { isObject, evidenceText, evidenceValue, evidenceRecord, frameVariables } from './evidence-values.ts';
 import { requestQuery } from './query.ts';
+import { validEventTime } from './event-time.ts';
 import type { SentryEvidence, SentryFrame, SentryStack, SentryException, Truncation } from './evidence-types.ts';
 export type { SentryEvidence, SentryFrame, SentryException, Truncation } from './evidence-types.ts';
 const textKeys=['module','package','function','raw_function','symbol','platform','instruction_addr','symbol_addr','image_addr','addr_mode','trust'] as const;
@@ -62,6 +63,7 @@ export function sanitizeSentry(value:any):SentryEvidence {
  if(value.user!==undefined)notes.push({path:'user',reason:'identity_policy_unavailable'});
  const platform=platformName(value.platform)??platformName(value.sdk?.name)?.match(/^sentry\.([^.]+)/)?.[1];
  const out:SentryEvidence={version:1,exceptions:value.exceptions.filter(isObject).map((e,i)=>exception(e,i,notes,platform)),truncation:notes};
+ if(validEventTime(value.reportedAt))out.reportedAt=value.reportedAt;
  for(const key of ['platform','level','logger','transaction','server_name','environment','release','dist','message'] as const)if(typeof value[key]==='string')out[key]=evidenceText(value[key],key,notes);
  for(const key of ['modules','sdk','debug_meta','contexts','extra','_meta'] as const){const r=evidenceRecord(value[key],key,notes);if(r)out[key]=r;}
  if(Array.isArray(value.fingerprint))out.fingerprint=value.fingerprint.filter((v:any)=>typeof v==='string').map((v:string,i:number)=>evidenceText(v,`fingerprint.${i}`,notes));

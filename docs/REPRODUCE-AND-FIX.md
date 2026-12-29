@@ -138,7 +138,7 @@ A late older flow report can change the baseline without adding any fixed-releas
 
 **Exposure criterion met** (`reached`) describes the retained sample. At least one affected client reported the flow with capture on the fixed release or later. No recurrence was observed in that window, the baseline supports a failure rate, and no known loss or other blocking gap invalidates the comparison. Assuming comparable, independent clients, the chance of no failures at the lower end of the exact 95% Clopper–Pearson interval for the baseline is below 5%. This probability describes the sample under an unchanged rate. It cannot tell you the probability that the repair worked.
 
-**Failure recurred** takes precedence when an error for this issue arrives on the fixed release or later in the window, even with other gaps. Otherwise insufficient evidence, including uncertain release order, grouping changes or retention gaps, can leave the comparison **inconclusive**.
+**Failure recurred** takes precedence when an error for this issue arrives on the fixed release or later in the window, even with other gaps. An apparent recurrence with a client time before deployment or after receipt is reported separately. As in [Repairs](OPERATOR-CORRECTIONS.md#did-the-repair-hold), conflicting times, uncertain release order, grouping changes or retention gaps can leave the comparison **inconclusive**.
 
 ## Archives and erasure
 
