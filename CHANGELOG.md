@@ -1,3 +1,31 @@
+## 0.7.93 — 2026-12-29
+
+A **No** or an expired request now ends that attempt to send an agent’s alert email, webhook or follow-up. Changing policy later must not bring it back. Spool keeps the outcome on the queue and drops the temporary link to the question. If it can tell that a decision is missing, it holds the message as `approval_unavailable`. Check the original request and destination history before deciding on any new work. Never replay the old attempt.
+
+### What reached the project?
+
+Call `spool.projects.list` with `{}` and read each project’s `intake.status`. A fresh empty project reports `no_intake`. An empty project older than 24 hours with no surviving evidence reports `unknown`. Check the exact allowed origin in Capture and connect the website’s error relay if needed. Keep the ingest key private. No test event is needed.
+
+### Reading yesterday’s queue
+
+Reports and CSV now count an ignored issue through the time Spool actually reopened it. A deadline alone does not prove it reopened. Check the named exclusions before using a backlog count. Missing or inconsistent history can leave a count incomplete.
+
+### Moving a discussion
+
+An empty installation can restore a 0.7.92 archive containing human and agent comments. Imported authors appear as **Former member** or **Agent**. When the new owner edits an agent comment, the original author stays attached and the edit is credited to the owner. Imported subscriptions stay inactive.
+
+### Updating from 0.7.92
+
+1. **Before retiring any evidence**, stop intake, schedules, cleanup and writes. Drain approval and delivery workers, block outbound traffic and stop the old runtime. Pause alone cannot stop a rule already approved to send. Keep the whole stopped original privately, including SQLite WAL files, bindings, local settings and installer state. Record the current IDs, revisions, waiting questions, decisions, deadlines and delivery outcomes. Keep hosted recovery points and non-database state separately.
+2. Install the complete 0.7.93 release with migration `0143_standing_messages.sql` on the same bindings. If interrupted, keep writers stopped and rerun migration installation. Confirm the migration ledger and the `standing_messages_v1` row in `spool_work_gates`. The scheduler can finish an interrupted import once the schema is installed. Keep dispatch isolated while checking queued messages, refusals, expiries and unresolved outcomes.
+3. If both the link and the evidence of a question were already lost, Spool cannot reconstruct the decision. Keep affected work stopped. Reconcile before resuming or cleaning up. Check for later changes, deliveries and erasures by ID. Never infer permission from a missing answer or reuse an earlier approval. Independent new work follows the current policy.
+
+### Going back
+
+Keep the stopped original untouched. **Use the complete signed 0.7.92 only on an isolated pre-upgrade copy while the freeze still holds**, with no schedules, writers or outbound delivery. It can reconsider refused messages, change closed days and reject mixed discussions. Do not run it against a migrated store or use it to send.
+
+**After any later write or deletion, preserve the latest complete state and fix forward.** Never rewind the store, replace later work with a backup or bring back erased records. Read back an uncertain write before acting. Portable archives move retained history into an empty installation. They omit private authority and active follow-up, including reminders and timed-ignore execution. Reconcile those separately and respect deletion fences. Local SQL restore alone is unproven.
+
 ## 0.7.92 — 2026-12-29
 
 When the last issue on a page leaves a filtered queue, Spool returns to the first page of remaining matches. A copied search stays with the project it came from.

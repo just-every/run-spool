@@ -1,32 +1,30 @@
-# Spool 0.7.92
+# Spool 0.7.93
 
-When the last issue on a page leaves a filtered queue, Spool returns to the first page of remaining matches. A copied search stays with the project it came from.
+A **No** or an expired request now ends that attempt to send an agent’s alert email, webhook or follow-up. Changing policy later must not bring it back. Spool keeps the outcome on the queue and drops the temporary link to the question. If it can tell that a decision is missing, it holds the message as `approval_unavailable`. Check the original request and destination history before deciding on any new work. Never replay the old attempt.
 
-### Hand off a queue
+### What reached the project?
 
-Use **Copy search link** to share the filters, including quoted text. The link starts on page one. Check the project, matching total and number on this page. Opening an issue and choosing **All issues** keeps the search. Switching projects restores each project’s own filters. Back can restore a draft you edited. Reload the copied address to use the original filters again.
+Call `spool.projects.list` with `{}` and read each project’s `intake.status`. A fresh empty project reports `no_intake`. An empty project older than 24 hours with no surviving evidence reports `unknown`. Check the exact allowed origin in Capture and connect the website’s error relay if needed. Keep the ingest key private. No test event is needed.
 
-If counts become unavailable offline, reconnect and choose **Retry search**. Check which issues remain before acting. A failed search tells you nothing about whether the queue is empty.
+### Reading yesterday’s queue
 
-### Who tried the fix?
+Reports and CSV now count an ignored issue through the time Spool actually reopened it. A deadline alone does not prove it reopened. Check the named exclusions before using a backlog count. Missing or inconsistent history can leave a count incomplete.
 
-In **Reproduce and fix → Fix branches**, refresh the workflows. Compare the previously affected clients who reported the flow with capture, the clients who ever reported the fix or later and their latest sessions. A late report of the older flow can change the baseline. Spool matches it to a failure received before deployment from the same client, release and build in that environment.
+### Moving a discussion
 
-**Exposure criterion met** describes the captured sample. It can happen with only 1 of 6 affected clients represented. All 12 reporting clients could have tried the fix and all 12 could then report an older version. That leaves 12 of 12 ever and 0 of 12 latest on the fix or later. Reports can arrive late or stop. **Current use is unknown. Leave the repair open on this evidence alone.** Check continued use and coverage independently.
+An empty installation can restore a 0.7.92 archive containing human and agent comments. Imported authors appear as **Former member** or **Agent**. When the new owner edits an agent comment, the original author stays attached and the edit is credited to the owner. Imported subscriptions stay inactive.
 
-Exposure starts at manifest deployment in that environment. **Repairs** and the issue packet check recurrence from release registration across environments. Keep the exact recurring event and its release even when exposure looks quiet. See [how Spool counts reports](https://github.com/just-every/run-spool/blob/v0.7.92/docs/REPRODUCE-AND-FIX.md#3-who-tried-the-fix-and-what-did-they-report-last).
+### Updating from 0.7.92
 
-For one decision, read the workflow by ID with `spool.fixes.read`. Each deployed workflow can add substantial database reads. In one local test with 10,000 events and 20,000 exposure rows, the exposure query read 360,025 rows versus 55,018 on 0.7.91. Hosted cost and latency remain unmeasured.
-
-### Updating from 0.7.91
-
-Keep a private backup. Pause writes, record active issue, workflow and repair IDs and revisions, then stop Spool. Run 0.7.92 with the same stores and bindings. Check the queue, saved searches, repair facts, checks and workflow history before resuming. No migration, new setting, SDK or intake change is required. The existing [SDK availability limits](https://github.com/just-every/run-spool/blob/v0.7.92/docs/REPRODUCE-AND-FIX.md) still apply.
+1. **Before retiring any evidence**, stop intake, schedules, cleanup and writes. Drain approval and delivery workers, block outbound traffic and stop the old runtime. Pause alone cannot stop a rule already approved to send. Keep the whole stopped original privately, including SQLite WAL files, bindings, local settings and installer state. Record the current IDs, revisions, waiting questions, decisions, deadlines and delivery outcomes. Keep hosted recovery points and non-database state separately.
+2. Install the complete 0.7.93 release with migration `0143_standing_messages.sql` on the same bindings. If interrupted, keep writers stopped and rerun migration installation. Confirm the migration ledger and the `standing_messages_v1` row in `spool_work_gates`. The scheduler can finish an interrupted import once the schema is installed. Keep dispatch isolated while checking queued messages, refusals, expiries and unresolved outcomes.
+3. If both the link and the evidence of a question were already lost, Spool cannot reconstruct the decision. Keep affected work stopped. Reconcile before resuming or cleaning up. Check for later changes, deliveries and erasures by ID. Never infer permission from a missing answer or reuse an earlier approval. Independent new work follows the current policy.
 
 ### Going back
 
-Pause writes and stop Spool. Run the complete **0.7.91** release over the same stores and bindings. Check the recorded IDs and later work. Return to 0.7.92 the same way. On 0.7.91, reopen each project from its own address, reapply filters and check the first page. A stale filter or empty last page can hide issues. The older exposure view can count unrelated failures, omits latest sessions and can overstate adoption. Keep repairs open until checked independently.
+Keep the stopped original untouched. **Use the complete signed 0.7.92 only on an isolated pre-upgrade copy while the freeze still holds**, with no schedules, writers or outbound delivery. It can reconsider refused messages, change closed days and reject mixed discussions. Do not run it against a migrated store or use it to send.
 
-**Do not run 0.7.88 or earlier on stores used by 0.7.89 or later.** After an unclear write, read the repair by ID and check its revision, facts and checks before another write. Leave duplicates uncertain. Never rewind the database or restore an older backup to roll back. That can revive erased people and discard newer work. For separate recovery, use an empty destination and the newest permitted backup after the last deletion. Respect deletion fences. Restored repairs describe history. See [Operations](https://github.com/just-every/run-spool/blob/v0.7.92/OPERATIONS.md#returning-to-0788-with-repair-history).
+**After any later write or deletion, preserve the latest complete state and fix forward.** Never rewind the store, replace later work with a backup or bring back erased records. Read back an uncertain write before acting. Portable archives move retained history into an empty installation. They omit private authority and active follow-up, including reminders and timed-ignore execution. Reconcile those separately and respect deletion fences. Local SQL restore alone is unproven.
 
 ### Known limits
 
