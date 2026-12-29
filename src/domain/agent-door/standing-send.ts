@@ -7,7 +7,7 @@ export type Message = { id: string; project: string; config_id: string; attempts
 /** A message waits under these reasons and is looked at again; any other reason ends it. */
 export const waitingCodes = ['approval_pending', 'agents_paused', 'policy_unavailable', 'policy_unset', 'decision_busy', 'call_in_progress', 'rate_limited', 'execution_failed'];
 /** The reasons that end a message of an agent's rule before it is sent. */
-export const closingCodes = ['alert_too_old', 'approval_expired', 'approval_rejected', 'policy_blocked', 'consent_revoked', 'agent_revoked', 'sponsor_unavailable', 'insufficient_scope', 'destination_unavailable', 'effect_surface_unsupported', 'unauthenticated'];
+export const closingCodes = ['alert_too_old', 'approval_expired', 'approval_rejected', 'approval_unavailable', 'policy_blocked', 'consent_revoked', 'agent_revoked', 'sponsor_unavailable', 'insufficient_scope', 'destination_unavailable', 'effect_surface_unsupported', 'unauthenticated'];
 const waits = JSON.stringify(waitingCodes);
 // The next minute's run looks at a waiting message again. A failed step waits a little longer.
 const again = 50000, afterFailure = 5 * 60000;
@@ -32,6 +32,16 @@ function waitMessage(db: D1Database, kind: MessageKind, row: Pick<Message, 'id' 
   s(db, `UPDATE integration_deliveries SET next_at=? WHERE namespace='spool.'||? AND id=? AND state='queued' AND attempts=?`, until, row.project, row.id, row.attempts),
  ];
 }
+// A manual resend can reuse both delivery and attempt number. Only the
+// question currently bound to the queue may authorize a provider claim.
+export async function answeringMessage(db: D1Database, kind: MessageKind, row: Message, item: string, now: number) {
+ return !!await s(db, `SELECT 1 FROM spool_standing_requests m JOIN agent_door_approvals a ON a.id=m.approval
+  WHERE m.tool=? AND m.project=? AND m.delivery=? AND m.attempt=? AND m.ended IS NULL AND m.expires>?
+   AND a.state='executing' AND json_extract(a.saved,'$.principal.continuationItemId')=?
+   AND EXISTS(SELECT 1 FROM spool_work_gates WHERE name='standing_messages_v1')`,
+  standingTool(kind), row.project, row.id, row.attempts + 1, now, item).first();
+}
+
 /** A message whose request was answered is due at once, whatever it waited for. */
 export async function readyMessage(db: D1Database, kind: MessageKind, row: Message, now: number) {
  if (!row.code || !waitingCodes.includes(row.code)) return;
@@ -48,10 +58,10 @@ export const wakeMessages = (db: D1Database, now: number, project: string | null
  s(db, `UPDATE integration_deliveries SET next_at=? WHERE state='queued' AND next_at>? AND EXISTS(SELECT 1 FROM alert_intents i WHERE i.id=integration_deliveries.id AND 'spool.'||i.project=integration_deliveries.namespace
   AND i.code IN (SELECT value FROM json_each(?)) AND (? IS NULL OR i.project=?) AND (? IS NULL OR i.id=?))`, now, now, waits, project, project, id, id),
 ];
-/** A person answered a request for one message: what the answer means for it is settled in the next run. */
+/** A partial answer may still leave a question. A final answer has already settled its own attempt. */
 export async function wakeAnswered(db: D1Database, approval: string, now: number) {
- const asked = await s(db, `SELECT json_extract(saved,'$.args.id') id FROM agent_door_approvals WHERE id=? AND json_extract(saved,'$.tool') IN ('spool.workers.alert_mail','spool.workers.alert_webhook','spool.workers.followup')`, approval).first<{ id: string }>();
- if (asked?.id) await db.batch(wakeMessages(db, now, null, asked.id));
+ const asked = await s(db, 'SELECT project,delivery FROM spool_standing_requests WHERE approval=?', approval).first<{ project: string; delivery: string }>();
+ if (asked) await db.batch(wakeMessages(db, now, asked.project, asked.delivery));
 }
 /** Records why a message did not leave in this run. */
 export function settled(db: D1Database, kind: MessageKind, row: Pick<Message, 'id' | 'project' | 'attempts'>, result: { code?: string; until?: number }, now: number): D1PreparedStatement[] {
@@ -63,7 +73,17 @@ export function settled(db: D1Database, kind: MessageKind, row: Pick<Message, 'i
 /** A waiting alert this old is closed instead of looked at again. */
 export const isOld = (row: Pick<Message, 'since'>, now: number) => row.since !== null && row.since <= now - messageLife;
 
-const requestOf = `json_extract(saved,'$.tool')=? AND json_extract(saved,'$.args.id')=?`;
+/** A new policy or a yes to the whole rule can replace a still-live question. Release only those links,
+ * in the same batch as retiring the questions. A concurrent No or an elapsed deadline wins. */
+export function supersedeRequests(db: D1Database, now: number, where: string, ...values: string[]) {
+ const pending = `state='pending' AND json_type(saved,'$.args.id')='text' AND json_type(saved,'$.args.item')='text' AND ${where}`;
+ return [
+  s(db, `DELETE FROM spool_standing_requests WHERE ended IS NULL AND expires>? AND approval IN
+   (SELECT id FROM agent_door_approvals WHERE ${pending})`, now, ...values),
+  s(db, `UPDATE agent_door_approvals SET state='expired' WHERE ${pending}`, ...values),
+ ];
+}
+
 /** Closes every alert of agent-saved rules in the project that has waited past its life.
  * One with a request a person can still answer keeps waiting for that answer. */
 export async function closeOldMessages(db: D1Database, kind: MessageKind, row: Message, revision: number | null, now: number): Promise<boolean> {
@@ -74,28 +94,31 @@ export async function closeOldMessages(db: D1Database, kind: MessageKind, row: M
   JOIN spool_agent_custody c ON c.kind='alert' AND c.id=r.id AND c.project=r.project AND json_extract(c.principal,'$.revision')=r.revision
   LEFT JOIN alert_suppressed q ON q.delivery_id=i.id
   WHERE i.project=? AND d.state='queued' AND d.next_at<=? AND max(i.created,coalesce(q.released_at,0))<=? AND (${code} IS NULL OR ${code} IN (SELECT value FROM json_each(?)))
-   AND i.id NOT IN (SELECT json_extract(saved,'$.args.id') FROM agent_door_approvals WHERE state IN ('pending','executing') AND json_extract(saved,'$.tool')=?
-    AND json_extract(saved,'$.revision') IS ? AND json_extract(saved,'$.expires_at')>? AND json_extract(saved,'$.args.id') IS NOT NULL)
-  ORDER BY i.created LIMIT 500`, row.project, now, now - messageLife, waits, standingTool(kind), revision, new Date(now).toISOString()).all<{ id: string }>()).results.map(item => item.id);
+   AND NOT EXISTS (SELECT 1 FROM spool_standing_requests m JOIN agent_door_approvals a ON a.id=m.approval
+    WHERE m.tool=? AND m.project=i.project AND m.delivery=i.id AND m.attempt=d.attempts+1
+     AND a.state IN ('pending','executing') AND json_extract(a.saved,'$.revision') IS ? AND m.expires>?)
+  ORDER BY i.created LIMIT 500`, row.project, now, now - messageLife, waits, standingTool(kind), revision, now).all<{ id: string }>()).results.map(item => item.id);
  if (old.length) await db.batch([...closeMessages(db, kind, row.project, old, 'alert_too_old', now),
-  s(db, `UPDATE agent_door_approvals SET state='expired' WHERE state='pending' AND json_extract(saved,'$.tool')=? AND json_extract(saved,'$.args.id') IN (SELECT value FROM json_each(?))`, standingTool(kind), JSON.stringify(old))]);
+  s(db, `UPDATE agent_door_approvals SET state='expired' WHERE state='pending' AND id IN
+   (SELECT approval FROM spool_standing_requests WHERE tool=? AND project=? AND delivery IN (SELECT value FROM json_each(?)))`, standingTool(kind), row.project, JSON.stringify(old))]);
  return old.includes(row.id);
 }
 
-/** The latest request for this attempt: still open, answered with no, ended unanswered, or no longer valid. */
-export async function requestFor(db: D1Database, kind: MessageKind, row: Message, revision: number | null, now: number): Promise<{ state: 'none' | 'void' } | { state: 'open'; until: number } | { state: 'ended'; code: string }> {
- const last = await s(db, `SELECT id,state,json_extract(saved,'$.args.item') item,json_extract(saved,'$.revision') revision,json_extract(saved,'$.expires_at') expires FROM agent_door_approvals
-  WHERE ${requestOf} ORDER BY rowid DESC LIMIT 1`, standingTool(kind), row.id).first<{ id: string; state: string; item: string; revision: number | null; expires: string }>();
- if (!last || !attemptItem(row, last.item)) return { state: 'none' };
- const until = Date.parse(last.expires);
- if (last.state === 'executing') return { state: 'open', until: now + again };
- if (last.state === 'pending' && last.revision === revision && until > now) return { state: 'open', until };
- // A person who sends the message again after an answer or an expiry wants a new request.
- const repeated = !!row.code && !waitingCodes.includes(row.code);
- if (!repeated && last.state === 'rejected') return { state: 'ended', code: 'approval_rejected' };
- if (!repeated && until <= now && ['pending', 'expired'].includes(last.state)) return { state: 'ended', code: 'approval_expired' };
- if (last.state === 'pending') await s(db, "UPDATE agent_door_approvals SET state='expired' WHERE id=? AND state='pending'", last.id).run();
- return { state: 'void' };
+// The native link survives changes to next_at. 0143 records a No in the native queue in the answer
+// transaction, and settles elapsed deadlines before the scheduler chooses any work.
+export async function requestFor(db: D1Database, kind: MessageKind, row: Message, revision: number | null, now: number): Promise<{ state: 'none' } | { state: 'open'; until: number } | { state: 'ended'; code: string }> {
+ const request = await s(db, `SELECT m.approval,a.state,m.expires,m.ended,json_extract(a.saved,'$.revision') revision
+  FROM spool_standing_requests m LEFT JOIN agent_door_approvals a ON a.id=m.approval
+  WHERE m.tool=? AND m.project=? AND m.delivery=? AND m.attempt=?`, standingTool(kind), row.project, row.id, row.attempts + 1)
+  .first<{ approval: string; state: string | null; expires: number | null; ended: string | null; revision: number | null }>();
+ if (!request) return { state: 'none' };
+ if (request.state === 'executing') return { state: 'open', until: now + again };
+ if (request.state !== 'pending' || request.expires === null) return { state: 'ended', code: 'approval_unavailable' };
+ if (request.expires <= now) return { state: 'ended', code: 'approval_expired' };
+ if (request.ended) return { state: 'ended', code: 'approval_unavailable' };
+ if (request.revision === revision) return { state: 'open', until: request.expires };
+ await db.batch(supersedeRequests(db, now, 'id=?', request.approval));
+ return { state: 'none' };
 }
 
 /** One request belongs to one attempt; its due time tells a new request from an earlier one. */

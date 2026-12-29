@@ -1,6 +1,6 @@
 import { ToolRefusal, type CallResult, type Runtime, type ToolContext, type ToolDefinition } from '../../modules/agent-door/index.ts';
 import { keptRecipients } from '../alerts/targets';
-import { attemptItem, closeOldMessages, itemOf, readyMessage, requestFor, settled, type MessageKind } from './standing-send';
+import { answeringMessage, attemptItem, closeOldMessages, itemOf, readyMessage, requestFor, settled, type MessageKind } from './standing-send';
 import { rulingFor, rulingKey, rulingsFor, type Ruling, type Saved } from './rulings';
 import type { MailAttribution } from '../alerts/mail-config';
 import { messageClasses, messageSummary, recipientsOf, standingTool, type StandingYes } from './standing-yes';
@@ -85,6 +85,7 @@ export async function dispatchStanding(env:Environment,kind:Kind,id:string,now:(
  const row=await job(env,kind,id);if(!row)return {owned:false};
  const ask=async(item:string)=>(await import('./index.server')).spoolAgentDoor(env,undefined,now).invoke(standingTool(kind),{id,item,idempotency_key:row.principal.idempotencyKey},row.principal);
  if(kind==='retention'){await ask(row.item);return {owned:true};}
+ if(row.state!=='queued')return {owned:true};
  const time=now(),settle=async(result:{code?:string;until?:number})=>{await env.DB.batch(settled(env.DB,kind,row,result,time));return {owned:true};};
  let ruling=known;
  if(!ruling){
@@ -167,7 +168,7 @@ export function standingTools(env:Environment):ToolDefinition[] {
   inputSchema:{type:'object',additionalProperties:false,required:['id','item'],properties:{id:{type:'string'},item:{type:'string'}}},outputSchema:{type:'object'},
   classes:kind==='retention'?['live','destructive']:['live','external'],clauses:['BASE-AGENT-007','BASE-AGENT-011','BASE-AGENT-012'],
   async continuationItem(args){const row=await resolve(String(args.id));if(!row)return null;
-   if(row.item===undefined?!attemptItem(row,args.item):args.item!==row.item)return null;
+   if(row.item===undefined?row.state!=='queued'||!attemptItem(row,args.item):args.item!==row.item)return null;
    return {id:String(args.item),operationId:row.principal.operationId};},
   async classify(args){const row=await message(String(args.id));if(!row)throw new ToolRefusal('not_found');return kind==='retention'?[{class:'live',facts:{measure:1,service:row.project}},{class:'destructive',facts:{measure:1}}]:messageClasses(row.project,row.channel);},
   async summary(args){const row=await message(String(args.id));
@@ -178,7 +179,7 @@ export function standingTools(env:Environment):ToolDefinition[] {
   async run(args,ctx){
    const row=await message(String(args.id));if(!row||row.principal.operationId!==ctx.operationId)throw new ToolRefusal('operation_mismatch');
    // An answer that comes after the message was closed sends nothing, and says so.
-   if(kind!=='retention'&&row.state!=='queued')throw new ToolRefusal('message_closed');
+   if(kind!=='retention'&&(row.state!=='queued'||ctx.approvers.length&&!await answeringMessage(env.DB,kind,row,String(args.item),ctx.now())))throw new ToolRefusal('message_closed');
    const path=kind.startsWith('alert-')?`alerting/rules/${encodeURIComponent(row.config_id)}`:kind==='followup'?'follow-up/alternate':'retention-policy';
    const request=new Request(new URL(`/api/projects/${encodeURIComponent(row.project)}/${path}`,env.AUTH_ORIGIN),{method:'PUT'});
    const labels=(await Promise.all([{kind:'agent',authority:ctx.agent.id,owner:ctx.person.id,project:row.project},subjectBinding('project',row.project,row.project)].map(binding=>auditLabelStatements(env.DB,binding)))).flat();
