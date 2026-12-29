@@ -12,6 +12,9 @@ export class ReportScopeError extends AuthError {
  constructor(readonly matched:number){super('report_scope_limit',413)}
 }
 
+const suppressionActivity = `(kind IN ('suppression_started','suppression_expired')
+ OR (kind='state' AND 'suppressed' IN (json_extract(detail,'$.from'),json_extract(detail,'$.state'))))`;
+
 async function reportScope(db:D1Database,ids:string,input:ReportInput){
  const scope='project IN (SELECT value FROM json_each(?))';
  const checks:[string,unknown[]][]=[
@@ -19,6 +22,8 @@ async function reportScope(db:D1Database,ids:string,input:ReportInput){
   [`issues WHERE ${scope} AND first_seen<?`,[ids,input.to]],
   [`audit WHERE ${scope} AND kind IN ('triage','commit_resolution','capture_history_started','retention_gap')`,[ids]],
   [`alerts WHERE ${scope} AND kind IN ('new_issue','regression')`,[ids]],
+  [`issue_suppressions WHERE ${scope}`,[ids]],
+  [`issue_activity WHERE ${scope} AND ${suppressionActivity}`,[ids]],
   [`review_stamps WHERE ${scope}`,[ids]],
   [`grouping_corrections WHERE ${scope} AND state<>'preview'`,[ids]],
   [`outcomes WHERE ${scope} AND window>=? AND window<?`,[ids,Math.floor(input.from/60000)*60000,input.to]],
@@ -50,11 +55,15 @@ export async function readReport(db:D1Database,projects:string[],input:ReportInp
   db.prepare(`SELECT project,issue,alert,reviewed FROM review_stamps WHERE ${scope}`).bind(ids),
   db.prepare(`SELECT project,state,plan FROM grouping_corrections WHERE ${scope} AND state<>'preview'`).bind(ids),
   db.prepare(`SELECT project,reason,SUM(count) count,MAX(CASE WHEN count>0 THEN window END) lastMinute FROM outcomes WHERE ${scope} AND window>=? AND window<? GROUP BY project,reason ORDER BY project,reason`).bind(ids,Math.floor(input.from/60000)*60000,input.to),
+  db.prepare(`SELECT project,issue,id,mode,deadline,started,state,ended,historical FROM issue_suppressions WHERE ${scope}`).bind(ids),
+  db.prepare(`SELECT project,issue,kind,created,json_extract(detail,'$.suppression') suppression,json_extract(detail,'$.mode') mode,
+   json_extract(detail,'$.from') prior,json_extract(detail,'$.state') state
+   FROM issue_activity WHERE ${scope} AND ${suppressionActivity} ORDER BY rowid`).bind(ids),
   // One indexed lookup for context when a project goes quiet. A later error
   // must not move the last receipt of a historical report past its end.
   ...(projects.length===1?[db.prepare('SELECT MAX(received) lastReceived FROM events WHERE project=? AND historical=0 AND received<?').bind(projects[0],input.to)]:[]),
  ]);
- const receipt=rows[7]?.results[0] as Pick<ReportRead,'lastReceived'>|undefined;
+ const receipt=rows[9]?.results[0] as Pick<ReportRead,'lastReceived'>|undefined;
  return {events:rows[0].results,issues:rows[1].results,history:rows[2].results,alerts:rows[3].results,reviews:rows[4].results,corrections:rows[5].results,outcomes:rows[6].results,
-  lastReceived:receipt?.lastReceived} as unknown as ReportRead;
+  suppressions:rows[7].results,suppressionActivity:rows[8].results,lastReceived:receipt?.lastReceived} as unknown as ReportRead;
 }
