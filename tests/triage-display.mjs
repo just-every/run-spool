@@ -207,6 +207,7 @@ test('retry reads the same filters with unchanged rows, and reload restores the 
   const script = await build({
     stdin: { loader: 'tsx', resolveDir: process.cwd(), contents: `
       import { createRoot } from 'react-dom/client';
+      import { createRootRoute, createRouter, RouterContextProvider } from '@tanstack/react-router';
       import { useState } from 'react';
       import { DraftProvider } from './src/ui/workbench/shared';
       import { IssueList } from './src/ui/workbench/IssueList';
@@ -216,7 +217,10 @@ test('retry reads the same filters with unchanged rows, and reload restores the 
         return <IssueList project="cards" rows={rows} readOnly revision={revision}
           unseen={() => false} onRefresh={() => refresh(n => n + 1)} />;
       }
-      createRoot(document.querySelector('main')).render(<DraftProvider><List /></DraftProvider>);
+      const router = createRouter({ routeTree: createRootRoute() });
+      createRoot(document.querySelector('main')).render(
+        <RouterContextProvider router={router}><DraftProvider><List /></DraftProvider></RouterContextProvider>
+      );
     ` },
     bundle: true, write: false, jsx: 'automatic', loader: { '.css': 'empty' },
   });

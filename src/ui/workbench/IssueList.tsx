@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { BulkTriage, useBulkSelection } from './BulkTriage';
 import { useIssueSearch } from './useIssueSearch';
 import { pasteTitle, titleSuggestion, titleWords } from './titleSearch';
-import { Link } from '@tanstack/react-router';
+import { Link, useRouter } from '@tanstack/react-router';
 import { Details } from './Details';
 import { ShortId } from './ShortId';
 import { EmptyCapture } from './EmptyCapture';
@@ -39,7 +39,10 @@ function useIssueFilter(project: string, params: URLSearchParams, name: string, 
 export function IssueList({ project, rows, unseen, revision, onRefresh, onConnect, readOnly = false }: IssuePage & {
   project: string; revision: number; onRefresh: () => void; onConnect: () => void; readOnly?: boolean;
 }) {
-  const initial = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+  // This list mounts per project. Router history already has its raw query
+  // (including quoted text) while window.location can still show the last link.
+  const router = useRouter();
+  const [initial] = useState(() => new URLSearchParams(router.history.location.search));
   const [search, setSearch] = useIssueFilter(project, initial, 'q', '');
   const [state, setState] = useIssueFilter(project, initial, 'status', 'all');
   const [release, setRelease] = useIssueFilter(project, initial, 'release', 'all');

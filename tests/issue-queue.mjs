@@ -66,6 +66,39 @@ try {
   const search = page.getByLabel('Search issues'), rows = page.locator('.issue-open');
   const ids = () => rows.evaluateAll(links => links.map(a => a.pathname.split('/').at(-1)));
   const project = id => page.locator('.project-picker select').selectOption(id);
+  // Back restores Copper's linked address, but its cleared draft still wins.
+  // This quoted search would match just one Pewter row if the link leaked.
+  const handoff = new URL(link);
+  handoff.searchParams.set('q', '"Synthetic parcel 0"');
+  handoff.searchParams.set('sort', 'latest');
+  await page.goto(handoff.href);
+  await expect(search).toHaveValue(handoff.searchParams.get('q'));
+  await expect(rows).toHaveCount(1);
+  assert.deepEqual(await ids(), [all[0]]);
+  await filters(page);
+  await page.getByLabel('Status', { exact: true }).selectOption('resolved');
+  await page.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(counts(page)).toContainText('102 issues in this project');
+  await rows.first().click();
+  await page.getByRole('link', { name: 'All issues', exact: true }).waitFor();
+  async function backThenPickPewter(q, expected) {
+    await page.goBack();
+    await expect(page).toHaveURL(handoff.href);
+    await expect(counts(page)).toContainText('102 issues in this project');
+    await expect(page.getByLabel('Sort', { exact: true })).toHaveValue('latest');
+    const request = page.waitForRequest('**/pewter/issue-search?*');
+    await project('pewter');
+    await expect(page).toHaveURL(origin + '/projects/pewter/issues');
+    assert.deepEqual(Object.fromEntries(new URL((await request).url()).searchParams),
+      { q, status: 'all', release: 'all', sort: 'priority', assignee: 'all', cursor: '' });
+    await expect(rows).toHaveCount(expected.length);
+    assert.deepEqual(new Set(await ids()), new Set(expected));
+  }
+  await backThenPickPewter('', low);
+  await search.fill('function:sortParcel1');
+  await expect(rows).toHaveCount(1);
+  await backThenPickPewter('function:sortParcel1', [low[1]]);
+
   await page.goto(link);
   await expect(rows).toHaveCount(25);
   await expect(page.locator('.pagination')).toContainText('Page 1 · 26 matching issues');
