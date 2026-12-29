@@ -20,6 +20,7 @@ export const projectErasure = defineErasure({
  root: { table: 'projects' },
  edges: [
   fromProject('spool_pending_roster_scopes'),
+  fromProject('spool_standing_requests'),
   {table:'spool_import_proposals',from:'projects',where:"project=? OR EXISTS(SELECT 1 FROM json_each(payload,'$.grants') g WHERE json_extract(g.value,'$.project')=?) OR EXISTS(SELECT 1 FROM json_each(payload,'$.projects') p WHERE p.value=?)",params:['id','id','id']},
   ...['spool_notification_preferences','issue_recurrence_boundaries','issue_suppressions','issue_comments','issue_subscriptions','recurrence_policies','issue_priorities','issue_activity'].map(fromProject),
   // Multi-project definitions retain their other widgets; a sole-project item

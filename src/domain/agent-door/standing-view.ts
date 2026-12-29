@@ -6,7 +6,7 @@ import { auditCommit } from '../audit/context';
 import { ownerBatch, type OwnerSession } from '../owner-authority';
 import { spoolAgentOptions } from './index.server';
 import { rulingFor, rulingKey, rulingsFor, type Ruling } from './rulings';
-import { closingCodes, wakeMessages } from './standing-send';
+import { closingCodes, supersedeRequests, wakeMessages } from './standing-send';
 import { asksForEach, recipientsOf, savedConfiguration, savedSummary, standingTool, type ConfigurationKind, type StandingEnvironment, type StandingSummary, type StandingYes } from './standing-yes';
 
 /** One rule an agent saved, as its owner and its agent need to see it. */
@@ -105,7 +105,7 @@ export async function sayYes(env: StandingEnvironment, session: OwnerSession, ki
  if (!written.meta.changes) return { status: 409, code: 'revision_conflict' };
  // Once everyone the policy names has said yes, the requests for single messages are answered with it.
  if (!missing.length) await db.batch([
-  s(db, `UPDATE agent_door_approvals SET state='expired' WHERE state='pending' AND json_extract(saved,'$.tool') IN (?,?) AND json_extract(saved,'$.args.id') IN (${kind === 'alert' ? 'SELECT id FROM alert_intents WHERE project=? AND rule_id=?' : 'SELECT id FROM follow_up_notices WHERE project=? AND project=?'})`,
+  ...supersedeRequests(db, rt.now(), `json_extract(saved,'$.tool') IN (?,?) AND json_extract(saved,'$.args.id') IN (${kind === 'alert' ? 'SELECT id FROM alert_intents WHERE project=? AND rule_id=?' : 'SELECT id FROM follow_up_notices WHERE project=? AND project=?'})`,
    ...kind === 'alert' ? [standingTool('alert-mail'), standingTool('alert-webhook')] : [standingTool('followup'), standingTool('followup')], project, id),
   ...wakeMessages(db, rt.now(), project)]);
  return { status: 200 };
