@@ -7,6 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {importSource} from './source-import.mjs';
 import {startTestWorker} from './worker.mjs';
 import {signIn} from './auth.mjs';
+import {reportSuppressionFlow} from './report-suppression.mjs';
 
 async function reportWorkbench(origin,project,from,to,expected){
  const browser=await launchBrowser();
@@ -135,7 +136,7 @@ export async function reportHistoryFlow(){
  const {itemExport}=await source('dashboards/export');
  const from=Date.parse('2026-03-07T05:00:00Z'),hour=3600000,at=h=>from+h*hour;
  const window=reportWindow({from,to:at(71),timeZone:'America/New_York'});
- const facts={issues:[],history:[],alerts:[],reviews:[],corrections:[]};
+ const facts={issues:[],history:[],alerts:[],reviews:[],corrections:[],suppressions:[],suppressionActivity:[]};
  function issue(project,id,birth,state,changes){
   facts.issues.push({project,id,first_seen:at(birth),state});
   if(!changes)return;
@@ -197,7 +198,7 @@ export async function reportHistoryFlow(){
  // The last complete 30-day slice has room for one more open issue when
  // saved, because the direct export counts its own bounds as fields.
  const month=reportWindow({from:Date.UTC(2026,0,1),to:Date.UTC(2026,0,31),timeZone:'UTC'});
- const open={issues:[],history:[],alerts:[],reviews:[],corrections:[]};
+ const open={issues:[],history:[],alerts:[],reviews:[],corrections:[],suppressions:[],suppressionActivity:[]};
  for(let n=1;n<=1627;n++){
   const id='open-'+n;
   open.issues.push({project:'north',id,first_seen:month.from,state:'open'});
@@ -225,6 +226,7 @@ export async function reportHistoryFlow(){
 // events and their actual history. No app clock, transport or database is mocked.
 export async function reportsFlow(context){
  await reportHistoryFlow();
+ await reportSuppressionFlow();
  let worker;
  try{
   if(!context){
