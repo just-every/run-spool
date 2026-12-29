@@ -6587,11 +6587,11 @@
       "executable": false
     },
     "src/domain/discussion/archive.ts": {
-      "sha256": "8a3f4f232d1b8e2f0d5b0b0456730b4b84ac55afeab4c0093312230ec804a859",
+      "sha256": "c46ddfc105ca842f7e31d94caa11d31422800cc0997edcba6e58a2bb2e9cbc3f",
       "executable": false
     },
     "src/domain/discussion/model.ts": {
-      "sha256": "35f13b60d2a2e21348d8d62c91025f9fb55f49a69f46f696ef4936d07eb81ff1",
+      "sha256": "9087cf9c7cfe109d9a5687fb1d1804a118cdc42cdfafee880b463d4ecf3c51ab",
       "executable": false
     },
     "src/domain/discussion/routes.ts": {
@@ -12355,7 +12355,7 @@
       "executable": false
     },
     "tests/agent-door.mjs": {
-      "sha256": "d878495e8b42da49bcc632581aafc6fc80d5e18d6e7460b2ed5e86f818d7bb2a",
+      "sha256": "20fda66bb6274fbd18a67ddf5ab80a2e57d12e826c63c64289436bc477c983ea",
       "executable": false
     },
     "tests/agent-door/access-approval.mjs": {
@@ -12380,6 +12380,10 @@
     },
     "tests/agent-door/continuation.mjs": {
       "sha256": "70393d5baeba1cfe9825637d5892a4d98389c28600ce36668890c8c83a61e7df",
+      "executable": false
+    },
+    "tests/agent-door/discussion-archive.mjs": {
+      "sha256": "0fb9824d0ded296899b7e7cbe61509aadba8ab0c4836433ef4b22d52cae28795",
       "executable": false
     },
     "tests/agent-door/external-injection-contract.mjs": {

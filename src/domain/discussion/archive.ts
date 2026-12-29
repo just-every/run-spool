@@ -22,7 +22,7 @@ export function validateDiscussionArchive(data:any) {
  for(const row of data.issue_comments) {
   require(issues.get(row.issue)===row.project&&typeof row.id==='string'&&row.id.length>0&&!ids.has(row.id));ids.add(row.id);
   const key=JSON.stringify([row.project,row.issue]);counts.set(key,(counts.get(key)??0)+1);require(counts.get(key)!<=200);
-  require(row.operator_id===''&&['owner','member'].includes(row.actor_kind)&&safeAlias(row.actor_label));
+  require(row.operator_id===''&&['owner','member','agent'].includes(row.actor_kind)&&safeAlias(row.actor_label));
   require(typeof row.body==='string'&&row.body.trim()&&row.body.length<=4000&&scrubText(row.body,4000)===row.body);
   require(integer(row.version)&&row.version>0&&integer(row.created)&&integer(row.updated)&&row.updated>=row.created);
   let mentions:any;try{mentions=JSON.parse(row.mentions)}catch{throw new Error('Invalid discussion archive');}

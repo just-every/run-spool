@@ -23,7 +23,12 @@ export function commentBody(input:unknown) {
  if(!body.trim()||body.length>4000)throw new AuthError('comment_requires_1_to_4000_characters',400);
  return body;
 }
-export const commentAuthor = (row:{display_name:string|null;actor_kind:string}) => row.display_name?scrub(row.display_name)+(row.actor_kind==='agent'?"'s agent":''):'Former member';
+export function commentAuthor(row:{display_name:string|null;actor_kind:string}) {
+ const agent=row.actor_kind==='agent';
+ // Private archives keep the author kind but drop the operator link.
+ if(!row.display_name)return agent?'Agent':'Former member';
+ return scrub(row.display_name)+(agent?"'s agent":'');
+}
 export const canWrite =(session:NativeAuthority) => session.operator.role==='owner'||session.membership?.role==='admin'||session.membership?.role==='member'&&session.membership?.projectRole!=='read-only';
 export const canModerate = (session:NativeAuthority) => session.operator.role==='owner'||session.membership?.role==='admin';
 export const issueFence = (db:D1Database,project:string,issue:string) => [
