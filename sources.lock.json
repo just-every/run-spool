@@ -3799,7 +3799,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "abaa937cddde234b8ab212a2dd24cf8fbfe680311320a28b0a0c0fc39fb34041",
+      "sha256": "7f4570b9099cbe159e20a8fd5cf2f383263c476f8b0a6b037a7c620a53e5b9ba",
       "executable": false
     },
     "migrations/core/0001_errors.sql": {
