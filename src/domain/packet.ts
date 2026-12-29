@@ -65,7 +65,8 @@ function eventGaps(events: any[]): Gap[] {
 }
 const releaseOrigin = '(SELECT auto_created FROM release_metadata m WHERE m.project=e.project AND m.release=e.release) auto_created';
 function release(row: any) {
- return row?.release ? { name: text(row.release), sequence: number(row.release_seq), build: text(row.build),
+ // Imported events keep their project-local sequence (zero when unresolved).
+ return row && (row.historical === 1 || row.release) ? { name: text(row.release), sequence: number(row.release_seq), build: text(row.build),
   registration: row.historical === 1 ? 'imported_history' : row.auto_created ? 'auto_created' : 'owner_registered' } : null;
 }
 
