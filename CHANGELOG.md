@@ -1,3 +1,33 @@
+## 0.7.92 — 2026-12-29
+
+When the last issue on a page leaves a filtered queue, Spool returns to the first page of remaining matches. A copied search stays with the project it came from.
+
+### Hand off a queue
+
+Use **Copy search link** to share the filters, including quoted text. The link starts on page one. Check the project, matching total and number on this page. Opening an issue and choosing **All issues** keeps the search. Switching projects restores each project’s own filters. Back can restore a draft you edited. Reload the copied address to use the original filters again.
+
+If counts become unavailable offline, reconnect and choose **Retry search**. Check which issues remain before acting. A failed search tells you nothing about whether the queue is empty.
+
+### Who tried the fix?
+
+In **Reproduce and fix → Fix branches**, refresh the workflows. Compare the previously affected clients who reported the flow with capture, the clients who ever reported the fix or later and their latest sessions. A late report of the older flow can change the baseline. Spool matches it to a failure received before deployment from the same client, release and build in that environment.
+
+**Exposure criterion met** describes the captured sample. It can happen with only 1 of 6 affected clients represented. All 12 reporting clients could have tried the fix and all 12 could then report an older version. That leaves 12 of 12 ever and 0 of 12 latest on the fix or later. Reports can arrive late or stop. **Current use is unknown. Leave the repair open on this evidence alone.** Check continued use and coverage independently.
+
+Exposure starts at manifest deployment in that environment. **Repairs** and the issue packet check recurrence from release registration across environments. Keep the exact recurring event and its release even when exposure looks quiet. See [how Spool counts reports](https://github.com/just-every/run-spool/blob/v0.7.92/docs/REPRODUCE-AND-FIX.md#3-who-tried-the-fix-and-what-did-they-report-last).
+
+For one decision, read the workflow by ID with `spool.fixes.read`. Each deployed workflow can add substantial database reads. In one local test with 10,000 events and 20,000 exposure rows, the exposure query read 360,025 rows versus 55,018 on 0.7.91. Hosted cost and latency remain unmeasured.
+
+### Updating from 0.7.91
+
+Keep a private backup. Pause writes, record active issue, workflow and repair IDs and revisions, then stop Spool. Run 0.7.92 with the same stores and bindings. Check the queue, saved searches, repair facts, checks and workflow history before resuming. No migration, new setting, SDK or intake change is required. The existing [SDK availability limits](https://github.com/just-every/run-spool/blob/v0.7.92/docs/REPRODUCE-AND-FIX.md) still apply.
+
+### Going back
+
+Pause writes and stop Spool. Run the complete **0.7.91** release over the same stores and bindings. Check the recorded IDs and later work. Return to 0.7.92 the same way. On 0.7.91, reopen each project from its own address, reapply filters and check the first page. A stale filter or empty last page can hide issues. The older exposure view can count unrelated failures, omits latest sessions and can overstate adoption. Keep repairs open until checked independently.
+
+**Do not run 0.7.88 or earlier on stores used by 0.7.89 or later.** After an unclear write, read the repair by ID and check its revision, facts and checks before another write. Leave duplicates uncertain. Never rewind the database or restore an older backup to roll back. That can revive erased people and discard newer work. For separate recovery, use an empty destination and the newest permitted backup after the last deletion. Respect deletion fences. Restored repairs describe history. See [Operations](https://github.com/just-every/run-spool/blob/v0.7.92/OPERATIONS.md#returning-to-0788-with-repair-history).
+
 ## 0.7.91 — 2026-12-28
 
 A Sentry error could reopen an issue while **Repairs** still reported a quiet repair. Spool now keeps the original reopening in the repair and the issue packet when a later edit changes the project’s release rule.

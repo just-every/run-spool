@@ -1,38 +1,32 @@
-# Spool 0.7.91
+# Spool 0.7.92
 
-A Sentry error could reopen an issue while **Repairs** still reported a quiet repair. Spool now keeps the original reopening in the repair and the issue packet when a later edit changes the project’s release rule.
+When the last issue on a page leaves a filtered queue, Spool returns to the first page of remaining matches. A copied search stays with the project it came from.
 
-### Did the repair hold?
+### Hand off a queue
 
-If 1.10.0 registered before 1.9.0, a project using semantic version order can still see 1.10.0 reopen an issue resolved against 1.9.0. Spool checks the exact occurrence, regression and resolution in effect at the time. A later pattern edit or another resolution leaves that evidence intact. Native v1 events continue to use registration order.
+Use **Copy search link** to share the filters, including quoted text. The link starts on page one. Check the project, matching total and number on this page. Opening an issue and choosing **All issues** keeps the search. Switching projects restores each project’s own filters. Back can restore a draft you edited. Reload the copied address to use the original filters again.
 
-A missing release or an uncertain order can leave the verdict **inconclusive**. A plain resolution or a resolution against a different release cannot settle an uncertain comparison. One confirmed recurrence still counts. Check adoption separately in **Releases**. Users still on older versions may never have exercised the repair.
+If counts become unavailable offline, reconnect and choose **Retry search**. Check which issues remain before acting. A failed search tells you nothing about whether the queue is empty.
 
-### When new issues are zero
+### Who tried the fix?
 
-Choose **Reports → Current project**. For yesterday, use midnight UTC to midnight UTC, excluding the end. Check for regressions, accepted repeats, refusals by reason and duplicate retries. An earlier receipt is dated separately. A day without receipts tells you nothing about app health on its own. Check session starts and crashes separately.
+In **Reproduce and fix → Fix branches**, refresh the workflows. Compare the previously affected clients who reported the flow with capture, the clients who ever reported the fix or later and their latest sessions. A late report of the older flow can change the baseline. Spool matches it to a failure received before deployment from the same client, release and build in that environment.
 
-On return, replace each partial row with the complete read for that project and UTC day. Adding both reads double-counts activity. Keep gaps and incomplete history marked unknown. The [daily guide](https://github.com/just-every/run-spool/blob/v0.7.91/docs/REPORTS.md) explains what to hand off.
+**Exposure criterion met** describes the captured sample. It can happen with only 1 of 6 affected clients represented. All 12 reporting clients could have tried the fix and all 12 could then report an older version. That leaves 12 of 12 ever and 0 of 12 latest on the fix or later. Reports can arrive late or stop. **Current use is unknown. Leave the repair open on this evidence alone.** Check continued use and coverage independently.
 
-Single-project reports add three fields under `metadata.intake` in JSON and the corresponding rows in CSV. They give the last retained live error before the end, the latest refusal minute in the counter window and the count of historical events in the report window. Allow for these fields in export readers and near the existing size limits. Narrow the window if an export is refused.
+Exposure starts at manifest deployment in that environment. **Repairs** and the issue packet check recurrence from release registration across environments. Keep the exact recurring event and its release even when exposure looks quiet. See [how Spool counts reports](https://github.com/just-every/run-spool/blob/v0.7.92/docs/REPRODUCE-AND-FIX.md#3-who-tried-the-fix-and-what-did-they-report-last).
 
-### Find an earlier error
+For one decision, read the workflow by ID with `spool.fixes.read`. Each deployed workflow can add substantial database reads. In one local test with 10,000 events and 20,000 exposure rows, the exposure query read 360,025 rows versus 55,018 on 0.7.91. Hosted cost and latency remain unmeasured.
 
-Paste `GateError: Feed gate stuck` in **Search issues** or **All Events → Search events**. The box shows `error.type:GateError message:"Feed gate stuck"`. The type matches exactly. The message can match part of a longer message, including an earlier event whose issue title has since changed. Check the event and release before acting. A typed title can be converted with the offered button. Use the filters directly in APIs and report queries.
+### Updating from 0.7.91
 
-### Updating from 0.7.90
-
-Make and keep a private backup. Pause writes, stop Spool and put 0.7.91 over the same stores, keeping the Worker and its bindings. Start Spool and compare the same repairs, searches and reports before resuming. There are no migrations, new settings, SDK changes or changes to intake or delivery. These checks used local builds and fictional data. Hosted performance and delivery remain unverified.
+Keep a private backup. Pause writes, record active issue, workflow and repair IDs and revisions, then stop Spool. Run 0.7.92 with the same stores and bindings. Check the queue, saved searches, repair facts, checks and workflow history before resuming. No migration, new setting, SDK or intake change is required. The existing [SDK availability limits](https://github.com/just-every/run-spool/blob/v0.7.92/docs/REPRODUCE-AND-FIX.md) still apply.
 
 ### Going back
 
-To return to **0.7.90**, pause writes, record the IDs and revisions of active repairs, stop Spool and run 0.7.90 on the same stores. Check the IDs, facts, checks and saved views. Return to 0.7.91 the same way. The converted searches remain readable in 0.7.90, including in saved views and dashboards. The paste shortcut and intake summary go away. Allow for the missing report fields.
+Pause writes and stop Spool. Run the complete **0.7.91** release over the same stores and bindings. Check the recorded IDs and later work. Return to 0.7.92 the same way. On 0.7.91, reopen each project from its own address, reapply filters and check the first page. A stale filter or empty last page can hide issues. The older exposure view can count unrelated failures, omits latest sessions and can overstate adoption. Keep repairs open until checked independently.
 
-**On 0.7.90 a confirmed Sentry recurrence may look quiet again.** Keep the original regression and its release with the repair. Avoid closing it on that older verdict. Return to 0.7.91 to check it.
-
-**Do not run 0.7.88 or earlier on data used by 0.7.89 or later.** Older versions can fail to read repairs and can save a check despite returning 503. If that happened, stop writes and reopen the same store in 0.7.91. After any unclear answer, read the repair by its saved ID and compare revisions, checks and facts before another write. Leave duplicate checks uncertain.
-
-Never rewind the database or restore an older backup to roll back. That can bring back erased people and discard newer work. For recovery elsewhere, use the newest permitted backup made after the last deletion and an empty destination. Respect deletion fences. Restored repairs describe history. See [Operations](https://github.com/just-every/run-spool/blob/v0.7.91/OPERATIONS.md#returning-to-0788-with-repair-history).
+**Do not run 0.7.88 or earlier on stores used by 0.7.89 or later.** After an unclear write, read the repair by ID and check its revision, facts and checks before another write. Leave duplicates uncertain. Never rewind the database or restore an older backup to roll back. That can revive erased people and discard newer work. For separate recovery, use an empty destination and the newest permitted backup after the last deletion. Respect deletion fences. Restored repairs describe history. See [Operations](https://github.com/just-every/run-spool/blob/v0.7.92/OPERATIONS.md#returning-to-0788-with-repair-history).
 
 ### Known limits
 
@@ -54,4 +48,4 @@ Never rewind the database or restore an older backup to roll back. That can brin
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-27 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-29 (UTC).
