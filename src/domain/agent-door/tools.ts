@@ -16,6 +16,7 @@ import { withIssueLinks } from './issue-links';
 import { packetSummary } from './packet-summary';
 import { proposeScrubbingRule } from './scrubbing-proposal';
 import { markErasing } from './erasure-fence';
+import { withProjectIntake } from './project-intake';
 import { erasureApprovalItems, erasureEffectProducer } from './erasure-effects';
 import { repairLink,boundedText,overRepairLimit } from '../repairs/input';
 import { scrub } from '../privacy';
@@ -59,7 +60,7 @@ async function withSending(env:StandingEnvironment,route:string,project:string,r
  return {...result,alternate:{...result.alternate,sending:agentSending(rules.find(item=>item.kind==='followup'),result.alternate.state==='configured')}};
 }
 const toolHelp:Record<string,string>={
- 'spool.projects.list':'List projects this sponsor can open. Use id as project in other tools. A Sentry SDK sends to sentry_dsn, with your ingest key in place of INGEST_KEY. A project with erasing_since is being erased and refuses other calls. undelivered lists alerts that may not have reached anybody: which alert, since when, why and what to do next. Tell a person about them at once.',
+ 'spool.projects.list':'List projects this sponsor can open. Use id as project in other tools. Read intake for evidence of live errors and intake.next for the next check. A Sentry SDK sends to sentry_dsn, with your ingest key in place of INGEST_KEY. A project with erasing_since is being erased and refuses other calls. undelivered lists alerts that may not have reached anybody: which alert, since when, why and what to do next. Tell a person about them at once.',
  'spool.projects.create':'Add another project, for one more app. It starts empty and has no key: finish with spool.projects.connect, passing the returned id as projectId and the same name.',
  'spool.projects.connect':'Connect an app to the first project or, for each later app, to the project spool.projects.create returned. Generate the ingest key yourself and send only its SHA-256. Registers the release and build, allows the website and can email the owner about new errors and fixed ones that return. Then give the app this installation origin as endpoint, plus project, key, release and build. An app that keeps its Sentry SDK takes the returned sentry_dsn, with your ingest key in place of INGEST_KEY.',
  'spool.projects.origins':'List the other websites whose browser code may send errors to a project. Look here when a browser app gets origin_not_allowed, or spool.outcomes.read names an origin you expected to work.',
@@ -346,7 +347,7 @@ export function spoolTools(env:Bindings):ToolDefinition[] {
      const args={...a};if(route==='access-member'){const target=await member(env,String(a.id));if(!target)throw new ToolRefusal('not_found');args.id=target.id;}
      if(route==='issue'&&!readOnly&&args.version!==undefined){args.revision=(await decidedIssue(env.DB,a)).revision;delete args.version;}
      result=await nativeCall(env,route,method,args,c,name);
-     if(route==='projects'&&readOnly)result=await markErasing(env.DB,result);
+     if(route==='projects'&&readOnly)result=await withProjectIntake(env.DB,await markErasing(env.DB,result));
      // Command-line clients older than the short form call with a project agent key and no detail.
      if(route==='packet'&&(a.detail??(localCredentialId(c.clientId)?'full':'summary'))==='summary')result=packetSummary(result);
      if(['alerts','followup'].includes(route)&&readOnly)result=await withSending(env as StandingEnvironment,route,String(a.project),result);
