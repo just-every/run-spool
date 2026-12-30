@@ -2586,7 +2586,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/pipeline.ts": {
-          "sha256": "dab9b34a4c930a781df70ef47266c29ca83be345e3bb950ae8f4d8603493190c",
+          "sha256": "1760df73dd705e66e4fbae6d5b8e57acc228679fd9695751192b4a09a37d4e12",
           "mode": "100644"
         },
         "src/modules/agent-door/policy-event.ts": {
