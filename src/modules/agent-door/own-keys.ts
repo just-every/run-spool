@@ -3,12 +3,32 @@ import type { Work } from './activity.ts'
 import { BodyTooLarge, REQUEST_BYTES, boundedText } from './body.ts'
 import { error, json } from './errors.ts'
 import { ownKeyConnection } from './own-key-connection.ts'
+import { localDefault } from './policy-store.ts'
 import { businessRole } from './people.ts'
 import { unproven } from './person-proof.ts'
 import type { AgentDoorOptions, Person, Principal, Runtime } from './types.ts'
 
 /** The scopes an owner's own agent gets: `look` for "Look only", and `work` on top of it for "Look and work". */
-export interface OwnKeyOptions { look: string[]; work?: string[] }
+export interface OwnKeyOptions {
+  look: string[]
+  work?: string[]
+  /** Opt into local defaults at first key creation. The app checks its native credentials too. */
+  noOtherAgentKeysSql?: string
+}
+
+/** Use the same condition for the preview and the write. Never open an existing
+ * key or pending request, even if one appears between viewing and submitting. */
+export function firstKeyGuard(rt: Runtime) {
+  const guard = rt.options.ownKeys?.noOtherAgentKeysSql
+  if (!guard || rt.options.trust || !rt.options.requireLocalPolicy) return null
+  return `(${guard})
+    AND NOT EXISTS(SELECT 1 FROM agent_door_installer_grants)
+    AND NOT EXISTS(SELECT 1 FROM agent_door_agents)
+    AND NOT EXISTS(SELECT 1 FROM agent_door_approvals)
+    AND NOT EXISTS(SELECT 1 FROM agent_door_state)
+    AND NOT EXISTS(SELECT 1 FROM agent_door_effect_head)
+    AND NOT EXISTS(SELECT 1 FROM bs_settings)`
+}
 
 // Keep these with the door. The CLI also consumes types.ts on its own.
 declare module './types.ts' {
@@ -131,7 +151,11 @@ async function makeOwnKey(rt: Runtime, request: Request, maker: Person): Promise
   row.resource = { kind: 'agent-key', id }
   row.classes = [{ class: 'access', facts: { measure: 1, direction: 'widens' } }]
   row.decision = 'owner'; row.outcome = 'done'
+  const guard = firstKeyGuard(rt)
   await rt.options.db.batch([
+    // Revision zero is Base's default. Only an owner save advances it.
+    ...guard ? [rt.options.db.prepare(`INSERT INTO agent_door_state(id,local_document)
+      SELECT 1,? WHERE ${guard}`).bind(JSON.stringify(localDefault))] : [],
     rt.options.db.prepare(`INSERT INTO agent_door_installer_grants(id,token_hash,request_jti,kid,agent,agent_name,job,scopes,sponsor,issued_at,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(id, await digest(token), agent, version, agent, name, access, JSON.stringify(scopes), person.id, madeAt, endsAt),
     await auditInsert(rt, row),

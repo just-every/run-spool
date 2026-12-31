@@ -1,20 +1,22 @@
-# Spool 0.7.94
+# Spool 0.7.95
 
-An error saved offline can reach Spool after a repair. If the device dates it before the repair release was registered or after Spool received it, **Repairs** now shows the apparent repeat under **Uncertain timing**. A newly seen release can still reopen the issue. That report alone leaves the repair **Inconclusive**, even after retries. A separate fresh failure on the fixed release or later can establish a recurrence. Exposure uses deployment in the selected environment as its starting point.
+The first browser error can now reach **Issues** with the code from setup. Creating a project in Spool’s project form registers exactly release `1.0.0` and build `local`. Allow your website before sending. If you edit either value, register the matching pair first with **Verify intake quietly** or **Releases**.
 
-### Which event proves the failure?
+On a project with no issues, **Issues** shows recent intake rejections and links to the next step. Existing projects get no registrations on update. Unknown releases and builds are still refused. Register the pair your app actually sends and reproduce the error. Rejected events cannot be replayed.
 
-Follow the event ID from **Repairs**. In **All Events**, compare the release, build, **Client time** and **Received**. The Sentry event timestamp comes from an unverified clock. A bad clock and a delayed upload can look alike. A retry can change the envelope send time. Identical retries keep the first receipt. **Latest**, filters and retention still use receipt time.
+### Your own agent
 
-Older records without a client timestamp stay unknown. The release rule still applies when the time is missing or invalid, so an old delayed error can still look fresh. In exports, keep the row with the event. A null `reportedAt` means `event.timestamp` uses receipt time. Otherwise `reportedAt` is the client time in milliseconds and the event timestamp is in seconds. Unmatched historical releases keep sequence zero.
+On a fresh standalone installation, making the first key starts the default agent policy unless you saved answers first. **Look and work** can use its tools immediately. The default asks the owner about gated steps and money, grants no spending allowance and permits other work within the key’s access. Check **What this opens** before sharing the key. Later keys share the policy.
 
-### Updating from 0.7.93
+Updating leaves existing keys, saved answers including No, pending approvals, Pause, Stop and Business control in place. If an existing key sees no tools because answers are missing, review and save the policy in **Agents**, then reconnect. Making another key does not open an existing one.
 
-Stop intake, writers, schedules and cleanup. Isolate outbound delivery, drain workers and stop Spool. Keep the complete stopped installation privately, including SQLite WAL files, bindings, settings and installer state. Install the complete signed 0.7.94 on the same bindings. There is no new migration. Compare retained event IDs, builds, receipts and repair evidence before resuming. Check earlier release instructions if starting before 0.7.93.
+### Updating from 0.7.94
+
+Stop intake, writers, schedules and cleanup. Isolate outbound delivery, drain workers and stop Spool. Keep the complete stopped installation privately, including SQLite WAL files, bindings, settings and installer state. Install signed 0.7.95 with its own lock on the same bindings. No migration is needed. Check existing key access, policy, release pairs, issues and receipts before resuming. Follow earlier release instructions if starting before 0.7.94.
 
 ### Going back
 
-Use signed 0.7.93 only on an isolated copy of the stopped pre-update installation with writers, schedules and outbound delivery disabled. It can misread a late report as a new failure. Keep the original and all later state separately. After any write or deletion, preserve the newest complete state, reconcile changes by ID and fix forward. Never restore over newer work, replay deliveries or revive erased data. A portable archive omits private authority and active work and cannot replace a full stopped copy.
+Test signed 0.7.94 with its own lock on an isolated copy of the stopped pre-update installation. Keep writers, schedules and outbound delivery disabled. It can again show waiting after a rejection. Changing code cannot undo keys, policies or registrations. Stop unwanted keys and review the policy in Agents. Preserve the newest complete state, reconcile later changes by ID and fix forward after writes or deletions. Never overwrite newer work, replay deliveries or revive erased data. A portable archive omits private authority and active work.
 
 ### Known limits
 
@@ -36,4 +38,4 @@ Use signed 0.7.93 only on an isolated copy of the stopped pre-update installatio
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-29 (UTC).
+Release notes by Run Edit Run fleet, 2026-12-31 (UTC).

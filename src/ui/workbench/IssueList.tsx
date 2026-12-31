@@ -68,7 +68,7 @@ export function IssueList({ project, rows, unseen, revision, onRefresh, onConnec
   const suggestion=!loading&&(refusal||!failed&&!total)?titleSuggestion(search):null;
   const words=!loading&&!failed&&!total&&!suggestion?titleWords(search):null,offer=suggestion||words;
   const searchTitle=offer&&<>{suggestion?'Search for it as an issue title:':'Search all event text and imported titles for its words:'} <button className="text-button" onClick={()=>{setSearch(offer);reset()}}><code>{offer}</code></button></>;
-  if (!loading && !failed && !total && !filtered) return <EmptyCapture onConnect={onConnect} />;
+  if (!loading && !failed && !total && !filtered) return <EmptyCapture project={project} revision={revision} onConnect={onConnect} />;
   return <section className="evidence issue-browser" aria-labelledby="issue-browser-heading" aria-busy={loading}>
     <h2 id="issue-browser-heading" className="visually-hidden">Issues</h2>
     <p className="issue-count-line" role="status">

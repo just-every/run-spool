@@ -2,12 +2,12 @@ import { workStatus } from './activity.ts'
 import { policySeed, type AuditRow } from './audit.ts'
 import { onlyThisComputer } from './own-key-connection.ts'
 import { ownKeyScript } from './own-key-script.ts'
-import { confirmed, KEY_DAYS, KEY_NAME_LENGTH, offeredScopes, OWN_KEYS_API, ownKeys, type KeyAccess, type KeyState } from './own-keys.ts'
+import { confirmed, firstKeyGuard, KEY_DAYS, KEY_NAME_LENGTH, offeredScopes, OWN_KEYS_API, ownKeys, type KeyAccess, type KeyState } from './own-keys.ts'
 import { action, escape, openFromBusiness, shell, time, zone } from './page-frame.ts'
 import { actionName, policyAnswer, withAsks } from './page-words.ts'
 import { businessRole } from './people.ts'
 import { personProven } from './person-proof.ts'
-import { policyRefusal, policyState } from './policy-store.ts'
+import { localDefault, policyRefusal, policyState } from './policy-store.ts'
 import { stillAsks } from './standing.ts'
 import type { Person, PolicyState, Runtime, ToolDefinition } from './types.ts'
 
@@ -53,20 +53,20 @@ ${part('key-address', 'Address')}${part('key-token', 'Key', 'The agent sends it 
 <p class="field"><button type="button" data-own-key-done>I have saved it</button></p></section>`
 }
 
-function keyItem(rt: Runtime, key: OwnKey, person: Person): string {
+function keyItem(rt: Runtime, key: OwnKey, person: Person, needsAnswers: boolean): string {
   const row: AuditRow | null = key.last && JSON.parse(key.last.row)
   const link = row?.approval ? `<a href="/agents/approvals/${escape(encodeURIComponent(row.approval.id))}">${escape(actionName(rt, row.tool, row.resource))}</a>` : row && escape(actionName(rt, row.tool, row.resource))
   const maker = key.made_by.id === person.id ? '' : ` by ${escape(key.made_by.name ?? 'someone no longer here')}`
   const live = key.state === 'active' || key.state === 'access_ended' || key.state === 'not_offered'
   return `<li data-own-key="${escape(key.id)}" data-own-key-state="${key.state}"><p class="row-title">${escape(key.name)} <span class="tag">${accessWords[key.access]}</span></p>
-<p class="meta">${stateWords[key.state]}${key.stopped_at ? ` ${time(key.stopped_at)}` : ''} · made ${time(key.made_at)}${maker}${key.state === 'stopped' ? '' : ` · end date ${time(key.ends_at)}`}</p>
+<p class="meta">${needsAnswers && key.state === 'active' ? 'Waiting for your answers' : stateWords[key.state]}${key.stopped_at ? ` ${time(key.stopped_at)}` : ''} · made ${time(key.made_at)}${maker}${key.state === 'stopped' ? '' : ` · end date ${time(key.ends_at)}`}</p>
 <p class="meta" data-own-key-used>${key.last_used_at ? `Last used ${time(key.last_used_at)}` : 'Not used yet'}</p>
 ${row && link ? `<p data-own-key-last>Last action: ${link} <span class="meta">${escape(workStatus(rt, key.last!, row))} · ${time(row.at)}</span></p>` : ''}
 ${live ? action(`/agents/api/agents/${encodeURIComponent(key.agent)}/revoke`, 'Stop', `data-own-key-stop aria-label="Stop ${escape(key.name)}"`) : ''}</li>`
 }
 
-function keyList(rt: Runtime, keys: OwnKey[], person: Person): string {
-  const items = (list: OwnKey[]) => `<ul class="stack">${list.map(key => keyItem(rt, key, person)).join('')}</ul>`
+function keyList(rt: Runtime, keys: OwnKey[], person: Person, needsAnswers: boolean): string {
+  const items = (list: OwnKey[]) => `<ul class="stack">${list.map(key => keyItem(rt, key, person, needsAnswers)).join('')}</ul>`
   const active = keys.filter(key => key.state === 'active'), ended = keys.filter(key => key.state !== 'active')
   return `<section aria-labelledby="keys-title"><h2 id="keys-title">Keys</h2>${active.length ? `<p class="meta">Stop ends a key at once. Its next call is refused, and what it asked for can no longer run.</p>${items(active)}` : '<p class="muted">No key works now.</p>'}${ended.length ? `<details data-own-keys-ended><summary>Ended keys: ${ended.length}</summary>${items(ended)}</details>` : ''}</section>`
 }
@@ -79,7 +79,13 @@ export async function ownKeysPage(rt: Runtime, request: Request, person: Person)
   if (businessRole(rt.options.people, person) !== 'owner') return shell(rt, TITLE, `<h1>${TITLE}</h1><p>Only an owner can let an agent in.</p><a href="/agents">Open Agents</a>`, 403)
   const [state, keys, shown, now] = await Promise.all([policyState(rt), ownKeys(rt), personProven(rt, request), confirmed(rt, request)])
   const proven = shown && now
-  const refusal = policyRefusal(rt, state)
-  const waits = refusal && `<p class="notice" data-own-keys-wait="${refusal.code}">${refusal.code === 'agents_paused' ? 'Agents are paused, so no key can call until you resume them.' : 'The agent policy is not complete, so some calls are refused.'} <a href="/agents">Open Agents</a></p>`
-  return shell(rt, TITLE, `<h1>${TITLE}</h1><p class="lead">Make a key, give it to an agent you run, such as Claude Code or Codex, and stop it when you like. It works under the same rules as every other agent here.</p>${waits ?? ''}${proven ? handOver(rt) + await makeForm(rt, state) : shown ? confirmFirst : openFromBusiness(rt, 'make a key')}${keyList(rt, keys, person)}<p><a href="/agents">Open Agents</a></p>${zone}`, 200, false, proven ? ownKeyScript : '')
+  const guard = !state.document && firstKeyGuard(rt)
+  const first = guard && await rt.options.db.prepare(`SELECT 1 WHERE ${guard}`).first()
+  const preview = first ? { ...state, document: localDefault, revision: 0 } : state
+  const refusal = policyRefusal(rt, preview)
+  const needsAnswers = refusal?.code === 'policy_unset' && !rt.options.trust && !state.document
+  const waits = first
+    ? '<p class="notice">Making your first key starts the default agent policy. You can <a href="/agents#policy-title">choose your own answers</a> before making the key.</p>'
+    : refusal && `<p class="notice" data-own-keys-wait="${refusal.code}">${refusal.code === 'agents_paused' ? 'Agents are paused, so no key can call until you resume them.' : needsAnswers ? 'Your agent sees no tools until you save the answers under Agents.' : 'The agent policy is not complete, so some calls are refused.'} <a href="/agents">Open Agents</a></p>`
+  return shell(rt, TITLE, `<h1>${TITLE}</h1><p class="lead">Make a key, give it to an agent you run, such as Claude Code or Codex, and stop it when you like. It works under the same rules as every other agent here.</p>${waits ?? ''}${proven ? handOver(rt) + await makeForm(rt, preview) : shown ? confirmFirst : openFromBusiness(rt, 'make a key')}${keyList(rt, keys, person, needsAnswers)}<p><a href="/agents">Open Agents</a></p>${zone}`, 200, false, proven ? ownKeyScript : '')
 }

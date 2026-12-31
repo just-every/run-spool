@@ -89,6 +89,20 @@ The owner opens **Agents → Let your own agent in** (`/agents/keys`), names the
 agent and picks what its key may do. The key is shown once. No Business account
 is needed.
 
+On a fresh standalone installation, making the first key starts the default
+agent policy unless you already saved answers. **Look and work** can use its
+tools straight away. The default asks the owner about gated steps and money,
+sets no spending allowance and lets other actions run within the key’s access.
+Review **What this opens** or save your own answers in **Agents** first.
+Later keys share the installation’s policy.
+
+Updating Spool leaves existing keys and saved answers, including every No,
+as they were. If there was already an agent key, a project agent key, or prior
+agent activity, making another key does not start the defaults. If a key still
+shows no tools because answers are missing, open **Agents**, review and save
+the policy, then reconnect. A linked Business still controls its policy.
+Pause, stopped keys and existing approvals keep their effect.
+
 * **Look** reads evidence: issues, packets, releases and alert rules. It opens no
   tool that writes; a write answers 403.
 * **Work** also triages, groups, proposes fixes, and handles releases,

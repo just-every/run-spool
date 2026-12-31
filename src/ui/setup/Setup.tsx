@@ -2,6 +2,7 @@ import branding, { seedName } from '../../branding';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../workbench/client';
 import { ProjectForm } from '../workbench/ProjectForm';
+import { starterRelease } from '../../domain/releases/build';
 import { Wordmark } from '../Wordmark';
 import { OriginStep, SdkSetup, SentryIntake } from '../workbench/SdkSetup';
 import { IntakeProof } from '../workbench/IntakeProof';
@@ -21,7 +22,7 @@ export function Setup() {
  const [busy, setBusy] = useState(false), [error, setError] = useState('');
  const [checkingIntake, setCheckingIntake] = useState(false);
  const [created, setCreated] = useState<CreatedProject | null>(null), [copied, setCopied] = useState(false);
- const [endpoint, setEndpoint] = useState(''), [release, setRelease] = useState('1.0.0'), [build, setBuild] = useState('local');
+ const [endpoint, setEndpoint] = useState(''), [release, setRelease] = useState(starterRelease.name), [build, setBuild] = useState(starterRelease.build);
  const heading = useRef<HTMLHeadingElement>(null), notice = useRef<HTMLDivElement>(null);
  useEffect(() => { setReady(true); setEndpoint(location.origin); heading.current?.focus(); }, [created, restoring]);
  useEffect(() => { if (error) notice.current?.focus(); }, [error]);
@@ -56,6 +57,7 @@ export function Setup() {
       <li><h3>Check intake if needed.</h3><IntakeProof project={created.id} ingestKey={created.ingestKey} release={release} build={build} request={api} onCheckingChange={setCheckingIntake} registerRelease /></li>
       <li><h3>Give this code to your developer.</h3><LocalCaptureNote endpoint={endpoint} />
        <OriginStep showDetails={false} project={created.id} request={api} />
+       <p>Spool registered release <code>{starterRelease.name}</code> and build <code>{starterRelease.build}</code> for this project. If you change either, use <strong>Verify intake quietly</strong> above to register the new pair before using the code.</p>
        <div className="setup-release"><Field label="Release" value={release} required pattern="[a-zA-Z0-9._:@+\-]+" onChange={event => setRelease(event.target.value)} /><Field label="Build" value={build} required pattern="[a-zA-Z0-9._:\-]+" onChange={event => setBuild(event.target.value)} /></div>
        {endpoint && <SdkSetup endpoint={endpoint} project={created.id} ingestKey={created.ingestKey} release={release} build={build} />}
        <details><summary>Details</summary>{created.devMinted && <p>This key works only with this local copy of {branding.name}. After putting it online, sign in there and create a new key for your app.</p>}<SentryIntake dsn={created.dsn} /></details>

@@ -19,6 +19,8 @@ import {projectScrubbingRoutes,installationScrubbingRoutes} from './scrubbing/ro
 import {reviewRoutes} from './review/routes';
 import {retentionPolicyRoutes} from './retention-routes';
 import { keyStatements, newProject } from './project-create';
+import { starterRelease } from './releases/build';
+import { registrationStatements } from './sentry-cli/release';
 import { mintedByCurrentPerson } from './credential-fence';
 import {identityPolicyRoutes,identityReadRoutes} from './identities/routes';
 import { endUserErasurePreviewRoutes } from './identities/erasure-preview';
@@ -177,7 +179,11 @@ api.route('/api/projects/:project/sentry-uploads',sentryUploadRoutes);
 api.get('/api/projects',async c=>c.json(await withUndelivered(c.env.DB,await memberProjects(c.env.DB,c.get('session')))));
 api.post('/api/projects', async c => {
  const agent = c.get('session').kind === 'agent', key = token(), devMinted = c.get('dev');
- const { id, name, prefix, statements } = await newProject(c.env.DB, await body(c), agent ? null : await hash(key), c.get('minter'), devMinted);
+ const input = await body(c);
+ const { id, name, prefix, statements } = await newProject(c.env.DB, input, agent ? null : await hash(key), c.get('minter'), devMinted);
+ // Only the project form hands over starter code. Keep its registration in the
+ // creation transaction so even a repeated submission cannot change an existing project.
+ if (!agent && input.starter === true) statements.push(...registrationStatements(c.env.DB, id, starterRelease.name, starterRelease.build, now()));
  await write(c, statements);
  if (agent) return c.json({id, name, shortIdPrefix:prefix, connected:false, next:'This project has no key yet. Call spool.projects.connect with this id as projectId and this name, or add a key with spool.credentials.create.'},201);
  return c.json({id, name, shortIdPrefix:prefix, defaultOnFilters, inboundPolicy:defaultInboundPolicy(), ingestKey:key, devMinted, dsn:await projectDsn(c.env.DB,c.env.AUTH_ORIGIN,id,key)},201);

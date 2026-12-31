@@ -1,3 +1,23 @@
+## 0.7.95 — 2026-12-31
+
+The first browser error can now reach **Issues** with the code from setup. Creating a project in Spool’s project form registers exactly release `1.0.0` and build `local`. Allow your website before sending. If you edit either value, register the matching pair first with **Verify intake quietly** or **Releases**.
+
+On a project with no issues, **Issues** shows recent intake rejections and links to the next step. Existing projects get no registrations on update. Unknown releases and builds are still refused. Register the pair your app actually sends and reproduce the error. Rejected events cannot be replayed.
+
+### Your own agent
+
+On a fresh standalone installation, making the first key starts the default agent policy unless you saved answers first. **Look and work** can use its tools immediately. The default asks the owner about gated steps and money, grants no spending allowance and permits other work within the key’s access. Check **What this opens** before sharing the key. Later keys share the policy.
+
+Updating leaves existing keys, saved answers including No, pending approvals, Pause, Stop and Business control in place. If an existing key sees no tools because answers are missing, review and save the policy in **Agents**, then reconnect. Making another key does not open an existing one.
+
+### Updating from 0.7.94
+
+Stop intake, writers, schedules and cleanup. Isolate outbound delivery, drain workers and stop Spool. Keep the complete stopped installation privately, including SQLite WAL files, bindings, settings and installer state. Install signed 0.7.95 with its own lock on the same bindings. No migration is needed. Check existing key access, policy, release pairs, issues and receipts before resuming. Follow earlier release instructions if starting before 0.7.94.
+
+### Going back
+
+Test signed 0.7.94 with its own lock on an isolated copy of the stopped pre-update installation. Keep writers, schedules and outbound delivery disabled. It can again show waiting after a rejection. Changing code cannot undo keys, policies or registrations. Stop unwanted keys and review the policy in Agents. Preserve the newest complete state, reconcile later changes by ID and fix forward after writes or deletions. Never overwrite newer work, replay deliveries or revive erased data. A portable archive omits private authority and active work.
+
 ## 0.7.94 — 2026-12-29
 
 An error saved offline can reach Spool after a repair. If the device dates it before the repair release was registered or after Spool received it, **Repairs** now shows the apparent repeat under **Uncertain timing**. A newly seen release can still reopen the issue. That report alone leaves the repair **Inconclusive**, even after retries. A separate fresh failure on the fixed release or later can establish a recurrence. Exposure uses deployment in the selected environment as its starting point.

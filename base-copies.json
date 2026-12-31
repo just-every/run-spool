@@ -2498,7 +2498,8 @@
         "src/modules/agent-door/subscriptions.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
         "src/modules/agent-door/tool-list.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
         "src/modules/agent-door/transport.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
-        "src/modules/agent-door/types.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
+        "src/modules/agent-door/types.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/modules/agent-door/own-keys.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
       },
       "acknowledged": {
         "src/modules/agent-door/ADOPTING.md": {
@@ -2574,7 +2575,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/own-keys-page.ts": {
-          "sha256": "7723890ea2f0dd2da067ef8cca672fdfd30e3ce3b23a89b48fb9aeb94711c288",
+          "sha256": "d7605bacbe7603f518ad8f5695ea8dedbe6ea359dbb3552b3b74e2fbbb80fb10",
           "mode": "100644"
         },
         "src/modules/agent-door/page-words.ts": {
@@ -2598,7 +2599,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/policy-store.ts": {
-          "sha256": "cfe588d9de419614072d44eb007d3b663c39e94f0b38f764d9525ce8fbf9ba79",
+          "sha256": "962470b066ff6348fa09411ab75002e9bb557c93aaefab5ffa513a6544b005b7",
           "mode": "100644"
         },
         "src/modules/agent-door/policy/catalogue.ts": {
@@ -2655,6 +2656,10 @@
         },
         "src/modules/agent-door/types.ts": {
           "sha256": "5603f95cdf56eab0b90f80edfb93149dd829001855205b08cfb0d71cd32a2d02",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/own-keys.ts": {
+          "sha256": "b361631a3127882c587dfee84824336e82b5daf63a9d28a29fd7cee235c2d059",
           "mode": "100644"
         }
       }

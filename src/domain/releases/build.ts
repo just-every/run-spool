@@ -1,3 +1,6 @@
+/** The pair printed by the new-project form for Spool's native SDK. */
+export const starterRelease = { name: '1.0.0', build: 'local' };
+
 /** This internal identity is outside the SDK dist alphabet. SDK input never
  * passes through storedBuild, so an explicit string cannot denote absence. */
 export const absentDist = '[sentry:no-dist]';

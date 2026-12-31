@@ -13,7 +13,7 @@ import type { PolicyState, Runtime } from './types.ts'
 
 // Local credentials already carry the sponsor and scopes. A paired Business
 // supplies its signed policy, including an explicit removal or pause.
-const localDefault: PolicyDocument = {
+export const localDefault: PolicyDocument = {
   schema: SCHEMA, catalogue: CATALOGUE, rules: [
     { id: 'provider-step', class: 'gated', do: 'approval', approver: ['role:owner'], wait: 'P30D' },
     { id: 'payment', class: 'money', do: 'approval', approver: ['role:owner'], wait: 'P30D' },

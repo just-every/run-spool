@@ -54,7 +54,7 @@ export function spoolAgentOptions(env:Bindings,name=branding.name,now?:()=>numbe
    return !!await repositoryProof(env,String(args.project),String(args.id),principal,reference).read();
   }},
   tools:[...spoolTools(env).map(tool=>readableTimes(triageEffects(env,tool))),...standingTools(env as Bindings & AlertEnvironment),...trust?importApprovalTools(env.DB):[]],resources:spoolResources(env),notTools:notTools as AgentDoorOptions['notTools'],
-  ownKeys:ownKeyScopes,imports:{setting:env.RER_IMPORT_DOOR},
+  ownKeys: { ...ownKeyScopes, noOtherAgentKeysSql: "NOT EXISTS(SELECT 1 FROM credentials WHERE kind='agent')" },imports:{setting:env.RER_IMPORT_DOOR},
   localCredentials:request=>localAgent(request,env),
   async currentScopes(principal:Principal){
    if(installerGrantId(principal.clientId)) {
