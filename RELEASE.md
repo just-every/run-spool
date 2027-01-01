@@ -1,22 +1,24 @@
-# Spool 0.7.95
+# Spool 0.7.96
 
-The first browser error can now reach **Issues** with the code from setup. Creating a project in Spool’s project form registers exactly release `1.0.0` and build `local`. Allow your website before sending. If you edit either value, register the matching pair first with **Verify intake quietly** or **Releases**.
+When your agent reads errors, Spool counts today’s use only for rules with a daily limit. The same applies when a worker continues an admitted operation. Every policy rule still applies. New top-level writes and their repeats still count all rules.
 
-On a project with no issues, **Issues** shows recent intake rejections and links to the next step. Existing projects get no registrations on update. Unknown releases and builds are still refused. Register the pair your app actually sends and reproduce the error. Rejected events cannot be replayed.
+In the saved decision and pending request, a missing total means **unmeasured**. You cannot infer zero or recover that snapshot later. These changes do not establish a saving on a hosted installation.
 
-### Your own agent
+If a reservation from today contains malformed class JSON, a read or admitted continuation with no daily limits can now finish and reserve usage where counting used to fail. A continuation can carry out work. The bad row remains. Calls that still count it, including reads and continuations with a daily limit and top-level writes and repeats, still fail with `execution_failed`.
 
-On a fresh standalone installation, making the first key starts the default agent policy unless you saved answers first. **Look and work** can use its tools immediately. The default asks the owner about gated steps and money, grants no spending allowance and permits other work within the key’s access. Check **What this opens** before sharing the key. Later keys share the policy.
+### When approval is pending
 
-Updating leaves existing keys, saved answers including No, pending approvals, Pause, Stop and Business control in place. If an existing key sees no tools because answers are missing, review and save the policy in **Agents**, then reconnect. Making another key does not open an existing one.
+On MCP `2026-07-28`, the first answer is still `input_required`, with a link for clients that support opening it. Repeat the same call with its own `requestState` while it waits and you get `approval_required` with the link and the same approval handle in `_meta["com.runeditrun/approval"]`. The repeat creates no second request and runs no action. Wait for the person to decide. Business clients on `2025-11-25` still get `approval_required` from the first call.
 
-### Updating from 0.7.94
+### Updating from 0.7.95
 
-Stop intake, writers, schedules and cleanup. Isolate outbound delivery, drain workers and stop Spool. Keep the complete stopped installation privately, including SQLite WAL files, bindings, settings and installer state. Install signed 0.7.95 with its own lock on the same bindings. No migration is needed. Check existing key access, policy, release pairs, issues and receipts before resuming. Follow earlier release instructions if starting before 0.7.94.
+Stop intake, writers, schedules and cleanup. Isolate outbound delivery, drain workers and stop Spool. Keep the complete stopped installation privately, including SQLite WAL files, bindings, settings and installer state. Install signed 0.7.96 with its own lock on the same bindings. No migration is needed. Check key access, policy, pending approvals, release pairs, issues and receipts before resuming. If starting earlier, follow each intervening release’s instructions.
+
+Existing keys without policy answers stay closed even if you make another key. Review and save the answers in **Agents** to open access. Keep saved refusals, Pause, Stop and Business control in place. Verify the release and build your app sends. Registering a pair cannot replay a rejected event.
 
 ### Going back
 
-Test signed 0.7.94 with its own lock on an isolated copy of the stopped pre-update installation. Keep writers, schedules and outbound delivery disabled. It can again show waiting after a rejection. Changing code cannot undo keys, policies or registrations. Stop unwanted keys and review the policy in Agents. Preserve the newest complete state, reconcile later changes by ID and fix forward after writes or deletions. Never overwrite newer work, replay deliveries or revive erased data. A portable archive omits private authority and active work.
+Test signed 0.7.95 with its own lock on an isolated copy of the stopped installation. Keep writers, schedules and outbound delivery off. It counts all rules again, can fail on malformed usage and can ask again on a pending repeat. Changing code cannot recover unmeasured totals or undo completed actions, approvals, keys, policies or registrations. Stop unwanted keys and review policy. Preserve the newest complete state, reconcile changes by ID and fix forward after writes or deletions. Never overwrite newer work, replay deliveries or revive erased data. A portable archive omits private authority and active work.
 
 ### Known limits
 
@@ -38,4 +40,4 @@ Test signed 0.7.94 with its own lock on an isolated copy of the stopped pre-upda
 
 Product screenshot: .github/assets/release/spool-issue-page-1600.png
 
-Release notes by Run Edit Run fleet, 2026-12-31 (UTC).
+Release notes by Run Edit Run fleet, 2027-01-01 (UTC).

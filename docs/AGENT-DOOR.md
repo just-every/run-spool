@@ -63,8 +63,14 @@ such as those in `spool.events.list`, refusals and approvals, are already ISO.
 
 ## When a call waits for a person
 
-A call the company policy holds answers `approval_required` with the address of
-its page in Spool. In an installation linked to a Business the answer also
+On MCP `2026-07-28`, Spool first returns `input_required` with a `requestState`.
+Clients that can open links also get the approval URL. If the same call repeats
+with that state while it waits, Spool returns `approval_required` with the link
+and keeps the handle in `_meta["com.runeditrun/approval"]`. This creates no
+second request and runs no action. Only a person can approve it.
+
+Clients on `2025-11-25` get `approval_required` with the address of the
+approval page on the first call. In an installation linked to a Business the answer also
 carries `business_request`. Pass those arguments unchanged to the Business tool
 that `next` names, so the owner sees the question at once. Send it once, then
 tell the person you work for that it is waiting.

@@ -2499,7 +2499,8 @@
         "src/modules/agent-door/tool-list.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
         "src/modules/agent-door/transport.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
         "src/modules/agent-door/types.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
-        "src/modules/agent-door/own-keys.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
+        "src/modules/agent-door/own-keys.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/modules/agent-door/wire.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
       },
       "acknowledged": {
         "src/modules/agent-door/ADOPTING.md": {
@@ -2587,7 +2588,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/pipeline.ts": {
-          "sha256": "dab9b34a4c930a781df70ef47266c29ca83be345e3bb950ae8f4d8603493190c",
+          "sha256": "1760df73dd705e66e4fbae6d5b8e57acc228679fd9695751192b4a09a37d4e12",
           "mode": "100644"
         },
         "src/modules/agent-door/policy-event.ts": {
@@ -2623,7 +2624,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/README.md": {
-          "sha256": "c10802d3469aa20b7ff61ada4232c51a0b0f11a0d75c8db0832f13c1509bc9af",
+          "sha256": "03a8440a8cb435dcbf2cdfacb970b7998b34115123845be36c1eae73a404ab37",
           "mode": "100644"
         },
         "src/modules/agent-door/registry.ts": {
@@ -2651,7 +2652,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/transport.ts": {
-          "sha256": "55dfa559d9fd8d910ddf72e239f5e0243cebae339223800e9bfbd68508b67eb3",
+          "sha256": "24f5d1643f9d10b489d8ebfab466c0400c9270ae5d81c7fa42d1d4427e81c15d",
           "mode": "100644"
         },
         "src/modules/agent-door/types.ts": {
@@ -2660,6 +2661,10 @@
         },
         "src/modules/agent-door/own-keys.ts": {
           "sha256": "b361631a3127882c587dfee84824336e82b5daf63a9d28a29fd7cee235c2d059",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/wire.ts": {
+          "sha256": "30086ae87851f049aa9ffae1b93e61a0afaa6aa576f36dc0a738b6d11f3225e2",
           "mode": "100644"
         }
       }

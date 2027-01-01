@@ -330,8 +330,10 @@ Approval produces `resultType:"input_required"`, opaque `requestState`, and,
 when the client advertises URL elicitation, an `inputRequests` map whose
 `approval` entry is `{"method":"elicitation/create","params":{"mode":"url","message":"...","url":"..."}}`.
 Retry the original call with a new JSON-RPC ID and unchanged state; URL or form
-`accept` is not a person's approval. The legacy path returns
-`approval_required` with the pending URL instead. Actual named-person approval
+`accept` is not a person's approval. The door asks once per request: a retry
+with its `requestState` while it still waits returns the `approval_required`
+text with the pending URL, and keeps the handle in
+`_meta["com.runeditrun/approval"]`. The legacy path returns that text at once. Actual named-person approval
 is checked through the person door. The saved summary and its canonical JSON
 SHA-256 identify exactly what the person decides. Missing or stale hashes get
 `approval_summary_mismatch`. A pending approval can expire or be rejected.
@@ -391,7 +393,7 @@ Admission reservations prevent concurrent calls from exceeding daily policy sums
 | 403 for foreign Origin | Request cannot cross the application's Origin boundary. |
 | 413 | MCP body exceeds the configured byte capacity. `body_too_large` carries `max_bytes` and, when the request declared its length, `sent_bytes`. The credential is checked before the body is read. |
 | 429 `rate_limited`, with `Retry-After` | Per-agent request capacity exceeded. |
-| Tool result `isError:true` with code `approval_required` (clients before 2026-07-28) | The call waits for a person and has not failed. The text JSON says `status:"pending"` and gives `approval.id`. Send the same call with the same key after the person has answered. `isError` stays, because these clients reject any other result without `structuredContent`. |
+| Tool result `isError:true` with code `approval_required` (clients before 2026-07-28, and a retry with `requestState` while the request waits) | The call waits for a person and has not failed. The text JSON says `status:"pending"` and gives `approval.id`. Send the same call with the same key after the person has answered. `isError` stays, because these clients reject any other result without `structuredContent`. |
 | Any other tool result `isError:true` | Text content `{code, message, next, ...fields}`; the stable code also sits in the result error metadata; for example `policy_unset`, `policy_unavailable`, `agents_paused`, `policy_blocked`, `self_escalation`, `approval_rejected`, `approval_expired`, `idempotency_conflict` or `revision_conflict`. |
 
 The CLI conformance installation intercepts supported mail-provider requests only at the paid network edge; native invitation authorization and database effects still run. Other outbound effects are refused unless the adopter supplies its network adapter.
@@ -439,7 +441,7 @@ The tool error metadata keeps the bare code and fields:
 {"_meta":{"com.runeditrun/error":{"code":"policy_unset"}}}
 ```
 
-Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision), `approval_required` (legacy clients), `approval_rejected`, `approval_expired` (after the deadline with `url` and `expires_at`, and how to ask anew), `approval_executing`, `approval_uncertain`, `approval_unbound`, `approval_authority_lost`, `approval_evidence_changed`, `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`, and for a request that waited `changed`, the names of the records, or `asked_revision`), `invalid_arguments`, `undeclared_arguments`, `summary_invalid` (nothing ran) and `output_invalid`. Native `ToolRefusal` codes pass through unchanged, with their message. `agents_paused` carries `paused_by` (`business` or `local`) and `resume_url`; tool refusals for `policy_unavailable` carry `expired_at`; `policy_blocked` also carries `setup_url`; `rate_limited` carries `retry_after` and `limit`. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
+Stable tool refusal codes are `policy_unset` (with `unanswered` and `setup_url`), `policy_unavailable`, `policy_blocked` (class, rule and revision), `approval_required` (legacy clients and pending retries with the same request state), `approval_rejected`, `approval_expired` (after the deadline with `url` and `expires_at`, and how to ask anew), `approval_executing`, `approval_uncertain`, `approval_unbound`, `approval_authority_lost`, `approval_evidence_changed`, `self_escalation`, `agents_paused`, `idempotency_key_required`, `idempotency_conflict`, `revision_conflict` (with `current_revision`, and for a request that waited `changed`, the names of the records, or `asked_revision`), `invalid_arguments`, `undeclared_arguments`, `summary_invalid` (nothing ran) and `output_invalid`. Native `ToolRefusal` codes pass through unchanged, with their message. `agents_paused` carries `paused_by` (`business` or `local`) and `resume_url`; tool refusals for `policy_unavailable` carry `expired_at`; `policy_blocked` also carries `setup_url`; `rate_limited` carries `retry_after` and `limit`. Person, local policy and adoption JSON refusals use `{ "code": "..." }`.
 Local policy returns `policy_document_invalid` with `path`, `policy_incomplete` with `problems`, or `policy_managed_by_business`.
 
 Provider spend caps are **not enforced**. Standalone saves containing

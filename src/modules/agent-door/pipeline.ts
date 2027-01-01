@@ -275,7 +275,11 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     if (!document) return refuse('policy_unset', { unanswered: tool.classes, setup_url: setupUrl(rt, state) })
     const paid = reread && cached && (tool.fixedRead || reread.saved.evidence.fixedRead)
       ? await paidRead(rt, tool, args, ctx, target, classes, document, row, reread.saved, cached) : undefined
-    const sums = await usage(rt, document, principal, original && cached ? { request: row, original, result: cached } : paid)
+    // Reads and continuations need totals only for daily limits. Keep the full policy in the decision and audit.
+    const usageDocument = tool.readOnly || operationId !== undefined
+      ? { ...document, rules: document.rules.filter(rule => rule.max_per_day !== undefined) }
+      : document
+    const sums = await usage(rt, usageDocument, principal, original && cached ? { request: row, original, result: cached } : paid)
     const policy = admission === 'independent' ? itemDecision! : policyDecision(sums)
     let decision = policy
     const meta: DecisionMeta = { id: row.id, disposition: decision.result, revision: state.revision,
